@@ -8,9 +8,9 @@ interface MixSettingsBarProps {
 }
 
 const LENGTH_MODES: { id: LengthMode; label: string }[] = [
-  { id: 'full', label: 'Full Track' },
-  { id: 'radio', label: 'Radio Mix' },
-  { id: 'quick', label: 'Quick Mix' },
+  { id: 'quick', label: 'Short' },
+  { id: 'radio', label: 'Medium' },
+  { id: 'full', label: 'Full' },
 ];
 
 export const MixSettingsBar: React.FC<MixSettingsBarProps> = ({ playlist, onUpdate }) => {
@@ -20,12 +20,9 @@ export const MixSettingsBar: React.FC<MixSettingsBarProps> = ({ playlist, onUpda
         <div>
           <h3 className="text-sm font-semibold text-slate-100">Auto-DJ Direction</h3>
           <p className="text-xs text-slate-400">
-            Layer 1 mood, queue flow, and how bold the automatic mixes get.
+            Mix style, song order, and how bold the automatic mixes get.
           </p>
         </div>
-        <span className="font-mono text-[11px] tabular-nums text-slate-400">
-          {playlist.overlapBars} bars default
-        </span>
       </div>
 
       {/* Wildness Dial */}
@@ -79,7 +76,7 @@ export const MixSettingsBar: React.FC<MixSettingsBarProps> = ({ playlist, onUpda
         </div>
       </div>
 
-      {/* Queue Order & Track Length */}
+      {/* Song order and play length */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor="order-mode" className="text-xs font-medium text-slate-400">
@@ -100,7 +97,7 @@ export const MixSettingsBar: React.FC<MixSettingsBarProps> = ({ playlist, onUpda
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-slate-400">Track Length</span>
+          <span className="text-xs font-medium text-slate-400">Song play length</span>
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0b0d11] p-1">
             {LENGTH_MODES.map((lm) => {
               const active = playlist.lengthMode === lm.id;
@@ -120,6 +117,24 @@ export const MixSettingsBar: React.FC<MixSettingsBarProps> = ({ playlist, onUpda
               );
             })}
           </div>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="text-xs font-medium text-slate-400">Blend Length (bars of 4 beats)</span>
+        <div className="grid grid-cols-5 gap-1 rounded-xl bg-[#0b0d11] p-1">
+          {(['auto', 4, 8, 16, 32] as const).map((b) => (
+            <button
+              key={b}
+              type="button"
+              onClick={() => onUpdate({ mixBars: b })}
+              className={`min-h-[40px] rounded-lg text-xs font-medium ${
+                (playlist.mixBars ?? 'auto') === b ? 'bg-[#1a202c] text-slate-100' : 'text-slate-400'
+              }`}
+            >
+              {b === 'auto' ? 'Auto' : b}
+            </button>
+          ))}
         </div>
       </div>
 

@@ -296,7 +296,7 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-slate-100">{t.title}</p>
                       <p className="font-mono text-[11px] tabular-nums text-slate-500">
-                        {t.artist} · {t.bpm} BPM · {t.musicalKey}
+                        {t.artist} · {Math.round(t.bpm)} BPM · {t.musicalKey}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -392,7 +392,7 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
                         {track.title}
                       </p>
                       <p className="truncate font-mono text-[11px] tabular-nums text-slate-400">
-                        {track.bpm} BPM · {track.musicalKey} · {formatTime(track.duration)}
+                        {Math.round(track.bpm)} BPM · {track.musicalKey} · {formatTime(track.duration)}
                         {track.source === 'local' ? ' · Local' : ''}
                       </p>
                     </button>

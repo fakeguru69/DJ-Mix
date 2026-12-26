@@ -78,7 +78,7 @@ export const DEFAULT_PLAYLISTS: Playlist[] = [
     mixPersona: 'adaptive',
     wildness: 'showcase',
     lengthMode: 'quick',
-    overlapBars: 8,
+    mixBars: 'auto',
     fxLayers: { riserRoll: true, subBoom: true, reverseSwell: true },
     transitionOverrides: {
       'demo-hiphop->demo-deephouse': {
@@ -99,14 +99,14 @@ export const DEFAULT_PLAYLISTS: Playlist[] = [
   },
   {
     id: 'pl-smooth-flow',
-    name: 'Smooth Harmonic Flow',
+    name: 'Smooth Blends',
     description: 'Longer key-matched house blends & reverb space drops.',
     trackIds: ['demo-deephouse', 'demo-techhouse', 'demo-festival'],
     orderMode: 'harmonic',
     mixPersona: 'chill_harmonic',
     wildness: 'smooth',
     lengthMode: 'full',
-    overlapBars: 8,
+    mixBars: 'auto',
     fxLayers: { riserRoll: false, subBoom: true, reverseSwell: true },
     transitionOverrides: {},
     createdAt: 2,

@@ -19,9 +19,11 @@ import { PerformancePanel } from './components/PerformancePanel';
 import { PlaybookView } from './components/PlaybookView';
 import { PlaylistView } from './components/PlaylistView';
 import { WaveformCanvas } from './components/WaveformCanvas';
-import { ORDER_MODES, QUICK_MIX_TRIGGERS, TECHNIQUES } from './data/djCatalog';
+import { ORDER_MODES, QUICK_MIX_TRIGGERS, TECHNIQUE_LIST, TECHNIQUES } from './data/djCatalog';
 import type {
   EngineSnapshot,
+  MixBars,
+  NextMixPreset,
   Playlist,
   ScratchPattern,
   Track,
@@ -84,6 +86,9 @@ export default function App() {
   const [playlists, setPlaylists] = useState<Playlist[]>(initial.playlists);
   const [activePlaylistId, setActivePlaylistId] = useState<string>(initial.activePlaylistId);
   const [tab, setTab] = useState<TabKey>('player');
+  const [nextPreset, setNextPreset] = useState<NextMixPreset>({ technique: 'auto', bars: 'auto' });
+  const nextPresetRef = useRef<NextMixPreset>(nextPreset);
+  nextPresetRef.current = nextPreset;
   const [scratchPattern, setScratchPattern] = useState<ScratchPattern>('chirp');
   const [snapshot, setSnapshot] = useState<EngineSnapshot>(INITIAL_SNAPSHOT);
   const [uploading, setUploading] = useState(false);
@@ -153,7 +158,8 @@ export default function App() {
     );
     setQueue(nextQ);
     queueRef.current = nextQ;
-  }, [activePlaylist.id, activePlaylist.trackIds, activePlaylist.orderMode, tracks]);
+    // Re-order only when songs are added or removed, not when their measurements update
+  }, [activePlaylist.id, activePlaylist.trackIds, activePlaylist.orderMode, tracks.length]);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -165,6 +171,9 @@ export default function App() {
       onSnapshot: (snap) => setSnapshot(snap),
       onTrackAdvanced: (_fromId, toId, tech) => {
         setCurrentTrackId(toId);
+        // The one-off choice applies to a single mix
+        nextPresetRef.current = { technique: 'auto', bars: 'auto' };
+        setNextPreset(nextPresetRef.current);
         recentMovesRef.current = [tech, ...recentMovesRef.current].slice(0, 3);
       },
       onTrackWaveformReady: (trackId, peaks, duration) => {
@@ -172,7 +181,11 @@ export default function App() {
           prev.map((t) => (t.id === trackId ? { ...t, waveformPeaks: peaks, duration } : t))
         );
       },
-      getNextTransitionPlan: (curTrack) => {
+      onTrackAnalyzed: (trackId, patch) => {
+        tracksRef.current = tracksRef.current.map((t) => (t.id === trackId ? { ...t, ...patch } : t));
+        setTracks((prev) => prev.map((t) => (t.id === trackId ? { ...t, ...patch } : t)));
+      },
+      getNextTransitionPlan: (curTrack, forceTechnique) => {
         const pl =
           playlistsRef.current.find((p) => p.id === activePlaylistIdRef.current) ??
           playlistsRef.current[0];
@@ -187,20 +200,12 @@ export default function App() {
         const nextId = q[(idx + 1) % q.length];
         const nextTrack = map[nextId];
         if (!nextTrack || nextTrack.id === curTrack.id) return null;
-        const plan = planTransition(curTrack, nextTrack, pl, recentMovesRef.current);
+        const preset = forceTechnique
+          ? { technique: forceTechnique, bars: nextPresetRef.current.bars }
+          : nextPresetRef.current;
+        // Use the latest measurements even if the screen has not redrawn yet
+        const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset);
         return { nextTrack, plan };
-      },
-      getLengthMode: () => {
-        const pl =
-          playlistsRef.current.find((p) => p.id === activePlaylistIdRef.current) ??
-          playlistsRef.current[0];
-        return pl?.lengthMode ?? 'radio';
-      },
-      getFxLayers: () => {
-        const pl =
-          playlistsRef.current.find((p) => p.id === activePlaylistIdRef.current) ??
-          playlistsRef.current[0];
-        return pl?.fxLayers ?? { riserRoll: true, subBoom: true, reverseSwell: true };
       },
     });
     engineRef.current = engine;
@@ -221,9 +226,9 @@ export default function App() {
     const nextId = queue[(idx + 1) % queue.length];
     const nextTrack = trackMap[nextId];
     if (!nextTrack || nextTrack.id === activeTrack.id) return null;
-    const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current);
+    const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset);
     return { nextTrack, plan };
-  }, [activeTrack, queue, trackMap, activePlaylist]);
+  }, [activeTrack, queue, trackMap, activePlaylist, nextPreset]);
 
   const activeDeckSnap = snapshot.activeDeck === 'A' ? snapshot.deckA : snapshot.deckB;
   const incomingDeckSnap = snapshot.activeDeck === 'A' ? snapshot.deckB : snapshot.deckA;
@@ -247,7 +252,7 @@ export default function App() {
       mixPersona: 'adaptive',
       wildness: 'club',
       lengthMode: 'radio',
-      overlapBars: 8,
+      mixBars: 'auto',
       fxLayers: { riserRoll: true, subBoom: true, reverseSwell: true },
       transitionOverrides: {},
       createdAt: Date.now(),
@@ -357,9 +362,7 @@ export default function App() {
     if (!engineRef.current) return;
     if (!snapshot.isPlaying && activeTrack) {
       await engineRef.current.playTrack(activeTrack, Math.max(0, activeTrack.dropSec - 2));
-      setTimeout(() => {
-        void engineRef.current?.mixNowWith(tech, scratchPattern);
-      }, 250);
+      await engineRef.current.mixNowWith(tech, scratchPattern);
       return;
     }
     await engineRef.current.mixNowWith(tech, scratchPattern);
@@ -484,7 +487,7 @@ export default function App() {
                     </p>
                     {activeTrack && (
                       <p className="font-mono text-xs tabular-nums text-slate-300">
-                        {activeTrack.bpm} BPM · {activeTrack.musicalKey} · {activeTrack.genre}
+                        {Math.round(activeTrack.bpm)} BPM · {activeTrack.musicalKey} · {activeTrack.genre}
                       </p>
                     )}
                   </div>
@@ -546,11 +549,11 @@ export default function App() {
 
                 {/* Compact auto-mix timing selector right inside Player */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-400">Auto-mix timing</span>
+                  <span className="text-[11px] text-slate-400">Song play length</span>
                   <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0b0d11] p-1">
                     {([
-                      { id: 'quick', label: 'Quick (~20s)' },
-                      { id: 'radio', label: 'Radio' },
+                      { id: 'quick', label: 'Short' },
+                      { id: 'radio', label: 'Medium' },
                       { id: 'full', label: 'Full' },
                     ] as const).map((lm) => {
                       const active = activePlaylist.lengthMode === lm.id;
@@ -571,6 +574,59 @@ export default function App() {
                     })}
                   </div>
                 </div>
+
+                {/* Manual choice for the next mix only, plus what the app plans to do */}
+                {nextTrackAndPlan && (
+                  <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0e1118] p-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="space-y-1 text-[11px] text-slate-400">
+                        <span>Next mix type</span>
+                        <select
+                          value={nextPreset.technique}
+                          disabled={snapshot.isTransitioning}
+                          onChange={(e) =>
+                            setNextPreset({ ...nextPreset, technique: e.target.value as NextMixPreset['technique'] })
+                          }
+                          className="min-h-[44px] w-full rounded-lg border border-white/[0.1] bg-[#0e1118] px-2 text-xs text-slate-100"
+                        >
+                          <option value="auto">Auto</option>
+                          {TECHNIQUE_LIST.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-[11px] text-slate-400">
+                        <span>Next mix length</span>
+                        <select
+                          value={nextPreset.bars}
+                          disabled={snapshot.isTransitioning}
+                          onChange={(e) =>
+                            setNextPreset({
+                              ...nextPreset,
+                              bars: e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as MixBars),
+                            })
+                          }
+                          className="min-h-[44px] w-full rounded-lg border border-white/[0.1] bg-[#0e1118] px-2 text-xs text-slate-100"
+                        >
+                          <option value="auto">Auto</option>
+                          {[1, 2, 4, 8, 16, 32].map((b) => (
+                            <option key={b} value={b}>
+                              {b} {b === 1 ? 'bar' : 'bars'}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      {TECHNIQUES[nextTrackAndPlan.plan.technique].label}, {nextTrackAndPlan.plan.bars}{' '}
+                      {nextTrackAndPlan.plan.bars === 1 ? 'bar' : 'bars'}. Leaves at{' '}
+                      {formatTime(nextTrackAndPlan.plan.mixOutSec)}, enters at{' '}
+                      {formatTime(nextTrackAndPlan.plan.mixInSec)}. {nextTrackAndPlan.plan.reason}.
+                    </p>
+                  </div>
+                )}
 
                 {/* Primary Thumb-Friendly Transport Controls */}
                 <div className="flex items-center justify-between gap-2 pt-1">
@@ -722,7 +778,7 @@ export default function App() {
                               {t.title}
                             </p>
                             <p className="truncate font-mono text-[11px] tabular-nums text-slate-500">
-                              {t.bpm} BPM · {t.musicalKey}
+                              {Math.round(t.bpm)} BPM · {t.musicalKey}
                               {planned && isCur
                                 ? ` · Next: ${TECHNIQUES[planned.technique].shortLabel}`
                                 : ''}
@@ -781,7 +837,7 @@ export default function App() {
                   {activeTrack?.title ?? 'No track loaded'}
                 </p>
                 <p className="font-mono text-[11px] tabular-nums text-slate-400">
-                  {activeTrack ? `${activeTrack.bpm} BPM · ${activeTrack.musicalKey}` : '—'}
+                  {activeTrack ? `${Math.round(activeTrack.bpm)} BPM · ${activeTrack.musicalKey}` : '—'}
                 </p>
               </div>
               <button
