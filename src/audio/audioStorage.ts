@@ -1,0 +1,189 @@
+import { DEMO_TRACKS } from '../data/djCatalog';
+import type { Playlist, Track } from '../types/dj';
+
+const STORAGE_TRACKS_KEY = 'cueflow_tracks_v1';
+const STORAGE_PLAYLISTS_KEY = 'cueflow_playlists_v1';
+const STORAGE_ACTIVE_PLAYLIST_KEY = 'cueflow_active_playlist_v1';
+
+const DB_NAME = 'cueflow_audio_db';
+const STORE_NAME = 'blobs';
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function saveAudioBlob(trackId: string, arrayBuffer: ArrayBuffer, mimeType: string): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put({ data: arrayBuffer, mimeType }, trackId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Gracefully skip if browser storage quota or private mode blocks IndexedDB
+  }
+}
+
+export async function loadAudioBlob(trackId: string): Promise<ArrayBuffer | null> {
+  try {
+    const db = await openDb();
+    const res = await new Promise<{ data: ArrayBuffer } | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(trackId);
+      req.onsuccess = () => resolve(req.result as { data: ArrayBuffer } | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return res ? res.data.slice(0) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteAudioBlob(trackId: string): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(trackId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+    db.close();
+  } catch {
+    // ignore
+  }
+}
+
+export const DEFAULT_PLAYLISTS: Playlist[] = [
+  {
+    id: 'pl-club-showcase',
+    name: 'Late Night Showcase',
+    description: 'Cross-genre demo set showcasing scratches, fake-out drops, backspins & bass swaps.',
+    trackIds: DEMO_TRACKS.map((t) => t.id),
+    orderMode: 'ordered',
+    mixPersona: 'adaptive',
+    wildness: 'showcase',
+    lengthMode: 'radio',
+    overlapBars: 8,
+    fxLayers: { riserRoll: true, subBoom: true, reverseSwell: true },
+    transitionOverrides: {
+      'demo-hiphop->demo-deephouse': {
+        technique: 'scratch_cut',
+        bars: 2,
+        scratchPattern: 'chirp',
+        entryPoint: 'beat1',
+        fx: { riserRoll: true, subBoom: true, reverseSwell: true },
+      },
+      'demo-techhouse->demo-festival': {
+        technique: 'fakeout_drop',
+        bars: 4,
+        entryPoint: 'drop',
+        fx: { riserRoll: true, subBoom: true, reverseSwell: true },
+      },
+    },
+    createdAt: 1,
+  },
+  {
+    id: 'pl-smooth-flow',
+    name: 'Smooth Harmonic Flow',
+    description: 'Longer key-matched house blends & reverb space drops.',
+    trackIds: ['demo-deephouse', 'demo-techhouse', 'demo-festival'],
+    orderMode: 'harmonic',
+    mixPersona: 'chill_harmonic',
+    wildness: 'smooth',
+    lengthMode: 'full',
+    overlapBars: 8,
+    fxLayers: { riserRoll: false, subBoom: true, reverseSwell: true },
+    transitionOverrides: {},
+    createdAt: 2,
+  },
+];
+
+export function loadPersistedState(): {
+  tracks: Track[];
+  playlists: Playlist[];
+  activePlaylistId: string;
+} {
+  let tracks: Track[] = DEMO_TRACKS;
+  let playlists: Playlist[] = DEFAULT_PLAYLISTS;
+  let activePlaylistId = DEFAULT_PLAYLISTS[0].id;
+
+  try {
+    const rawTracks = localStorage.getItem(STORAGE_TRACKS_KEY);
+    if (rawTracks) {
+      const parsed = JSON.parse(rawTracks) as Track[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        // Ensure demo covers always reflect current bundled asset paths
+        const merged = [...DEMO_TRACKS.map((dt) => {
+          const saved = parsed.find((p) => p.id === dt.id);
+          return saved ? { ...dt, waveformPeaks: saved.waveformPeaks || [] } : dt;
+        })];
+        const locals = parsed.filter((p) => p.source === 'local');
+        tracks = [...merged, ...locals];
+      }
+    }
+  } catch {
+    tracks = DEMO_TRACKS;
+  }
+
+  try {
+    const rawPl = localStorage.getItem(STORAGE_PLAYLISTS_KEY);
+    if (rawPl) {
+      const parsed = JSON.parse(rawPl) as Playlist[];
+      if (Array.isArray(parsed) && parsed.length > 0) playlists = parsed;
+    }
+  } catch {
+    playlists = DEFAULT_PLAYLISTS;
+  }
+
+  try {
+    const rawActive = localStorage.getItem(STORAGE_ACTIVE_PLAYLIST_KEY);
+    if (rawActive && playlists.some((p) => p.id === rawActive)) {
+      activePlaylistId = rawActive;
+    } else {
+      activePlaylistId = playlists[0].id;
+    }
+  } catch {
+    activePlaylistId = playlists[0].id;
+  }
+
+  return { tracks, playlists, activePlaylistId };
+}
+
+export function persistTracks(tracks: Track[]): void {
+  try {
+    localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(tracks));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function persistPlaylists(playlists: Playlist[]): void {
+  try {
+    localStorage.setItem(STORAGE_PLAYLISTS_KEY, JSON.stringify(playlists));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function persistActivePlaylistId(id: string): void {
+  try {
+    localStorage.setItem(STORAGE_ACTIVE_PLAYLIST_KEY, id);
+  } catch {
+    // ignore
+  }
+}

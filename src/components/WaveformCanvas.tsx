@@ -1,0 +1,141 @@
+import React, { useEffect, useRef } from 'react';
+import type { Track } from '../types/dj';
+
+interface WaveformCanvasProps {
+  track: Track | null;
+  positionSec: number;
+  durationSec: number;
+  accentColor: string;
+  label: string;
+  onSeek?: (sec: number) => void;
+  height?: number;
+  compact?: boolean;
+}
+
+export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
+  track,
+  positionSec,
+  durationSec,
+  accentColor,
+  label,
+  onSeek,
+  height = 68,
+  compact = false,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const render = () => {
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(120, Math.floor(rect.width));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      const midY = height / 2;
+      const totalDur = durationSec || track?.duration || 1;
+      const progress = Math.min(1, Math.max(0, positionSec / totalDur));
+
+      // Subtle outro / mix zone shading
+      if (track && totalDur > 0) {
+        const outroX = Math.max(0, Math.min(width, (track.outroStartSec / totalDur) * width));
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        ctx.fillRect(outroX, 0, width - outroX, height);
+      }
+
+      // Build deterministic fallback waveform bars if track hasn't synthesized yet
+      const peaks =
+        track && track.waveformPeaks && track.waveformPeaks.length > 0
+          ? track.waveformPeaks
+          : Array.from({ length: 120 }, (_, i) => {
+              const p = i / 120;
+              const env = p < 0.12 ? 0.35 : p > 0.8 ? 0.38 : 0.72;
+              return env * (0.45 + 0.55 * Math.abs(Math.sin(i * 0.42 + (track?.bpm ?? 120) * 0.1)));
+            });
+
+      const barGap = 1.5;
+      const barCount = Math.min(peaks.length, Math.max(48, Math.floor(width / 3.5)));
+      const barW = Math.max(1.5, (width - barGap * barCount) / barCount);
+
+      for (let i = 0; i < barCount; i++) {
+        const srcIdx = Math.floor((i / barCount) * peaks.length);
+        const amp = Math.max(0.08, peaks[srcIdx] ?? 0.15);
+        const barH = Math.max(3, amp * (height - 14));
+        const x = i * (barW + barGap);
+        const played = x / width <= progress;
+
+        ctx.fillStyle = played ? accentColor : 'rgba(148, 163, 184, 0.28)';
+        ctx.beginPath();
+        ctx.roundRect(x, midY - barH / 2, barW, barH, 1.5);
+        ctx.fill();
+      }
+
+      // Drop marker tick
+      if (track && totalDur > 0 && track.dropSec > 0) {
+        const dropX = Math.max(4, Math.min(width - 4, (track.dropSec / totalDur) * width));
+        ctx.fillStyle = '#f8fafc';
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(dropX - 0.75, 4, 1.5, height - 8);
+        ctx.beginPath();
+        ctx.moveTo(dropX, 2);
+        ctx.lineTo(dropX + 4.5, 7);
+        ctx.lineTo(dropX, 12);
+        ctx.lineTo(dropX - 4.5, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      // Center hairline & playhead
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(0, midY - 0.5, width, 1);
+
+      const headX = Math.max(1, Math.min(width - 2, progress * width));
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(headX - 1, 0, 2, height);
+    };
+
+    render();
+    const ro = new ResizeObserver(render);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [track, positionSec, durationSec, accentColor, height]);
+
+  const handlePointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!onSeek || !containerRef.current || !track) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const dur = durationSec || track.duration;
+    onSeek(ratio * dur);
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      role={onSeek ? 'slider' : undefined}
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={Math.round(durationSec || track?.duration || 0)}
+      aria-valuenow={Math.round(positionSec)}
+      tabIndex={onSeek ? 0 : undefined}
+      onClick={handlePointer}
+      className={`relative w-full select-none overflow-hidden rounded-xl bg-[#0e1118] ${
+        onSeek ? 'cursor-pointer touch-manipulation' : ''
+      } ${compact ? 'px-1 py-1' : 'px-1.5 py-1.5'}`}
+    >
+      <canvas ref={canvasRef} className="block w-full" />
+    </div>
+  );
+};

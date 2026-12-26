@@ -1,0 +1,6 @@
+{
+  "name": "CueFlow",
+  "description": "Creative Auto-DJ music mixing player with playlists, scratches, drops, and live semi-auto performance controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
