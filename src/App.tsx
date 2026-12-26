@@ -524,8 +524,8 @@ export default function App() {
                             ? `${snapshot.activeTransitionLabel} · ${Math.round(snapshot.transitionProgress * 100)}%`
                             : nextTrackAndPlan
                             ? `${TECHNIQUES[nextTrackAndPlan.plan.technique].shortLabel}${
-                                snapshot.countdownBars !== null
-                                  ? ` in ${snapshot.countdownBars} bars`
+                                snapshot.countdownSec !== null
+                                  ? ` in ${Math.max(1, Math.ceil(snapshot.countdownSec))}s`
                                   : ''
                               }`
                             : ''}
@@ -542,6 +542,34 @@ export default function App() {
                       />
                     </div>
                   )}
+                </div>
+
+                {/* Compact auto-mix timing selector right inside Player */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-400">Auto-mix timing</span>
+                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0b0d11] p-1">
+                    {([
+                      { id: 'quick', label: 'Quick (~20s)' },
+                      { id: 'radio', label: 'Radio' },
+                      { id: 'full', label: 'Full' },
+                    ] as const).map((lm) => {
+                      const active = activePlaylist.lengthMode === lm.id;
+                      return (
+                        <button
+                          key={lm.id}
+                          type="button"
+                          onClick={() => updatePlaylist(activePlaylist.id, { lengthMode: lm.id })}
+                          className={`min-h-[34px] rounded-lg px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[#1a202c] text-slate-100'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {lm.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Primary Thumb-Friendly Transport Controls */}
@@ -583,7 +611,7 @@ export default function App() {
                 {/* One-Touch Creative Mix Now Strip right under transport */}
                 <div className="space-y-1.5 border-t border-white/[0.08] pt-3">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>One-touch creative transition</span>
+                    <span>Tap any move below to mix immediately</span>
                     <button
                       type="button"
                       onClick={() => setTab('fx')}

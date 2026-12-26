@@ -286,7 +286,7 @@ export class DjAudioEngine {
   private getDeckPosition(deck: ActiveDeckState | null): number {
     if (!deck || !deck.buffer) return 0;
     if (!deck.isPlaying || !this.ctx) return Math.min(deck.buffer.duration, deck.startOffset);
-    const elapsed = (this.ctx.currentTime - deck.startedAtCtx) * deck.playbackRate;
+    const elapsed = Math.max(0, (this.ctx.currentTime - deck.startedAtCtx) * deck.playbackRate);
     const raw = deck.startOffset + elapsed;
     if (deck.isLooping && deck.track) {
       const barSec = (60 / deck.track.bpm) * 4;
@@ -452,15 +452,17 @@ export class DjAudioEngine {
     offsetSec: number,
     rate = 1,
     loop = false,
-    loopBars = 4
+    loopBars = 4,
+    whenCtx?: number
   ): void {
     const ctx = this.ensureContext();
     this.stopDeckSource(deck);
 
     const safeOffset = Math.max(0, Math.min(buffer.duration - 0.1, offsetSec));
+    const startAt = whenCtx !== undefined ? Math.max(ctx.currentTime, whenCtx) : ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    src.playbackRate.value = rate;
+    src.playbackRate.setValueAtTime(rate, startAt);
     if (loop) {
       const barSec = (60 / track.bpm) * 4;
       src.loop = true;
@@ -468,12 +470,12 @@ export class DjAudioEngine {
       src.loopEnd = Math.min(buffer.duration, safeOffset + barSec * loopBars);
     }
     src.connect(deck.nodes.low);
-    src.start(0, safeOffset);
+    src.start(startAt, safeOffset);
 
     deck.source = src;
     deck.buffer = buffer;
     deck.track = track;
-    deck.startedAtCtx = ctx.currentTime;
+    deck.startedAtCtx = startAt;
     deck.startOffset = safeOffset;
     deck.playbackRate = rate;
     deck.isPlaying = true;
@@ -1050,26 +1052,31 @@ export class DjAudioEngine {
 
   // ---------- AUTO & ONE-TOUCH TRANSITION ENGINE ----------
 
+  private getAutoTriggerSec(track: Track): number {
+    const lengthMode = this.callbacks.getLengthMode();
+    if (lengthMode === 'quick') {
+      // Plays right through the drop (~18-24s total) for exciting continuous club energy
+      return Math.min(track.duration - 6, Math.max(18, track.dropSec + 8));
+    }
+    if (lengthMode === 'radio') {
+      return Math.min(track.duration - 5, Math.max(24, track.outroStartSec - 4));
+    }
+    return Math.max(track.outroStartSec, track.duration - 14);
+  }
+
   private checkAutoTransition(): void {
     if (!this.isPlaying || this.isTransitioning) return;
     const active = this.getActiveDeck();
     if (!active?.track || !active.buffer) return;
 
     const pos = this.getDeckPosition(active);
-    const lengthMode = this.callbacks.getLengthMode();
-    const triggerSec =
-      lengthMode === 'quick'
-        ? Math.min(active.track.duration - 6, active.track.dropSec + 18)
-        : lengthMode === 'radio'
-        ? Math.min(active.track.duration - 5, active.track.outroStartSec)
-        : Math.max(active.track.outroStartSec, active.track.duration - 14);
+    const triggerSec = this.getAutoTriggerSec(active.track);
 
     if (pos >= Math.max(8, triggerSec)) {
       const next = this.callbacks.getNextTransitionPlan(active.track);
       if (next) {
         void this.executeTransition(next.nextTrack, next.plan);
       } else {
-        // Loop back cleanly if single track in playlist
         this.seekActiveDeck(0);
       }
     }
@@ -1133,79 +1140,109 @@ export class DjAudioEngine {
     const now = ctx.currentTime;
     const outPos = this.getDeckPosition(outDeck);
 
-    // Compact, punchy real-time transition durations so transitions feel exciting & immediate
+    // Cancel any leftover automation before scheduling fresh sample-accurate moves
+    outDeck.nodes.gain.gain.cancelScheduledValues(now);
+    outDeck.nodes.low.gain.cancelScheduledValues(now);
+    outDeck.nodes.mid.gain.cancelScheduledValues(now);
+    outDeck.nodes.filter.frequency.cancelScheduledValues(now);
+    outDeck.nodes.delaySend.gain.cancelScheduledValues(now);
+    outDeck.nodes.reverbSend.gain.cancelScheduledValues(now);
+
     const rawDur =
       plan.technique === 'scratch_cut' || plan.technique === 'backspin' || plan.technique === 'dub_brake' || plan.technique === 'vinyl_brake'
-        ? Math.max(1.4, Math.min(3.0, beatSec * 4))
+        ? Math.max(1.6, Math.min(2.8, beatSec * 4))
         : plan.technique === 'slip_roll' || plan.technique === 'echo_out'
-        ? Math.max(1.6, Math.min(3.2, beatSec * 4))
+        ? Math.max(1.8, Math.min(3.2, beatSec * 4))
         : plan.technique === 'fakeout_drop'
-        ? Math.max(2.6, Math.min(4.2, beatSec * 6))
+        ? Math.max(2.6, Math.min(4.0, beatSec * 6))
         : plan.technique === 'drop_swap' || plan.technique === 'spiral_riser' || plan.technique === 'space_drop'
-        ? Math.max(3.0, Math.min(5.5, beatSec * 8))
+        ? Math.max(2.8, Math.min(4.8, beatSec * 8))
         : plan.technique === 'double_drop'
-        ? Math.max(5.5, Math.min(9.0, beatSec * 14))
-        : Math.max(4.5, Math.min(8.5, beatSec * Math.min(16, plan.bars)));
+        ? Math.max(5.5, Math.min(8.5, beatSec * 14))
+        : Math.max(4.5, Math.min(8.0, beatSec * Math.min(16, plan.bars)));
 
     this.transitionStartCtx = now;
     this.transitionDurSec = rawDur;
 
+    // Punchy drop cue for drop/scratch techniques so incoming songs hit with real energy
     const entrySec =
-      plan.entryPoint === 'drop'
-        ? Math.max(0, toTrack.dropSec - 0.04)
+      plan.entryPoint === 'drop' ||
+      ['drop_swap', 'fakeout_drop', 'double_drop', 'scratch_cut', 'backspin'].includes(plan.technique)
+        ? Math.max(0, Math.min(toTrack.duration - 8, toTrack.dropSec - 0.04))
         : plan.entryPoint === 'beat1'
         ? Math.max(0, toTrack.cueInSec)
         : 0;
+
+    // Always pull scratch slices from a loud, punchy section (drop onset), never quiet intro air
+    const scratchSourceSec = Math.max(0, Math.min(inBuf.duration - 1, toTrack.dropSec));
+
+    // Match incoming tempo cleanly during overlapping blends if within syncable range
+    const rawRatio = fromTrack.bpm / Math.max(60, toTrack.bpm);
+    const halfRatio = fromTrack.bpm / Math.max(60, toTrack.bpm * 2);
+    const dblRatio = (fromTrack.bpm * 2) / Math.max(60, toTrack.bpm);
+    const syncRate =
+      Math.abs(1 - rawRatio) <= 0.1
+        ? rawRatio
+        : Math.abs(1 - halfRatio) <= 0.08
+        ? halfRatio
+        : Math.abs(1 - dblRatio) <= 0.08
+        ? dblRatio
+        : 1;
 
     outDeck.role = 'outgoing';
     inDeck.role = 'incoming';
     this.resetDeckProcessing(inDeck, 0);
 
     // Configure tempo-synced delay
+    this.delayNode!.delayTime.cancelScheduledValues(now);
     this.delayNode!.delayTime.setValueAtTime(Math.min(1.5, beatSec * 0.75), now);
+    this.delayFeedback!.gain.cancelScheduledValues(now);
     this.delayFeedback!.gain.setValueAtTime(0.58, now);
 
-    // Optional studio FX enhancers
+    // Optional studio FX enhancers scheduled directly on the Web Audio clock
     if (plan.fx.riserRoll && ['drop_swap', 'fakeout_drop', 'spiral_riser', 'slip_roll'].includes(plan.technique)) {
-      this.triggerNoiseRiser(rawDur * 0.82, 0.25);
-      this.triggerSnareRoll(fromTrack.bpm, rawDur * 0.72, 0.24);
+      this.triggerNoiseRiser(rawDur * 0.78, 0.28);
+      this.triggerSnareRoll(fromTrack.bpm, rawDur * 0.68, 0.26);
     }
     if (plan.fx.reverseSwell && ['drop_swap', 'space_drop', 'backspin', 'fakeout_drop'].includes(plan.technique)) {
-      this.triggerReverseSwell(Math.min(1.6, rawDur * 0.5), 0.28);
+      this.triggerReverseSwell(Math.min(1.5, rawDur * 0.48), 0.3);
     }
 
     const tech = plan.technique;
     const hitPoint =
-      tech === 'fakeout_drop' ? rawDur * 0.78 : tech === 'drop_swap' ? rawDur * 0.72 : tech === 'scratch_cut' || tech === 'backspin' || tech === 'dub_brake' || tech === 'vinyl_brake' || tech === 'slip_roll' ? rawDur * 0.85 : rawDur * 0.5;
+      tech === 'fakeout_drop'
+        ? rawDur * 0.76
+        : tech === 'drop_swap'
+        ? rawDur * 0.7
+        : tech === 'scratch_cut' || tech === 'backspin' || tech === 'dub_brake' || tech === 'vinyl_brake' || tech === 'slip_roll'
+        ? rawDur * 0.82
+        : rawDur * 0.5;
+    const hitCtx = now + hitPoint;
 
-    // Choreograph each creative technique in Web Audio automation
     if (tech === 'scratch_cut') {
       outDeck.nodes.gain.gain.setValueAtTime(1, now);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.18, now + rawDur * 0.25);
-      outDeck.nodes.gain.gain.setValueAtTime(0.001, now + hitPoint);
-      this.fireScratchPattern(inBuf, entrySec, fromTrack.bpm, plan.scratchPattern, hitPoint);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-          inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
-          if (plan.fx.subBoom) this.triggerSubBoom(0.65);
-        }, hitPoint * 1000)
-      );
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.14, now + rawDur * 0.16);
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
+      this.fireScratchPattern(inBuf, scratchSourceSec, fromTrack.bpm, plan.scratchPattern, hitPoint);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, hitCtx);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(1, hitCtx);
+      if (plan.fx.subBoom) this.triggerSubBoom(0.75, hitPoint);
       this.setBanner(`Scratch Cut (${plan.scratchPattern}) → ${toTrack.title}`);
     } else if (tech === 'backspin') {
-      outDeck.nodes.gain.gain.setValueAtTime(0.3, now);
-      outDeck.nodes.gain.gain.setValueAtTime(0.001, now + hitPoint);
-      this.fireBackspinBuffer(outDeck.buffer, outPos, hitPoint);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-          inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
-          if (plan.fx.subBoom) this.triggerSubBoom(0.75);
-        }, hitPoint * 1000)
-      );
+      outDeck.nodes.gain.gain.setValueAtTime(0.24, now);
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
+      const backspinFrom = outPos > 2 ? outPos : Math.min(outDeck.buffer.duration - 0.5, fromTrack.dropSec + 2);
+      this.fireBackspinBuffer(outDeck.buffer, backspinFrom, hitPoint);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, hitCtx);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(1, hitCtx);
+      if (plan.fx.subBoom) this.triggerSubBoom(0.85, hitPoint);
       this.setBanner(`Backspin Rewind → ${toTrack.title}`);
     } else if (tech === 'slip_roll') {
-      const slice = createForwardSlice(ctx, outDeck.buffer, outPos, beatSec * 0.5);
+      // Grab punchy section if current position is near quiet intro/outro
+      const sliceAt = outPos < 6 || outPos > fromTrack.outroStartSec ? fromTrack.dropSec : outPos;
+      const slice = createForwardSlice(ctx, outDeck.buffer, Math.max(0, sliceAt), beatSec * 0.5);
       let cursor = 0;
       while (cursor < hitPoint) {
         const p = cursor / hitPoint;
@@ -1213,168 +1250,161 @@ export class DjAudioEngine {
         const src = ctx.createBufferSource();
         src.buffer = slice;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.92, now + cursor);
-        g.gain.setValueAtTime(0.001, now + cursor + div * 0.92);
-        src.connect(g);
+        g.gain.setValueAtTime(0.95, now + cursor);
+        g.gain.setValueAtTime(0.0001, now + cursor + Math.min(div * 0.9, hitPoint - cursor));
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(120 + p * 1800, now + cursor);
+        src.connect(hp);
+        hp.connect(g);
         g.connect(this.liveFilter!);
         src.start(now + cursor);
         src.stop(now + cursor + div);
         cursor += div;
       }
-      outDeck.nodes.filter.type = 'highpass';
-      outDeck.nodes.filter.frequency.setValueAtTime(120, now);
-      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(2200, now + hitPoint);
-      outDeck.nodes.gain.gain.setValueAtTime(0.001, now);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-          inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
-          if (plan.fx.subBoom) this.triggerSubBoom(0.7);
-        }, hitPoint * 1000)
-      );
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, hitCtx);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(1, hitCtx);
+      if (plan.fx.subBoom) this.triggerSubBoom(0.8, hitPoint);
       this.setBanner(`Slip Roll 1/4→1/32 → ${toTrack.title}`);
     } else if (tech === 'fakeout_drop') {
-      // Dramatic build -> dead silence blackout -> massive drop slam
-      const blackoutStart = now + rawDur * 0.52;
+      const blackoutStart = now + rawDur * 0.48;
       outDeck.nodes.filter.type = 'highpass';
-      outDeck.nodes.filter.frequency.setValueAtTime(110, now);
-      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(3400, blackoutStart);
+      outDeck.nodes.filter.frequency.setValueAtTime(100, now);
+      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(3600, blackoutStart);
       outDeck.nodes.gain.gain.setValueAtTime(1, now);
-      outDeck.nodes.gain.gain.setValueAtTime(0.001, blackoutStart);
-      outDeck.nodes.reverbSend.gain.setValueAtTime(0.6, blackoutStart - 0.15);
-      outDeck.nodes.reverbSend.gain.exponentialRampToValueAtTime(0.001, blackoutStart + 0.4);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-          inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
-          this.triggerSubBoom(0.95);
-        }, hitPoint * 1000)
-      );
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, blackoutStart);
+      outDeck.nodes.reverbSend.gain.setValueAtTime(0.55, blackoutStart - 0.14);
+      outDeck.nodes.reverbSend.gain.exponentialRampToValueAtTime(0.0001, blackoutStart + 0.32);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, hitCtx);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(1, hitCtx);
+      this.triggerSubBoom(1.0, hitPoint);
       this.setBanner(`Fake-Out Silence Drop → ${toTrack.title}`);
     } else if (tech === 'drop_swap') {
       outDeck.nodes.filter.type = 'highpass';
-      outDeck.nodes.filter.frequency.setValueAtTime(80, now);
-      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(2800, now + hitPoint);
+      outDeck.nodes.filter.frequency.setValueAtTime(90, now);
+      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(2800, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(1, now);
-      outDeck.nodes.gain.gain.setValueAtTime(0.001, now + hitPoint);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-          inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
-          if (plan.fx.subBoom) this.triggerSubBoom(0.8);
-        }, hitPoint * 1000)
-      );
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, hitCtx);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(1, hitCtx);
+      if (plan.fx.subBoom) this.triggerSubBoom(0.88, hitPoint);
       this.setBanner(`Drop Swap → ${toTrack.title}`);
     } else if (tech === 'spiral_riser') {
       this.delayFeedback!.gain.setValueAtTime(0.76, now);
       this.delayNode!.delayTime.setValueAtTime(beatSec * 0.5, now);
-      this.delayNode!.delayTime.exponentialRampToValueAtTime(Math.max(0.08, beatSec * 0.18), now + hitPoint);
-      outDeck.nodes.delaySend.gain.setValueAtTime(0.2, now);
-      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.95, now + hitPoint * 0.85);
-      outDeck.nodes.delaySend.gain.setValueAtTime(0.001, now + hitPoint);
+      this.delayNode!.delayTime.exponentialRampToValueAtTime(Math.max(0.075, beatSec * 0.16), hitCtx);
+      outDeck.nodes.delaySend.gain.setValueAtTime(0.24, now);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.95, hitCtx - 0.08);
+      outDeck.nodes.delaySend.gain.setValueAtTime(0.0001, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(1, now);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.001, now + hitPoint);
-      this.triggerNoiseRiser(hitPoint, 0.3);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-          inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
-          if (plan.fx.subBoom) this.triggerSubBoom(0.75);
-        }, hitPoint * 1000)
-      );
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      this.triggerNoiseRiser(hitPoint, 0.34);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, hitCtx);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(1, hitCtx);
+      if (plan.fx.subBoom) this.triggerSubBoom(0.8, hitPoint);
       this.setBanner(`Spiral Riser Combo → ${toTrack.title}`);
     } else if (tech === 'space_drop') {
       outDeck.nodes.filter.type = 'highpass';
       outDeck.nodes.filter.frequency.setValueAtTime(90, now);
-      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(2200, now + rawDur * 0.75);
-      outDeck.nodes.reverbSend.gain.setValueAtTime(0.1, now);
-      outDeck.nodes.reverbSend.gain.linearRampToValueAtTime(0.95, now + rawDur * 0.45);
-      outDeck.nodes.reverbSend.gain.exponentialRampToValueAtTime(0.001, now + rawDur);
+      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(2200, now + rawDur * 0.72);
+      outDeck.nodes.reverbSend.gain.setValueAtTime(0.15, now);
+      outDeck.nodes.reverbSend.gain.linearRampToValueAtTime(0.95, now + rawDur * 0.4);
+      outDeck.nodes.reverbSend.gain.exponentialRampToValueAtTime(0.0001, now + rawDur);
       outDeck.nodes.gain.gain.setValueAtTime(1, now);
-      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.001, now + rawDur * 0.75);
-      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-      inDeck.nodes.gain.gain.setValueAtTime(0.001, now);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(1, now + rawDur * 0.65);
+      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.0001, now + rawDur * 0.72);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, now + rawDur * 0.25);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now + rawDur * 0.25);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(1, now + rawDur * 0.78);
       this.setBanner(`Space Drop Combo → ${toTrack.title}`);
     } else if (tech === 'dub_brake' || tech === 'vinyl_brake') {
       if (tech === 'dub_brake') {
         this.delayFeedback!.gain.setValueAtTime(0.7, now);
-        outDeck.nodes.delaySend.gain.setValueAtTime(0.85, now);
-        outDeck.nodes.delaySend.gain.exponentialRampToValueAtTime(0.001, now + rawDur);
+        outDeck.nodes.delaySend.gain.setValueAtTime(0.88, now);
+        outDeck.nodes.delaySend.gain.exponentialRampToValueAtTime(0.0001, now + rawDur);
       }
       if (outDeck.source) {
+        outDeck.source.playbackRate.cancelScheduledValues(now);
         outDeck.source.playbackRate.setValueAtTime(1, now);
-        outDeck.source.playbackRate.exponentialRampToValueAtTime(0.05, now + hitPoint);
+        outDeck.source.playbackRate.exponentialRampToValueAtTime(0.05, hitCtx);
       }
       outDeck.nodes.filter.type = 'lowpass';
       outDeck.nodes.filter.frequency.setValueAtTime(16000, now);
-      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(260, now + hitPoint);
+      outDeck.nodes.filter.frequency.exponentialRampToValueAtTime(240, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(1, now);
-      outDeck.nodes.gain.gain.setValueAtTime(0.001, now + hitPoint);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-          inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
-          if (plan.fx.subBoom) this.triggerSubBoom(0.75);
-        }, hitPoint * 1000)
-      );
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, hitCtx);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(1, hitCtx);
+      if (plan.fx.subBoom) this.triggerSubBoom(0.82, hitPoint);
       this.setBanner(`${tech === 'dub_brake' ? 'Dub Echo Brake' : 'Vinyl Brake'} → ${toTrack.title}`);
     } else if (tech === 'echo_out') {
       this.delayFeedback!.gain.setValueAtTime(0.68, now);
-      outDeck.nodes.delaySend.gain.setValueAtTime(0.92, now);
-      outDeck.nodes.delaySend.gain.exponentialRampToValueAtTime(0.001, now + rawDur);
+      outDeck.nodes.delaySend.gain.setValueAtTime(0.95, now);
+      outDeck.nodes.delaySend.gain.exponentialRampToValueAtTime(0.0001, now + rawDur);
       outDeck.nodes.gain.gain.setValueAtTime(1, now);
-      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.001, now + rawDur * 0.35);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-          inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
-        }, rawDur * 0.42 * 1000)
-      );
+      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.0001, now + rawDur * 0.28);
+      const dropAt = now + rawDur * 0.42;
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, dropAt);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.setValueAtTime(1, dropAt);
       this.setBanner(`Echo-Out Reset → ${toTrack.title}`);
     } else if (tech === 'double_drop') {
-      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, Math.min(1.06, Math.max(0.94, plan.bpmRatio)), false);
-      inDeck.nodes.low.gain.setValueAtTime(-18, now);
-      inDeck.nodes.gain.gain.setValueAtTime(0.001, now);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(0.92, now + rawDur * 0.25);
-      outDeck.nodes.mid.gain.setValueAtTime(-3, now);
-      // Swap sub bass cleanly midway while both drops rock
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, syncRate, false, 4, now);
+      inDeck.nodes.low.gain.setValueAtTime(-24, now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(0.92, now + rawDur * 0.22);
+      outDeck.nodes.mid.gain.setValueAtTime(-4, now);
       outDeck.nodes.low.gain.setValueAtTime(0, now + rawDur * 0.48);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-22, now + rawDur * 0.52);
-      inDeck.nodes.low.gain.setValueAtTime(-18, now + rawDur * 0.48);
+      outDeck.nodes.low.gain.linearRampToValueAtTime(-24, now + rawDur * 0.52);
+      inDeck.nodes.low.gain.setValueAtTime(-24, now + rawDur * 0.48);
       inDeck.nodes.low.gain.linearRampToValueAtTime(0, now + rawDur * 0.52);
-      outDeck.nodes.gain.gain.setValueAtTime(0.92, now + rawDur * 0.65);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.001, now + rawDur);
+      outDeck.nodes.gain.gain.setValueAtTime(0.92, now + rawDur * 0.62);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, now + rawDur);
+      inDeck.nodes.gain.gain.setValueAtTime(0.92, now + rawDur * 0.62);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(1, now + rawDur);
-      if (inDeck.source) {
-        inDeck.source.playbackRate.setValueAtTime(Math.min(1.06, Math.max(0.94, plan.bpmRatio)), now + rawDur * 0.6);
+      if (inDeck.source && syncRate !== 1) {
+        inDeck.source.playbackRate.setValueAtTime(syncRate, now + rawDur * 0.68);
         inDeck.source.playbackRate.linearRampToValueAtTime(1, now + rawDur);
       }
-      this.triggerSubBoom(0.75);
-      this.setBanner(`Double-Drop Mashup → ${toTrack.title}`);
+      this.triggerSubBoom(0.75, 0);
+      this.setBanner(`Double-Drop Mashup (${syncRate !== 1 ? 'BPM synced' : 'locked'}) → ${toTrack.title}`);
     } else if (tech === 'bass_swap') {
-      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-      inDeck.nodes.low.gain.setValueAtTime(-24, now);
-      inDeck.nodes.gain.gain.setValueAtTime(0.001, now);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(1, now + rawDur * 0.48);
-      // Instantaneous Bass Swap on beat 1 midpoint
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, syncRate, false, 4, now);
+      inDeck.nodes.low.gain.setValueAtTime(-26, now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(1, now + rawDur * 0.46);
       outDeck.nodes.low.gain.setValueAtTime(0, now + rawDur * 0.49);
       outDeck.nodes.low.gain.setValueAtTime(-26, now + rawDur * 0.5);
-      inDeck.nodes.low.gain.setValueAtTime(-24, now + rawDur * 0.49);
+      inDeck.nodes.low.gain.setValueAtTime(-26, now + rawDur * 0.49);
       inDeck.nodes.low.gain.setValueAtTime(0, now + rawDur * 0.5);
       outDeck.nodes.gain.gain.setValueAtTime(1, now + rawDur * 0.5);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.001, now + rawDur);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, now + rawDur);
+      if (inDeck.source && syncRate !== 1) {
+        inDeck.source.playbackRate.setValueAtTime(syncRate, now + rawDur * 0.72);
+        inDeck.source.playbackRate.linearRampToValueAtTime(1, now + rawDur);
+      }
       this.setBanner(`Bass Swap Blend → ${toTrack.title}`);
     } else {
       // harmonic_fade / loop_bridge
       if (tech === 'loop_bridge') {
-        this.startDeckPlayback(outDeck, outDeck.buffer, fromTrack, outPos, 1, true, 4);
+        const loopAt = outPos < 4 ? fromTrack.dropSec : outPos;
+        this.startDeckPlayback(outDeck, outDeck.buffer, fromTrack, loopAt, 1, true, 4, now);
       }
-      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false);
-      inDeck.nodes.gain.gain.setValueAtTime(0.001, now);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, syncRate, false, 4, now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(1, now + rawDur);
       outDeck.nodes.gain.gain.setValueAtTime(1, now);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.001, now + rawDur);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, now + rawDur);
+      if (inDeck.source && syncRate !== 1) {
+        inDeck.source.playbackRate.setValueAtTime(syncRate, now + rawDur * 0.7);
+        inDeck.source.playbackRate.linearRampToValueAtTime(1, now + rawDur);
+      }
       this.setBanner(`${TECHNIQUES[tech].label} → ${toTrack.title}`);
     }
 
@@ -1384,14 +1414,17 @@ export class DjAudioEngine {
       outDeck.role = 'idle';
       outDeck.isLooping = false;
 
-      if (inDeck.source) {
-        inDeck.source.playbackRate.setValueAtTime(1, this.ctx!.currentTime);
+      if (inDeck.source && this.ctx) {
+        inDeck.source.playbackRate.cancelScheduledValues(this.ctx.currentTime);
+        inDeck.source.playbackRate.setValueAtTime(1, this.ctx.currentTime);
       }
       inDeck.playbackRate = 1;
-      inDeck.nodes.low.gain.setValueAtTime(0, this.ctx!.currentTime);
-      inDeck.nodes.mid.gain.setValueAtTime(0, this.ctx!.currentTime);
-      inDeck.nodes.high.gain.setValueAtTime(0, this.ctx!.currentTime);
-      inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx!.currentTime);
+      if (this.ctx) {
+        inDeck.nodes.low.gain.setValueAtTime(0, this.ctx.currentTime);
+        inDeck.nodes.mid.gain.setValueAtTime(0, this.ctx.currentTime);
+        inDeck.nodes.high.gain.setValueAtTime(0, this.ctx.currentTime);
+        inDeck.nodes.gain.gain.setValueAtTime(1, this.ctx.currentTime);
+      }
       inDeck.gainValue = 1;
       inDeck.role = 'playing';
 
@@ -1429,13 +1462,7 @@ export class DjAudioEngine {
     let countdownSec: number | null = null;
     let countdownBars: number | null = null;
     if (active?.track && active.buffer && this.isPlaying && !this.isTransitioning) {
-      const lengthMode = this.callbacks.getLengthMode();
-      const triggerSec =
-        lengthMode === 'quick'
-          ? Math.min(active.track.duration - 6, active.track.dropSec + 18)
-          : lengthMode === 'radio'
-          ? Math.min(active.track.duration - 5, active.track.outroStartSec)
-          : Math.max(active.track.outroStartSec, active.track.duration - 14);
+      const triggerSec = this.getAutoTriggerSec(active.track);
       const rem = Math.max(0, triggerSec - this.getDeckPosition(active));
       countdownSec = rem;
       countdownBars = Math.max(0, Math.ceil(rem / ((60 / active.track.bpm) * 4)));

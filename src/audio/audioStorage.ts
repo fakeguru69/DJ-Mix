@@ -77,7 +77,7 @@ export const DEFAULT_PLAYLISTS: Playlist[] = [
     orderMode: 'ordered',
     mixPersona: 'adaptive',
     wildness: 'showcase',
-    lengthMode: 'radio',
+    lengthMode: 'quick',
     overlapBars: 8,
     fxLayers: { riserRoll: true, subBoom: true, reverseSwell: true },
     transitionOverrides: {
