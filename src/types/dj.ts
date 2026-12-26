@@ -14,7 +14,10 @@ export type TransitionTechnique =
   | 'space_drop'
   | 'dub_brake'
   | 'loop_bridge'
-  | 'harmonic_fade';
+  | 'harmonic_fade'
+  | 'filter_blend'
+  | 'phrase_cut'
+  | 'loop_build';
 
 export type ScratchPattern = 'baby' | 'chirp' | 'flare' | 'crab' | 'stab';
 
@@ -36,7 +39,15 @@ export type OrderMode =
   | 'bpm_climb'
   | 'harmonic';
 
-export type EntryPoint = 'intro' | 'beat1' | 'drop';
+export type EntryPoint = 'auto' | 'intro' | 'beat1' | 'drop';
+
+export type MixBars = 1 | 2 | 4 | 8 | 16 | 32;
+
+/** A one-off choice for the very next mix */
+export interface NextMixPreset {
+  technique: TransitionTechnique | 'auto';
+  bars: MixBars | 'auto';
+}
 
 export interface FxLayers {
   riserRoll: boolean;
@@ -46,7 +57,7 @@ export interface FxLayers {
 
 export interface TransitionRecipe {
   technique: TransitionTechnique;
-  bars: 1 | 2 | 4 | 8 | 16;
+  bars: MixBars;
   scratchPattern?: ScratchPattern;
   entryPoint: EntryPoint;
   fx: FxLayers;
@@ -70,6 +81,13 @@ export interface Track {
   outroStartSec: number;
   waveformPeaks: number[];
   createdAt: number;
+  analysisVersion?: number;
+  gridOffsetSec?: number;
+  phraseBar?: number;
+  barEnergy?: number[];
+  barBass?: number[];
+  barVocal?: number[];
+  gainTrim?: number;
 }
 
 export interface Playlist {
@@ -81,7 +99,8 @@ export interface Playlist {
   mixPersona: MixPersona;
   wildness: WildnessLevel;
   lengthMode: LengthMode;
-  overlapBars: 4 | 8 | 16;
+  /** Length of blended mixes; 'auto' lets the app decide */
+  mixBars?: MixBars | 'auto';
   fxLayers: FxLayers;
   /** Keyed by `${fromTrackId}->${toTrackId}` */
   transitionOverrides: Record<string, TransitionRecipe>;
@@ -92,7 +111,15 @@ export interface TransitionPlan {
   fromTrackId: string;
   toTrackId: string;
   technique: TransitionTechnique;
-  bars: 1 | 2 | 4 | 8 | 16;
+  bars: MixBars;
+  /** Position in the outgoing song where the mix starts */
+  mixOutSec: number;
+  /** Position in the incoming song where it is first heard */
+  mixInSec: number;
+  /** Playback speed applied to the incoming song while both overlap */
+  syncRate: number;
+  /** Adds a riser and bass hit to blends (off in Smooth mode) */
+  punch: boolean;
   scratchPattern: ScratchPattern;
   entryPoint: EntryPoint;
   fx: FxLayers;

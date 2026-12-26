@@ -1,12 +1,20 @@
 /**
- * Client-side audio DSP analyzer for local uploaded audio files.
- * Extracts waveform peaks, BPM (autocorrelation on energy onsets),
- * structural energy cues (cue-in, drop, breakdown, outro), and a rough
- * Camelot musical key estimate—zero cloud uploads, 100% private on-device.
+ * On-device music analysis (nothing is uploaded).
+ *
+ * 1. Onsets: spectral flux of a 11 kHz mono copy.
+ * 2. Tempo and beat grid: the constant tempo + phase whose beat positions
+ *    collect the most onset strength (assumes a steady tempo).
+ * 3. Downbeat: the beat of the bar where bass hits and section changes land.
+ * 4. Phrases: the bar offset (in 8-bar blocks) where the music changes most.
+ * 5. Key: whole-track chroma matched against Krumhansl key profiles.
  */
+
+export const ANALYSIS_VERSION = 2;
 
 const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A']; // C, C#, D...
 const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
+const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 
 export interface AnalyzedAudio {
   duration: number;
@@ -18,6 +26,19 @@ export interface AnalyzedAudio {
   breakdownSec: number;
   outroStartSec: number;
   waveformPeaks: number[];
+  analysisVersion: number;
+  /** Time of the first bar line */
+  gridOffsetSec: number;
+  /** Which bar (0-7) starts an 8-bar phrase */
+  phraseBar: number;
+  /** Loudness of each bar, 0..1 relative to the loudest bars */
+  barEnergy: number[];
+  /** Bass level of each bar, 0..1 */
+  barBass: number[];
+  /** Share of mid-range melody/vocal content in each bar, 0..1 */
+  barVocal: number[];
+  /** Level correction so songs play at a similar loudness */
+  gainTrim: number;
 }
 
 export function extractWaveformPeaks(buffer: AudioBuffer, buckets = 240): number[] {
@@ -44,165 +65,465 @@ export function extractWaveformPeaks(buffer: AudioBuffer, buckets = 240): number
   return peaks.map((p) => Number((p / maxVal).toFixed(3)));
 }
 
-function estimateBpm(buffer: AudioBuffer): number {
-  const sr = buffer.sampleRate;
-  const ch0 = buffer.getChannelData(0);
-  // Analyze up to 45s from the middle of the track for strongest beat presence
-  const startSample = Math.floor(Math.min(buffer.length * 0.2, sr * 15));
-  const maxSamples = Math.min(buffer.length - startSample, sr * 45);
-  if (maxSamples < sr * 4) return 120;
-
-  const hop = Math.floor(sr / 100); // ~100Hz envelope
-  const frameCount = Math.floor(maxSamples / hop);
-  const env = new Float32Array(frameCount);
-
-  for (let f = 0; f < frameCount; f++) {
-    let sum = 0;
-    const base = startSample + f * hop;
-    for (let i = 0; i < hop; i += 4) {
-      const s = ch0[base + i] || 0;
-      sum += s * s;
-    }
-    env[f] = Math.sqrt(sum / (hop / 4));
-  }
-
-  // Onset strength (positive half-wave rectified delta)
-  const onset = new Float32Array(frameCount);
-  for (let f = 1; f < frameCount; f++) {
-    const diff = env[f] - env[f - 1];
-    onset[f] = diff > 0 ? diff : 0;
-  }
-
-  // Autocorrelate across lags corresponding to 75..158 BPM
-  const fps = sr / hop;
-  let bestLag = Math.round((60 / 120) * fps);
-  let bestScore = -1;
-
-  for (let bpm = 76; bpm <= 158; bpm += 1) {
-    const lag = Math.round((60 / bpm) * fps);
-    if (lag >= frameCount) continue;
-    let score = 0;
-    for (let i = 0; i < frameCount - lag; i++) {
-      score += onset[i] * onset[i + lag];
-    }
-    // Slight preference prior toward common dance/hip-hop range (90–140)
-    const prior = bpm >= 90 && bpm <= 140 ? 1.06 : 0.96;
-    if (score * prior > bestScore) {
-      bestScore = score * prior;
-      bestLag = lag;
+/** In-place radix-2 FFT */
+function fft(re: Float32Array, im: Float32Array): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      let t = re[i]; re[i] = re[j]; re[j] = t;
+      t = im[i]; im[i] = im[j]; im[j] = t;
     }
   }
-
-  let estimated = Math.round((60 * fps) / bestLag);
-  while (estimated < 76) estimated *= 2;
-  while (estimated > 160) estimated = Math.round(estimated / 2);
-  return estimated;
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (-2 * Math.PI) / len;
+    const wr = Math.cos(ang);
+    const wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1;
+      let ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k;
+        const b = a + len / 2;
+        const vr = re[b] * cr - im[b] * ci;
+        const vi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - vr;
+        im[b] = im[a] - vi;
+        re[a] += vr;
+        im[a] += vi;
+        const next = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr;
+        cr = next;
+      }
+    }
+  }
 }
 
-function estimateKey(buffer: AudioBuffer): string {
-  // Lightweight Goertzel chroma energy scan on a 6s slice from track center
-  const sr = buffer.sampleRate;
-  const ch = buffer.getChannelData(0);
-  const start = Math.floor(buffer.length * 0.35);
-  const sliceLen = Math.min(ch.length - start, Math.floor(sr * 1.5));
-  if (sliceLen < 1024) return '8A';
+function toMono(buffer: AudioBuffer): { data: Float32Array; rate: number } {
+  const factor = Math.max(1, Math.round(buffer.sampleRate / 11025));
+  const ch0 = buffer.getChannelData(0);
+  const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : ch0;
+  const out = new Float32Array(Math.floor(ch0.length / factor));
+  for (let i = 0; i < out.length; i++) {
+    let s = 0;
+    for (let k = 0; k < factor; k++) s += ch0[i * factor + k] + ch1[i * factor + k];
+    out[i] = s / (2 * factor);
+  }
+  return { data: out, rate: buffer.sampleRate / factor };
+}
 
-  const chroma = new Float32Array(12);
-  // Check octaves 3 & 4
-  for (let pc = 0; pc < 12; pc++) {
-    let energy = 0;
-    for (const octave of [3, 4]) {
-      const midi = 12 * (octave + 1) + pc;
-      const freq = 440 * Math.pow(2, (midi - 69) / 12);
-      const omega = (2 * Math.PI * freq) / sr;
-      const coeff = 2 * Math.cos(omega);
-      let s1 = 0;
-      let s2 = 0;
-      const N = Math.min(sliceLen, 8192);
-      for (let i = 0; i < N; i++) {
-        const s0 = ch[start + i] + coeff * s1 - s2;
-        s2 = s1;
-        s1 = s0;
+interface Frames {
+  fps: number;
+  onset: Float32Array;
+  lowOnset: Float32Array;
+  energy: Float32Array;
+  low: Float32Array;
+  mid: Float32Array;
+  chroma: Float64Array;
+  /** Per-frame pitch content, 12 values per frame */
+  notes: Float32Array;
+  /** Seconds from a frame's start index to the time it describes */
+  lag: number;
+}
+
+function computeFrames(mono: Float32Array, rate: number): Frames {
+  const size = 1024;
+  const hop = 128;
+  const count = Math.max(1, Math.floor((mono.length - size) / hop));
+  const onset = new Float32Array(count);
+  const lowOnset = new Float32Array(count);
+  const energy = new Float32Array(count);
+  const low = new Float32Array(count);
+  const mid = new Float32Array(count);
+  const chroma = new Float64Array(12);
+  const notes = new Float32Array(count * 12);
+  const window = new Float32Array(size);
+  for (let i = 0; i < size; i++) window[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (size - 1));
+
+  const hzPerBin = rate / size;
+  const lowTop = Math.ceil(180 / hzPerBin);
+  const midFrom = Math.floor(300 / hzPerBin);
+  const midTo = Math.ceil(3000 / hzPerBin);
+  let prev = new Float32Array(size / 2);
+  let cur = new Float32Array(size / 2);
+  const re = new Float32Array(size);
+  const im = new Float32Array(size);
+
+  for (let f = 0; f < count; f++) {
+    const base = f * hop;
+    let sq = 0;
+    for (let i = 0; i < size; i++) {
+      const s = mono[base + i] || 0;
+      sq += s * s;
+      re[i] = s * window[i];
+      im[i] = 0;
+    }
+    fft(re, im);
+    let flux = 0;
+    let lowFlux = 0;
+    let lowSum = 0;
+    let midSum = 0;
+    for (let k = 1; k < size / 2; k++) {
+      const mag = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+      cur[k] = Math.log1p(mag * 4);
+      const diff = cur[k] - prev[k];
+      if (diff > 0) {
+        flux += diff;
+        if (k <= lowTop) lowFlux += diff;
       }
-      energy += s1 * s1 + s2 * s2 - coeff * s1 * s2;
+      if (k <= lowTop) lowSum += mag * mag;
+      if (k >= midFrom && k <= midTo) midSum += mag * mag;
+      const hz = k * hzPerBin;
+      // chroma: only spectral peaks between A2 and C7 (avoids kick/noise smear)
+      if (f % 2 === 0 && hz >= 110 && hz <= 2100) {
+        const l = Math.hypot(re[k - 1], im[k - 1]);
+        const r = Math.hypot(re[k + 1], im[k + 1]);
+        if (mag > l && mag >= r) {
+          const a = Math.log(l + 1e-9);
+          const b = Math.log(mag + 1e-9);
+          const c = Math.log(r + 1e-9);
+          const shift = Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / (a - 2 * b + c || 1)));
+          const midi = 69 + 12 * Math.log2(((k + shift) * hzPerBin) / 440);
+          const pc = ((Math.round(midi) % 12) + 12) % 12;
+          chroma[pc] += Math.sqrt(mag);
+          notes[f * 12 + pc] += Math.sqrt(mag);
+        }
+      }
     }
-    chroma[pc] = Math.max(0, energy);
+    onset[f] = f === 0 ? 0 : flux;
+    lowOnset[f] = f === 0 ? 0 : lowFlux;
+    energy[f] = Math.sqrt(sq / size);
+    low[f] = Math.sqrt(lowSum) / size;
+    mid[f] = Math.sqrt(midSum) / size;
+    const t = prev;
+    prev = cur;
+    cur = t;
+  }
+  return { fps: rate / hop, onset, lowOnset, energy, low, mid, chroma, notes, lag: (size * 0.75) / rate };
+}
+
+function sampleAt(arr: Float32Array, idx: number): number {
+  const i = Math.floor(idx);
+  if (i < 0 || i >= arr.length - 1) return 0;
+  return arr[i] + (arr[i + 1] - arr[i]) * (idx - i);
+}
+
+/** Best phase (in frames) and mean onset strength for one beat period */
+function combScore(onset: Float32Array, period: number): { score: number; phase: number } {
+  let best = -1;
+  let phase = 0;
+  for (let p = 0; p < period; p += 1) {
+    let sum = 0;
+    let n = 0;
+    for (let x = p; x < onset.length - 1; x += period) {
+      sum += sampleAt(onset, x);
+      n++;
+    }
+    const s = n ? sum / n : 0;
+    if (s > best) {
+      best = s;
+      phase = p;
+    }
+  }
+  return { score: best, phase };
+}
+
+function findBeatGrid(frames: Frames): { bpm: number; phaseSec: number } {
+  const { fps, onset } = frames;
+  if (onset.length < fps * 8) return { bpm: 120, phaseSec: 0 };
+
+  // Remove the slow-moving floor so only real hits remain
+  const clean = new Float32Array(onset.length);
+  const half = Math.round(fps * 0.25);
+  let run = 0;
+  for (let i = 0; i < Math.min(half, onset.length); i++) run += onset[i];
+  for (let i = 0; i < onset.length; i++) {
+    if (i + half < onset.length) run += onset[i + half];
+    if (i - half - 1 >= 0) run -= onset[i - half - 1];
+    const mean = run / (half * 2 + 1);
+    clean[i] = Math.max(0, onset[i] + frames.lowOnset[i] - mean);
   }
 
-  let bestPc = 9; // default A
-  let bestVal = -1;
-  let minorBias = 0;
-  for (let pc = 0; pc < 12; pc++) {
-    const minScore = chroma[pc] + 0.65 * chroma[(pc + 3) % 12] + 0.85 * chroma[(pc + 7) % 12];
-    const majScore = chroma[pc] + 0.65 * chroma[(pc + 4) % 12] + 0.85 * chroma[(pc + 7) % 12];
-    if (minScore > bestVal) {
-      bestVal = minScore;
-      bestPc = pc;
-      minorBias = 1;
+  // Coarse tempo by autocorrelation
+  const candidates: { bpm: number; score: number }[] = [];
+  const ac = (lag: number) => {
+    let s = 0;
+    for (let i = 0; i + lag < clean.length - 1; i++) s += clean[i] * sampleAt(clean, i + lag);
+    return s / (clean.length - lag);
+  };
+  for (let bpm = 72; bpm <= 180; bpm += 0.5) {
+    const lag = (60 / bpm) * fps;
+    // A true beat also repeats after 2 and 4 beats
+    const score = ac(lag) + 0.6 * ac(lag * 2) + 0.4 * ac(lag * 4);
+    // Mild preference for common dance/hip-hop tempos
+    const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 122) / 0.7, 2));
+    candidates.push({ bpm, score: score * prior });
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  const coarse = candidates[0].bpm;
+
+  // Fine tempo + phase over the whole track
+  let bestBpm = coarse;
+  let bestScore = -1;
+  let bestPhase = 0;
+  for (let bpm = coarse - 1; bpm <= coarse + 1; bpm += 0.02) {
+    const { score, phase } = combScore(clean, (60 / bpm) * fps);
+    if (score > bestScore) {
+      bestScore = score;
+      bestBpm = bpm;
+      bestPhase = phase;
     }
-    if (majScore > bestVal) {
-      bestVal = majScore;
-      bestPc = pc;
-      minorBias = 0;
+  }
+  // Produced music is nearly always a whole-number tempo
+  const whole = Math.round(bestBpm);
+  if (Math.abs(bestBpm - whole) < 0.08) {
+    const r = combScore(clean, (60 / whole) * fps);
+    if (r.score >= bestScore * 0.97) {
+      bestBpm = whole;
+      bestPhase = r.phase;
     }
   }
 
-  return minorBias ? CAMELOT_MINOR[bestPc] : CAMELOT_MAJOR[bestPc];
+  const beat = 60 / bestBpm;
+  // Off-beat hats and bass can out-shout the beat; the kick (a sudden jump in
+  // low-end level) decides between the on-beat and the off-beat.
+  const kick = new Float32Array(frames.low.length);
+  for (let i = 3; i < kick.length; i++) kick[i] = Math.max(0, frames.low[i] - frames.low[i - 3]);
+  const period = beat * fps;
+  const at = (phase: number) => {
+    let sum = 0;
+    for (let x = phase; x < kick.length - 4; x += period) {
+      let peak = 0;
+      for (let d = -3; d <= 3; d++) peak = Math.max(peak, sampleAt(kick, x + d));
+      sum += peak;
+    }
+    return sum;
+  };
+  if (at(bestPhase + period / 2) > at(bestPhase) * 1.15) bestPhase += period / 2;
+  let phaseSec = bestPhase / fps + frames.lag;
+  phaseSec = ((phaseSec % beat) + beat) % beat;
+  if (beat - phaseSec < 0.05) phaseSec = 0;
+  return { bpm: Number(bestBpm.toFixed(2)), phaseSec };
+}
+
+function meanBetween(arr: Float32Array, fps: number, from: number, to: number): number {
+  const a = Math.max(0, Math.floor(from * fps));
+  const b = Math.min(arr.length, Math.ceil(to * fps));
+  let s = 0;
+  for (let i = a; i < b; i++) s += arr[i];
+  return b > a ? s / (b - a) : 0;
+}
+
+/** Pick the downbeat among the 4 beats of a bar */
+function findDownbeat(frames: Frames, phaseSec: number, beat: number, duration: number): number {
+  const beats: { e: number; low: number; kick: number }[] = [];
+  for (let t = phaseSec; t < duration - beat; t += beat) {
+    let kick = 0;
+    const c = Math.round((t - frames.lag) * frames.fps);
+    for (let i = c - 3; i <= c + 3; i++) kick = Math.max(kick, frames.lowOnset[i] || 0);
+    beats.push({
+      e: meanBetween(frames.energy, frames.fps, t, t + beat),
+      low: meanBetween(frames.low, frames.fps, t, t + beat),
+      kick,
+    });
+  }
+  // Chords and bass notes usually change on the first beat of a bar
+  const noteWindow = (from: number) => {
+    const v = new Array(12).fill(0);
+    const a = Math.max(0, Math.floor((phaseSec + from * beat) * frames.fps));
+    const b = Math.min(frames.onset.length, Math.floor((phaseSec + (from + 2) * beat) * frames.fps));
+    for (let f = a; f < b; f++) for (let p = 0; p < 12; p++) v[p] += frames.notes[f * 12 + p];
+    const len = Math.hypot(...v) || 1;
+    return v.map((x) => x / len);
+  };
+  const scores = [0, 0, 0, 0];
+  const harmony = [0, 0, 0, 0];
+  for (let i = 2; i < beats.length - 2; i++) {
+    const a = noteWindow(i - 2);
+    const b = noteWindow(i);
+    harmony[i % 4] += 1 - a.reduce((sum, x, p) => sum + x * b[p], 0);
+  }
+  const maxE = Math.max(1e-6, ...beats.map((b) => b.e));
+  const maxLow = Math.max(1e-6, ...beats.map((b) => b.low));
+  const maxKick = Math.max(1e-6, ...beats.map((b) => b.kick));
+  const avg = (from: number, key: 'e' | 'low') => {
+    let s = 0;
+    for (let i = from; i < from + 4; i++) s += beats[i]?.[key] ?? 0;
+    return s / 4;
+  };
+  for (let i = 4; i < beats.length - 4; i++) {
+    // Sections change on bar lines, so a jump here is strong evidence
+    const change =
+      Math.abs(avg(i, 'e') - avg(i - 4, 'e')) / maxE + Math.abs(avg(i, 'low') - avg(i - 4, 'low')) / maxLow;
+    scores[i % 4] += change * change * 3 + 0.15 * (beats[i].kick / maxKick) + 0.1 * (beats[i].low / maxLow);
+  }
+  const maxScore = Math.max(1e-6, ...scores);
+  const maxHarmony = Math.max(1e-6, ...harmony);
+  for (let k = 0; k < 4; k++) scores[k] = scores[k] / maxScore + 1.2 * (harmony[k] / maxHarmony);
+  let best = 0;
+  for (let k = 1; k < 4; k++) if (scores[k] > scores[best]) best = k;
+  // Keep beat 1 unless another beat is clearly stronger
+  if (best !== 0 && scores[best] < scores[0] * 1.08) best = 0;
+  return phaseSec + best * beat;
+}
+
+function findPhraseBar(barEnergy: number[], barBass: number[], barVocal: number[]): number {
+  const scores = new Array(8).fill(0);
+  for (let i = 1; i < barEnergy.length; i++) {
+    const d =
+      Math.abs(barEnergy[i] - barEnergy[i - 1]) +
+      Math.abs(barBass[i] - barBass[i - 1]) +
+      0.5 * Math.abs(barVocal[i] - barVocal[i - 1]);
+    scores[i % 8] += d * d;
+  }
+  let best = 0;
+  for (let k = 1; k < 8; k++) if (scores[k] > scores[best] * 1.05) best = k;
+  return best;
+}
+
+function estimateKey(chroma: Float64Array): string {
+  const mean = (a: ArrayLike<number>) => Array.from(a).reduce((s, v) => s + v, 0) / a.length;
+  const correlate = (profile: number[], root: number) => {
+    const mx = mean(chroma);
+    const my = mean(profile);
+    let num = 0;
+    let dx = 0;
+    let dy = 0;
+    for (let i = 0; i < 12; i++) {
+      const x = chroma[(i + root) % 12] - mx;
+      const y = profile[i] - my;
+      num += x * y;
+      dx += x * x;
+      dy += y * y;
+    }
+    return num / (Math.sqrt(dx * dy) || 1);
+  };
+  let best = -2;
+  let key = '8A';
+  for (let root = 0; root < 12; root++) {
+    const min = correlate(MINOR_PROFILE, root);
+    const maj = correlate(MAJOR_PROFILE, root);
+    if (min > best) {
+      best = min;
+      key = CAMELOT_MINOR[root];
+    }
+    if (maj > best) {
+      best = maj;
+      key = CAMELOT_MAJOR[root];
+    }
+  }
+  return key;
+}
+
+function percentile(values: number[], p: number): number {
+  if (!values.length) return 0;
+  const s = [...values].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(p * s.length))];
 }
 
 export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
   const duration = buffer.duration;
-  const peaks = extractWaveformPeaks(buffer, 240);
-  const bpm = estimateBpm(buffer);
-  const musicalKey = estimateKey(buffer);
+  const { data, rate } = toMono(buffer);
+  const frames = computeFrames(data, rate);
+  const { bpm, phaseSec } = findBeatGrid(frames);
+  const beat = 60 / bpm;
+  const bar = beat * 4;
+  const gridOffsetSec = findDownbeat(frames, phaseSec, beat, duration) % bar;
 
-  // Cue-in: first peak > 0.14
-  let cueInIdx = peaks.findIndex((p) => p > 0.14);
-  if (cueInIdx < 0) cueInIdx = 0;
-  const cueInSec = (cueInIdx / peaks.length) * duration;
+  const rawE: number[] = [];
+  const rawLow: number[] = [];
+  const rawVocal: number[] = [];
+  for (let t = gridOffsetSec; t + bar * 0.5 < duration; t += bar) {
+    const e = meanBetween(frames.energy, frames.fps, t, t + bar);
+    const low = meanBetween(frames.low, frames.fps, t, t + bar);
+    const mid = meanBetween(frames.mid, frames.fps, t, t + bar);
+    rawE.push(e);
+    rawLow.push(low);
+    rawVocal.push(mid / (mid + low + 1e-9));
+  }
+  const refE = percentile(rawE, 0.95) || 1;
+  const refLow = percentile(rawLow, 0.95) || 1;
+  const norm = (v: number, ref: number) => Number(Math.min(1, v / ref).toFixed(3));
+  const barEnergy = rawE.map((v) => norm(v, refE));
+  const barBass = rawLow.map((v) => norm(v, refLow));
+  const barVocal = rawVocal.map((v) => Number(v.toFixed(3)));
+  const phraseBar = findPhraseBar(barEnergy, barBass, barVocal);
 
-  // Overall energy score from upper-half peaks
-  const avgEnergy = peaks.reduce((acc, p) => acc + p, 0) / peaks.length;
-  const energyScore = Number(Math.min(0.99, Math.max(0.28, avgEnergy * 1.18)).toFixed(2));
+  const n = barEnergy.length;
+  const barTime = (i: number) => Math.min(duration, gridOffsetSec + i * bar);
+  const avg = (from: number, len: number) => {
+    let s = 0;
+    let c = 0;
+    for (let i = Math.max(0, from); i < Math.min(n, from + len); i++) {
+      s += barEnergy[i] * 0.6 + barBass[i] * 0.4;
+      c++;
+    }
+    return c ? s / c : 0;
+  };
 
-  // Find strongest energy jump in first 45% for Drop
-  let bestDropIdx = Math.floor(peaks.length * 0.22);
-  let bestJump = -1;
-  for (let i = Math.floor(peaks.length * 0.08); i < Math.floor(peaks.length * 0.48); i++) {
-    const before = (peaks[i - 3] + peaks[i - 2] + peaks[i - 1]) / 3;
-    const after = (peaks[i] + peaks[i + 1] + peaks[i + 2] + peaks[i + 3]) / 4;
-    const jump = after - before * 0.65;
-    if (jump > bestJump) {
-      bestJump = jump;
-      bestDropIdx = i;
+  // Cue-in: first bar that is audible
+  let cueBar = barEnergy.findIndex((e) => e > 0.12);
+  if (cueBar < 0) cueBar = 0;
+
+  // Phrase boundaries after the cue-in
+  const bounds: number[] = [];
+  for (let i = phraseBar; i < n; i += 8) if (i > cueBar) bounds.push(i);
+
+  // Drop: biggest lift on a phrase boundary in the first 60%
+  let dropBar = bounds[0] ?? cueBar;
+  let bestLift = -9;
+  for (const i of bounds) {
+    if (i > n * 0.6) break;
+    const lift = avg(i, 8) - avg(i - 8, 8) + 0.35 * avg(i, 8) - (i / n) * 0.15;
+    if (lift > bestLift) {
+      bestLift = lift;
+      dropBar = i;
     }
   }
-  const dropSec = Math.max(cueInSec + 4, (bestDropIdx / peaks.length) * duration);
 
-  // Breakdown: lowest energy pocket between 48% and 78%
-  let breakIdx = Math.floor(peaks.length * 0.6);
-  let minVal = 999;
-  for (let i = Math.floor(peaks.length * 0.48); i < Math.floor(peaks.length * 0.78); i++) {
-    const local = (peaks[i - 1] + peaks[i] + peaks[i + 1]) / 3;
-    if (local < minVal) {
-      minVal = local;
-      breakIdx = i;
+  // Breakdown: quietest phrase after the drop
+  let breakBar = Math.floor(n * 0.6);
+  let quiet = 9;
+  for (const i of bounds) {
+    if (i <= dropBar || i + 8 > n * 0.85) continue;
+    if (avg(i, 8) < quiet) {
+      quiet = avg(i, 8);
+      breakBar = i;
     }
   }
-  const breakdownSec = (breakIdx / peaks.length) * duration;
 
-  // Outro: 18–22% from end or where sustained energy drops
-  const outroStartSec = Math.max(dropSec + 8, duration * 0.78);
+  // Outro: last big fall in energy on a phrase boundary, else last 16 bars
+  let outroBar = 0;
+  for (const i of bounds) {
+    if (i >= n * 0.6 && i <= n - 4 && avg(i, 8) < avg(i - 8, 8) * 0.85) outroBar = i;
+  }
+  if (!outroBar) outroBar = [...bounds].reverse().find((i) => i <= n - 12) ?? Math.floor(n * 0.8);
+
+  const loud = percentile(rawE, 0.75);
+  const gainTrim = Number(Math.max(0.6, Math.min(1.5, 0.2 / (loud || 0.2))).toFixed(2));
+  const bassShare = barBass.reduce((s, v) => s + v, 0) / (n || 1);
+  const energyScore = Number(
+    Math.max(0.1, Math.min(0.99, loud * 1.8 + bassShare * 0.2 + (bpm - 70) / 400)).toFixed(2)
+  );
 
   return {
     duration,
     bpm,
-    musicalKey,
+    musicalKey: estimateKey(frames.chroma),
     energyScore,
-    cueInSec,
-    dropSec,
-    breakdownSec,
-    outroStartSec,
-    waveformPeaks: peaks,
+    cueInSec: barTime(cueBar),
+    dropSec: barTime(dropBar),
+    breakdownSec: barTime(breakBar),
+    outroStartSec: barTime(outroBar),
+    waveformPeaks: extractWaveformPeaks(buffer, 240),
+    analysisVersion: ANALYSIS_VERSION,
+    gridOffsetSec,
+    phraseBar,
+    barEnergy,
+    barBass,
+    barVocal,
+    gainTrim,
   };
 }

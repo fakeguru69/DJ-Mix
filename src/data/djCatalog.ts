@@ -1,4 +1,5 @@
 import type {
+  MixBars,
   MixPersona,
   OrderMode,
   PlaybookTechnique,
@@ -13,7 +14,7 @@ export interface TechniqueMeta {
   label: string;
   shortLabel: string;
   category: 'Scratch' | 'Drop' | 'FX Combo' | 'Club' | 'Bridge';
-  defaultBars: 1 | 2 | 4 | 8 | 16;
+  defaultBars: MixBars;
   summary: string;
   supportsScratch?: boolean;
   wildnessMin: WildnessLevel;
@@ -116,7 +117,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     label: 'Echo-Out Reset',
     shortLabel: 'Echo-Out',
     category: 'Bridge',
-    defaultBars: 2,
+    defaultBars: 1,
     summary: 'Tempo-synced 3/4-beat feedback delay tail clears big BPM or genre jumps effortlessly.',
     wildnessMin: 'smooth',
   },
@@ -145,6 +146,33 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     category: 'Club',
     defaultBars: 8,
     summary: 'Long melodic equal-power crossfade matched for compatible Camelot keys and chill vibes.',
+    wildnessMin: 'smooth',
+  },
+  filter_blend: {
+    id: 'filter_blend',
+    label: 'Filter Blend',
+    shortLabel: 'Filter',
+    category: 'Club',
+    defaultBars: 8,
+    summary: 'Opens the next song from a filtered sound while the old one thins out upwards.',
+    wildnessMin: 'smooth',
+  },
+  loop_build: {
+    id: 'loop_build',
+    label: 'Loop Build',
+    shortLabel: 'Loop Build',
+    category: 'Drop',
+    defaultBars: 4,
+    summary: 'Loops the current groove shorter and shorter with rising tension, then slams into the next drop.',
+    wildnessMin: 'club',
+  },
+  phrase_cut: {
+    id: 'phrase_cut',
+    label: 'Phrase Cut',
+    shortLabel: 'Cut',
+    category: 'Bridge',
+    defaultBars: 1,
+    summary: 'Clean hard cut on the first beat of a new phrase. No effects.',
     wildnessMin: 'smooth',
   },
 };
@@ -178,7 +206,7 @@ export const ORDER_MODES: { id: OrderMode; label: string; desc: string }[] = [
   { id: 'random', label: 'Random', desc: 'Shuffles upcoming songs cleanly' },
   { id: 'energy_wave', label: 'Energy Wave', desc: 'Warm-up → peak → breather → climax' },
   { id: 'bpm_climb', label: 'BPM Climb', desc: 'Gradually lifts tempo for workouts' },
-  { id: 'harmonic', label: 'Harmonic Flow', desc: 'Maximizes Camelot key compatibility' },
+  { id: 'harmonic', label: 'Best Blend', desc: 'Picks the next song by key, tempo and energy' },
 ];
 
 export const QUICK_MIX_TRIGGERS: { technique: TransitionTechnique; label: string }[] = [
@@ -193,6 +221,12 @@ export const QUICK_MIX_TRIGGERS: { technique: TransitionTechnique; label: string
   { technique: 'spiral_riser', label: 'Spiral FX' },
   { technique: 'space_drop', label: 'Space Drop' },
   { technique: 'double_drop', label: 'Double Drop' },
+  { technique: 'harmonic_fade', label: 'Harmonic' },
+  { technique: 'filter_blend', label: 'Filter Blend' },
+  { technique: 'loop_bridge', label: 'Loop Bridge' },
+  { technique: 'vinyl_brake', label: 'Brake' },
+  { technique: 'phrase_cut', label: 'Cut' },
+  { technique: 'loop_build', label: 'Loop Build' },
 ];
 
 export const DEMO_TRACKS: Track[] = [
@@ -301,7 +335,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'scratch_cut',
     realCraft:
       'DJs push and pull the record on a vocal or kick transient while either keeping the fader open (Baby) or slicing tight rising envelopes (Chirp/Stab).',
-    autoBehavior: 'Fires a tempo-locked 2-bar scratch teaser on incoming beats in Club & Turntablist modes.',
+    autoBehavior: 'Fires a tempo-locked 2-bar scratch teaser in Turntablist, Open Format and Showcase modes.',
     semiAutoControl: 'Tap Scratch in the Mix Now bar or drag the thumb-scrub virtual platter live.',
     bestFor: 'Hip-Hop, Open Format, hype transitions',
   },
@@ -356,7 +390,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'double_drop',
     realCraft:
       'Stacks two tracks so both drops land on the exact same millisecond, carving competing bass frequencies so it hits clean.',
-    autoBehavior: 'Unlocked automatically in Showcase mode when BPM delta ≤ 5% and keys match.',
+    autoBehavior: 'Used automatically in Showcase mode when tempos are within 3% and keys match.',
     semiAutoControl: 'Trigger Double Drop directly from the Mix Now bar or pin it to a track pair.',
     bestFor: 'Drum & Bass, Tech House, peak energy',
   },
@@ -411,7 +445,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'echo_out',
     realCraft:
       'The open-format lifeline: cuts Track A cleanly with a 3/4-beat echo tail so Track B drops at a totally different tempo with zero warping.',
-    autoBehavior: 'Engages whenever BPM gap exceeds 12% and no 2:1 half-time lock applies.',
+    autoBehavior: 'First choice when tempos differ by more than 8%, including after half or double time.',
     semiAutoControl: 'Tap Echo Freeze FX pad or Echo-Out in Mix Now.',
     bestFor: '92 BPM Hip-Hop → 128 BPM House jumps',
   },
@@ -422,9 +456,41 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'bass_swap',
     realCraft:
       'Same/±1 keys blend smoothly; +2 whole-step lifts feel bright and euphoric (8A → 10A); +7 shifts (8A → 3A) deliver edgy peak gear-changes over drum-only windows.',
-    autoBehavior: 'Harmonic Flow reorders queues automatically, while Bass Swap gates clashing mids.',
-    semiAutoControl: 'Switch Playlist Order to Harmonic Flow or Energy Wave.',
+    autoBehavior: 'Best Blend orders songs by key, tempo and energy, and clashing keys get a short filtered mix.',
+    semiAutoControl: 'Switch Playlist Order to Best Blend or Energy Wave.',
     bestFor: 'Seamless hour-long sets that actually build emotion',
+  },
+  {
+    id: 'pb-phrasing',
+    name: 'Phrasing: Mix on the One',
+    pillar: 'Foundations',
+    realCraft:
+      'Songs are built in blocks of 8 bars (32 beats). DJs start and finish mixes where a new block begins, so changes land where listeners expect them.',
+    autoBehavior: 'Finds each song’s beat, bar and 8-bar block, then starts every mix on a block or bar line.',
+    semiAutoControl: 'Mix Now waits for the next bar line before it starts.',
+    bestFor: 'Every transition',
+  },
+  {
+    id: 'pb-filter',
+    name: 'Filter Blend',
+    pillar: 'Foundations',
+    techniqueId: 'filter_blend',
+    realCraft:
+      'One knob removes lows from the old song while the new song opens up from a muffled sound, so the two do not crowd each other.',
+    autoBehavior: 'Used when keys clash but tempos are close.',
+    semiAutoControl: 'Choose Filter Blend as the next mix type.',
+    bestFor: 'Key clashes and genre shifts',
+  },
+  {
+    id: 'pb-loop-build',
+    name: 'Loop Build into the Drop',
+    pillar: 'Creative Drops & Tension',
+    techniqueId: 'loop_build',
+    realCraft:
+      'The DJ loops one bar, then halves the loop again and again while filtering out the lows, and releases into the next song’s drop.',
+    autoBehavior: 'Used in Club and Showcase modes when tempos and keys match.',
+    semiAutoControl: 'Tap Loop Build or choose it as the next mix type.',
+    bestFor: 'Peak moments and energy lifts',
   },
   {
     id: 'pb-stems-future',

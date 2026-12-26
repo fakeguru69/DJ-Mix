@@ -1,9 +1,12 @@
 import { TECHNIQUES } from '../data/djCatalog';
 import type {
+  EntryPoint,
+  LengthMode,
+  MixBars,
   MixPersona,
+  NextMixPreset,
   OrderMode,
   Playlist,
-  ScratchPattern,
   Track,
   TransitionPlan,
   TransitionTechnique,
@@ -41,6 +44,19 @@ export function getCamelotDistance(k1: string, k2: string): {
   return { steps, signedShift: cw, sameMode, label: `Key jump (${k1}→${k2})`, isSmooth: false };
 }
 
+/**
+ * Matching tempo by speeding a song up or down also moves its pitch.
+ * Returns the key it actually sounds in, or null if it lands between two keys.
+ */
+export function keyAtSpeed(key: string, rate: number): string | null {
+  const semis = 12 * Math.log2(rate);
+  const whole = Math.round(semis);
+  if (Math.abs(semis - whole) > 0.35) return null;
+  const { num, mode } = parseCamelot(key);
+  // one semitone up is 7 steps round the Camelot wheel
+  return `${((((num - 1 + whole * 7) % 12) + 12) % 12) + 1}${mode}`;
+}
+
 export function computeBpmRelationship(bpmA: number, bpmB: number): {
   deltaPct: number;
   isHalfDouble: boolean;
@@ -66,215 +82,248 @@ export function makePairKey(fromId: string, toId: string): string {
   return `${fromId}->${toId}`;
 }
 
+/** Moves where both songs are heard together for several bars */
+export const BLEND_TECHNIQUES: TransitionTechnique[] = [
+  'bass_swap',
+  'harmonic_fade',
+  'filter_blend',
+  'loop_bridge',
+  'double_drop',
+];
+
+const barSecOf = (t: Track) => 240 / t.bpm;
+
+/** Nearest bar line in a song */
+export function snapToBar(track: Track, sec: number): number {
+  const bar = barSecOf(track);
+  const offset = track.gridOffsetSec ?? 0;
+  return Math.max(offset, offset + Math.round((sec - offset) / bar) * bar);
+}
+
+function phraseBoundaries(track: Track): number[] {
+  const bar = barSecOf(track);
+  const offset = track.gridOffsetSec ?? 0;
+  const out: number[] = [];
+  for (let b = track.phraseBar ?? 0; offset + b * bar < track.duration; b += 8) out.push(offset + b * bar);
+  return out;
+}
+
+/** Average of a per-bar measurement between two times */
+function barAverage(track: Track, values: number[] | undefined, from: number, to: number): number {
+  if (!values?.length) return 0.5;
+  const bar = barSecOf(track);
+  const offset = track.gridOffsetSec ?? 0;
+  const a = Math.max(0, Math.round((from - offset) / bar));
+  const b = Math.min(values.length, Math.max(a + 1, Math.round((to - offset) / bar)));
+  let sum = 0;
+  for (let i = a; i < b; i++) sum += values[i] ?? 0;
+  return b > a ? sum / (b - a) : 0;
+}
+
+/** Cue out: the phrase boundary that best suits the chosen play length */
+function chooseMixOut(track: Track, mixSec: number, lengthMode: LengthMode): number {
+  const bar = barSecOf(track);
+  const latest = Math.max(bar, track.duration - mixSec - 0.3);
+  const earliest = Math.min(latest, Math.max(track.dropSec + 8 * bar, track.cueInSec + 16 * bar));
+  const target =
+    lengthMode === 'quick'
+      ? earliest
+      : lengthMode === 'radio'
+      ? Math.max(earliest, track.duration * 0.66)
+      : Math.min(latest, Math.max(track.outroStartSec, track.duration - mixSec - 8 * bar));
+
+  const candidates = phraseBoundaries(track).filter((t) => t >= earliest - 0.05 && t <= latest + 0.05);
+  if (!candidates.length) {
+    const offset = track.gridOffsetSec ?? 0;
+    return Math.max(offset, offset + Math.floor((latest - offset) / bar) * bar);
+  }
+
+  let best = candidates[0];
+  let bestScore = -Infinity;
+  for (const t of candidates) {
+    const before = barAverage(track, track.barEnergy, t - 8 * bar, t);
+    const after = barAverage(track, track.barEnergy, t, t + 8 * bar);
+    const score =
+      -Math.abs(t - target) / (16 * bar) +
+      (before - after) * 0.8 - // leaving as the song winds down sounds natural
+      barAverage(track, track.barVocal, t, t + mixSec) * 0.5; // do not talk over vocals
+    if (score > bestScore) {
+      bestScore = score;
+      best = t;
+    }
+  }
+  return best;
+}
+
+/** Cue in: for blends, start early enough that the next drop lands as the mix ends */
+function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBlend: boolean, lengthMode: LengthMode): number {
+  if (entry === 'intro' || entry === 'beat1') return track.cueInSec;
+  if (entry === 'drop') return track.dropSec;
+  if (!isBlend) return lengthMode === 'full' ? track.cueInSec : track.dropSec;
+  if (lengthMode === 'full') return track.cueInSec;
+  const lead = track.dropSec - mixBarsCount * barSecOf(track);
+  return lead >= track.cueInSec - 0.05 ? snapToBar(track, lead) : track.cueInSec;
+}
+
+function autoBlendBars(
+  from: Track,
+  to: Track,
+  wild: WildnessLevel,
+  tempoPct: number,
+  keyOk: boolean,
+  lengthMode: LengthMode
+): MixBars {
+  let bars: MixBars = wild === 'smooth' ? 16 : 8;
+  if (!keyOk) bars = 4;
+  // Speed changes also change pitch, so keep those overlaps shorter
+  if (tempoPct > 4 && bars > 8) bars = 8;
+  const bar = barSecOf(from);
+  const exit = chooseMixOut(from, bars * bar, lengthMode);
+  const vocalClash =
+    barAverage(from, from.barVocal, exit, exit + bars * bar) > 0.6 &&
+    barAverage(to, to.barVocal, to.cueInSec, to.cueInSec + 8 * bar) > 0.6;
+  if (vocalClash && bars > 4) bars = 4;
+  return bars;
+}
+
 export function planTransition(
   fromTrack: Track,
   toTrack: Track,
   playlist: Playlist,
-  recentMoves: TransitionTechnique[] = []
+  recentMoves: TransitionTechnique[] = [],
+  preset?: NextMixPreset | null
 ): TransitionPlan {
-  const key = makePairKey(fromTrack.id, toTrack.id);
-  const override = playlist.transitionOverrides[key];
-  const cam = getCamelotDistance(fromTrack.musicalKey, toTrack.musicalKey);
+  const override = playlist.transitionOverrides[makePairKey(fromTrack.id, toTrack.id)];
   const bpmInfo = computeBpmRelationship(fromTrack.bpm, toTrack.bpm);
-
-  if (override) {
-    return {
-      fromTrackId: fromTrack.id,
-      toTrackId: toTrack.id,
-      technique: override.technique,
-      bars: override.bars,
-      scratchPattern: override.scratchPattern ?? 'chirp',
-      entryPoint: override.entryPoint,
-      fx: override.fx,
-      reason: `Custom recipe · ${cam.label}`,
-      isManualOverride: true,
-      bpmRatio: bpmInfo.isHalfDouble ? bpmInfo.ratio : Math.min(1.08, Math.max(0.92, bpmInfo.ratio)),
-      harmonicLabel: cam.label,
-    };
-  }
-
+  const heardKey = bpmInfo.deltaPct <= 8 ? keyAtSpeed(toTrack.musicalKey, bpmInfo.ratio) : toTrack.musicalKey;
+  const cam = heardKey
+    ? getCamelotDistance(fromTrack.musicalKey, heardKey)
+    : { ...getCamelotDistance(fromTrack.musicalKey, toTrack.musicalKey), isSmooth: false, signedShift: 0, label: 'Pitch falls between keys' };
+  const keyOk = cam.isSmooth || cam.signedShift === 2;
+  // bpmInfo.deltaPct is how far apart the tempos are (half/double time counts as a match)
+  const tempoOk = bpmInfo.deltaPct <= 8;
+  const wild = playlist.wildness;
   const persona: MixPersona = playlist.mixPersona;
-  const wild: WildnessLevel = playlist.wildness;
   const energyJump = toTrack.energyScore - fromTrack.energyScore;
 
-  let candidates: { tech: TransitionTechnique; reason: string }[] = [];
+  type Pick = { tech: TransitionTechnique; reason: string };
+  const pick = (tech: TransitionTechnique, reason: string): Pick => ({ tech, reason });
+  let candidates: Pick[];
 
-  if (bpmInfo.deltaPct > 14 && !bpmInfo.isHalfDouble) {
-    // Large tempo jump
-    candidates =
-      persona === 'turntablist'
-        ? [
-            { tech: 'scratch_cut', reason: `BPM jump ${fromTrack.bpm}→${toTrack.bpm} · scratch reset` },
-            { tech: 'backspin', reason: `BPM jump ${fromTrack.bpm}→${toTrack.bpm} · backspin` },
-            { tech: 'dub_brake', reason: `BPM jump ${fromTrack.bpm}→${toTrack.bpm} · dub brake` },
-          ]
-        : persona === 'chill_harmonic'
-        ? [
-            { tech: 'space_drop', reason: `Big tempo shift · reverb wash bridge` },
-            { tech: 'echo_out', reason: `Big tempo shift · echo-out reset` },
-          ]
-        : wild === 'smooth'
-        ? [
-            { tech: 'echo_out', reason: `BPM jump ${fromTrack.bpm}→${toTrack.bpm} · clean echo reset` },
-            { tech: 'space_drop', reason: `BPM jump · reverb space bridge` },
-          ]
-        : wild === 'club'
-        ? [
-            { tech: 'backspin', reason: `BPM jump ${fromTrack.bpm}→${toTrack.bpm} · rewind reset` },
-            { tech: 'echo_out', reason: `BPM jump ${fromTrack.bpm}→${toTrack.bpm} · echo-out` },
-            { tech: 'dub_brake', reason: `BPM jump ${fromTrack.bpm}→${toTrack.bpm} · dub brake` },
-          ]
-        : [
-            { tech: 'scratch_cut', reason: `Showcase BPM flip · scratch intro` },
-            { tech: 'backspin', reason: `Showcase BPM flip · backspin slam` },
-            { tech: 'fakeout_drop', reason: `Showcase BPM flip · silence drop` },
-            { tech: 'dub_brake', reason: `Showcase BPM flip · dub echo brake` },
-          ];
-  } else if (bpmInfo.isHalfDouble) {
-    candidates =
-      wild === 'showcase'
-        ? [
-            { tech: 'fakeout_drop', reason: `2:1 tempo lock · fake-out switch` },
-            { tech: 'drop_swap', reason: `2:1 half/double-time drop swap` },
-          ]
-        : [
-            { tech: 'drop_swap', reason: `2:1 half/double-time lock` },
-            { tech: 'slip_roll', reason: `2:1 tempo switch · stutter roll` },
-          ];
-  } else if (persona === 'turntablist') {
-    candidates =
-      wild === 'smooth'
-        ? [
-            { tech: 'loop_bridge', reason: `Smooth groove loop handoff` },
-            { tech: 'echo_out', reason: `Tight echo-out cut` },
-          ]
-        : [
-            { tech: 'scratch_cut', reason: `Turntablist cut · ${cam.label}` },
-            { tech: 'dub_brake', reason: `Dub echo brake exit` },
-            { tech: 'slip_roll', reason: `Beat-repeat stutter chop` },
-            { tech: 'backspin', reason: `Backspin rewind whip` },
-          ];
-  } else if (persona === 'club_drop') {
-    candidates =
-      wild === 'smooth'
-        ? [
-            { tech: 'bass_swap', reason: `Tight tempo · ${cam.label} bass swap` },
-            { tech: 'drop_swap', reason: `Phrase-locked drop swap` },
-          ]
-        : wild === 'club'
-        ? [
-            { tech: 'drop_swap', reason: `Club build → drop swap` },
-            { tech: 'spiral_riser', reason: `Spiral pitch-echo riser` },
-            { tech: 'fakeout_drop', reason: `Peak tension fake-out silence` },
-            { tech: 'bass_swap', reason: `${cam.label} bass swap blend` },
-          ]
-        : [
-            { tech: 'double_drop', reason: `Showcase double-drop mashup` },
-            { tech: 'fakeout_drop', reason: `Showcase silence drop slam` },
-            { tech: 'spiral_riser', reason: `Sci-fi spiral riser cut` },
-            { tech: 'slip_roll', reason: `1/32 slip-roll drop swap` },
-          ];
-  } else if (persona === 'open_format') {
-    candidates =
-      wild === 'smooth'
-        ? [
-            { tech: 'echo_out', reason: `Clean open-format echo` },
-            { tech: 'loop_bridge', reason: `Loop bridge transition` },
-          ]
-        : [
-            { tech: 'scratch_cut', reason: `Party scratch cut-in` },
-            { tech: 'backspin', reason: `Party rewind reset` },
-            { tech: 'slip_roll', reason: `Quick-hit stutter chop` },
-            { tech: 'echo_out', reason: `Open-format echo reset` },
-          ];
-  } else if (persona === 'chill_harmonic') {
+  if (!tempoOk) {
+    // Tempos too far apart to overlap: exit cleanly, then start on the one
+    const gap = `Tempo ${Math.round(fromTrack.bpm)}→${Math.round(toTrack.bpm)}: no overlap`;
+    candidates = [pick('echo_out', gap)];
+    if (persona === 'chill_harmonic' || wild === 'smooth') candidates.push(pick('space_drop', gap), pick('phrase_cut', gap));
+    else candidates.push(pick('dub_brake', gap), pick('backspin', gap), pick('phrase_cut', gap));
+    if (persona === 'turntablist' || wild === 'showcase') candidates.unshift(pick('scratch_cut', gap));
+  } else if (persona === 'turntablist' && wild !== 'smooth') {
     candidates = [
-      { tech: 'harmonic_fade', reason: `${cam.label} melodic blend` },
-      { tech: 'space_drop', reason: `Reverb wash atmospheric handoff` },
-      { tech: 'bass_swap', reason: `Gentle low-end swap` },
+      pick('scratch_cut', 'Tempos match: scratch in on the one'),
+      pick('loop_build', 'Loop the groove tighter, then drop'),
+      pick('slip_roll', 'Build with a beat repeat'),
+      pick('backspin', 'Rewind into the next drop'),
+      pick('dub_brake', 'Brake out, drop in'),
+    ];
+  } else if (!keyOk) {
+    candidates = [
+      pick('filter_blend', `${cam.label}: filtered blend hides the clash`),
+      pick('drop_swap', `${cam.label}: swap at the drop, little overlap`),
+      pick('echo_out', `${cam.label}: echo out instead of blending`),
+    ];
+  } else if (persona === 'open_format' && wild !== 'smooth') {
+    candidates = [
+      pick('phrase_cut', 'Open format: clean cut on the phrase'),
+      pick('scratch_cut', 'Open format: scratch in'),
+      pick('echo_out', 'Open format: echo out'),
+      pick('backspin', 'Open format: rewind'),
+    ];
+  } else if (persona === 'club_drop' && wild !== 'smooth') {
+    candidates = [
+      pick('loop_build', `${cam.label}: loop build into the drop`),
+      pick('bass_swap', `${cam.label}: bass swap`),
+      pick('drop_swap', `${cam.label}: drop swap`),
+      pick('spiral_riser', 'Rising tension into the drop'),
+      pick('fakeout_drop', 'Silence, then slam'),
+    ];
+  } else if (persona === 'chill_harmonic' || wild === 'smooth' || energyJump < -0.12) {
+    candidates = [
+      pick('bass_swap', `${cam.label}: long blend, one bass line at a time`),
+      pick('harmonic_fade', `${cam.label}: gentle melodic blend`),
+      pick('filter_blend', `${cam.label}: filter handover`),
+    ];
+  } else if (energyJump > 0.12) {
+    candidates = [
+      pick('loop_build', 'Energy lift: loop tighter and tighter into the drop'),
+      pick('drop_swap', 'Energy lift: swap straight into the drop'),
+      pick('spiral_riser', 'Energy lift: rising tension'),
+      pick('fakeout_drop', 'Energy lift: silence, then slam'),
+      pick('bass_swap', `${cam.label}: bass swap`),
     ];
   } else {
-    // Smart Adaptive
-    if (cam.isSmooth && wild === 'showcase' && bpmInfo.deltaPct <= 6) {
-      candidates = [
-        { tech: 'double_drop', reason: `Matched key & tempo · double drop` },
-        { tech: 'fakeout_drop', reason: `${cam.label} · surprise fake-out` },
-        { tech: 'spiral_riser', reason: `${cam.label} · spiral riser` },
-      ];
-    } else if (energyJump > 0.14) {
-      candidates =
-        wild === 'smooth'
-          ? [
-              { tech: 'drop_swap', reason: `Energy lift · clean drop swap` },
-              { tech: 'bass_swap', reason: `Energy lift · bass swap` },
-            ]
-          : [
-              { tech: 'fakeout_drop', reason: `Energy lift · fake-out silence` },
-              { tech: 'spiral_riser', reason: `Energy lift · spiral riser` },
-              { tech: 'scratch_cut', reason: `Energy lift · scratch intro` },
-            ];
-    } else if (energyJump < -0.1) {
-      candidates = [
-        { tech: 'space_drop', reason: `Energy cool-down · space wash` },
-        { tech: 'dub_brake', reason: `Energy cool-down · dub brake` },
-        { tech: 'harmonic_fade', reason: `Energy cool-down · melodic fade` },
-      ];
-    } else {
-      candidates =
-        wild === 'smooth'
-          ? [
-              { tech: 'bass_swap', reason: `${cam.label} · seamless bass swap` },
-              { tech: 'harmonic_fade', reason: `${cam.label} · smooth blend` },
-            ]
-          : wild === 'club'
-          ? [
-              { tech: 'drop_swap', reason: `${cam.label} · club drop swap` },
-              { tech: 'slip_roll', reason: `${cam.label} · slip roll chop` },
-              { tech: 'bass_swap', reason: `${cam.label} · bass swap` },
-            ]
-          : [
-              { tech: 'scratch_cut', reason: `Showcase · scratch cut-in` },
-              { tech: 'backspin', reason: `Showcase · backspin whip` },
-              { tech: 'fakeout_drop', reason: `Showcase · fake-out drop` },
-              { tech: 'double_drop', reason: `Showcase · double drop` },
-            ];
+    candidates = [
+      pick('bass_swap', `${cam.label}: bass swap on the phrase`),
+      pick('loop_build', `${cam.label}: loop build into the next drop`),
+      pick('drop_swap', `${cam.label}: drop swap`),
+      pick('filter_blend', `${cam.label}: filter handover`),
+    ];
+    if (wild === 'showcase') {
+      if (cam.isSmooth && bpmInfo.deltaPct <= 3) candidates.splice(1, 0, pick('double_drop', 'Key and tempo match: two drops at once'));
+      candidates.push(pick('fakeout_drop', 'Silence, then slam'), pick('scratch_cut', 'Scratch in on the one'));
     }
   }
 
-  // Anti-fatigue cooldown: pick first candidate not in last 3 moves
-  const chosen =
-    candidates.find((c) => !recentMoves.includes(c.tech)) ?? candidates[0];
+  const chosen = candidates.find((c) => !recentMoves.includes(c.tech)) ?? candidates[0];
 
-  const meta = TECHNIQUES[chosen.tech];
-  const scratchPattern: ScratchPattern =
-    wild === 'showcase'
-      ? Math.random() > 0.5
-        ? 'flare'
-        : 'crab'
-      : persona === 'turntablist'
-      ? 'chirp'
-      : 'baby';
+  const manualTech = preset && preset.technique !== 'auto' ? preset.technique : override?.technique;
+  const technique = manualTech ?? chosen.tech;
+  const isBlend = BLEND_TECHNIQUES.includes(technique);
+  const presetBars = preset && preset.bars !== 'auto' ? preset.bars : undefined;
+  const listBars = playlist.mixBars && playlist.mixBars !== 'auto' ? playlist.mixBars : undefined;
+  let bars: MixBars =
+    presetBars ??
+    override?.bars ??
+    (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, keyOk, playlist.lengthMode) : TECHNIQUES[technique].defaultBars);
 
-  const entryPoint =
-    playlist.lengthMode === 'quick' || chosen.tech === 'drop_swap' || chosen.tech === 'fakeout_drop' || chosen.tech === 'double_drop'
-      ? 'drop'
-      : chosen.tech === 'scratch_cut' || chosen.tech === 'backspin'
-      ? 'beat1'
-      : 'intro';
+  // Never plan a mix longer than the songs can hold
+  while (bars > 1 && (bars * barSecOf(fromTrack) > fromTrack.duration * 0.35 || bars * barSecOf(toTrack) > toTrack.duration * 0.4)) {
+    bars = (bars / 2) as MixBars;
+  }
+
+  const entry: EntryPoint = override?.entryPoint ?? 'auto';
+  // Speed matching only matters while both songs play; beyond ±8% it sounds wrong
+  const syncRate = isBlend && tempoOk ? bpmInfo.ratio : 1;
 
   return {
     fromTrackId: fromTrack.id,
     toTrackId: toTrack.id,
-    technique: chosen.tech,
-    bars: chosen.tech === 'bass_swap' || chosen.tech === 'harmonic_fade' ? playlist.overlapBars : meta.defaultBars,
-    scratchPattern,
-    entryPoint,
-    fx: playlist.fxLayers,
-    reason: chosen.reason,
-    isManualOverride: false,
-    bpmRatio: Math.min(1.08, Math.max(0.92, bpmInfo.isHalfDouble ? bpmInfo.ratio : bpmInfo.ratio)),
+    technique,
+    bars,
+    mixOutSec: chooseMixOut(fromTrack, bars * barSecOf(fromTrack), playlist.lengthMode),
+    mixInSec: chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode),
+    syncRate,
+    punch: wild !== 'smooth',
+    scratchPattern: override?.scratchPattern ?? (wild === 'showcase' ? 'flare' : persona === 'turntablist' ? 'chirp' : 'baby'),
+    entryPoint: entry,
+    fx: override?.fx ?? playlist.fxLayers,
+    reason:
+      preset && (preset.technique !== 'auto' || preset.bars !== 'auto')
+        ? 'Your choice for this mix'
+        : override
+        ? 'Your saved recipe for this pair'
+        : chosen.reason,
+    isManualOverride: Boolean(manualTech || presetBars),
+    bpmRatio: bpmInfo.ratio,
     harmonicLabel: cam.label,
   };
+}
+
+/** How well song b follows song a: key, tempo, then energy */
+export function scorePair(a: Track, b: Track): number {
+  const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
+  const bpm = computeBpmRelationship(a.bpm, b.bpm);
+  const key = cam.isSmooth ? 30 : cam.signedShift === 2 ? 18 : -cam.steps * 6;
+  return key - bpm.deltaPct * 2.5 - Math.abs(b.energyScore - a.energyScore) * 20;
 }
 
 export function buildOrderedQueue(
@@ -323,7 +372,7 @@ export function buildOrderedQueue(
     return pinned ? [pinned, ...wave] : wave;
   }
 
-  // Harmonic flow greedy nearest-Camelot walk
+  // Best blend: always pick the remaining song that follows most smoothly
   const remaining = [...pool];
   const result: string[] = [];
   let current = pinned ?? remaining.shift()!;
@@ -333,14 +382,10 @@ export function buildOrderedQueue(
   while (remaining.length > 0) {
     const curTrack = tracksMap[current];
     let bestIdx = 0;
-    let bestScore = -999;
+    let bestScore = -Infinity;
     remaining.forEach((candId, idx) => {
       const cand = tracksMap[candId];
-      const cam = getCamelotDistance(curTrack.musicalKey, cand.musicalKey);
-      const bpm = computeBpmRelationship(curTrack.bpm, cand.bpm);
-      const score =
-        (cam.isSmooth ? 20 : cam.signedShift === 2 ? 12 : -cam.steps * 2) -
-        bpm.deltaPct * 0.4;
+      const score = scorePair(curTrack, cand);
       if (score > bestScore) {
         bestScore = score;
         bestIdx = idx;

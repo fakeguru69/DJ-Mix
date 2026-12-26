@@ -4,6 +4,7 @@ import { SCRATCH_PATTERNS, TECHNIQUE_LIST, TECHNIQUES } from '../data/djCatalog'
 import type {
   EntryPoint,
   FxLayers,
+  MixBars,
   ScratchPattern,
   Track,
   TransitionRecipe,
@@ -19,11 +20,11 @@ interface RecipeModalProps {
   onClose: () => void;
 }
 
-const BAR_OPTIONS: (1 | 2 | 4 | 8 | 16)[] = [1, 2, 4, 8, 16];
+const BAR_OPTIONS: MixBars[] = [1, 2, 4, 8, 16, 32];
 const ENTRY_OPTIONS: { id: EntryPoint; label: string }[] = [
+  { id: 'auto', label: 'Auto' },
   { id: 'intro', label: 'Intro' },
-  { id: 'beat1', label: 'Beat 1' },
-  { id: 'drop', label: 'Skip to Drop' },
+  { id: 'drop', label: 'Drop' },
 ];
 
 export const RecipeModal: React.FC<RecipeModalProps> = ({
@@ -37,14 +38,14 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
   const [technique, setTechnique] = useState<TransitionTechnique>(
     existingRecipe?.technique ?? 'scratch_cut'
   );
-  const [bars, setBars] = useState<1 | 2 | 4 | 8 | 16>(
+  const [bars, setBars] = useState<MixBars>(
     existingRecipe?.bars ?? TECHNIQUES[existingRecipe?.technique ?? 'scratch_cut'].defaultBars
   );
   const [scratchPattern, setScratchPattern] = useState<ScratchPattern>(
     existingRecipe?.scratchPattern ?? 'chirp'
   );
   const [entryPoint, setEntryPoint] = useState<EntryPoint>(
-    existingRecipe?.entryPoint ?? 'beat1'
+    existingRecipe?.entryPoint === 'beat1' ? 'intro' : existingRecipe?.entryPoint ?? 'auto'
   );
   const [fx, setFx] = useState<FxLayers>(existingRecipe?.fx ?? { ...defaultFx });
 
@@ -69,7 +70,7 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
               {fromTrack.title} → {toTrack.title}
             </p>
             <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">
-              {fromTrack.bpm} BPM ({fromTrack.musicalKey}) · {toTrack.bpm} BPM ({toTrack.musicalKey})
+              {Math.round(fromTrack.bpm)} BPM ({fromTrack.musicalKey}) · {Math.round(toTrack.bpm)} BPM ({toTrack.musicalKey})
             </p>
           </div>
           <button
@@ -139,7 +140,7 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <span className="text-xs font-medium text-slate-400">Duration (Bars)</span>
-              <div className="grid grid-cols-5 gap-1 rounded-xl bg-[#0b0d11] p-1">
+              <div className="grid grid-cols-6 gap-1 rounded-xl bg-[#0b0d11] p-1">
                 {BAR_OPTIONS.map((b) => (
                   <button
                     key={b}
