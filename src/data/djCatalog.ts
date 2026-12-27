@@ -118,7 +118,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Echo-Out',
     category: 'Bridge',
     defaultBars: 1,
-    summary: 'Tempo-synced 3/4-beat feedback delay tail clears big BPM or genre jumps effortlessly.',
+    summary: 'Echoes the last beat over the start of the next song. Handles big tempo or style jumps with no pause.',
     wildnessMin: 'smooth',
   },
   vinyl_brake: {
@@ -163,8 +163,26 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Loop Build',
     category: 'Drop',
     defaultBars: 8,
-    summary: 'Loops the current groove shorter and shorter with rising tension, then leaves a half-beat gap before the next drop.',
+    summary: 'Loops the current groove shorter and shorter with rising tension, then goes straight into the next drop.',
     wildnessMin: 'club',
+  },
+  loop_tighten: {
+    id: 'loop_tighten',
+    label: 'Loop Tighten Into Drop',
+    shortLabel: 'Loop Tighten',
+    category: 'Drop',
+    defaultBars: 8,
+    summary: 'The next song builds underneath while this one loops shorter and shorter, then the drop takes over. The beat never stops.',
+    wildnessMin: 'club',
+  },
+  intro_loop: {
+    id: 'intro_loop',
+    label: 'Intro Loop Blend',
+    shortLabel: 'Intro Loop',
+    category: 'Club',
+    defaultBars: 8,
+    summary: 'Loops the opening of the next song under this one, then lets it play on as the bass changes over. Good for songs with short intros.',
+    wildnessMin: 'smooth',
   },
   phrase_cut: {
     id: 'phrase_cut',
@@ -189,7 +207,7 @@ export const SCRATCH_PATTERNS: { id: ScratchPattern; label: string; desc: string
 
 export const MIX_PERSONAS: { id: MixPersona; label: string; desc: string }[] = [
   { id: 'adaptive', label: 'Smart Adaptive', desc: 'Matches technique to BPM gap, energy & key' },
-  { id: 'open_format', label: 'Open Format', desc: 'Party cuts, echoes, backspins & quick hits' },
+  { id: 'open_format', label: 'Open Format', desc: 'Party cuts, echoes, loop rolls & quick hits' },
   { id: 'club_drop', label: 'Club & Drops', desc: 'Bass swaps, drop swaps, risers & fake-outs' },
   { id: 'turntablist', label: 'Turntablist', desc: 'Scratches, stutters, dub brakes & rewinds' },
   { id: 'chill_harmonic', label: 'Chill Harmonic', desc: 'Long key-matched blends & space washes' },
@@ -197,26 +215,29 @@ export const MIX_PERSONAS: { id: MixPersona; label: string; desc: string }[] = [
 
 export const WILDNESS_LEVELS: { id: WildnessLevel; label: string; desc: string }[] = [
   { id: 'smooth', label: 'Smooth', desc: 'Seamless blends, bass swaps & space washes' },
-  { id: 'club', label: 'Club', desc: 'Risers, drops, echoes, backspins & scratches' },
+  { id: 'club', label: 'Club', desc: 'Risers, loops, drops & echoes' },
   { id: 'showcase', label: 'Showcase', desc: 'Bold fake-outs, double drops, crab cuts & FX' },
 ];
 
 export const ORDER_MODES: { id: OrderMode; label: string; desc: string }[] = [
+  { id: 'arc', label: 'DJ Set', desc: 'Plans a whole set: warm up, build, peak, strong finish' },
   { id: 'ordered', label: 'In Order', desc: 'Follows your playlist sequence' },
   { id: 'random', label: 'Random', desc: 'Shuffles upcoming songs cleanly' },
   { id: 'energy_wave', label: 'Energy Wave', desc: 'Warm-up → peak → breather → climax' },
-  { id: 'arc', label: 'Party Arc', desc: 'Warm up, build, peak, ease off, strong finish' },
   { id: 'bpm_climb', label: 'BPM Climb', desc: 'Gradually lifts tempo for workouts' },
   { id: 'harmonic', label: 'Best Blend', desc: 'Orders all songs so neighbours match in key, tempo and energy' },
 ];
 
 /** Families of moves the user can allow for the next mix */
 export const MIX_STYLES: { id: string; label: string; moves: TransitionTechnique[] }[] = [
-  { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'harmonic_fade', 'filter_blend', 'loop_bridge'] },
-  { id: 'build', label: 'Build and drop', moves: ['loop_build', 'drop_swap', 'spiral_riser', 'fakeout_drop', 'double_drop', 'slip_roll'] },
+  { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'harmonic_fade', 'filter_blend', 'loop_bridge', 'intro_loop'] },
+  { id: 'build', label: 'Build and drop', moves: ['loop_tighten', 'loop_build', 'drop_swap', 'spiral_riser', 'fakeout_drop', 'double_drop', 'slip_roll'] },
   { id: 'cut', label: 'Clean exit', moves: ['echo_out', 'phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake'] },
   { id: 'tricks', label: 'DJ tricks', moves: ['scratch_cut', 'backspin'] },
 ];
+
+/** Moves where the music pauses or slows on purpose; Auto avoids them */
+export const PAUSE_MOVES: TransitionTechnique[] = ['backspin', 'scratch_cut', 'fakeout_drop', 'space_drop', 'vinyl_brake', 'dub_brake'];
 
 export const QUICK_MIX_TRIGGERS: { technique: TransitionTechnique; label: string }[] = [
   { technique: 'scratch_cut', label: 'Scratch' },
@@ -453,7 +474,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     pillar: 'Tempo Jumps & Genre Hops',
     techniqueId: 'echo_out',
     realCraft:
-      'The open-format lifeline: cuts Track A cleanly with a 3/4-beat echo tail so Track B drops at a totally different tempo with zero warping.',
+      'The open-format lifeline: echoes the last beat of Track A while Track B starts straight away, so the tempo can change with no pause.',
     autoBehavior: 'First choice when tempos differ by more than 8%, including after half or double time.',
     semiAutoControl: 'Tap Echo Freeze FX pad or Echo-Out in Mix Now.',
     bestFor: '92 BPM Hip-Hop → 128 BPM House jumps',
@@ -496,7 +517,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     pillar: 'Creative Drops & Tension',
     techniqueId: 'loop_build',
     realCraft:
-      'The DJ loops one bar, halves the loop again and again while taking out the bass, pauses for half a beat, then releases into the next song’s drop with the bass back.',
+      'The DJ loops one bar, halves the loop again and again while taking out the bass, then releases straight into the next song’s drop with the bass back.',
     autoBehavior: 'Used in Club and Showcase modes after two blends, when tempos and keys match and the next drop is strong enough.',
     semiAutoControl: 'Tap Loop Build or choose it as the next mix type.',
     bestFor: 'Peak moments and energy lifts',

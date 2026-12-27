@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { deleteAudioBlob, loadPersistedState, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { DjAudioEngine } from './audio/djAudioEngine';
-import { buildOrderedQueue, makePairKey, planTransition } from './audio/transitionEngine';
+import { buildOrderedQueue, makePairKey, planTransition, setStage } from './audio/transitionEngine';
 import { MixSettingsBar } from './components/MixSettingsBar';
 import { PerformancePanel } from './components/PerformancePanel';
 import { PlaybookView } from './components/PlaybookView';
@@ -212,7 +212,8 @@ export default function App() {
           ? { ...nextPresetRef.current, techniques: [forceTechnique] }
           : nextPresetRef.current;
         // Use the latest measurements even if the screen has not redrawn yet
-        const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset);
+        const stage = setStage(q, nextId, pl.orderMode);
+        const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset, stage);
         return { nextTrack, plan };
       },
     });
@@ -234,7 +235,8 @@ export default function App() {
     const nextId = queue[(idx + 1) % queue.length];
     const nextTrack = trackMap[nextId];
     if (!nextTrack || nextTrack.id === activeTrack.id) return null;
-    const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset);
+    const stage = setStage(queue, nextId, activePlaylist.orderMode);
+    const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset, stage);
     return { nextTrack, plan };
   }, [activeTrack, queue, trackMap, activePlaylist, nextPreset]);
 
@@ -282,7 +284,7 @@ export default function App() {
       name,
       description: 'Custom Auto-DJ playlist.',
       trackIds: [],
-      orderMode: 'harmonic',
+      orderMode: 'arc',
       mixPersona: 'adaptive',
       wildness: 'club',
       lengthMode: 'radio',
@@ -588,7 +590,10 @@ export default function App() {
                   {cues && incomingTrack && (
                     <p className="text-xs text-slate-200">
                       Cue-out at <span className="font-mono font-semibold tabular-nums">{formatTime(cues.outSec)}</span> in song 1,
-                      cue-in at <span className="font-mono font-semibold tabular-nums">{formatTime(cues.inSec)}</span> in song 2.
+                      cue-in at <span className="font-mono font-semibold tabular-nums">{formatTime(cues.inSec)}</span> in song 2.{' '}
+                      {incomingTrack.hasDrop === false
+                        ? 'Song 2 has no clear drop.'
+                        : `Song 2 drops at ${formatTime(incomingTrack.dropSec)}.`}
                     </p>
                   )}
                 </div>
@@ -647,6 +652,7 @@ export default function App() {
                   playlist={activePlaylist}
                   currentId={activeTrack?.id ?? null}
                   currentPlan={nextTrackAndPlan?.plan ?? null}
+                  recentMoves={recentMovesRef.current}
                 />
 
                 {/* Primary Thumb-Friendly Transport Controls */}
