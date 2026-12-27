@@ -144,6 +144,24 @@ function clashingBars(from: Track, outSec: number, to: Track, inSec: number, bar
   return count;
 }
 
+/**
+ * Where the next song should be entered.
+ * A drop with almost nothing after it is the last chorus, not a place to start.
+ * Use the first loud phrase instead, so the record is actually heard.
+ */
+function playableDrop(track: Track): number {
+  const phrase = 8 * barSecOf(track);
+  if (track.duration - track.dropSec >= phrase * 4) return track.dropSec;
+  const bar = barSecOf(track);
+  const early = phraseBoundaries(track).find(
+    (t) =>
+      t >= track.cueInSec - bar &&
+      t <= track.duration * 0.4 &&
+      barAverage(track, track.barEnergy, t, t + phrase) >= 0.4
+  );
+  return early ?? track.cueInSec;
+}
+
 /** Cue out: the phrase boundary that best suits the chosen play length */
 function chooseMixOut(
   track: Track,
@@ -155,8 +173,10 @@ function chooseMixOut(
   const bar = barSecOf(track);
   const phrase = 8 * bar;
   const latest = Math.max(bar, track.duration - mixSec - 0.3);
-  // Hear the drop (half a phrase of it) and one phrase of the song, then the mix may start.
-  const earliest = Math.min(latest, Math.max(track.dropSec + 4 * bar, track.cueInSec + phrase));
+  // The song is entered at its drop. Leaving four bars later is a cameo, not a play.
+  // Peak: four phrases after the drop. Build: six. Warm-up and closing: eight.
+  const stayPhrases = stage === 'peak' ? 4 : stage === 'warmup' || stage === 'closing' ? 8 : 6;
+  const earliest = Math.min(latest, Math.max(track.cueInSec + phrase, playableDrop(track) + stayPhrases * phrase));
   // a set number of seconds after the cue-in, never past the given share of the song
   const after = (seconds: number, share: number) => Math.max(earliest, Math.min(track.duration * share, track.cueInSec + seconds));
   // Auto counts phrases, not minutes, and keeps plays short so the mix is the point.
@@ -224,10 +244,10 @@ const onPhrase = (track: Track, sec: number) => phraseBoundaries(track).some((t)
 /** Cue in: for blends, the next song's drop lands on the bass swap, half way through the mix */
 function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBlend: boolean, lengthMode: LengthMode): number {
   if (entry === 'intro' || entry === 'beat1') return track.cueInSec;
-  if (entry === 'drop') return track.dropSec;
-  if (!isBlend) return lengthMode === 'full' ? track.cueInSec : track.dropSec;
+  if (entry === 'drop') return playableDrop(track);
+  if (!isBlend) return lengthMode === 'full' ? track.cueInSec : playableDrop(track);
   if (lengthMode === 'full') return track.cueInSec;
-  const lead = track.dropSec - (mixBarsCount / 2) * barSecOf(track);
+  const lead = playableDrop(track) - (mixBarsCount / 2) * barSecOf(track);
   if (lead >= track.cueInSec - 0.05) return snapToBar(track, lead);
   // not enough intro before the drop: start on the first phrase instead
   return phraseBoundaries(track).find((t) => t >= track.cueInSec - barSecOf(track) * 0.5) ?? track.cueInSec;
@@ -491,8 +511,9 @@ export function planTransition(
     // the next song plays underneath while the old one loops, and arrives on its drop
     const buildsUnder = technique === 'loop_tighten';
     const overlaps = isBlend || buildsUnder;
+    const dropAt = playableDrop(toTrack);
     if (buildsUnder) {
-      while (bars > 2 && toTrack.dropSec - bars * barSecOf(toTrack) < toTrack.cueInSec - 0.1) bars = (bars / 2) as MixBars;
+      while (bars > 2 && dropAt - bars * barSecOf(toTrack) < toTrack.cueInSec - 0.1) bars = (bars / 2) as MixBars;
     }
 
     // a drop move must arrive on the drop, even when whole songs are being played
@@ -501,20 +522,20 @@ export function planTransition(
       (DROP_TECHNIQUES.includes(technique) || technique === 'double_drop' || technique === 'space_drop');
     const introLoop = technique === 'intro_loop';
     let mixInSec = buildsUnder
-      ? Math.max(toTrack.cueInSec, toTrack.dropSec - bars * barSecOf(toTrack))
+      ? Math.max(toTrack.cueInSec, dropAt - bars * barSecOf(toTrack))
       : hitsDrop
-      ? toTrack.dropSec
+      ? dropAt
       : introLoop && entry === 'auto'
       ? // the loop plus half the mix leads the drop onto the bass change when the song allows
-        Math.max(toTrack.cueInSec, toTrack.dropSec - Math.max(1, Math.min(4, bars / 2)) * barSecOf(toTrack))
+        Math.max(toTrack.cueInSec, dropAt - Math.max(1, Math.min(4, bars / 2)) * barSecOf(toTrack))
       : chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
     // Keep the energy: if the next song would still be in a quiet stretch once it takes over, start nearer its drop
     if (entry === 'auto' && !hitsDrop) {
       const playing = barAverage(fromTrack, fromTrack.barEnergy, fromTrack.dropSec, fromTrack.dropSec + 16 * barSecOf(fromTrack));
       const wait = isBlend ? (bars / 2) * barSecOf(toTrack) : 0;
       const at = mixInSec + wait;
-      if (at < toTrack.dropSec && barAverage(toTrack, toTrack.barEnergy, at, at + 8 * barSecOf(toTrack)) < playing * 0.8) {
-        mixInSec = Math.max(toTrack.cueInSec, snapToBar(toTrack, toTrack.dropSec - wait));
+      if (at < dropAt && barAverage(toTrack, toTrack.barEnergy, at, at + 8 * barSecOf(toTrack)) < playing * 0.8) {
+        mixInSec = Math.max(toTrack.cueInSec, snapToBar(toTrack, dropAt - wait));
       }
     }
 
