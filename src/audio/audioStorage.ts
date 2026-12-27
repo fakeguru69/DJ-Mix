@@ -147,7 +147,9 @@ export function loadPersistedState(): {
           };
         })];
         const locals = parsed.filter((p) => p.source === 'local');
-        tracks = [...merged, ...locals];
+        // Real songs are already measured. The five studio demos are what the
+        // counter keeps coming back for, so they leave once a library exists.
+        tracks = locals.length > 0 ? locals : merged;
       }
     }
   } catch {
@@ -158,7 +160,13 @@ export function loadPersistedState(): {
     const rawPl = localStorage.getItem(STORAGE_PLAYLISTS_KEY);
     if (rawPl) {
       const parsed = JSON.parse(rawPl) as Playlist[];
-      if (Array.isArray(parsed) && parsed.length > 0) playlists = parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const demoIds = new Set(DEMO_TRACKS.map((t) => t.id));
+        const dropDemos = tracks.some((t) => t.source === 'local');
+        playlists = parsed.map((pl) =>
+          dropDemos ? { ...pl, trackIds: pl.trackIds.filter((id) => !demoIds.has(id)) } : pl
+        );
+      }
     }
   } catch {
     playlists = DEFAULT_PLAYLISTS;
