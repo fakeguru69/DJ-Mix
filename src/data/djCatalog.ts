@@ -467,7 +467,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Songs are built in blocks of 8 bars (32 beats). DJs start and finish mixes where a new block begins, so changes land where listeners expect them.',
     autoBehavior: 'Finds each song’s beat, bar and 8-bar block, then starts every mix on a block or bar line.',
-    semiAutoControl: 'Mix Now waits for the next bar line before it starts.',
+    semiAutoControl: 'Mix Now waits for the next 4-bar block before it starts.',
     bestFor: 'Every transition',
   },
   {

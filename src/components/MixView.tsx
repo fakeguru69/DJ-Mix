@@ -151,7 +151,7 @@ export function MixView({ engine, from, to, plan }: Props) {
     };
     mark(0, 'Mix starts', 'right');
     mark(bars, shown.technique === 'echo_out' ? 'Mix ends' : 'Takes over', 'left');
-    if (bars >= 8 && ['bass_swap', 'filter_blend', 'double_drop'].includes(shown.technique)) mark(bars / 2, 'Bass swaps', 'center');
+    if (bars >= 8 && ['bass_swap', 'filter_blend', 'double_drop', 'harmonic_fade', 'loop_bridge'].includes(shown.technique)) mark(bars / 2, 'Bass swaps', 'center');
 
     if (playBar !== null && playBar >= first && playBar <= bars + EDGE_BARS) {
       ctx.fillStyle = '#facc15';

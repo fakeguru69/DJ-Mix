@@ -120,6 +120,9 @@ export interface TransitionPlan {
   syncRate: number;
   /** Adds a riser and bass hit to blends (off in Smooth mode) */
   punch: boolean;
+  /** How far to turn down melody/vocal range so only one main idea is heard (dB) */
+  midCutDb: number;
+  showcase: boolean;
   scratchPattern: ScratchPattern;
   entryPoint: EntryPoint;
   fx: FxLayers;
