@@ -305,10 +305,10 @@ export function planTransition(
 
   // Auto only lists moves that keep the music going; Turntablist is the exception, by choice
   if (!tempoOk) {
-    // Tempos too far apart to overlap: change over on the bar line with no pause
+    // Tempos too far apart to overlap. Echo, then a cut. A roll still needs a shared grid.
     const gap = `Tempo ${Math.round(fromTrack.bpm)}→${Math.round(toTrack.bpm)}: no overlap`;
-    candidates = [pick('echo_out', gap), pick('slip_roll', gap), pick('phrase_cut', gap)];
-    if (persona === 'turntablist' || wild === 'showcase') candidates.push(pick('scratch_cut', gap), pick('dub_brake', gap));
+    candidates = [pick('echo_out', gap), pick('phrase_cut', gap)];
+    if (persona === 'turntablist' || wild === 'showcase') candidates.push(pick('dub_brake', gap));
   } else if (persona === 'turntablist' && wild !== 'smooth') {
     candidates = [
       pick('scratch_cut', 'Tempos match: scratch in on the one'),
@@ -318,11 +318,13 @@ export function planTransition(
       pick('dub_brake', 'Brake out, drop in'),
     ];
   } else if (!keyOk) {
+    // A filter does not fix clashing notes. Echo or cut. A drop swap only if there is a real drop and we are not warming up.
     candidates = [
       pick('echo_out', `${cam.label}: echo out, keys should not overlap`),
       pick('phrase_cut', `${cam.label}: cut on the phrase`),
-      pick('filter_blend', `${cam.label}: short filter only`),
-      ...(stage === 'warmup' || stage === 'closing' ? [] : [pick('drop_swap', `${cam.label}: swap at the drop, little overlap`)]),
+      ...(nextHasDrop && stage !== 'warmup' && stage !== 'closing' && wild === 'showcase'
+        ? [pick('drop_swap', `${cam.label}: drop swap, almost no overlap`)]
+        : []),
     ];
   } else if (persona === 'open_format' && wild !== 'smooth') {
     candidates = [
@@ -342,16 +344,15 @@ export function planTransition(
     // a short intro is exactly what the intro loop is for
     if (shortIntro) blends.unshift(introLoop);
     else blends.push(introLoop);
-    const impacts: Pick[] = calm
+    // Big moves only pay off when the next track has a real drop. No synth riser or fake slip in Auto.
+    const impacts: Pick[] = calm || !nextHasDrop
       ? []
       : [
           pick('loop_tighten', 'Loop tighter while the next song builds into its drop'),
+          pick('drop_swap', `${cam.label}: drop swap on the one`),
           pick('loop_build', `${cam.label}: loop build into the drop`),
-          pick('drop_swap', `${cam.label}: drop swap`),
-          pick('spiral_riser', 'Rising tension into the drop'),
-          pick('slip_roll', 'Loop roll into the strongest part of the next song'),
         ];
-    if (!calm && wild === 'showcase' && cam.isSmooth && bpmInfo.deltaPct <= 3) {
+    if (!calm && nextHasDrop && wild === 'showcase' && cam.isSmooth && bpmInfo.deltaPct <= 3) {
       impacts.splice(1, 0, pick('double_drop', 'Key and tempo match: two drops at once'));
     }
     candidates = [...blends, ...impacts];
@@ -368,7 +369,7 @@ export function planTransition(
     let bars: MixBars =
       presetBars ??
       override?.bars ??
-      (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, keyOk, playlist.lengthMode, stage) : TECHNIQUES[technique].defaultBars);
+      (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, cam.isSmooth, playlist.lengthMode, stage) : TECHNIQUES[technique].defaultBars);
 
     // Never plan a mix longer than the songs can hold
     while (bars > 1 && (bars * barSecOf(fromTrack) > fromTrack.duration * 0.35 || bars * barSecOf(toTrack) > toTrack.duration * 0.4)) {
