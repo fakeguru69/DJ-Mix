@@ -1729,6 +1729,18 @@ export class DjAudioEngine {
       sweep(outDeck, 'highpass', 20, 900, half, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, half);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+    } else if (tech === 'drop_tease') {
+      // One bar of the next drop, then this record again, then the real drop.
+      const tease = ctx.createBufferSource();
+      tease.buffer = inBuf;
+      tease.connect(inDeck.nodes.low);
+      tease.start(now, entrySec);
+      tease.stop(now + beatSec * 4 + 0.05);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
+      inDeck.nodes.gain.gain.setValueAtTime(inLevel, now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now + beatSec * 4);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
+      landAt(hitCtx);
     } else if (tech === 'drop_swap') {
       // A drop works when the groove never stops, the old bass leaves on the last bar,
       // and the new song's own drop — not a mute — lands on the 1.
@@ -1822,20 +1834,24 @@ export class DjAudioEngine {
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap') {
       startUnder();
-      const swap = now + rawDur / 2; // a bar line: only one bass line plays at a time
+      const room = rawDur >= beatSec * 16;
+      const hook = room ? now + rawDur * 0.4 : now + rawDur * 0.5;
+      const swap = room ? now + rawDur * 0.72 : hook;
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       cutKick(inDeck, now, now + 0.05);
       inDeck.nodes.high.gain.setValueAtTime(-6, now);
-      inDeck.nodes.high.gain.linearRampToValueAtTime(0, swap);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + rawDur * 0.4);
+      inDeck.nodes.high.gain.linearRampToValueAtTime(0, hook);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + rawDur * 0.35);
+      outDeck.nodes.high.gain.setValueAtTime(0, hook - 0.02);
+      outDeck.nodes.high.gain.linearRampToValueAtTime(-10, hook + beatSec * 2);
+      outDeck.nodes.mid.gain.setValueAtTime(0, hook - 0.02);
+      outDeck.nodes.mid.gain.linearRampToValueAtTime(-8, hook + beatSec * 2);
       outDeck.nodes.bass.gain.setValueAtTime(1, swap - 0.02);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - 0.02);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
       kickBack(inDeck, swap);
-      outDeck.nodes.high.gain.setValueAtTime(0, swap);
-      outDeck.nodes.high.gain.linearRampToValueAtTime(-12, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, swap);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
     } else if (tech === 'filter_blend') {
@@ -1879,6 +1895,25 @@ export class DjAudioEngine {
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);
       kickBack(inDeck, swap);
+    }
+
+    if (['bass_swap', 'harmonic_fade', 'filter_blend', 'loop_bridge'].includes(tech) && rawDur >= beatSec * 16) {
+      const vocalBars = fromTrack.barVocal;
+      const barLen = (60 / fromTrack.bpm) * 4;
+      const barIndex = vocalBars?.length
+        ? Math.max(0, Math.min(vocalBars.length - 1, Math.round((startPos - (fromTrack.gridOffsetSec ?? 0)) / barLen)))
+        : -1;
+      if (barIndex >= 0 && (vocalBars?.[barIndex] ?? 0) > 0.45) {
+        const throwAt = now + Math.min(rawDur * 0.3, beatSec * 8);
+        const throwEnd = throwAt + beatSec * 4;
+        this.delayNode!.delayTime.setValueAtTime(Math.min(0.75, beatSec * 0.75), throwAt);
+        this.delayFeedback!.gain.setValueAtTime(0.32, throwAt);
+        this.delayFeedback!.gain.setValueAtTime(0.32, throwEnd);
+        this.delayFeedback!.gain.linearRampToValueAtTime(0.05, throwEnd + beatSec * 4);
+        outDeck.nodes.delaySend.gain.setValueAtTime(0.0001, throwAt);
+        outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.65, throwAt + beatSec * 0.5);
+        outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, throwEnd);
+      }
     }
 
     // Melody/vocal range: the old song leads until the swap, then the new one
