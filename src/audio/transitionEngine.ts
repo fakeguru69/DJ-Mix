@@ -1,4 +1,5 @@
-import { TECHNIQUES } from '../data/djCatalog';
+import { TECHNIQUES, TECHNIQUE_LIST } from '../data/djCatalog';
+import { assessMix } from './mixCheck';
 import type {
   EntryPoint,
   LengthMode,
@@ -120,8 +121,28 @@ function barAverage(track: Track, values: number[] | undefined, from: number, to
   return b > a ? sum / (b - a) : 0;
 }
 
+/** Bars in which both songs would have busy vocals or lead melody at once */
+function clashingBars(from: Track, outSec: number, to: Track, inSec: number, bars: number): number {
+  let count = 0;
+  for (let i = 0; i < bars; i++) {
+    const a = outSec + i * barSecOf(from);
+    const b = inSec + i * barSecOf(to);
+    if (
+      barAverage(from, from.barVocal, a, a + barSecOf(from)) > 0.6 &&
+      barAverage(to, to.barVocal, b, b + barSecOf(to)) > 0.6
+    )
+      count++;
+  }
+  return count;
+}
+
 /** Cue out: the phrase boundary that best suits the chosen play length */
-function chooseMixOut(track: Track, mixSec: number, lengthMode: LengthMode): number {
+function chooseMixOut(
+  track: Track,
+  mixSec: number,
+  lengthMode: LengthMode,
+  next?: { track: Track; inSec: number; bars: number }
+): number {
   const bar = barSecOf(track);
   const latest = Math.max(bar, track.duration - mixSec - 0.3);
   const earliest = Math.min(latest, Math.max(track.dropSec + 8 * bar, track.cueInSec + 16 * bar));
@@ -146,7 +167,9 @@ function chooseMixOut(track: Track, mixSec: number, lengthMode: LengthMode): num
     const score =
       -Math.abs(t - target) / (16 * bar) +
       (before - after) * 0.8 - // leaving as the song winds down sounds natural
-      barAverage(track, track.barVocal, t, t + mixSec) * 0.5; // do not talk over vocals
+      Math.abs(barAverage(track, track.barEnergy, t - 4 * bar, t) - barAverage(track, track.barEnergy, t, t + 4 * bar)) * 0.3 + // a clear change
+      // one overlapping vocal bar is tolerated, two or more count as a clash
+      (next && clashingBars(track, t, next.track, next.inSec, next.bars) >= 2 ? -1 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = t;
@@ -155,13 +178,36 @@ function chooseMixOut(track: Track, mixSec: number, lengthMode: LengthMode): num
   return best;
 }
 
-/** Cue in: for blends, start early enough that the next drop lands as the mix ends */
+/** Moves whose whole point is that the next song arrives at its drop */
+const DROP_TECHNIQUES: TransitionTechnique[] = ['drop_swap', 'loop_build', 'fakeout_drop', 'spiral_riser'];
+
+/** Moves that stop the old beat first, so the next tempo can be different */
+const RESET_TECHNIQUES: TransitionTechnique[] = ['echo_out', 'space_drop', 'dub_brake', 'vinyl_brake', 'backspin'];
+
+/** Moves the cue-out earlier or later by whole 8-bar phrases, as far as the song allows */
+function shiftCueOut(track: Track, sec: number, shift: number, mixSec: number) {
+  const bar = barSecOf(track);
+  const allowed = phraseBoundaries(track).filter(
+    (t) => t >= track.cueInSec + 8 * bar - 0.05 && t <= track.duration - mixSec - 0.25
+  );
+  if (!allowed.length) return { sec, applied: 0, canEarlier: false, canLater: false };
+  let nearest = 0;
+  allowed.forEach((t, i) => {
+    if (Math.abs(t - sec) < Math.abs(allowed[nearest] - sec)) nearest = i;
+  });
+  const to = Math.max(0, Math.min(allowed.length - 1, nearest + shift));
+  return { sec: shift ? allowed[to] : sec, applied: shift ? to - nearest : 0, canEarlier: to > 0, canLater: to < allowed.length - 1 };
+}
+
+const onPhrase = (track: Track, sec: number) => phraseBoundaries(track).some((t) => Math.abs(t - sec) < 0.1);
+
+/** Cue in: for blends, the next song's drop lands on the bass swap, half way through the mix */
 function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBlend: boolean, lengthMode: LengthMode): number {
   if (entry === 'intro' || entry === 'beat1') return track.cueInSec;
   if (entry === 'drop') return track.dropSec;
   if (!isBlend) return lengthMode === 'full' ? track.cueInSec : track.dropSec;
   if (lengthMode === 'full') return track.cueInSec;
-  const lead = track.dropSec - mixBarsCount * barSecOf(track);
+  const lead = track.dropSec - (mixBarsCount / 2) * barSecOf(track);
   if (lead >= track.cueInSec - 0.05) return snapToBar(track, lead);
   // not enough intro before the drop: start on the first phrase instead
   return phraseBoundaries(track).find((t) => t >= track.cueInSec - barSecOf(track) * 0.5) ?? track.cueInSec;
@@ -179,12 +225,9 @@ function autoBlendBars(
   if (!keyOk) bars = 4;
   // Speed changes also change pitch, so keep those overlaps shorter
   if (tempoPct > 4 && bars > 8) bars = 8;
-  const bar = barSecOf(from);
-  const exit = chooseMixOut(from, bars * bar, lengthMode);
-  const vocalClash =
-    barAverage(from, from.barVocal, exit, exit + bars * bar) > 0.6 &&
-    barAverage(to, to.barVocal, to.cueInSec, to.cueInSec + 8 * bar) > 0.6;
-  if (vocalClash && bars > 4) bars = 4;
+  const inSec = chooseMixIn(to, bars, 'auto', true, lengthMode);
+  const exit = chooseMixOut(from, bars * barSecOf(from), lengthMode, { track: to, inSec, bars });
+  if (clashingBars(from, exit, to, inSec, bars) >= 2 && bars > 4) bars = (bars / 2) as MixBars;
   return bars;
 }
 
@@ -275,40 +318,103 @@ export function planTransition(
     }
   }
 
-  // Blends are the backbone; a dramatic move is only for after two blends in a row
-  let chosen = candidates.find((c) => !recentMoves.includes(c.tech)) ?? candidates[0];
-  if (tempoOk && keyOk && persona !== 'open_format' && persona !== 'turntablist') {
-    const blends = candidates.filter((c) => BLEND_TECHNIQUES.includes(c.tech));
-    const impacts = candidates.filter((c) => !BLEND_TECHNIQUES.includes(c.tech));
-    const due = wild !== 'smooth' && recentMoves.length >= 2 && recentMoves.slice(0, 2).every((m) => BLEND_TECHNIQUES.includes(m));
-    const pool = due && impacts.length ? impacts : blends.length ? blends : candidates;
-    chosen = pool.find((c) => !recentMoves.includes(c.tech)) ?? pool[0];
-  }
-
-  const manualTech = preset && preset.technique !== 'auto' ? preset.technique : override?.technique;
-  const technique = manualTech ?? chosen.tech;
-  const isBlend = BLEND_TECHNIQUES.includes(technique);
+  const wanted = preset?.techniques ?? [];
   const presetBars = preset && preset.bars !== 'auto' ? preset.bars : undefined;
   const listBars = playlist.mixBars && playlist.mixBars !== 'auto' ? playlist.mixBars : undefined;
-  let bars: MixBars =
-    presetBars ??
-    override?.bars ??
-    (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, keyOk, playlist.lengthMode) : TECHNIQUES[technique].defaultBars);
+  const entry: EntryPoint = override?.entryPoint ?? 'auto';
 
-  // Never plan a mix longer than the songs can hold
-  while (bars > 1 && (bars * barSecOf(fromTrack) > fromTrack.duration * 0.35 || bars * barSecOf(toTrack) > toTrack.duration * 0.4)) {
-    bars = (bars / 2) as MixBars;
+  /** Works out cue points and checks for one move */
+  const build = (technique: TransitionTechnique) => {
+    const isBlend = BLEND_TECHNIQUES.includes(technique);
+    let bars: MixBars =
+      presetBars ??
+      override?.bars ??
+      (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, keyOk, playlist.lengthMode) : TECHNIQUES[technique].defaultBars);
+
+    // Never plan a mix longer than the songs can hold
+    while (bars > 1 && (bars * barSecOf(fromTrack) > fromTrack.duration * 0.35 || bars * barSecOf(toTrack) > toTrack.duration * 0.4)) {
+      bars = (bars / 2) as MixBars;
+    }
+
+    // Songs that cannot be beatmatched must not be layered for long, even by choice
+    if (isBlend && !tempoOk && bars > 2) bars = 2;
+
+    // a drop move must arrive on the drop, even when whole songs are being played
+    const isDropMove = DROP_TECHNIQUES.includes(technique) && entry === 'auto';
+    const mixInSec = isDropMove ? toTrack.dropSec : chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
+    const mixSec = bars * barSecOf(fromTrack);
+    const cue = shiftCueOut(
+      fromTrack,
+      chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: isBlend ? bars : 0 }),
+      preset?.cueShift ?? 0,
+      mixSec
+    );
+    const mixOutSec = cue.sec;
+
+    // where the next song is once it has taken over
+    const takeover = isBlend ? mixInSec + (bars / 2) * barSecOf(toTrack) : mixInSec;
+    const check = assessMix({
+      from: fromTrack,
+      to: toTrack,
+      mixOutSec,
+      mixInSec,
+      isBlend,
+      isDropMove,
+      resetsBeat: RESET_TECHNIQUES.includes(technique),
+      bars,
+      tempoPct: bpmInfo.deltaPct,
+      keyOk,
+      keyLabel: cam.label,
+      vocalClashBars: isBlend ? clashingBars(fromTrack, mixOutSec, toTrack, mixInSec, bars) : 0,
+      outOnPhrase: onPhrase(fromTrack, mixOutSec),
+      // a drop landing on the handover counts, as does the song's own first beat
+      inOnPhrase:
+        onPhrase(toTrack, mixInSec) ||
+        Math.abs(takeover - toTrack.dropSec) < barSecOf(toTrack) / 4 ||
+        Math.abs(mixInSec - toTrack.cueInSec) < barSecOf(toTrack) / 4,
+      leaving: barAverage(fromTrack, fromTrack.barEnergy, mixOutSec - 8 * barSecOf(fromTrack), mixOutSec),
+      arriving: barAverage(toTrack, toTrack.barEnergy, takeover, takeover + 8 * barSecOf(toTrack)),
+    });
+    return { technique, isBlend, bars, mixInSec, mixOutSec, cue, check };
+  };
+
+  const autoOrder = candidates.map((c) => c.tech);
+  const rank = (t: TransitionTechnique) => {
+    const i = autoOrder.indexOf(t);
+    return i >= 0 ? i : autoOrder.length + TECHNIQUE_LIST.findIndex((x) => x.id === t);
+  };
+  // lower is better: problems first, then not repeating a move, then the usual preference
+  const best = (list: TransitionTechnique[]) =>
+    list
+      .map(build)
+      .map((b) => ({ ...b, score: b.check.penalty + (recentMoves.includes(b.technique) ? 3 : 0) + rank(b.technique) * 0.05 }))
+      .sort((a, b) => a.score - b.score);
+
+  let ranked: ReturnType<typeof best>;
+  const userChose = wanted.length > 0;
+  if (userChose) {
+    ranked = best(wanted);
+  } else if (override) {
+    ranked = best([override.technique]);
+  } else {
+    let pool = autoOrder;
+    // Blends are the backbone; a dramatic move is only for after two blends in a row
+    if (tempoOk && keyOk && persona !== 'open_format' && persona !== 'turntablist') {
+      const blends = autoOrder.filter((t) => BLEND_TECHNIQUES.includes(t));
+      const impacts = autoOrder.filter((t) => !BLEND_TECHNIQUES.includes(t));
+      const due = wild !== 'smooth' && recentMoves.length >= 2 && recentMoves.slice(0, 2).every((m) => BLEND_TECHNIQUES.includes(m));
+      const delivers = impacts.length > 0 && build(impacts[0]).check.verdict !== 'risky';
+      pool = due && delivers ? impacts : blends.length ? blends : autoOrder;
+    }
+    ranked = best(pool);
+    // if every usual choice has a real problem, look at the rest of the list
+    if (ranked[0].check.verdict === 'risky') ranked = best(autoOrder);
   }
 
-  // Songs that cannot be beatmatched must not be layered for long, even by choice
-  if (isBlend && !tempoOk && bars > 2) bars = 2;
-
-  const entry: EntryPoint = override?.entryPoint ?? 'auto';
+  const picked = ranked[0];
+  const { technique, isBlend, bars, mixInSec, mixOutSec } = picked;
   // Speed matching only matters while both songs play; beyond ±8% it sounds wrong
   const syncRate = isBlend && tempoOk ? bpmInfo.ratio : 1;
-
-  const mixOutSec = chooseMixOut(fromTrack, bars * barSecOf(fromTrack), playlist.lengthMode);
-  const mixInSec = chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
   const half = (bars * barSecOf(fromTrack)) / 2;
   const bothBusy =
     barAverage(fromTrack, fromTrack.barVocal, mixOutSec, mixOutSec + 2 * half) > 0.6 &&
@@ -328,15 +434,19 @@ export function planTransition(
     scratchPattern: override?.scratchPattern ?? (wild === 'showcase' ? 'flare' : persona === 'turntablist' ? 'chirp' : 'baby'),
     entryPoint: entry,
     fx: override?.fx ?? playlist.fxLayers,
-    reason:
-      preset && (preset.technique !== 'auto' || preset.bars !== 'auto')
-        ? 'Your choice for this mix'
-        : override
-        ? 'Your saved recipe for this pair'
-        : chosen.reason,
-    isManualOverride: Boolean(manualTech || presetBars),
+    reason: userChose
+      ? wanted.length > 1
+        ? 'Best of the moves you picked'
+        : 'Your choice for this mix'
+      : override
+      ? 'Your saved recipe for this pair'
+      : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
+    isManualOverride: Boolean(userChose || override || presetBars),
     bpmRatio: bpmInfo.ratio,
     harmonicLabel: cam.label,
+    check: picked.check,
+    cueShift: { applied: picked.cue.applied, canEarlier: picked.cue.canEarlier, canLater: picked.cue.canLater },
+    alternatives: ranked.slice(1, 4).map((r) => ({ technique: r.technique, verdict: r.check.verdict })),
   };
 }
 
@@ -345,7 +455,9 @@ export function scorePair(a: Track, b: Track): number {
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
   const bpm = computeBpmRelationship(a.bpm, b.bpm);
   const key = cam.isSmooth ? 30 : cam.signedShift === 2 ? 18 : -cam.steps * 6;
-  return key - bpm.deltaPct * 2.5 - Math.abs(b.energyScore - a.energyScore) * 20;
+  // past about 12% the songs cannot overlap at all, so a wider gap is no worse
+  const gap = Math.min(bpm.deltaPct, 12);
+  return key - gap * 2.5 - Math.max(0, gap - 5) * 4 - Math.abs(b.energyScore - a.energyScore) * 20;
 }
 
 export function buildOrderedQueue(
@@ -377,44 +489,82 @@ export function buildOrderedQueue(
     return pinned ? [pinned, ...pool] : pool;
   }
 
-  if (mode === 'energy_wave') {
-    const sorted = [...pool].sort((a, b) => tracksMap[a].energyScore - tracksMap[b].energyScore);
-    const wave: string[] = [];
-    let lo = 0;
-    let hi = sorted.length - 1;
-    let flip = false;
-    while (lo <= hi) {
-      if (flip) {
-        wave.push(sorted[hi--]);
-      } else {
-        wave.push(sorted[lo++]);
+  return smartOrder(tracksMap, pool, mode, pinned);
+}
+
+/** Target energy (0..1) through the set, as [position, energy] points */
+const ENERGY_SHAPES: Partial<Record<OrderMode, [number, number][]>> = {
+  // warm up, peak, breather, climax
+  energy_wave: [[0, 0.15], [0.3, 0.75], [0.55, 0.4], [1, 1]],
+  // warm up, build, peak about two thirds in, release, strong finish
+  arc: [[0, 0.1], [0.35, 0.55], [0.65, 1], [0.82, 0.45], [1, 0.75]],
+};
+
+function shapeAt(points: [number, number][], x: number): number {
+  for (let i = 1; i < points.length; i++) {
+    const [x1, y1] = points[i];
+    const [x0, y0] = points[i - 1];
+    if (x <= x1) return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+  }
+  return points[points.length - 1][1];
+}
+
+/**
+ * Best Blend, Energy Wave and Party Arc: judge the whole running order, not only the next song.
+ * Starts with the best song-by-song route, then keeps moving songs while the total improves.
+ */
+function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMode, pinned: string | null): string[] {
+  const all = pinned ? [pinned, ...pool] : pool;
+  const byEnergy = [...all].sort((a, b) => tracks[a].energyScore - tracks[b].energyScore);
+  const level = new Map(byEnergy.map((id, i) => [id, i / Math.max(1, byEnergy.length - 1)]));
+  const shape = ENERGY_SHAPES[mode];
+  const n = all.length;
+  const place = (id: string, i: number) =>
+    shape ? 70 * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 25 * level.get(id)! : 0;
+  const step = (a: string, b: string) => -scorePair(tracks[a], tracks[b]);
+  const cost = (path: string[]) =>
+    path.reduce((sum, id, i) => sum + place(id, i) + (i ? step(path[i - 1], id) : 0), 0);
+
+  const greedy = (start: string) => {
+    const path = [start];
+    const left = all.filter((id) => id !== start);
+    while (left.length) {
+      const last = path[path.length - 1];
+      let pick = 0;
+      for (let i = 1; i < left.length; i++) {
+        if (step(last, left[i]) + place(left[i], path.length) < step(last, left[pick]) + place(left[pick], path.length)) pick = i;
       }
-      flip = !flip;
+      path.push(left.splice(pick, 1)[0]);
     }
-    return pinned ? [pinned, ...wave] : wave;
+    return path;
+  };
+
+  const starts = pinned ? [pinned] : all.slice(0, 40);
+  let best = greedy(starts[0]);
+  let bestCost = cost(best);
+  for (const s of starts.slice(1)) {
+    const path = greedy(s);
+    const c = cost(path);
+    if (c < bestCost) [best, bestCost] = [path, c];
   }
 
-  // Best blend: always pick the remaining song that follows most smoothly
-  const remaining = [...pool];
-  const result: string[] = [];
-  let current = pinned ?? remaining.shift()!;
-  if (pinned) result.push(pinned);
-  else result.push(current);
-
-  while (remaining.length > 0) {
-    const curTrack = tracksMap[current];
-    let bestIdx = 0;
-    let bestScore = -Infinity;
-    remaining.forEach((candId, idx) => {
-      const cand = tracksMap[candId];
-      const score = scorePair(curTrack, cand);
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = idx;
+  const first = pinned ? 1 : 0;
+  // very long playlists keep the first route so the phone stays responsive
+  for (let pass = 0; pass < 4 && n <= 80; pass++) {
+    let improved = false;
+    for (let i = first; i < n; i++) {
+      for (let j = first; j < n; j++) {
+        if (i === j) continue;
+        const path = [...best];
+        path.splice(j, 0, path.splice(i, 1)[0]);
+        const c = cost(path);
+        if (c < bestCost - 1e-6) {
+          [best, bestCost] = [path, c];
+          improved = true;
+        }
       }
-    });
-    current = remaining.splice(bestIdx, 1)[0];
-    result.push(current);
+    }
+    if (!improved) break;
   }
-  return result;
+  return best;
 }

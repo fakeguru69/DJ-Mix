@@ -37,6 +37,7 @@ export type OrderMode =
   | 'random'
   | 'energy_wave'
   | 'bpm_climb'
+  | 'arc'
   | 'harmonic';
 
 export type EntryPoint = 'auto' | 'intro' | 'beat1' | 'drop';
@@ -45,8 +46,26 @@ export type MixBars = 1 | 2 | 4 | 8 | 16 | 32;
 
 /** A one-off choice for the very next mix */
 export interface NextMixPreset {
-  technique: TransitionTechnique | 'auto';
+  /** Moves the app may choose from; empty means any (Auto) */
+  techniques: TransitionTechnique[];
   bars: MixBars | 'auto';
+  /** Moves the cue-out by this many 8-bar phrases: negative is earlier */
+  cueShift: number;
+}
+
+export type MixVerdict = 'works' | 'care' | 'risky';
+
+export interface MixCheckItem {
+  label: string;
+  level: 'good' | 'care' | 'bad';
+  text: string;
+}
+
+/** Whether a planned mix will hold up, and why */
+export interface MixCheck {
+  verdict: MixVerdict;
+  items: MixCheckItem[];
+  penalty: number;
 }
 
 export interface FxLayers {
@@ -130,6 +149,11 @@ export interface TransitionPlan {
   isManualOverride: boolean;
   bpmRatio: number;
   harmonicLabel: string;
+  check: MixCheck;
+  /** How far the cue-out was moved by hand (in 8-bar phrases) and whether it can move further */
+  cueShift: { applied: number; canEarlier: boolean; canLater: boolean };
+  /** Other moves that were considered, best first */
+  alternatives: { technique: TransitionTechnique; verdict: MixVerdict }[];
 }
 
 export interface DeckSnapshot {

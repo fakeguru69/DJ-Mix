@@ -97,7 +97,7 @@ export const MixSettingsBar: React.FC<MixSettingsBarProps> = ({ playlist, onUpda
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-slate-400">Song play length</span>
+          <span className="text-xs font-medium text-slate-400">Cue-out point (how long each song plays)</span>
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0b0d11] p-1">
             {LENGTH_MODES.map((lm) => {
               const active = playlist.lengthMode === lm.id;

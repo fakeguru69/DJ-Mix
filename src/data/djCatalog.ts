@@ -162,8 +162,8 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     label: 'Loop Build',
     shortLabel: 'Loop Build',
     category: 'Drop',
-    defaultBars: 4,
-    summary: 'Loops the current groove shorter and shorter with rising tension, then slams into the next drop.',
+    defaultBars: 8,
+    summary: 'Loops the current groove shorter and shorter with rising tension, then leaves a half-beat gap before the next drop.',
     wildnessMin: 'club',
   },
   phrase_cut: {
@@ -205,8 +205,17 @@ export const ORDER_MODES: { id: OrderMode; label: string; desc: string }[] = [
   { id: 'ordered', label: 'In Order', desc: 'Follows your playlist sequence' },
   { id: 'random', label: 'Random', desc: 'Shuffles upcoming songs cleanly' },
   { id: 'energy_wave', label: 'Energy Wave', desc: 'Warm-up → peak → breather → climax' },
+  { id: 'arc', label: 'Party Arc', desc: 'Warm up, build, peak, ease off, strong finish' },
   { id: 'bpm_climb', label: 'BPM Climb', desc: 'Gradually lifts tempo for workouts' },
-  { id: 'harmonic', label: 'Best Blend', desc: 'Picks the next song by key, tempo and energy' },
+  { id: 'harmonic', label: 'Best Blend', desc: 'Orders all songs so neighbours match in key, tempo and energy' },
+];
+
+/** Families of moves the user can allow for the next mix */
+export const MIX_STYLES: { id: string; label: string; moves: TransitionTechnique[] }[] = [
+  { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'harmonic_fade', 'filter_blend', 'loop_bridge'] },
+  { id: 'build', label: 'Build and drop', moves: ['loop_build', 'drop_swap', 'spiral_riser', 'fakeout_drop', 'double_drop', 'slip_roll'] },
+  { id: 'cut', label: 'Clean exit', moves: ['echo_out', 'phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake'] },
+  { id: 'tricks', label: 'DJ tricks', moves: ['scratch_cut', 'backspin'] },
 ];
 
 export const QUICK_MIX_TRIGGERS: { technique: TransitionTechnique; label: string }[] = [
@@ -456,7 +465,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'bass_swap',
     realCraft:
       'Same/±1 keys blend smoothly; +2 whole-step lifts feel bright and euphoric (8A → 10A); +7 shifts (8A → 3A) deliver edgy peak gear-changes over drum-only windows.',
-    autoBehavior: 'Best Blend orders songs by key, tempo and energy, and clashing keys get a short filtered mix.',
+    autoBehavior: 'Times the mix so the next song’s drop lands on the bass swap, half way through.',
     semiAutoControl: 'Switch Playlist Order to Best Blend or Energy Wave.',
     bestFor: 'Seamless hour-long sets that actually build emotion',
   },
@@ -487,8 +496,8 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     pillar: 'Creative Drops & Tension',
     techniqueId: 'loop_build',
     realCraft:
-      'The DJ loops one bar, then halves the loop again and again while filtering out the lows, and releases into the next song’s drop.',
-    autoBehavior: 'Used in Club and Showcase modes when tempos and keys match.',
+      'The DJ loops one bar, halves the loop again and again while taking out the bass, pauses for half a beat, then releases into the next song’s drop with the bass back.',
+    autoBehavior: 'Used in Club and Showcase modes after two blends, when tempos and keys match and the next drop is strong enough.',
     semiAutoControl: 'Tap Loop Build or choose it as the next mix type.',
     bestFor: 'Peak moments and energy lifts',
   },
