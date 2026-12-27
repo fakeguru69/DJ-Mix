@@ -64,7 +64,7 @@ export function assessMix(f: MixFacts): MixCheck {
   else add('Flow', 'good', 'The music keeps going');
 
   if (f.isDropMove) {
-    if (!f.hasDrop) add('Energy', 'care', 'The next song has no clear drop, so it arrives at its strongest part');
+    if (!f.hasDrop) add('Energy', 'bad', 'This move promises a drop, and the next song does not have one');
     else if (f.arriving >= f.leaving * 0.95) add('Energy', 'good', 'The next drop is strong enough to reward the build');
     else add('Energy', 'bad', 'The build promises more than the next song delivers');
   } else if (f.arriving < f.leaving * 0.6) add('Energy', 'bad', 'Energy collapses when the next song takes over');
