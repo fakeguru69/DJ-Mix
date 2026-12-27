@@ -504,6 +504,7 @@ export default function App() {
             onDecks={() => setDecksOpen(true)}
             onAddSongs={() => setTab('playlists')}
             onSeek={(sec) => engineRef.current?.seekActiveDeck(sec)}
+            onForward={() => engineRef.current?.seekActiveDeck(activeDeckSnap.positionSec + 10)}
             onToggle={() => void engineRef.current?.togglePlay(activeTrack)}
             onPrevious={handlePrevious}
             onMixNow={() => void handleMixNow()}
