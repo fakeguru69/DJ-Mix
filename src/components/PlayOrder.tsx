@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { planTransition, setStage, STAGE_LABELS } from '../audio/transitionEngine';
 import { ORDER_MODES, TECHNIQUES } from '../data/djCatalog';
 import type { Playlist, Track, TransitionPlan, TransitionTechnique } from '../types/dj';
-import { VERDICTS } from './NextMixPanel';
+import { VERDICTS } from './common';
 
 interface Props {
   queue: string[];
@@ -17,7 +17,7 @@ interface Props {
 
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** The order the songs will play in, with the planned mix between each pair */
+/** The mix plan: when each song plays and how each pair is mixed */
 export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, recentMoves }: Props) {
   const [open, setOpen] = useState(false);
   const list = queue.map((id) => tracks[id]).filter(Boolean);
@@ -45,7 +45,7 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
     <div className="rounded-xl border border-white/[0.08] bg-[#0e1118] p-3">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left text-xs font-semibold text-slate-100">
         <span>
-          Play order: {mode}, {list.length} songs
+          Mix plan: {mode}, {list.length} songs
         </span>
         <span className="text-[#38bdf8]">{open ? 'Hide' : 'Show'}</span>
       </button>

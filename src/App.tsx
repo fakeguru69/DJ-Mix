@@ -1,16 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Disc3,
-  ListMusic,
-  Music,
-  Pause,
-  Play,
-  Shuffle,
-  SkipForward,
-  Sliders,
-  Upload,
-} from 'lucide-react';
+import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, Pause, Play, Sliders } from 'lucide-react';
 import { deleteAudioBlob, loadPersistedState, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { DjAudioEngine } from './audio/djAudioEngine';
 import { buildOrderedQueue, makePairKey, planTransition, setStage } from './audio/transitionEngine';
@@ -19,12 +8,13 @@ import { PerformancePanel } from './components/PerformancePanel';
 import { PlaybookView } from './components/PlaybookView';
 import { PlaylistView } from './components/PlaylistView';
 import { AUTO_PRESET } from './types/presets';
-import { MixView } from './components/MixView';
-import { NextMixPanel } from './components/NextMixPanel';
+import { DecksView } from './components/DecksView';
+import { MixStyleSheet } from './components/MixStyleSheet';
+import { OrderLengthSheet } from './components/OrderLengthSheet';
+import { PlayerView } from './components/PlayerView';
 import { PlayOrder } from './components/PlayOrder';
 import { ANALYSIS_VERSION } from './audio/audioAnalyzer';
-import { WaveformCanvas } from './components/WaveformCanvas';
-import { ORDER_MODES, QUICK_MIX_TRIGGERS, TECHNIQUES } from './data/djCatalog';
+import { LENGTH_MODES, MIX_STYLES, ORDER_MODES, TECHNIQUES } from './data/djCatalog';
 import type {
   EngineSnapshot,
   NextMixPreset,
@@ -35,14 +25,7 @@ import type {
   TransitionTechnique,
 } from './types/dj';
 
-type TabKey = 'player' | 'playlists' | 'fx' | 'playbook';
-
-function formatTime(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${m}:${rem.toString().padStart(2, '0')}`;
-}
+type TabKey = 'player' | 'playlists' | 'more' | 'fx' | 'playbook' | 'settings';
 
 const INITIAL_SNAPSHOT: EngineSnapshot = {
   isPlaying: false,
@@ -90,6 +73,13 @@ export default function App() {
   const [playlists, setPlaylists] = useState<Playlist[]>(initial.playlists);
   const [activePlaylistId, setActivePlaylistId] = useState<string>(initial.activePlaylistId);
   const [tab, setTab] = useState<TabKey>('player');
+  const [sheet, setSheet] = useState<'style' | 'order' | null>(null);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  const [decksOpen, setDecksOpen] = useState(false);
+  const mainRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [tab]);
   const [nextPreset, setNextPreset] = useState<NextMixPreset>(AUTO_PRESET);
   const nextPresetRef = useRef<NextMixPreset>(nextPreset);
   nextPresetRef.current = nextPreset;
@@ -107,7 +97,6 @@ export default function App() {
   const queueRef = useRef<string[]>([]);
   const recentMovesRef = useRef<TransitionTechnique[]>([]);
   const engineRef = useRef<DjAudioEngine | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     tracksRef.current = tracks;
@@ -287,7 +276,7 @@ export default function App() {
       orderMode: 'arc',
       mixPersona: 'adaptive',
       wildness: 'club',
-      lengthMode: 'radio',
+      lengthMode: 'auto',
       mixBars: 'auto',
       fxLayers: { riserRoll: true, subBoom: true, reverseSwell: true },
       transitionOverrides: {},
@@ -377,6 +366,7 @@ export default function App() {
   };
 
   const handleDeleteLocalTrack = async (trackId: string) => {
+    if (!window.confirm(`Delete "${trackMap[trackId]?.title}" from every playlist and the app? Your phone's own copy stays.`)) return;
     await deleteAudioBlob(trackId);
     engineRef.current?.removeTrackCache(trackId);
     setTracks((prev) => prev.filter((t) => t.id !== trackId));
@@ -408,422 +398,109 @@ export default function App() {
     await handleMixNow(tech);
   };
 
-  const cycleQuickOrder = () => {
-    const orderCycle = ORDER_MODES.map((m) => m.id);
-    const idx = orderCycle.indexOf(activePlaylist.orderMode);
-    const next = orderCycle[(idx + 1) % orderCycle.length];
-    updatePlaylist(activePlaylist.id, { orderMode: next });
+  /** Plans the next mix with only these moves allowed, for the mix style buttons */
+  const planWith = (techniques: TransitionTechnique[]) =>
+    planTransition(
+      activeTrack!,
+      nextTrackAndPlan!.nextTrack,
+      activePlaylist,
+      recentMovesRef.current,
+      { ...nextPreset, techniques },
+      setStage(queue, nextTrackAndPlan!.nextTrack.id, activePlaylist.orderMode)
+    );
+
+  // like any music player: back to the start of the song first, then the song before
+  const handlePrevious = () => {
+    if (!activeTrack) return;
+    const idx = queue.indexOf(activeTrack.id);
+    const before = trackMap[queue[(idx - 1 + queue.length) % queue.length]];
+    if (snapshot.isPlaying && (activeDeckSnap.positionSec - activeTrack.cueInSec > 4 || !before)) {
+      engineRef.current?.seekActiveDeck(activeTrack.cueInSec);
+    } else if (before) void handlePlayTrack(before);
   };
+
+  /** Plays from four bars before the cue-out, so the next mix can be heard straight away */
+  const handleJumpToMix = async () => {
+    const engine = engineRef.current;
+    if (!engine || !activeTrack || !nextTrackAndPlan) return;
+    const at = Math.max(0, nextTrackAndPlan.plan.mixOutSec - 4 * (240 / activeTrack.bpm));
+    if (!snapshot.isPlaying) await engine.playTrack(activeTrack, at);
+    else engine.seekActiveDeck(at);
+    setDecksOpen(true);
+  };
+
+  const styleLabel = !nextPreset.techniques.length
+    ? 'Auto'
+    : MIX_STYLES.find((s) => s.moves.length === nextPreset.techniques.length && s.moves.every((m) => nextPreset.techniques.includes(m)))?.label ??
+      (nextPreset.techniques.length === 1 ? TECHNIQUES[nextPreset.techniques[0]].shortLabel : 'Your picks');
 
   const navItems: { id: TabKey; label: string; icon: React.ReactNode }[] = [
     { id: 'player', label: 'Player', icon: <Disc3 className="h-[21px] w-[21px]" /> },
     { id: 'playlists', label: 'Playlists', icon: <ListMusic className="h-[21px] w-[21px]" /> },
-    { id: 'fx', label: 'FX Deck', icon: <Sliders className="h-[21px] w-[21px]" /> },
-    { id: 'playbook', label: 'Playbook', icon: <BookOpen className="h-[21px] w-[21px]" /> },
+    { id: 'more', label: 'More', icon: <MoreHorizontal className="h-[21px] w-[21px]" /> },
   ];
+  const moreItems: { id: TabKey; label: string; hint: string; icon: React.ReactNode }[] = [
+    { id: 'settings', label: 'Mix settings', hint: 'How bold the automatic mixes get', icon: <Sliders className="h-5 w-5" /> },
+    { id: 'fx', label: 'FX Deck', hint: 'Live effects, loops and scratching', icon: <Disc3 className="h-5 w-5" /> },
+    { id: 'playbook', label: 'Playbook', hint: 'What each mixing move does', icon: <BookOpen className="h-5 w-5" /> },
+  ];
+  const inMore = tab === 'more' || moreItems.some((m) => m.id === tab);
+  const planned = nextTrackAndPlan?.plan ?? null;
 
   return (
-    <div className="min-h-screen bg-[#0b0d11] text-[#f1f5f9]">
-      {/* Hidden shared file input for top bar upload */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="audio/*"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files && e.target.files.length > 0) {
-            void handleImportFiles(e.target.files);
-            e.target.value = '';
-          }
-        }}
-      />
-
-      {/* Compact Top Bar (52px on mobile, 3-zone contract on desktop) */}
-      <header className="sticky top-0 z-30 h-[52px] border-b border-white/[0.08] bg-[#0b0d11]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
-          {/* Zone 1: Single wordmark */}
+    <div className="mx-auto flex h-[100dvh] max-w-md flex-col bg-[#0b0d11] text-[#f1f5f9]">
+      <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-2">
+        <button type="button" onClick={() => setTab('player')} className="min-h-[44px] shrink-0 text-left">
+          <span className="block font-display text-xl font-bold leading-tight text-slate-100">DJ Player</span>
+          <span className="block text-[11px] leading-tight text-slate-400">a Fake Guru app</span>
+        </button>
+        {tab === 'player' && (
           <button
             type="button"
-            onClick={() => setTab('player')}
-            className="font-display text-lg font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
+            onClick={() => setTab('playlists')}
+            className="min-h-[44px] min-w-0 truncate rounded-full border border-white/[0.12] bg-[#171b24] px-4 text-[13px] font-semibold text-slate-100"
           >
-            CueFlow
+            {activePlaylist.name} ›
           </button>
-
-          {/* Zone 2: Desktop single-line nav links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
-                  tab === item.id
-                    ? 'text-slate-100 underline decoration-[#ff5a36] decoration-2 underline-offset-8'
-                    : 'hover:text-slate-100'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
-
-          {/* Zone 3: Single primary action */}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#ff5a36] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#ff6d4c] whitespace-nowrap shrink-0"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>{uploading ? 'Analyzing…' : 'Import Audio'}</span>
-          </button>
-        </div>
+        )}
       </header>
 
-      {/* Main Content Canvas (bottom padding keeps content clear of fixed mobile tab bar) */}
-      <main className="mx-auto max-w-7xl px-4 pb-24 pt-4 sm:px-6 sm:pt-6 md:pb-10">
-        {/* Live transient status feedback (only shown when actively doing a move or loading) */}
+      <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
         {(snapshot.loadingLabel || snapshot.lastMoveBanner) && (
-          <div className="mb-4 rounded-xl border border-white/[0.1] bg-[#131720] px-4 py-2.5 text-xs font-medium text-slate-200">
+          <p className="mb-2 truncate rounded-xl bg-[#171b24] px-3 py-1.5 text-xs text-slate-200">
             {snapshot.loadingLabel ?? snapshot.lastMoveBanner}
-          </div>
+          </p>
         )}
-
         {!allAnalysed && (
-          <div className="mb-4 rounded-xl border border-white/[0.1] bg-[#131720] px-4 py-2.5 text-xs font-medium text-slate-200">
-            Analysing your songs: {tracks.length - waiting.length} of {tracks.length} done. The play order updates when this finishes.
-          </div>
+          <p className="mb-2 rounded-xl bg-[#171b24] px-3 py-1.5 text-xs text-slate-200">
+            Analysing your songs: {tracks.length - waiting.length} of {tracks.length} done
+          </p>
         )}
+        {uploadError && tab !== 'playlists' && <p className="mb-2 text-xs text-red-300">{uploadError}</p>}
 
         {tab === 'player' && (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* Left / Center Primary Console */}
-            <div className="space-y-5 lg:col-span-7">
-              {/* Now Playing Card */}
-              <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#131720] p-4 sm:p-5">
-                <div className="flex items-center gap-4">
-                  <div className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 overflow-hidden rounded-2xl bg-[#1a202c]">
-                    {activeTrack?.coverUrl ? (
-                      <img
-                        src={activeTrack.coverUrl}
-                        alt={activeTrack.title}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1f2937] to-[#0f172a]">
-                        <Music className="h-8 w-8 text-slate-400" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="truncate text-xs text-slate-400">{activePlaylist.name}</p>
-                    <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-100 truncate">
-                      {activeTrack?.title ?? 'Select a Track'}
-                    </h1>
-                    <p className="truncate text-sm text-slate-400">
-                      {activeTrack?.artist ?? 'Add songs inside Playlists'}
-                    </p>
-                    {activeTrack && (
-                      <p className="font-mono text-xs tabular-nums text-slate-300">
-                        {Math.round(activeTrack.bpm)} BPM · {activeTrack.musicalKey} · {activeTrack.genre}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Dual-Deck Live Waveforms */}
-                <div className="space-y-2.5">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-[#ff8f75]">
-                        Playing · {activeTrack?.title ?? '—'}
-                      </span>
-                      <span className="font-mono tabular-nums text-slate-400">
-                        {formatTime(activeDeckSnap.positionSec)} /{' '}
-                        {formatTime(activeDeckSnap.durationSec || activeTrack?.duration || 0)}
-                      </span>
-                    </div>
-                    <WaveformCanvas
-                      track={activeTrack}
-                      positionSec={activeDeckSnap.positionSec}
-                      durationSec={activeDeckSnap.durationSec || activeTrack?.duration || 0}
-                      accentColor="#ff5a36"
-                      label="Current track waveform — tap to seek"
-                      onSeek={(sec) => engineRef.current?.seekActiveDeck(sec)}
-                      height={68}
-                      cue={cues ? { sec: cues.outSec, label: 'CUE OUT' } : undefined}
-                    />
-                  </div>
-
-                  {incomingTrack && (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="truncate font-medium text-[#7dd3fc]">
-                          Up Next · {incomingTrack.title}
-                        </span>
-                        <span className="font-mono tabular-nums text-slate-400 whitespace-nowrap shrink-0">
-                          {snapshot.isTransitioning && snapshot.activeTransitionLabel
-                            ? `${snapshot.activeTransitionLabel} · ${Math.round(snapshot.transitionProgress * 100)}%`
-                            : nextTrackAndPlan
-                            ? `${TECHNIQUES[nextTrackAndPlan.plan.technique].shortLabel}${
-                                snapshot.countdownSec !== null
-                                  ? ` in ${Math.max(1, Math.ceil(snapshot.countdownSec))}s`
-                                  : ''
-                              }`
-                            : ''}
-                        </span>
-                      </div>
-                      <WaveformCanvas
-                        track={incomingTrack}
-                        positionSec={snapshot.isTransitioning ? incomingDeckSnap.positionSec : 0}
-                        durationSec={incomingTrack.duration}
-                        accentColor="#38bdf8"
-                        label="Upcoming track waveform preview"
-                        height={68}
-                        cue={cues ? { sec: cues.inSec, label: 'CUE IN' } : undefined}
-                      />
-                    </div>
-                  )}
-                  {cues && incomingTrack && (
-                    <p className="text-xs text-slate-200">
-                      Cue-out at <span className="font-mono font-semibold tabular-nums">{formatTime(cues.outSec)}</span> in song 1,
-                      cue-in at <span className="font-mono font-semibold tabular-nums">{formatTime(cues.inSec)}</span> in song 2.{' '}
-                      {incomingTrack.hasDrop === false
-                        ? 'Song 2 has no clear drop.'
-                        : `Song 2 drops at ${formatTime(incomingTrack.dropSec)}.`}
-                    </p>
-                  )}
-                </div>
-
-                {/* Compact auto-mix timing selector right inside Player */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-400">Cue-out point (how long each song plays)</span>
-                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0b0d11] p-1">
-                    {([
-                      { id: 'quick', label: 'Short' },
-                      { id: 'radio', label: 'Medium' },
-                      { id: 'full', label: 'Full' },
-                    ] as const).map((lm) => {
-                      const active = activePlaylist.lengthMode === lm.id;
-                      return (
-                        <button
-                          key={lm.id}
-                          type="button"
-                          onClick={() => updatePlaylist(activePlaylist.id, { lengthMode: lm.id })}
-                          className={`min-h-[34px] rounded-lg px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                            active
-                              ? 'bg-[#1a202c] text-slate-100'
-                              : 'text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {lm.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {nextTrackAndPlan && activeTrack && engineRef.current && (
-                  <MixView
-                    engine={engineRef.current}
-                    from={activeTrack}
-                    to={nextTrackAndPlan.nextTrack}
-                    plan={nextTrackAndPlan.plan}
-                  />
-                )}
-
-                {nextTrackAndPlan && activeTrack && (
-                  <NextMixPanel
-                    from={activeTrack}
-                    plan={nextTrackAndPlan.plan}
-                    preset={nextPreset}
-                    onChange={setNextPreset}
-                    positionSec={activeDeckSnap.positionSec}
-                    disabled={snapshot.isTransitioning}
-                  />
-                )}
-
-                <PlayOrder
-                  queue={queue}
-                  tracks={trackMap}
-                  playlist={activePlaylist}
-                  currentId={activeTrack?.id ?? null}
-                  currentPlan={nextTrackAndPlan?.plan ?? null}
-                  recentMoves={recentMovesRef.current}
-                />
-
-                {/* Primary Thumb-Friendly Transport Controls */}
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={cycleQuickOrder}
-                    className="flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#1a202c] px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10 whitespace-nowrap"
-                  >
-                    <Shuffle className="h-4 w-4 text-[#38bdf8]" />
-                    <span>{ORDER_MODES.find((m) => m.id === activePlaylist.orderMode)?.label}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void engineRef.current?.togglePlay(activeTrack)}
-                    disabled={!activeTrack || snapshot.initializing}
-                    aria-label={snapshot.isPlaying ? 'Pause playback' : 'Start Auto-DJ playback'}
-                    className="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-full bg-[#ff5a36] text-white transition-transform hover:bg-[#ff6d4c] active:scale-[0.96] disabled:opacity-40"
-                  >
-                    {snapshot.isPlaying ? (
-                      <Pause className="h-6 w-6 fill-white" />
-                    ) : (
-                      <Play className="h-6 w-6 translate-x-0.5 fill-white" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleMixNow()}
-                    disabled={!nextTrackAndPlan || snapshot.isTransitioning}
-                    className="flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#1a202c] px-2.5 text-xs font-semibold text-slate-100 hover:border-[#ff5a36]/60 hover:bg-[#ff5a36]/15 whitespace-nowrap disabled:opacity-40"
-                  >
-                    <SkipForward className="h-4 w-4 text-[#ff5a36]" />
-                    <span>Mix Now</span>
-                  </button>
-                </div>
-
-                {/* One-Touch Creative Mix Now Strip right under transport */}
-                <div className="space-y-1.5 border-t border-white/[0.08] pt-3">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Tap a move to mix at the next 4-bar block</span>
-                    <button
-                      type="button"
-                      onClick={() => setTab('fx')}
-                      className="font-medium text-[#38bdf8] hover:text-white"
-                    >
-                      Open FX Deck
-                    </button>
-                  </div>
-                  <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-                    {QUICK_MIX_TRIGGERS.map((item) => (
-                      <button
-                        key={item.technique}
-                        type="button"
-                        disabled={!nextTrackAndPlan || snapshot.isTransitioning}
-                        onClick={() => void handleMixNow(item.technique)}
-                        className="min-h-[44px] rounded-xl border border-white/[0.08] bg-[#0e1118] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:border-[#ff5a36]/70 hover:bg-[#ff5a36]/15 whitespace-nowrap shrink-0 active:scale-[0.97] disabled:opacity-40"
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </section>
-
-              {/* Show full FX deck right below on desktop for spacious dual-column experience */}
-              <div className="hidden lg:block">
-                <PerformancePanel
-                  snapshot={snapshot}
-                  activeTrack={activeTrack}
-                  scratchPattern={scratchPattern}
-                  onScratchPatternChange={setScratchPattern}
-                  onMixNow={(tech) => void handleMixNow(tech)}
-                  onLivePad={(pad) => void engineRef.current?.triggerLiveFxPad(pad)}
-                  onToggleLoop={(bars) => engineRef.current?.toggleLoop(bars)}
-                  onSkipToDrop={() => engineRef.current?.skipToDrop()}
-                  onFilterChange={(v) => engineRef.current?.setLiveFilter(v)}
-                  onCrossfaderChange={(v) => engineRef.current?.setCrossfader(v)}
-                  onStartScrub={() => engineRef.current?.startScrub()}
-                  onScrubMove={(v) => engineRef.current?.scrubMove(v)}
-                  onEndScrub={() => engineRef.current?.endScrub()}
-                />
-              </div>
-            </div>
-
-            {/* Right Column: Auto-DJ Direction + Live Queue */}
-            <div className="space-y-5 lg:col-span-5">
-              <MixSettingsBar
-                playlist={activePlaylist}
-                onUpdate={(patch) => updatePlaylist(activePlaylist.id, patch)}
-              />
-
-              {/* Compact Upcoming Queue */}
-              <section className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#131720] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-100">Up Next Queue</h3>
-                  <button
-                    type="button"
-                    onClick={() => setTab('playlists')}
-                    className="text-xs font-medium text-[#38bdf8] hover:text-white min-h-[36px] px-1"
-                  >
-                    Manage Playlists
-                  </button>
-                </div>
-
-                {queue.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-slate-500">
-                    No songs queued. Add or upload songs in Playlists.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-white/[0.06]">
-                    {queue.map((id, idx) => {
-                      const t = trackMap[id];
-                      if (!t) return null;
-                      const isCur = t.id === activeTrack?.id;
-                      const nextId = queue[(idx + 1) % queue.length];
-                      const nextT = nextId && nextId !== t.id ? trackMap[nextId] : null;
-                      const planned = nextT
-                        ? planTransition(t, nextT, activePlaylist, [])
-                        : null;
-
-                      return (
-                        <button
-                          key={`${t.id}-${idx}`}
-                          type="button"
-                          onClick={() => void handlePlayTrack(t)}
-                          className="flex min-h-[56px] w-full items-center gap-3 py-2 text-left transition-colors hover:bg-white/[0.03]"
-                        >
-                          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-[#1a202c]">
-                            {t.coverUrl ? (
-                              <img
-                                src={t.coverUrl}
-                                alt={t.title}
-                                referrerPolicy="no-referrer"
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center">
-                                <Music className="h-4 w-4 text-slate-500" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className={`truncate text-sm font-medium ${
-                                isCur ? 'text-[#ff8f75]' : 'text-slate-100'
-                              }`}
-                            >
-                              {t.title}
-                            </p>
-                            <p className="truncate font-mono text-[11px] tabular-nums text-slate-500">
-                              {Math.round(t.bpm)} BPM · {t.musicalKey}
-                              {planned && isCur
-                                ? ` · Next: ${TECHNIQUES[planned.technique].shortLabel}`
-                                : ''}
-                            </p>
-                          </div>
-                          {isCur && (
-                            <span className="text-[11px] font-medium text-[#ff5a36] shrink-0">
-                              Now
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            </div>
-          </div>
+          <PlayerView
+            snapshot={snapshot}
+            track={activeTrack}
+            next={incomingTrack}
+            plan={planned}
+            cues={cues}
+            stage={activeTrack ? setStage(queue, activeTrack.id, activePlaylist.orderMode) : undefined}
+            positionSec={activeDeckSnap.positionSec}
+            durationSec={activeDeckSnap.durationSec || activeTrack?.duration || 0}
+            incomingPositionSec={snapshot.isTransitioning ? incomingDeckSnap.positionSec : 0}
+            orderLabel={ORDER_MODES.find((m) => m.id === activePlaylist.orderMode)?.label ?? ''}
+            lengthLabel={LENGTH_MODES.find((m) => m.id === activePlaylist.lengthMode)?.label ?? ''}
+            styleLabel={styleLabel}
+            onOrder={() => setSheet('order')}
+            onStyle={() => setSheet('style')}
+            onDecks={() => setDecksOpen(true)}
+            onAddSongs={() => setTab('playlists')}
+            onSeek={(sec) => engineRef.current?.seekActiveDeck(sec)}
+            onToggle={() => void engineRef.current?.togglePlay(activeTrack)}
+            onPrevious={handlePrevious}
+            onMixNow={() => void handleMixNow()}
+          />
         )}
 
         {tab === 'playlists' && (
@@ -835,6 +512,8 @@ export default function App() {
             isPlaying={snapshot.isPlaying}
             uploading={uploading}
             uploadError={uploadError}
+            queue={queue}
+            onOpenOrder={() => setSheet('order')}
             onSelectPlaylist={(id) => {
               setActivePlaylistId(id);
               const target = playlists.find((p) => p.id === id);
@@ -853,33 +532,61 @@ export default function App() {
             onSaveRecipe={handleSaveRecipe}
             onImportFiles={(files) => void handleImportFiles(files)}
             onDeleteLocalTrack={(id) => void handleDeleteLocalTrack(id)}
-          />
+          >
+            <PlayOrder
+              queue={queue}
+              tracks={trackMap}
+              playlist={activePlaylist}
+              currentId={activeTrack?.id ?? null}
+              currentPlan={planned}
+              recentMoves={recentMovesRef.current}
+            />
+          </PlaylistView>
+        )}
+
+        {tab === 'more' && (
+          <div className="space-y-2">
+            {moreItems.map((m) => (
+              <button key={m.id} type="button" onClick={() => setTab(m.id)} className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl bg-[#171b24] px-4 text-left">
+                <span className="text-[#38bdf8]">{m.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-bold text-slate-100">{m.label}</span>
+                  <span className="block text-xs text-slate-400">{m.hint}</span>
+                </span>
+                <ChevronRight className="h-5 w-5 text-slate-500" />
+              </button>
+            ))}
+          </div>
+        )}
+
+        {inMore && tab !== 'more' && (
+          <button type="button" onClick={() => setTab('more')} className="mb-2 min-h-[44px] text-sm font-bold text-[#38bdf8]">
+            ‹ More
+          </button>
+        )}
+
+        {tab === 'settings' && (
+          <MixSettingsBar playlist={activePlaylist} onUpdate={(patch) => updatePlaylist(activePlaylist.id, patch)} />
         )}
 
         {tab === 'fx' && (
-          <div className="mx-auto max-w-3xl space-y-4">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131720] px-4 py-3">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#171b24] px-4 py-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-100">
-                  {activeTrack?.title ?? 'No track loaded'}
-                </p>
+                <p className="truncate text-sm font-semibold text-slate-100">{activeTrack?.title ?? 'No song loaded'}</p>
                 <p className="font-mono text-[11px] tabular-nums text-slate-400">
                   {activeTrack ? `${Math.round(activeTrack.bpm)} BPM · ${activeTrack.musicalKey}` : '—'}
                 </p>
               </div>
               <button
                 type="button"
+                aria-label={snapshot.isPlaying ? 'Pause' : 'Play'}
                 onClick={() => void engineRef.current?.togglePlay(activeTrack)}
                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#ff5a36] text-white"
               >
-                {snapshot.isPlaying ? (
-                  <Pause className="h-5 w-5 fill-white" />
-                ) : (
-                  <Play className="h-5 w-5 translate-x-0.5 fill-white" />
-                )}
+                {snapshot.isPlaying ? <Pause className="h-5 w-5 fill-white" /> : <Play className="h-5 w-5 translate-x-0.5 fill-white" />}
               </button>
             </div>
-
             <PerformancePanel
               snapshot={snapshot}
               activeTrack={activeTrack}
@@ -899,35 +606,82 @@ export default function App() {
           </div>
         )}
 
-        {tab === 'playbook' && (
-          <PlaybookView onDemoTechnique={(tech) => void handleDemoFromPlaybook(tech)} />
-        )}
+        {tab === 'playbook' && <PlaybookView onDemoTechnique={(tech) => void handleDemoFromPlaybook(tech)} />}
       </main>
 
-      {/* Fixed Mobile Bottom Tab Bar (64px height, stays under 15% mobile sticky cap with 52px header) */}
-      <nav
-        aria-label="Primary navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#0b0d11]/95 backdrop-blur-md pb-safe md:hidden"
-      >
-        <div className="grid h-16 grid-cols-4 items-center">
+      {/* FX Deck has its own play button and song title */}
+      {tab !== 'player' && tab !== 'fx' && activeTrack && (
+        <div className="mx-3 mb-2 flex shrink-0 items-center gap-3 rounded-2xl bg-[#262b37] py-2 pl-4 pr-2">
+          <button type="button" onClick={() => setTab('player')} className="min-h-[44px] min-w-0 flex-1 text-left">
+            <span className="block truncate text-sm font-bold text-slate-100">{activeTrack.title}</span>
+            <span className="block text-xs text-slate-300">
+              {snapshot.isTransitioning
+                ? 'Mixing now'
+                : snapshot.countdownSec !== null
+                ? `Mix in ${Math.ceil(snapshot.countdownSec)} seconds`
+                : 'Open the player'}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label={snapshot.isPlaying ? 'Pause' : 'Play'}
+            onClick={() => void engineRef.current?.togglePlay(activeTrack)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#ff5a36] text-[#111318]"
+          >
+            {snapshot.isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 translate-x-0.5 fill-current" />}
+          </button>
+        </div>
+      )}
+
+      <nav aria-label="Primary navigation" className="shrink-0 border-t border-white/[0.08] pb-safe">
+        <div className="grid h-[60px] grid-cols-3">
           {navItems.map((item) => {
-            const active = tab === item.id;
+            const active = item.id === 'more' ? inMore : tab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => setTab(item.id)}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 transition-colors ${
-                  active ? 'text-[#ff5a36]' : 'text-slate-400 hover:text-slate-200'
-                }`}
+                className={`flex flex-col items-center justify-center gap-0.5 ${active ? 'text-[#ff5a36]' : 'text-slate-400'}`}
               >
                 {item.icon}
-                <span className="text-[10px] font-medium tracking-tight">{item.label}</span>
+                <span className="text-[11px] font-semibold">{item.label}</span>
               </button>
             );
           })}
         </div>
       </nav>
+
+      {decksOpen && nextTrackAndPlan && activeTrack && engineRef.current && (
+        <DecksView
+          engine={engineRef.current}
+          from={activeTrack}
+          to={nextTrackAndPlan.nextTrack}
+          plan={nextTrackAndPlan.plan}
+          preset={nextPreset}
+          onChange={setNextPreset}
+          positionSec={activeDeckSnap.positionSec}
+          disabled={snapshot.isTransitioning}
+          onPickStyle={() => setSheet('style')}
+          onJumpToMix={() => void handleJumpToMix()}
+          onMixNow={() => void handleMixNow()}
+          onClose={() => setDecksOpen(false)}
+        />
+      )}
+      {sheet === 'order' && (
+        <OrderLengthSheet playlist={activePlaylist} onUpdate={(patch) => updatePlaylist(activePlaylist.id, patch)} onClose={closeSheet} />
+      )}
+      {sheet === 'style' && nextTrackAndPlan && activeTrack && (
+        <MixStyleSheet
+          toTitle={nextTrackAndPlan.nextTrack.title}
+          preset={nextPreset}
+          onChange={setNextPreset}
+          planFor={planWith}
+          disabled={snapshot.isTransitioning}
+          onClose={closeSheet}
+        />
+      )}
     </div>
   );
 }

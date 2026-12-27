@@ -32,13 +32,15 @@ export type MixPersona =
 
 export type WildnessLevel = 'smooth' | 'club' | 'showcase';
 
-export type LengthMode = 'full' | 'radio' | 'quick';
+/** auto: by set stage; quick, radio, long, full: Short, Medium, Long, Full on screen */
+export type LengthMode = 'auto' | 'quick' | 'radio' | 'long' | 'full';
 
 export type OrderMode =
   | 'ordered'
   | 'random'
   | 'energy_wave'
   | 'bpm_climb'
+  | 'arc'
   | 'arc'
   | 'harmonic';
 
@@ -53,6 +55,8 @@ export interface NextMixPreset {
   bars: MixBars | 'auto';
   /** Moves the cue-out by this many 8-bar phrases: negative is earlier */
   cueShift: number;
+  /** Moves the cue-in by this many 8-bar phrases: negative is earlier */
+  inShift: number;
 }
 
 export type MixVerdict = 'works' | 'care' | 'risky';
@@ -156,6 +160,8 @@ export interface TransitionPlan {
   check: MixCheck;
   /** How far the cue-out was moved by hand (in 8-bar phrases) and whether it can move further */
   cueShift: { applied: number; canEarlier: boolean; canLater: boolean };
+  /** The same for the cue-in of the next song */
+  inShift: { applied: number; canEarlier: boolean; canLater: boolean };
   /** Other moves that were considered, best first */
   alternatives: { technique: TransitionTechnique; verdict: MixVerdict }[];
 }

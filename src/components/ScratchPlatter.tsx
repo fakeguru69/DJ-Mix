@@ -110,7 +110,7 @@ export const ScratchPlatter: React.FC<ScratchPlatterProps> = ({
             : 'Press Play, then drag the platter anytime for manual baby & tear scratches.'}
         </p>
         <p className="font-mono text-[11px] tabular-nums text-slate-500">
-          {track ? `${Math.round(track.bpm)} BPM · ${track.musicalKey}` : 'No track loaded'}
+          {track ? `${Math.round(track.bpm)} BPM · ${track.musicalKey}` : 'No song loaded'}
         </p>
       </div>
     </div>
