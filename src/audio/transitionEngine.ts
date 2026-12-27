@@ -545,14 +545,22 @@ export function planTransition(
   };
 }
 
-/** How well song b follows song a: key, tempo, then energy */
+/**
+ * How well song b follows song a.
+ * A neighbour is only "good" if the two songs can actually be mixed:
+ * keys agree, tempos can share a grid. Energy is the tie-break, not the reason
+ * to put two unmixable songs next to each other.
+ */
 export function scorePair(a: Track, b: Track): number {
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
   const bpm = computeBpmRelationship(a.bpm, b.bpm);
-  const key = cam.isSmooth ? 30 : cam.signedShift === 2 ? 18 : -cam.steps * 6;
-  // past about 12% the songs cannot overlap at all, so a wider gap is no worse
-  const gap = Math.min(bpm.deltaPct, 12);
-  return key - gap * 2.5 - Math.max(0, gap - 5) * 4 - Math.abs(b.energyScore - a.energyScore) * 20;
+  const key = cam.isSmooth ? 50 : cam.signedShift === 2 ? 28 : -cam.steps * 12;
+  const gap = bpm.deltaPct;
+  // Within 8% they can overlap. Beyond that the mix must be a cut, so those
+  // neighbours are saved for when nothing else is left.
+  const tempo = gap <= 8 ? -gap * 2 : -60 - Math.min(gap, 30);
+  const energy = -Math.abs(b.energyScore - a.energyScore) * 10;
+  return key + tempo + energy;
 }
 
 export function buildOrderedQueue(
