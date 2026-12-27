@@ -23,6 +23,7 @@ interface Props {
   onDecks: () => void;
   onAddSongs: () => void;
   onSeek: (sec: number) => void;
+  onForward: () => void;
   onToggle: () => void;
   onPrevious: () => void;
   onMixNow: () => void;
@@ -93,8 +94,16 @@ export function PlayerView(p: Props) {
           height={44}
           cue={cues ? { sec: cues.outSec, label: 'CUE OUT' } : undefined}
         />
-        <div className="flex justify-between font-mono text-[11px] tabular-nums text-slate-400">
+        <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-slate-400">
           <span>{formatTime(p.positionSec)}</span>
+          <button
+            type="button"
+            onClick={p.onForward}
+            disabled={snapshot.isTransitioning}
+            className="min-h-[44px] rounded-full px-3 text-[13px] font-bold text-[#ff7a5c] disabled:opacity-40"
+          >
+            +10s
+          </button>
           <span>{formatTime(p.durationSec)}</span>
         </div>
         {next && (
