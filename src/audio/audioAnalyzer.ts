@@ -9,7 +9,7 @@
  * 5. Key: whole-track chroma matched against Krumhansl key profiles.
  */
 
-export const ANALYSIS_VERSION = 3;
+export const ANALYSIS_VERSION = 4;
 
 const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A']; // C, C#, D...
 const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
@@ -486,7 +486,21 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
   }
 
   // many songs have no drop: the best section is then only a little louder than the one before
-  const hasDrop = avg(dropBar, 8) - avg(dropBar - 8, 8) >= 0.12 && avg(dropBar, 8) >= 0.6;
+  // A drop is a section change AND the low end arriving. Louder mids alone are a filter opening, not a drop.
+  const avgBass = (from: number, len: number) => {
+    let s = 0;
+    let c = 0;
+    for (let i = Math.max(0, from); i < Math.min(n, from + len); i++) {
+      s += barBass[i];
+      c++;
+    }
+    return c ? s / c : 0;
+  };
+  const hasDrop =
+    avg(dropBar, 8) - avg(dropBar - 8, 8) >= 0.12 &&
+    avg(dropBar, 8) >= 0.55 &&
+    avgBass(dropBar, 4) >= 0.45 &&
+    avgBass(dropBar, 4) - avgBass(dropBar - 4, 4) >= 0.05;
 
   // Breakdown: quietest phrase after the drop
   let breakBar = Math.floor(n * 0.6);
