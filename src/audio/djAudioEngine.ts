@@ -466,6 +466,30 @@ export class DjAudioEngine {
     }
   }
 
+  /** Measures one song in the background without keeping it in memory */
+  public async analyzeTrack(track: Track): Promise<boolean> {
+    if (track.analysisVersion === ANALYSIS_VERSION) return true;
+    try {
+      // an offline context decodes without starting the phone's audio
+      const offline = new OfflineAudioContext(2, 1, 44100) as unknown as AudioContext;
+      let buffer = this.bufferCache.get(track.id);
+      if (!buffer && track.source === 'demo' && track.demoKey) {
+        const rendered = renderDemoTrack(offline, track.demoKey);
+        buffer = rendered.buffer;
+        this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
+      }
+      if (!buffer) {
+        const stored = await loadAudioBlob(track.id);
+        if (!stored) return false;
+        buffer = await offline.decodeAudioData(stored);
+      }
+      this.analyzeIfNeeded(track, buffer);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   public async importLocalFiles(files: FileList | File[]): Promise<{
     tracks: Track[];
     failed: string[];

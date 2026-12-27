@@ -18,12 +18,15 @@ import { MixSettingsBar } from './components/MixSettingsBar';
 import { PerformancePanel } from './components/PerformancePanel';
 import { PlaybookView } from './components/PlaybookView';
 import { PlaylistView } from './components/PlaylistView';
+import { AUTO_PRESET } from './types/presets';
 import { MixView } from './components/MixView';
+import { NextMixPanel } from './components/NextMixPanel';
+import { PlayOrder } from './components/PlayOrder';
+import { ANALYSIS_VERSION } from './audio/audioAnalyzer';
 import { WaveformCanvas } from './components/WaveformCanvas';
-import { ORDER_MODES, QUICK_MIX_TRIGGERS, TECHNIQUE_LIST, TECHNIQUES } from './data/djCatalog';
+import { ORDER_MODES, QUICK_MIX_TRIGGERS, TECHNIQUES } from './data/djCatalog';
 import type {
   EngineSnapshot,
-  MixBars,
   NextMixPreset,
   Playlist,
   ScratchPattern,
@@ -87,18 +90,15 @@ export default function App() {
   const [playlists, setPlaylists] = useState<Playlist[]>(initial.playlists);
   const [activePlaylistId, setActivePlaylistId] = useState<string>(initial.activePlaylistId);
   const [tab, setTab] = useState<TabKey>('player');
-  const [nextPreset, setNextPreset] = useState<NextMixPreset>({ technique: 'auto', bars: 'auto' });
+  const [nextPreset, setNextPreset] = useState<NextMixPreset>(AUTO_PRESET);
   const nextPresetRef = useRef<NextMixPreset>(nextPreset);
   nextPresetRef.current = nextPreset;
   const [scratchPattern, setScratchPattern] = useState<ScratchPattern>('chirp');
   const [snapshot, setSnapshot] = useState<EngineSnapshot>(INITIAL_SNAPSHOT);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [currentTrackId, setCurrentTrackId] = useState<string | null>(
-    initial.playlists.find((p) => p.id === initial.activePlaylistId)?.trackIds[0] ??
-      initial.tracks[0]?.id ??
-      null
-  );
+  // Empty until a song is loaded, so the app is free to choose the best opener
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
 
   // Refs for latest state inside audio callbacks without re-initializing engine
   const tracksRef = useRef<Track[]>(tracks);
@@ -137,6 +137,13 @@ export default function App() {
     return map;
   }, [tracks]);
 
+  // Analyse every song one at a time, so ordering and cue points are ready before they are needed
+  const [analysisTick, setAnalysisTick] = useState(0);
+  const analysisBusyRef = useRef(false);
+  const analysisFailedRef = useRef(new Set<string>());
+  const waiting = tracks.filter((t) => t.analysisVersion !== ANALYSIS_VERSION && !analysisFailedRef.current.has(t.id));
+  const allAnalysed = waiting.length === 0;
+
   // Keep queue in sync when active playlist, tracks, or order mode changes
   const [queue, setQueue] = useState<string[]>(() =>
     buildOrderedQueue(
@@ -159,8 +166,8 @@ export default function App() {
     );
     setQueue(nextQ);
     queueRef.current = nextQ;
-    // Re-order only when songs are added or removed, not when their measurements update
-  }, [activePlaylist.id, activePlaylist.trackIds, activePlaylist.orderMode, tracks.length]);
+    // Re-order when songs change and once every song has been analysed, not on each measurement
+  }, [activePlaylist.id, activePlaylist.trackIds, activePlaylist.orderMode, tracks.length, allAnalysed]);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -173,7 +180,7 @@ export default function App() {
       onTrackAdvanced: (_fromId, toId, tech) => {
         setCurrentTrackId(toId);
         // The one-off choice applies to a single mix
-        nextPresetRef.current = { technique: 'auto', bars: 'auto' };
+        nextPresetRef.current = AUTO_PRESET;
         setNextPreset(nextPresetRef.current);
         recentMovesRef.current = [tech, ...recentMovesRef.current].slice(0, 3);
       },
@@ -202,7 +209,7 @@ export default function App() {
         const nextTrack = map[nextId];
         if (!nextTrack || nextTrack.id === curTrack.id) return null;
         const preset = forceTechnique
-          ? { technique: forceTechnique, bars: nextPresetRef.current.bars }
+          ? { ...nextPresetRef.current, techniques: [forceTechnique] }
           : nextPresetRef.current;
         // Use the latest measurements even if the screen has not redrawn yet
         const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset);
@@ -232,11 +239,37 @@ export default function App() {
   }, [activeTrack, queue, trackMap, activePlaylist, nextPreset]);
 
   const activeDeckSnap = snapshot.activeDeck === 'A' ? snapshot.deckA : snapshot.deckB;
+
+  // Remember the song that is actually loaded, so re-ordering never swaps it out
+  useEffect(() => {
+    if (activeDeckSnap.trackId && !snapshot.isTransitioning) setCurrentTrackId(activeDeckSnap.trackId);
+  }, [activeDeckSnap.trackId, snapshot.isTransitioning]);
+
+  useEffect(() => {
+    const track = waiting[0];
+    const engine = engineRef.current;
+    if (!track || !engine || analysisBusyRef.current || snapshot.isTransitioning) return;
+    analysisBusyRef.current = true;
+    // a short pause lets the screen redraw between songs
+    window.setTimeout(async () => {
+      if (!(await engine.analyzeTrack(track))) analysisFailedRef.current.add(track.id);
+      analysisBusyRef.current = false;
+      setAnalysisTick((n) => n + 1);
+    }, 150);
+  }, [waiting[0]?.id, analysisTick, snapshot.isTransitioning]);
   const incomingDeckSnap = snapshot.activeDeck === 'A' ? snapshot.deckB : snapshot.deckA;
   const incomingTrack =
     (incomingDeckSnap.trackId && snapshot.isTransitioning
       ? trackMap[incomingDeckSnap.trackId]
       : nextTrackAndPlan?.nextTrack) ?? null;
+
+  // Cue points to draw: the mix that is running, otherwise the one planned next
+  const running = engineRef.current?.getRunningMix();
+  const cues = running
+    ? { outSec: running.startPos, inSec: running.plan.mixInSec }
+    : nextTrackAndPlan
+    ? { outSec: nextTrackAndPlan.plan.mixOutSec, inSec: nextTrackAndPlan.plan.mixInSec }
+    : null;
 
   // Playlist & track actions
   const updatePlaylist = useCallback((id: string, patch: Partial<Playlist>) => {
@@ -249,7 +282,7 @@ export default function App() {
       name,
       description: 'Custom Auto-DJ playlist.',
       trackIds: [],
-      orderMode: 'ordered',
+      orderMode: 'harmonic',
       mixPersona: 'adaptive',
       wildness: 'club',
       lengthMode: 'radio',
@@ -268,7 +301,7 @@ export default function App() {
       const next = prev.filter((p) => p.id !== id);
       if (activePlaylistId === id) {
         setActivePlaylistId(next[0].id);
-        setCurrentTrackId(next[0].trackIds[0] ?? null);
+        setCurrentTrackId(null);
       }
       return next;
     });
@@ -334,7 +367,6 @@ export default function App() {
             : p
         )
       );
-      if (!currentTrackId) setCurrentTrackId(imported[0].id);
     }
     if (failed.length > 0) {
       setUploadError(`Could not decode: ${failed.join(', ')}. Use MP3, WAV, M4A, OGG, or FLAC.`);
@@ -456,6 +488,12 @@ export default function App() {
           </div>
         )}
 
+        {!allAnalysed && (
+          <div className="mb-4 rounded-xl border border-white/[0.1] bg-[#131720] px-4 py-2.5 text-xs font-medium text-slate-200">
+            Analysing your songs: {tracks.length - waiting.length} of {tracks.length} done. The play order updates when this finishes.
+          </div>
+        )}
+
         {tab === 'player' && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Left / Center Primary Console */}
@@ -514,6 +552,7 @@ export default function App() {
                       label="Current track waveform — tap to seek"
                       onSeek={(sec) => engineRef.current?.seekActiveDeck(sec)}
                       height={68}
+                      cue={cues ? { sec: cues.outSec, label: 'CUE OUT' } : undefined}
                     />
                   </div>
 
@@ -541,16 +580,22 @@ export default function App() {
                         durationSec={incomingTrack.duration}
                         accentColor="#38bdf8"
                         label="Upcoming track waveform preview"
-                        height={44}
-                        compact
+                        height={68}
+                        cue={cues ? { sec: cues.inSec, label: 'CUE IN' } : undefined}
                       />
                     </div>
+                  )}
+                  {cues && incomingTrack && (
+                    <p className="text-xs text-slate-200">
+                      Cue-out at <span className="font-mono font-semibold tabular-nums">{formatTime(cues.outSec)}</span> in song 1,
+                      cue-in at <span className="font-mono font-semibold tabular-nums">{formatTime(cues.inSec)}</span> in song 2.
+                    </p>
                   )}
                 </div>
 
                 {/* Compact auto-mix timing selector right inside Player */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-400">Song play length</span>
+                  <span className="text-[11px] text-slate-400">Cue-out point (how long each song plays)</span>
                   <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0b0d11] p-1">
                     {([
                       { id: 'quick', label: 'Short' },
@@ -585,58 +630,24 @@ export default function App() {
                   />
                 )}
 
-                {/* Manual choice for the next mix only, plus what the app plans to do */}
-                {nextTrackAndPlan && (
-                  <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0e1118] p-3">
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="space-y-1 text-[11px] text-slate-400">
-                        <span>Next mix type</span>
-                        <select
-                          value={nextPreset.technique}
-                          disabled={snapshot.isTransitioning}
-                          onChange={(e) =>
-                            setNextPreset({ ...nextPreset, technique: e.target.value as NextMixPreset['technique'] })
-                          }
-                          className="min-h-[44px] w-full rounded-lg border border-white/[0.1] bg-[#0e1118] px-2 text-xs text-slate-100"
-                        >
-                          <option value="auto">Auto</option>
-                          {TECHNIQUE_LIST.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="space-y-1 text-[11px] text-slate-400">
-                        <span>Next mix length</span>
-                        <select
-                          value={nextPreset.bars}
-                          disabled={snapshot.isTransitioning}
-                          onChange={(e) =>
-                            setNextPreset({
-                              ...nextPreset,
-                              bars: e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as MixBars),
-                            })
-                          }
-                          className="min-h-[44px] w-full rounded-lg border border-white/[0.1] bg-[#0e1118] px-2 text-xs text-slate-100"
-                        >
-                          <option value="auto">Auto</option>
-                          {[1, 2, 4, 8, 16, 32].map((b) => (
-                            <option key={b} value={b}>
-                              {b} {b === 1 ? 'bar' : 'bars'}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                    <p className="text-[11px] text-slate-400">
-                      {TECHNIQUES[nextTrackAndPlan.plan.technique].label}, {nextTrackAndPlan.plan.bars}{' '}
-                      {nextTrackAndPlan.plan.bars === 1 ? 'bar' : 'bars'}. Leaves at{' '}
-                      {formatTime(nextTrackAndPlan.plan.mixOutSec)}, enters at{' '}
-                      {formatTime(nextTrackAndPlan.plan.mixInSec)}. {nextTrackAndPlan.plan.reason}.
-                    </p>
-                  </div>
+                {nextTrackAndPlan && activeTrack && (
+                  <NextMixPanel
+                    from={activeTrack}
+                    plan={nextTrackAndPlan.plan}
+                    preset={nextPreset}
+                    onChange={setNextPreset}
+                    positionSec={activeDeckSnap.positionSec}
+                    disabled={snapshot.isTransitioning}
+                  />
                 )}
+
+                <PlayOrder
+                  queue={queue}
+                  tracks={trackMap}
+                  playlist={activePlaylist}
+                  currentId={activeTrack?.id ?? null}
+                  currentPlan={nextTrackAndPlan?.plan ?? null}
+                />
 
                 {/* Primary Thumb-Friendly Transport Controls */}
                 <div className="flex items-center justify-between gap-2 pt-1">

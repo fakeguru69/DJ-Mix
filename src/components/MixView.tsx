@@ -152,8 +152,10 @@ export function MixView({ engine, from, to, plan }: Props) {
       ctx.fillText(label, Math.min(W - width, Math.max(0, wanted)), 11);
       ctx.fillRect(xOf(t), 16, 1, H - 16);
     };
-    mark(0, 'Mix starts', 'right');
-    mark(bars, shown.technique === 'echo_out' ? 'Mix ends' : 'Takes over', 'left');
+    // cue-out is where song 1 starts to leave; cue-in is where song 2 is first heard
+    mark(0, enter === 0 ? 'Cue-out + cue-in' : 'Cue-out', 'right');
+    if (enter > 0 && enter < bars) mark(enter, 'Cue-in', 'center');
+    mark(bars, enter >= bars ? 'Cue-in' : shown.technique === 'echo_out' ? 'Mix ends' : 'Takes over', 'left');
     if (bars >= 8 && ['bass_swap', 'filter_blend', 'double_drop', 'harmonic_fade', 'loop_bridge'].includes(shown.technique)) mark(bars / 2, 'Bass swaps', 'center');
 
     if (playBar !== null && playBar >= first && playBar <= bars + EDGE_BARS) {

@@ -10,6 +10,8 @@ interface WaveformCanvasProps {
   onSeek?: (sec: number) => void;
   height?: number;
   compact?: boolean;
+  /** A labelled cue point drawn on the waveform */
+  cue?: { sec: number; label: string };
 }
 
 export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
@@ -21,6 +23,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   onSeek,
   height = 68,
   compact = false,
+  cue,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -105,13 +108,25 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       const headX = Math.max(1, Math.min(width - 2, progress * width));
       ctx.fillStyle = '#f8fafc';
       ctx.fillRect(headX - 1, 0, 2, height);
+
+      if (cue && totalDur > 0) {
+        const cueX = Math.max(1, Math.min(width - 2, (cue.sec / totalDur) * width));
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(cueX - 1, 0, 2, height);
+        ctx.font = 'bold 11px sans-serif';
+        const tag = ctx.measureText(cue.label).width + 8;
+        const tagX = cueX + tag > width ? cueX - tag : cueX;
+        ctx.fillRect(tagX, height - 15, tag, 15);
+        ctx.fillStyle = '#0b0d11';
+        ctx.fillText(cue.label, tagX + 4, height - 4);
+      }
     };
 
     render();
     const ro = new ResizeObserver(render);
     ro.observe(container);
     return () => ro.disconnect();
-  }, [track, positionSec, durationSec, accentColor, height]);
+  }, [track, positionSec, durationSec, accentColor, height, cue?.sec, cue?.label]);
 
   const handlePointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!onSeek || !containerRef.current || !track) return;

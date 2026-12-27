@@ -217,7 +217,7 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
 
         {/* Order Mode + Add Songs + Upload */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="no-scrollbar flex flex-1 gap-1.5 overflow-x-auto pb-1">
+          <div className="flex flex-1 flex-wrap gap-1.5">
             {ORDER_MODES.map((m) => {
               const active = activePlaylist.orderMode === m.id;
               return (
@@ -325,6 +325,13 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
           </div>
         )}
 
+        {activePlaylist.orderMode !== 'ordered' && playlistTracks.length > 1 && (
+          <p className="text-xs text-slate-400">
+            Songs play in the {ORDER_MODES.find((m) => m.id === activePlaylist.orderMode)?.label} order, not the order listed
+            here. See Play order on the Player tab. Choose In Order to set your own order, move songs and edit each mix.
+          </p>
+        )}
+
         {/* Track rows + clickable Layer 3 Transition Connectors */}
         {playlistTracks.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/[0.12] px-4 py-10 text-center">
@@ -341,7 +348,8 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
               const nextTrack = playlistTracks[idx + 1] ?? null;
               const pairKey = nextTrack ? makePairKey(track.id, nextTrack.id) : null;
               const customRecipe = pairKey ? activePlaylist.transitionOverrides[pairKey] ?? null : null;
-              const planned = nextTrack
+              // pairs shown here only play back to back when the order is In Order
+              const planned = nextTrack && activePlaylist.orderMode === 'ordered'
                 ? planTransition(track, nextTrack, activePlaylist, [])
                 : null;
 
@@ -391,13 +399,16 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
                       >
                         {track.title}
                       </p>
-                      <p className="truncate font-mono text-[11px] tabular-nums text-slate-400">
+                      <p className="font-mono text-[11px] tabular-nums text-slate-400">
                         {Math.round(track.bpm)} BPM · {track.musicalKey} · {formatTime(track.duration)}
                         {track.source === 'local' ? ' · Local' : ''}
                       </p>
                     </button>
 
                     <div className="flex items-center shrink-0">
+                      {/* moving songs only matters when the listed order is the play order */}
+                      {activePlaylist.orderMode === 'ordered' && (
+                        <>
                       <button
                         type="button"
                         disabled={idx === 0}
@@ -416,6 +427,8 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
                       >
                         <ArrowDown className="h-4 w-4" />
                       </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         aria-label={`Remove ${track.title} from playlist`}

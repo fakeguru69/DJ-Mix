@@ -205,8 +205,17 @@ export const ORDER_MODES: { id: OrderMode; label: string; desc: string }[] = [
   { id: 'ordered', label: 'In Order', desc: 'Follows your playlist sequence' },
   { id: 'random', label: 'Random', desc: 'Shuffles upcoming songs cleanly' },
   { id: 'energy_wave', label: 'Energy Wave', desc: 'Warm-up → peak → breather → climax' },
+  { id: 'arc', label: 'Party Arc', desc: 'Warm up, build, peak, ease off, strong finish' },
   { id: 'bpm_climb', label: 'BPM Climb', desc: 'Gradually lifts tempo for workouts' },
-  { id: 'harmonic', label: 'Best Blend', desc: 'Picks the next song by key, tempo and energy' },
+  { id: 'harmonic', label: 'Best Blend', desc: 'Orders all songs so neighbours match in key, tempo and energy' },
+];
+
+/** Families of moves the user can allow for the next mix */
+export const MIX_STYLES: { id: string; label: string; moves: TransitionTechnique[] }[] = [
+  { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'harmonic_fade', 'filter_blend', 'loop_bridge'] },
+  { id: 'build', label: 'Build and drop', moves: ['loop_build', 'drop_swap', 'spiral_riser', 'fakeout_drop', 'double_drop', 'slip_roll'] },
+  { id: 'cut', label: 'Clean exit', moves: ['echo_out', 'phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake'] },
+  { id: 'tricks', label: 'DJ tricks', moves: ['scratch_cut', 'backspin'] },
 ];
 
 export const QUICK_MIX_TRIGGERS: { technique: TransitionTechnique; label: string }[] = [

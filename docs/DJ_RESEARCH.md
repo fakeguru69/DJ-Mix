@@ -38,3 +38,25 @@ Loop Build's loop halving comes from the user's DJ manual; these studies did not
 - Solberg and Dibben 2019, on build-ups and drops: https://eprints.whiterose.ac.uk/145911/1/Solberg%26Dibben2019.pdf
 
 Limits: the drum and bass study and the listening studies used small groups or one style. No full DJ books were read.
+
+## What makes a mix work or fail (and how the app checks it)
+
+A dramatic move still has to pass these. Each planned mix is marked **Works**, **Works, with care** or **Risky** (`src/audio/mixCheck.ts`).
+
+| Check | Works | Fails |
+| --- | --- | --- |
+| Tempo | Beats match while both songs play, or the old beat stops first | Two songs more than 8% apart play together |
+| Key | Keys agree, or the songs do not overlap | A long overlap of clashing keys |
+| Phrasing | Changes start where an 8-bar section starts, or the next drop lands on the handover | The change starts in the middle of a section |
+| Bass | One bass line at a time | Two bass lines at once (the app's blends always swap the bass) |
+| Vocals | One vocal or lead melody at a time | Both sing for 2 bars or more |
+| Energy | A build is followed by a drop at least as strong as what came before | A build with a weak drop after it |
+
+The percentage limits are the app's own working numbers, not figures from the sources.
+
+Play order: **Best Blend** keeps neighbouring songs compatible. **Party Arc** follows warm up, build, peak about two thirds in, release, strong finish.
+
+Sources:
+- [DJ.Studio: anatomy of a great DJ mix](https://dj.studio/blog/anatomy-great-dj-mix-structure-energy-flow-transition-logic)
+- [The Ghost Production: fixing bad DJ transitions](https://theghostproduction.com/fix-bad-dj-transitions)
+- [Digital DJ Tips: where to transition](https://www.digitaldjtips.com/how-pro-djs-know-where-to-transition-plus-a-big-cheat/)
