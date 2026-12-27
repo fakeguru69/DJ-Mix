@@ -29,7 +29,7 @@ interface Props {
   onMixNow: () => void;
 }
 
-const setting = 'min-h-[56px] rounded-2xl border border-white/[0.12] bg-[#171b24] px-1 disabled:opacity-40';
+const setting = 'min-h-[40px] rounded-2xl border border-white/[0.12] bg-[#171b24] px-1 py-1 disabled:opacity-40';
 
 /** The main screen: a music player that shows where the next mix happens */
 export function PlayerView(p: Props) {
@@ -55,14 +55,15 @@ export function PlayerView(p: Props) {
     : 'Add another song to mix into';
 
   return (
-    <div className="flex min-h-full flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
       <div className="flex items-center gap-3">
-        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl bg-[#1a202c]">
+        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#1a202c]">
           {track.coverUrl ? (
             <img src={track.coverUrl} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#2a1b1b] to-[#0f172a]">
-              <Music className="h-9 w-9 text-[#ff7a5c]" />
+              <Music className="h-7 w-7 text-[#ff7a5c]" />
             </div>
           )}
         </div>
@@ -71,15 +72,15 @@ export function PlayerView(p: Props) {
             {snapshot.isPlaying ? 'Now playing' : 'Ready'}
             {p.stage ? ` · ${STAGE_LABELS[p.stage]}` : ''}
           </p>
-          <h1 className="line-clamp-2 font-display text-xl font-bold leading-tight text-slate-100">{track.title}</h1>
+          <h1 className="line-clamp-2 font-display text-lg font-bold leading-tight text-slate-100">{track.title}</h1>
           <p className="truncate text-[13px] text-slate-400">{track.artist}</p>
-          <p className="mt-1 font-mono text-xs tabular-nums text-slate-400">
+          <p className="font-mono text-xs tabular-nums text-slate-400">
             {Math.round(track.bpm)} BPM · key {track.musicalKey}
           </p>
         </div>
       </div>
 
-      <div className="space-y-2 rounded-2xl bg-[#171b24] p-3">
+      <div className="space-y-1 rounded-2xl bg-[#171b24] p-2.5">
         <div className="flex items-baseline justify-between gap-2 text-xs">
           <span className="min-w-0 truncate font-bold text-slate-100">{status}</span>
           {verdict && !snapshot.isTransitioning && <span className={`shrink-0 font-bold ${verdict.color}`}>{verdict.label}</span>}
@@ -91,7 +92,7 @@ export function PlayerView(p: Props) {
           accentColor="#ff5a36"
           label="This song. Tap to jump to a point"
           onSeek={p.onSeek}
-          height={44}
+          height={32}
           cue={cues ? { sec: cues.outSec, label: 'CUE OUT' } : undefined}
         />
         <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-slate-400">
@@ -100,7 +101,7 @@ export function PlayerView(p: Props) {
             type="button"
             onClick={p.onForward}
             disabled={snapshot.isTransitioning}
-            className="min-h-[44px] rounded-full px-3 text-[13px] font-bold text-[#ff7a5c] disabled:opacity-40"
+            className="h-8 rounded-full px-3 text-[13px] font-bold text-[#ff7a5c] disabled:opacity-40"
           >
             +10s
           </button>
@@ -114,14 +115,14 @@ export function PlayerView(p: Props) {
               durationSec={next.duration}
               accentColor="#38bdf8"
               label="Next song"
-              height={44}
+              height={32}
               cue={cues ? { sec: cues.inSec, label: 'CUE IN' } : undefined}
             />
             <div className="flex items-center justify-between gap-2">
               <p className="min-w-0 truncate text-[13px] text-slate-100">
                 <b className="text-[#38bdf8]">NEXT</b> {next.title}
               </p>
-              <button type="button" onClick={p.onDecks} disabled={!plan} className="min-h-[44px] shrink-0 pl-2 text-[13px] font-bold text-[#38bdf8]">
+              <button type="button" onClick={p.onDecks} disabled={!plan} className="shrink-0 pl-2 text-[13px] font-bold text-[#38bdf8]">
                 Open decks ›
               </button>
             </div>
@@ -141,8 +142,9 @@ export function PlayerView(p: Props) {
           </button>
         ))}
       </div>
+      </div>
 
-      <div className="flex flex-1 items-center justify-between px-3 py-1">
+      <div className="flex shrink-0 items-center justify-between px-3">
         <button type="button" aria-label="Previous song" onClick={p.onPrevious} className="flex h-14 w-[92px] items-center justify-center rounded-full text-slate-100">
           <SkipBack className="h-6 w-6 fill-current" />
         </button>
@@ -151,7 +153,7 @@ export function PlayerView(p: Props) {
           aria-label={snapshot.isPlaying ? 'Pause' : 'Play'}
           onClick={p.onToggle}
           disabled={snapshot.initializing}
-          className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-full bg-[#ff5a36] text-[#111318] active:scale-[0.96] disabled:opacity-40"
+          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#ff5a36] text-[#111318] active:scale-[0.96] disabled:opacity-40"
         >
           {snapshot.isPlaying ? <Pause className="h-8 w-8 fill-current" /> : <Play className="h-8 w-8 translate-x-0.5 fill-current" />}
         </button>
