@@ -20,8 +20,10 @@ const LOOKAHEAD_SEC = 3;
 
 interface DeckNodes {
   low: BiquadFilterNode;
-  /** Highpass that opens when the bass is cut, so the kick click goes with it */
+  /** Highpass at the bass split. Opens further when the kick is cut. */
   body: BiquadFilterNode;
+  /** Lowpass into the bass fader, so a bass swap is a real cut. */
+  crossover: BiquadFilterNode;
   mid: BiquadFilterNode;
   high: BiquadFilterNode;
   filter: BiquadFilterNode;
@@ -150,42 +152,8 @@ function stretchKeepPitch(
   return out;
 }
 
-/** Steep low band, plus a few milliseconds of brightness on each kick. The rest of the song is never silenced. */
-function splitBass(ctx: AudioContext, buffer: AudioBuffer): { bass: AudioBuffer; rest: AudioBuffer } {
-  const sr = buffer.sampleRate;
-  const bass = ctx.createBuffer(buffer.numberOfChannels, buffer.length, sr);
-  const rest = ctx.createBuffer(buffer.numberOfChannels, buffer.length, sr);
-  const aLo = Math.exp((-2 * Math.PI * 120) / sr);
-  const aHi = Math.exp((-2 * Math.PI * 1000) / sr);
-  const holdN = Math.floor(0.005 * sr);
-  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-    const src = buffer.getChannelData(ch);
-    const lo = bass.getChannelData(ch);
-    const hi = rest.getChannelData(ch);
-    let y1 = 0;
-    let y2 = 0;
-    let y3 = 0;
-    let y4 = 0;
-    let bright = 0;
-    let prev = 0;
-    let hold = 0;
-    for (let i = 0; i < src.length; i++) {
-      const x = src[i];
-      prev = y1;
-      y1 = (1 - aLo) * x + aLo * y1;
-      y2 = (1 - aLo) * y1 + aLo * y2;
-      y3 = (1 - aLo) * y2 + aLo * y3;
-      y4 = (1 - aLo) * y3 + aLo * y4;
-      bright = aHi * (bright + x - (i ? src[i - 1] : x));
-      if (y1 - prev > 0.035) hold = holdN;
-      const click = hold > 0 ? bright : 0;
-      if (hold > 0) hold--;
-      lo[i] = y4 + click;
-      hi[i] = x - y4 - click;
-    }
-  }
-  return { bass, rest };
-}
+/** Where the kick and bass hand over to the rest of the song. A live filter, not a copied file. */
+const BASS_HZ = 150;
 
 function windowRms(buffer: AudioBuffer, startSec: number, durSec: number): number {
   const sr = buffer.sampleRate;
@@ -240,7 +208,6 @@ export class DjAudioEngine {
   private activeDeckId: 'A' | 'B' = 'A';
 
   private bufferCache = new Map<string, AudioBuffer>();
-  private stems = new WeakMap<AudioBuffer, { bass: AudioBuffer; rest: AudioBuffer }>();
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -369,8 +336,13 @@ export class DjAudioEngine {
 
     const body = ctx.createBiquadFilter();
     body.type = 'highpass';
-    body.frequency.value = 30;
-    body.Q.value = 0.7;
+    body.frequency.value = BASS_HZ;
+    body.Q.value = 0.707;
+
+    const crossover = ctx.createBiquadFilter();
+    crossover.type = 'lowpass';
+    crossover.frequency.value = BASS_HZ;
+    crossover.Q.value = 0.707;
 
     const mid = ctx.createBiquadFilter();
     mid.type = 'peaking';
@@ -393,6 +365,7 @@ export class DjAudioEngine {
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
+    crossover.connect(bass);
 
     const delaySend = ctx.createGain();
     delaySend.gain.value = 0;
@@ -416,7 +389,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, mid, high, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, crossover, mid, high, filter, gain, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -489,7 +462,7 @@ export class DjAudioEngine {
     deck.nodes.filter.Q.value = 0.9;
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.body.frequency.cancelScheduledValues(now);
-    deck.nodes.body.frequency.setValueAtTime(30, now);
+    deck.nodes.body.frequency.setValueAtTime(BASS_HZ, now);
     deck.nodes.mid.gain.setValueAtTime(0, now);
     deck.nodes.high.gain.setValueAtTime(0, now);
     deck.nodes.delaySend.gain.cancelScheduledValues(now);
@@ -588,7 +561,6 @@ export class DjAudioEngine {
     const cached = this.bufferCache.get(track.id);
     if (cached) {
       this.analyzeIfNeeded(track, cached);
-      if (!this.stems.has(cached)) this.stems.set(cached, splitBass(ctx, cached));
       return cached;
     }
 
@@ -598,7 +570,6 @@ export class DjAudioEngine {
       await new Promise((r) => setTimeout(r, 12));
       const rendered = renderDemoTrack(ctx, track.demoKey);
       this.cacheBuffer(track.id, rendered.buffer);
-      if (!this.stems.has(rendered.buffer)) this.stems.set(rendered.buffer, splitBass(ctx, rendered.buffer));
       this.analyzeIfNeeded(track, rendered.buffer);
       this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
       this.loadingLabel = null;
@@ -612,7 +583,6 @@ export class DjAudioEngine {
     try {
       const decoded = await ctx.decodeAudioData(stored);
       this.cacheBuffer(track.id, decoded);
-      if (!this.stems.has(decoded)) this.stems.set(decoded, splitBass(ctx, decoded));
       this.analyzeIfNeeded(track, decoded);
       this.loadingLabel = null;
       return decoded;
@@ -713,30 +683,23 @@ export class DjAudioEngine {
 
     const safeOffset = Math.max(0, Math.min(buffer.duration - 0.1, offsetSec));
     const startAt = whenCtx !== undefined ? Math.max(ctx.currentTime, whenCtx) : ctx.currentTime;
-    const split = this.stems.get(buffer) ?? splitBass(ctx, buffer);
-    if (!this.stems.has(buffer)) this.stems.set(buffer, split);
-    const rest = ctx.createBufferSource();
-    rest.buffer = split.rest;
-    rest.playbackRate.setValueAtTime(rate, startAt);
-    const bassSrc = ctx.createBufferSource();
-    bassSrc.buffer = split.bass;
-    bassSrc.playbackRate.setValueAtTime(rate, startAt);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.setValueAtTime(rate, startAt);
     if (loop) {
       const barSec = (60 / track.bpm) * 4;
       const loopEnd = Math.min(buffer.duration, safeOffset + barSec * loopBars);
-      for (const src of [rest, bassSrc]) {
-        src.loop = true;
-        src.loopStart = safeOffset;
-        src.loopEnd = loopEnd;
-      }
+      src.loop = true;
+      src.loopStart = safeOffset;
+      src.loopEnd = loopEnd;
     }
-    rest.connect(deck.nodes.body);
-    bassSrc.connect(deck.nodes.bass);
-    rest.start(startAt, safeOffset);
-    bassSrc.start(startAt, safeOffset);
+    // One playhead. The filters, not a second copy of the file, split the bass.
+    src.connect(deck.nodes.low);
+    src.connect(deck.nodes.crossover);
+    src.start(startAt, safeOffset);
 
-    deck.source = rest;
-    deck.bassSource = bassSrc;
+    deck.source = src;
+    deck.bassSource = null;
     deck.buffer = buffer;
     deck.track = track;
     deck.startedAtCtx = startAt;
@@ -852,7 +815,9 @@ export class DjAudioEngine {
     // Pre-warm next track waveform & buffer silently
     const nextInfo = this.callbacks.getNextTransitionPlan(track);
     if (nextInfo) {
-      void this.ensureBuffer(nextInfo.nextTrack);
+      window.setTimeout(() => {
+        if (this.getActiveDeck()?.track?.id === track.id) void this.ensureBuffer(nextInfo.nextTrack);
+      }, 600);
     }
 
     this.startLoopTicker();
@@ -1396,7 +1361,7 @@ export class DjAudioEngine {
       return;
     }
     const cached = this.bufferCache.get(next.nextTrack.id);
-    if (!cached || !this.stems.has(cached)) {
+    if (!cached) {
       // A mix started before the next song is ready collapses: the work takes longer than the mix.
       if (this.warmingId !== next.nextTrack.id) {
         const id = next.nextTrack.id;
@@ -1610,11 +1575,11 @@ export class DjAudioEngine {
     const cutKick = (deck: ActiveDeckState, t0: number, t1: number) => {
       const a = Math.min(t0, t1);
       const b = Math.max(a + 0.05, t1);
-      deck.nodes.body.frequency.setValueAtTime(30, a);
-      deck.nodes.body.frequency.exponentialRampToValueAtTime(220, b);
+      deck.nodes.body.frequency.setValueAtTime(BASS_HZ, a);
+      deck.nodes.body.frequency.exponentialRampToValueAtTime(240, b);
     };
     const kickBack = (deck: ActiveDeckState, t: number) => {
-      deck.nodes.body.frequency.setValueAtTime(30, t);
+      deck.nodes.body.frequency.setValueAtTime(BASS_HZ, t);
     };
     // Total length of the move; blends end at rawDur
     let endAfter = rawDur;
@@ -2038,7 +2003,11 @@ export class DjAudioEngine {
       this.callbacks.onTrackAdvanced(fromTrack.id, toTrack.id, tech);
       // Load and analyse the song after this one before it is needed
       const following = this.callbacks.getNextTransitionPlan(toTrack);
-      if (following) void this.ensureBuffer(following.nextTrack);
+      if (following) {
+        window.setTimeout(() => {
+          if (this.getActiveDeck()?.track?.id === toTrack.id) void this.ensureBuffer(following.nextTrack);
+        }, 600);
+      }
 
       this.emitSnapshot(true);
     }, swapIn * 1000 + 40);
