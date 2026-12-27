@@ -96,6 +96,7 @@ export default function App() {
   const activePlaylistIdRef = useRef<string>(activePlaylistId);
   const queueRef = useRef<string[]>([]);
   const recentMovesRef = useRef<TransitionTechnique[]>([]);
+  const teaseUsedRef = useRef(false);
   const engineRef = useRef<DjAudioEngine | null>(null);
 
   useEffect(() => {
@@ -159,6 +160,10 @@ export default function App() {
   }, [activePlaylist.id, activePlaylist.trackIds, activePlaylist.orderMode, tracks.length, allAnalysed]);
 
   useEffect(() => {
+    teaseUsedRef.current = false;
+  }, [activePlaylist.id]);
+
+  useEffect(() => {
     queueRef.current = queue;
   }, [queue]);
 
@@ -172,6 +177,7 @@ export default function App() {
         nextPresetRef.current = AUTO_PRESET;
         setNextPreset(nextPresetRef.current);
         recentMovesRef.current = [tech, ...recentMovesRef.current].slice(0, 3);
+        if (tech === 'drop_tease') teaseUsedRef.current = true;
       },
       onTrackWaveformReady: (trackId, peaks, duration) => {
         setTracks((prev) =>
@@ -202,7 +208,7 @@ export default function App() {
           : nextPresetRef.current;
         // Use the latest measurements even if the screen has not redrawn yet
         const stage = setStage(q, nextId, pl.orderMode);
-        const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset, stage);
+        const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset, stage, teaseUsedRef.current);
         return { nextTrack, plan };
       },
     });
@@ -225,7 +231,7 @@ export default function App() {
     const nextTrack = trackMap[nextId];
     if (!nextTrack || nextTrack.id === activeTrack.id) return null;
     const stage = setStage(queue, nextId, activePlaylist.orderMode);
-    const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset, stage);
+    const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset, stage, teaseUsedRef.current);
     return { nextTrack, plan };
   }, [activeTrack, queue, trackMap, activePlaylist, nextPreset]);
 
@@ -406,7 +412,8 @@ export default function App() {
       activePlaylist,
       recentMovesRef.current,
       { ...nextPreset, techniques },
-      setStage(queue, nextTrackAndPlan!.nextTrack.id, activePlaylist.orderMode)
+      setStage(queue, nextTrackAndPlan!.nextTrack.id, activePlaylist.orderMode),
+      teaseUsedRef.current
     );
 
   // like any music player: back to the start of the song first, then the song before
