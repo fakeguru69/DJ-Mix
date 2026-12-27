@@ -205,7 +205,7 @@ function chooseMixOut(
 const DROP_TECHNIQUES: TransitionTechnique[] = ['loop_tighten', 'drop_swap', 'loop_build', 'fakeout_drop', 'spiral_riser'];
 
 /** Moves that stop the old beat first, so the next tempo can be different */
-const RESET_TECHNIQUES: TransitionTechnique[] = ['echo_out', 'slip_roll', 'space_drop', 'dub_brake', 'vinyl_brake', 'backspin'];
+const RESET_TECHNIQUES: TransitionTechnique[] = ['slip_roll', 'space_drop', 'dub_brake', 'vinyl_brake', 'backspin'];
 
 /** Moves a cue point earlier or later by whole 8-bar phrases, staying between min and max */
 function shiftCue(track: Track, sec: number, shift: number, min: number, max: number) {
@@ -307,8 +307,7 @@ export function planTransition(
   if (!tempoOk) {
     // Tempos too far apart to overlap. Echo, then a cut. A roll still needs a shared grid.
     const gap = `Tempo ${Math.round(fromTrack.bpm)}→${Math.round(toTrack.bpm)}: no overlap`;
-    candidates = [pick('echo_out', gap), pick('phrase_cut', gap)];
-    if (persona === 'turntablist' || wild === 'showcase') candidates.push(pick('dub_brake', gap));
+    candidates = [pick('echo_out', gap)];
   } else if (persona === 'turntablist' && wild !== 'smooth') {
     candidates = [
       pick('scratch_cut', 'Tempos match: scratch in on the one'),
@@ -320,11 +319,7 @@ export function planTransition(
   } else if (!keyOk) {
     // A filter does not fix clashing notes. Echo or cut. A drop swap only if there is a real drop and we are not warming up.
     candidates = [
-      pick('echo_out', `${cam.label}: echo out, keys should not overlap`),
-      pick('phrase_cut', `${cam.label}: cut on the phrase`),
-      ...(nextHasDrop && stage !== 'warmup' && stage !== 'closing' && wild === 'showcase'
-        ? [pick('drop_swap', `${cam.label}: drop swap, almost no overlap`)]
-        : []),
+      pick('echo_out', `${cam.label}: the next groove takes over, keys should not overlap`),
     ];
   } else if (persona === 'open_format' && wild !== 'smooth') {
     candidates = [
@@ -413,14 +408,13 @@ export function planTransition(
         return nextHasDrop && peakish && tempoOk && keyOk && wild !== 'smooth' && persona !== 'chill_harmonic';
       case 'slip_roll':
         return tempoOk && nextHasDrop && drums && peakish && wild !== 'smooth';
+      case 'scratch_cut':
+        return persona === 'turntablist' && tempoOk && nextHasDrop && drums && !paused && stage === 'peak';
       case 'space_drop':
-        return !tempoOk && nextHasDrop && !paused && stage !== 'warmup' && stage !== 'closing';
       case 'dub_brake':
       case 'vinyl_brake':
-        return !tempoOk && nextHasDrop && !paused && stage !== 'warmup' && (wild !== 'smooth' || persona === 'turntablist');
-      case 'scratch_cut':
       case 'backspin':
-        return persona === 'turntablist' && tempoOk && nextHasDrop && drums && !paused && stage === 'peak';
+        return false;
       default:
         return false;
     }
@@ -456,11 +450,9 @@ export function planTransition(
         recentMoves.length >= blendsNeededLater &&
         recentMoves.slice(0, blendsNeededLater).every((m) => BLEND_TECHNIQUES.includes(m) && m !== 'double_drop')));
   const menu: TransitionTechnique[] = !tempoOk
-    ? bpmInfo.deltaPct > 12
-      ? ['dub_brake', 'space_drop', 'echo_out']
-      : ['space_drop', 'echo_out']
+    ? ['echo_out']
     : !keyOk
-    ? ['echo_out', 'phrase_cut']
+    ? ['echo_out']
     : ['drop_swap', 'loop_tighten', 'loop_build', 'spiral_riser', 'fakeout_drop', 'slip_roll', 'double_drop', 'scratch_cut', 'backspin'];
   const preferred: TransitionTechnique | null =
     !wanted.length && !override && earned
@@ -479,6 +471,7 @@ export function planTransition(
     while (bars > 1 && (bars * barSecOf(fromTrack) > fromTrack.duration * 0.35 || bars * barSecOf(toTrack) > toTrack.duration * 0.4)) {
       bars = (bars / 2) as MixBars;
     }
+    if (technique === 'echo_out' && bars < 2) bars = 2;
 
     // Songs that cannot be beatmatched must not be layered for long, even by choice
     if ((isBlend || technique === 'loop_tighten') && !tempoOk && bars > 2) bars = 2;
