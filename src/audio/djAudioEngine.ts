@@ -164,20 +164,24 @@ function splitBass(ctx: AudioContext, buffer: AudioBuffer): { bass: AudioBuffer;
     const hi = rest.getChannelData(ch);
     let y1 = 0;
     let y2 = 0;
+    let y3 = 0;
+    let y4 = 0;
     let bright = 0;
     let prev = 0;
     let hold = 0;
     for (let i = 0; i < src.length; i++) {
       const x = src[i];
-      prev = y2;
+      prev = y1;
       y1 = (1 - aLo) * x + aLo * y1;
       y2 = (1 - aLo) * y1 + aLo * y2;
+      y3 = (1 - aLo) * y2 + aLo * y3;
+      y4 = (1 - aLo) * y3 + aLo * y4;
       bright = aHi * (bright + x - (i ? src[i - 1] : x));
-      if (y2 - prev > 0.02) hold = holdN;
+      if (y1 - prev > 0.035) hold = holdN;
       const click = hold > 0 ? bright : 0;
       if (hold > 0) hold--;
-      lo[i] = y2 + click;
-      hi[i] = x - y2 - click;
+      lo[i] = y4 + click;
+      hi[i] = x - y4 - click;
     }
   }
   return { bass, rest };
@@ -1455,13 +1459,16 @@ export class DjAudioEngine {
     // Fit both grids to the drum hits around the mix, as a DJ would by ear
     const outBeatStart = fitLocalBeat(outBuffer, planned, 60 / fromTrack.bpm);
     const inBeat = fitLocalBeat(inBuf, plan.mixInSec, 60 / toTrack.bpm);
+    const midAt = Math.min(outBuffer.duration - 0.5, planned + 8 * outBeatStart.periodSec * 4);
+    const midBeat = fitLocalBeat(outBuffer, midAt, outBeatStart.periodSec);
     const horizon = Math.min(outBuffer.duration - 0.5, planned + 16 * outBeatStart.periodSec * 4);
     const laterBeat = fitLocalBeat(outBuffer, horizon, outBeatStart.periodSec);
+    const periods = [outBeatStart, midBeat, laterBeat].filter((b) => b.reliable).map((b) => b.periodSec);
     const outBeat = {
       ...outBeatStart,
-      periodSec: laterBeat.reliable ? laterBeat.periodSec : outBeatStart.periodSec,
+      periodSec: periods.length ? periods.reduce((s, p) => s + p, 0) / periods.length : outBeatStart.periodSec,
     };
-    if (overlaps && (!outBeatStart.reliable || !inBeat.reliable)) {
+    if (overlaps && (!outBeatStart.reliable || !inBeat.reliable || (laterBeat.reliable && !midBeat.reliable))) {
       tech = 'phrase_cut';
       overlaps = false;
     }
@@ -1547,7 +1554,11 @@ export class DjAudioEngine {
       for (let k = -3; k <= 0; k++) {
         const t = Math.max(0, around + k * bar);
         const i = Math.max(0, Math.round((t - off) / bar));
-        const score = (track.barBass?.[i] ?? 0.45) - (track.barVocal?.[i] ?? 0) * 1.6;
+        const bass = track.barBass?.[i] ?? 0.45;
+        const vocal = track.barVocal?.[i] ?? 0;
+        const prev = track.barBass?.[i - 1] ?? bass;
+        if (vocal > 0.45) continue;
+        const score = bass - vocal * 1.6 - Math.abs(bass - prev) * 1.4;
         if (score > best) {
           best = score;
           bestT = t;
