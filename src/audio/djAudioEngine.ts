@@ -1469,7 +1469,7 @@ export class DjAudioEngine {
       periodSec: periods.length ? periods.reduce((s, p) => s + p, 0) / periods.length : outBeatStart.periodSec,
     };
     if (overlaps && (!outBeatStart.reliable || !inBeat.reliable || (laterBeat.reliable && !midBeat.reliable))) {
-      tech = 'phrase_cut';
+      tech = 'echo_out';
       overlaps = false;
     }
     let startPos = planned + outBeat.offsetSec;
@@ -1788,18 +1788,24 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.82, lead + hitPoint);
     } else if (tech === 'echo_out') {
-      // Echo the last beat of the old song and start the new one straight away, so the beat never stops.
-      // The repeats are timed to the new song, so they ring in step with it.
-      this.delayNode!.delayTime.setValueAtTime(Math.min(1.5, (60 / toTrack.bpm) * 0.75), now);
-      this.delayFeedback!.gain.setValueAtTime(0.6, now);
-      this.delayFeedback!.gain.setValueAtTime(0.6, hitCtx);
-      this.delayFeedback!.gain.linearRampToValueAtTime(0.25, hitCtx + barSec);
-      outDeck.nodes.delaySend.gain.setValueAtTime(0.0001, hitCtx - beatSec);
-      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.9, hitCtx - beatSec * 0.75);
-      outDeck.nodes.delaySend.gain.setValueAtTime(0.0001, hitCtx);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.02);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
-      landAt(hitCtx);
+      // The next groove is already playing. The old kick leaves immediately, and only its top end echoes away.
+      const ride = Math.max(beatSec * 8, Math.min(rawDur, beatSec * 16));
+      this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
+      inDeck.nodes.bass.gain.setValueAtTime(1, now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + beatSec * 2);
+      outDeck.nodes.bass.gain.setValueAtTime(1, now);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, now + beatSec);
+      cutKick(outDeck, now, now + beatSec);
+      this.delayNode!.delayTime.setValueAtTime(Math.min(0.5, (60 / toTrack.bpm) * 0.5), now);
+      this.delayFeedback!.gain.setValueAtTime(0.4, now);
+      this.delayFeedback!.gain.linearRampToValueAtTime(0.08, now + ride);
+      outDeck.nodes.delaySend.gain.setValueAtTime(0.12, now);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.45, now + beatSec * 2);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, now + ride);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, now + ride);
     } else if (tech === 'double_drop') {
       startUnder();
       inDeck.nodes.bass.gain.setValueAtTime(0.0158, now);
