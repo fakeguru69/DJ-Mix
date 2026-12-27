@@ -150,35 +150,54 @@ function stretchKeepPitch(
   return out;
 }
 
-/** Low band plus the click of each kick, and everything else. Muting the low band then takes the kick with it. */
+/** Steep low band, plus a few milliseconds of brightness on each kick. The rest of the song is never silenced. */
 function splitBass(ctx: AudioContext, buffer: AudioBuffer): { bass: AudioBuffer; rest: AudioBuffer } {
   const sr = buffer.sampleRate;
   const bass = ctx.createBuffer(buffer.numberOfChannels, buffer.length, sr);
   const rest = ctx.createBuffer(buffer.numberOfChannels, buffer.length, sr);
-  const a = Math.exp((-2 * Math.PI * 150) / sr);
-  const holdN = Math.floor(0.014 * sr);
+  const aLo = Math.exp((-2 * Math.PI * 120) / sr);
+  const aHi = Math.exp((-2 * Math.PI * 1000) / sr);
+  const holdN = Math.floor(0.005 * sr);
   for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
     const src = buffer.getChannelData(ch);
     const lo = bass.getChannelData(ch);
     const hi = rest.getChannelData(ch);
-    let y = 0;
+    let y1 = 0;
+    let y2 = 0;
+    let bright = 0;
     let prev = 0;
     let hold = 0;
     for (let i = 0; i < src.length; i++) {
-      prev = y;
-      y = (1 - a) * src[i] + a * y;
-      if (y - prev > 0.012) hold = holdN;
-      if (hold > 0) {
-        lo[i] = src[i];
-        hi[i] = 0;
-        hold--;
-      } else {
-        lo[i] = y;
-        hi[i] = src[i] - y;
-      }
+      const x = src[i];
+      prev = y2;
+      y1 = (1 - aLo) * x + aLo * y1;
+      y2 = (1 - aLo) * y1 + aLo * y2;
+      bright = aHi * (bright + x - (i ? src[i - 1] : x));
+      if (y2 - prev > 0.02) hold = holdN;
+      const click = hold > 0 ? bright : 0;
+      if (hold > 0) hold--;
+      lo[i] = y2 + click;
+      hi[i] = x - y2 - click;
     }
   }
   return { bass, rest };
+}
+
+function windowRms(buffer: AudioBuffer, startSec: number, durSec: number): number {
+  const sr = buffer.sampleRate;
+  const ch = buffer.getChannelData(0);
+  const a = Math.max(0, Math.floor(startSec * sr));
+  const b = Math.min(ch.length, Math.floor((startSec + durSec) * sr));
+  if (b - a < 200) return 0.05;
+  const step = Math.max(1, Math.floor((b - a) / 5000));
+  let s = 0;
+  let n = 0;
+  for (let i = a; i < b; i += step) {
+    const v = ch[i];
+    s += v * v;
+    n++;
+  }
+  return Math.sqrt(s / Math.max(1, n));
 }
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
@@ -1420,11 +1439,12 @@ export class DjAudioEngine {
     this.activeTransition = plan.technique;
     this.activeTransitionLabel = TECHNIQUES[plan.technique].label;
 
-    const tech = plan.technique;
+    const tech0 = plan.technique;
+    let tech = tech0;
     const isBlend = BLEND_TECHNIQUES.includes(tech);
     // both songs are heard together, so speeds are matched
-    const overlaps = isBlend || tech === 'loop_tighten';
-    const inLevel = toTrack.gainTrim ?? 1;
+    let overlaps = isBlend || tech === 'loop_tighten';
+    let inLevel = toTrack.gainTrim ?? 1;
     const outLevel = fromTrack.gainTrim ?? 1;
     const ctxNow = ctx.currentTime;
     const outPos = this.getDeckPosition(outDeck);
@@ -1433,8 +1453,18 @@ export class DjAudioEngine {
     // Start on the planned bar line; if it has passed, use the next 4-bar block
     const planned = mixAtSec !== undefined && mixAtSec > outPos + 0.3 ? mixAtSec : this.nextBlockSec(outDeck, 0.6);
     // Fit both grids to the drum hits around the mix, as a DJ would by ear
-    const outBeat = fitLocalBeat(outBuffer, planned, 60 / fromTrack.bpm);
+    const outBeatStart = fitLocalBeat(outBuffer, planned, 60 / fromTrack.bpm);
     const inBeat = fitLocalBeat(inBuf, plan.mixInSec, 60 / toTrack.bpm);
+    const horizon = Math.min(outBuffer.duration - 0.5, planned + 16 * outBeatStart.periodSec * 4);
+    const laterBeat = fitLocalBeat(outBuffer, horizon, outBeatStart.periodSec);
+    const outBeat = {
+      ...outBeatStart,
+      periodSec: laterBeat.reliable ? laterBeat.periodSec : outBeatStart.periodSec,
+    };
+    if (overlaps && (!outBeatStart.reliable || !inBeat.reliable)) {
+      tech = 'phrase_cut';
+      overlaps = false;
+    }
     let startPos = planned + outBeat.offsetSec;
     while (startPos < outPos + 0.05) startPos += outBeat.periodSec * 4;
     if (startPos > outBuffer.duration - 0.5) startPos = outPos + 0.1;
@@ -1454,6 +1484,10 @@ export class DjAudioEngine {
     this.transitionDurSec = rawDur;
 
     const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec + inBeat.offsetSec));
+    const leaveR = windowRms(outBuffer, startPos - 8 * outBeat.periodSec * 4, 8 * outBeat.periodSec * 4);
+    const enterR = windowRms(inBuf, entrySec, 8 * inBeat.periodSec * 4);
+    inLevel *= Math.max(0.55, Math.min(1.8, leaveR / Math.max(0.0008, enterR)));
+    let releaseSec = entrySec;
     const scratchSourceSec = Math.max(0, Math.min(inBuf.duration - 1, toTrack.dropSec));
     let syncRate = 1;
     if (overlaps && plan.syncRate !== 1) {
@@ -1538,7 +1572,7 @@ export class DjAudioEngine {
     const holdOut = () => outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
     /** Brings the new song in at full level on a given moment */
     const landAt = (when: number) => {
-      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, when);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, when);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(inLevel, when);
     };
@@ -1591,11 +1625,11 @@ export class DjAudioEngine {
     holdOut();
 
     if (tech === 'scratch_cut') {
+      releaseSec = transientAt(inBuf, entrySec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - beatSec);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
-      this.fireScratchPattern(inBuf, scratchSourceSec, fromTrack.bpm, plan.scratchPattern, hitPoint, lead);
+      this.fireScratchPattern(inBuf, releaseSec, fromTrack.bpm, plan.scratchPattern, Math.max(0.25, hitPoint - 0.04), lead);
       landAt(hitCtx);
-      if (plan.fx.subBoom) this.triggerSubBoom(0.75, lead + hitPoint);
     } else if (tech === 'backspin') {
       outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.24, now + 0.01);
       outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
@@ -1831,7 +1865,7 @@ export class DjAudioEngine {
     }
 
     // Melody/vocal range: the old song leads until the swap, then the new one
-    if (isBlend && tech !== 'double_drop') {
+    if (BLEND_TECHNIQUES.includes(tech) && tech !== 'double_drop') {
       const swap = now + rawDur / 2;
       const ease = Math.min(barSec, rawDur / 4);
       inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, now);
