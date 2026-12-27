@@ -285,10 +285,15 @@ export function planTransition(
   const override =
     playlist.orderMode === 'ordered' ? playlist.transitionOverrides[makePairKey(fromTrack.id, toTrack.id)] : undefined;
   const bpmInfo = computeBpmRelationship(fromTrack.bpm, toTrack.bpm);
-  const heardKey = bpmInfo.deltaPct <= 8 ? keyAtSpeed(toTrack.musicalKey, bpmInfo.ratio) : toTrack.musicalKey;
-  const cam = heardKey
-    ? getCamelotDistance(fromTrack.musicalKey, heardKey)
-    : { ...getCamelotDistance(fromTrack.musicalKey, toTrack.musicalKey), isSmooth: false, signedShift: 0, label: 'Pitch falls between keys' };
+  // The rate the incoming song is actually played at. A nudge under half a semitone
+  // does not change the key; only a pitch that lands on a new semitone does.
+  const matchRate = Math.min(1.08, Math.max(0.92, fromTrack.bpm / toTrack.bpm));
+  const pitched =
+    bpmInfo.deltaPct <= 8
+      ? keyAtSpeed(toTrack.musicalKey, bpmInfo.isHalfDouble ? bpmInfo.ratio : matchRate)
+      : toTrack.musicalKey;
+  const heardKey = pitched ?? toTrack.musicalKey;
+  const cam = getCamelotDistance(fromTrack.musicalKey, heardKey);
   const keyOk = cam.isSmooth || cam.signedShift === 2;
   // bpmInfo.deltaPct is how far apart the tempos are (half/double time counts as a match)
   const tempoOk = bpmInfo.deltaPct <= 8;
