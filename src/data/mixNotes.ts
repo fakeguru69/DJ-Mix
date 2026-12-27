@@ -103,7 +103,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'Pick the move the records can pay for. A trick that the songs cannot carry is worse than a plain cut.',
+    lead: 'Auto does only two things, because it cannot hear a vocalist, only how bright a bar is. Same key and within 4%: bass swap, starting at the top of the next song. Otherwise a cut on the 1. Echo, filter, drop and brake stay available when you pick them. They are not guessed.',
     notes: [
       {
         id: 'bass_swap',

@@ -165,18 +165,20 @@ function playableDrop(track: Track): number {
   return early ?? track.cueInSec;
 }
 
-/** A drop a DJ can land on: the low end arrives, energy lifts, and the song continues. */
+/** A drop a DJ can land on: not the start of the file, and not the last chorus. */
 function realDrop(track: Track): boolean {
   if (track.hasDrop === false) return false;
   const bar = barSecOf(track);
   const phrase = 8 * bar;
-  if (track.dropSec > track.duration * 0.6) return false;
-  if (track.duration - track.dropSec < phrase * 3) return false;
+  // The first section of a radio edit is the intro, even when it is loud. Hammer at 0:02 is not a drop.
+  if (track.dropSec < track.duration * 0.15) return false;
+  if (track.dropSec > track.duration * 0.5) return false;
+  if (track.duration - track.dropSec < phrase * 4) return false;
   const before = barAverage(track, track.barEnergy, track.dropSec - phrase, track.dropSec);
   const after = barAverage(track, track.barEnergy, track.dropSec, track.dropSec + phrase);
   const bassBefore = barAverage(track, track.barBass, track.dropSec - 4 * bar, track.dropSec);
   const bassAfter = barAverage(track, track.barBass, track.dropSec, track.dropSec + 4 * bar);
-  return after >= 0.48 && bassAfter >= 0.35 && (after - before >= 0.08 || bassAfter - bassBefore >= 0.1);
+  return after >= 0.5 && bassAfter >= 0.4 && after - before >= 0.12 && bassAfter - bassBefore >= 0.12;
 }
 
 /** Cue out: the phrase boundary that best suits the chosen play length */
@@ -269,16 +271,22 @@ function shiftCue(track: Track, sec: number, shift: number, min: number, max: nu
 
 const onPhrase = (track: Track, sec: number) => phraseBoundaries(track).some((t) => Math.abs(t - sec) < 0.1);
 
-/** Cue in: for blends, the next song's drop lands on the bass swap, half way through the mix */
+/** First phrase of the record. Auto starts here. It does not skip to the chorus. */
+function firstPhrase(track: Track): number {
+  const bar = barSecOf(track);
+  return phraseBoundaries(track).find((t) => t >= track.cueInSec - bar * 0.5) ?? track.cueInSec;
+}
+
+/** Cue in: a blend starts at the top of the next record, not on its chorus. */
 function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBlend: boolean, lengthMode: LengthMode): number {
   if (entry === 'intro' || entry === 'beat1') return track.cueInSec;
   if (entry === 'drop') return playableDrop(track);
-  if (!isBlend) return lengthMode === 'full' ? track.cueInSec : playableDrop(track);
-  if (lengthMode === 'full') return track.cueInSec;
-  const lead = playableDrop(track) - (mixBarsCount / 2) * barSecOf(track);
-  if (lead >= track.cueInSec - 0.05) return snapToBar(track, lead);
-  // not enough intro before the drop: start on the first phrase instead
-  return phraseBoundaries(track).find((t) => t >= track.cueInSec - barSecOf(track) * 0.5) ?? track.cueInSec;
+  // Drop moves set their own landing. Everything else starts at the first phrase,
+  // because the "drop" on these songs is usually just the chorus.
+  void mixBarsCount;
+  void isBlend;
+  void lengthMode;
+  return firstPhrase(track);
 }
 
 function autoBlendBars(
@@ -656,7 +664,7 @@ export function planTransition(
           (recentMoves.includes(b.technique) ? 3 : 0) +
           rank(b.technique) * 0.05 -
           (b.technique === preferred ? 1.5 : 0) +
-          (['phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake', 'backspin'].includes(b.technique) ? 8 : 0) +
+          (['space_drop', 'vinyl_brake', 'dub_brake', 'backspin'].includes(b.technique) ? 8 : 0) +
           // A blend out of a fade has no kick to swap. A cut is the honest move.
           (b.isBlend &&
           (barAverage(fromTrack, fromTrack.barBass, b.mixOutSec - 4 * barSecOf(fromTrack), b.mixOutSec) < 0.28 ||
@@ -679,24 +687,17 @@ export function planTransition(
     ranked = best(wanted);
   } else if (override) {
     ranked = best([override.technique]);
+  } else if (persona === 'turntablist') {
+    ranked = best(autoOrder);
   } else {
-    let pool = autoOrder;
-    // Blends are the backbone; Club alternates them with a bigger move, Showcase prefers the bigger move
-    if (tempoOk && keyOk && persona !== 'open_format' && persona !== 'turntablist') {
-      const blends = autoOrder.filter((t) => BLEND_TECHNIQUES.includes(t) && t !== 'double_drop');
-      const impacts = autoOrder.filter((t) => TRICKS.includes(t));
-      // In a DJ set the big moves are saved: none while warming up or closing, now and then while
-      // building, every other mix at the peak. Outside a set they alternate.
-      const blendsNeeded = stage === 'build' ? 2 : 1;
-      const rested =
-        recentMoves.length >= blendsNeeded && recentMoves.slice(0, blendsNeeded).every((m) => BLEND_TECHNIQUES.includes(m));
-      const due = wild === 'showcase' || (stage !== 'warmup' && stage !== 'closing' && rested);
-      const delivers = impacts.length > 0 && impacts.some((t) => build(t).check.verdict !== 'risky');
-      pool = due && delivers ? impacts : blends.length ? blends : autoOrder;
-    }
-    ranked = best(pool);
-    // if every usual choice has a real problem, look at the rest of the list
-    if (ranked[0].check.verdict === 'risky') ranked = best(autoOrder);
+    // Auto has two moves and no quota. The vocal meter is mid-band energy, not a singer,
+    // so a trick chosen from it (echo, spiral, filter, brake) keeps being wrong.
+    // Same key, within 4%: bass swap from the top of the next record. Otherwise cut on the 1.
+    const canBlend = tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
+    ranked = best(canBlend ? ['bass_swap'] : ['phrase_cut']);
+    const exit = ranked[0].mixOutSec;
+    const kickLeft = barAverage(fromTrack, fromTrack.barBass, exit - 4 * barSecOf(fromTrack), exit);
+    if (canBlend && kickLeft < 0.28) ranked = best(['phrase_cut']);
   }
 
   const picked = ranked[0];

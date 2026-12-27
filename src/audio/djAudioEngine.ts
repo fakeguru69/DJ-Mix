@@ -1604,7 +1604,7 @@ export class DjAudioEngine {
     };
     /** The new song stays under until a phrase 1, then it takes the channel. One voice, not two. */
     const takeOver = (swap: number) => {
-      const under = inLevel * 0.42;
+      const under = inLevel * 0.18;
       const rise = Math.max(now + beatSec, Math.min(swap - beatSec, now + barSec * 2));
       const hold = Math.max(rise + 0.03, Math.min(swap, hitCtx - beatSec));
       const full = Math.min(hitCtx, Math.max(hold + beatSec * 0.5, swap + beatSec * 0.5));
