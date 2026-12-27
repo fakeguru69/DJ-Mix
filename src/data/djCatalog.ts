@@ -196,7 +196,14 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
   },
 };
 
-export const TECHNIQUE_LIST: TechniqueMeta[] = Object.values(TECHNIQUES);
+export const TECHNIQUE_LIST: TechniqueMeta[] = [
+  ...Object.values(TECHNIQUES).filter((t) => !['phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake', 'backspin'].includes(t.id)),
+  TECHNIQUES.phrase_cut,
+  TECHNIQUES.space_drop,
+  TECHNIQUES.vinyl_brake,
+  TECHNIQUES.dub_brake,
+  TECHNIQUES.backspin,
+];
 
 export const SCRATCH_PATTERNS: { id: ScratchPattern; label: string; desc: string }[] = [
   { id: 'baby', label: 'Baby', desc: 'Open-fader forward/back pulse' },
@@ -249,23 +256,23 @@ export const MIX_STYLES: { id: string; label: string; moves: TransitionTechnique
 export const PAUSE_MOVES: TransitionTechnique[] = ['backspin', 'scratch_cut', 'fakeout_drop', 'space_drop', 'vinyl_brake', 'dub_brake'];
 
 export const QUICK_MIX_TRIGGERS: { technique: TransitionTechnique; label: string }[] = [
-  { technique: 'scratch_cut', label: 'Scratch' },
-  { technique: 'backspin', label: 'Backspin' },
-  { technique: 'fakeout_drop', label: 'Fake-Out' },
-  { technique: 'drop_swap', label: 'Drop Swap' },
-  { technique: 'slip_roll', label: 'Slip Roll' },
-  { technique: 'dub_brake', label: 'Dub Brake' },
-  { technique: 'echo_out', label: 'Echo-Out' },
+  { technique: 'echo_out', label: 'Echo' },
   { technique: 'bass_swap', label: 'Bass Swap' },
-  { technique: 'spiral_riser', label: 'Spiral FX' },
-  { technique: 'space_drop', label: 'Space Drop' },
-  { technique: 'double_drop', label: 'Double Drop' },
+  { technique: 'drop_swap', label: 'Drop Swap' },
   { technique: 'harmonic_fade', label: 'Harmonic' },
   { technique: 'filter_blend', label: 'Filter Blend' },
   { technique: 'loop_bridge', label: 'Loop Bridge' },
-  { technique: 'vinyl_brake', label: 'Brake' },
-  { technique: 'phrase_cut', label: 'Cut' },
   { technique: 'loop_build', label: 'Loop Build' },
+  { technique: 'slip_roll', label: 'Slip Roll' },
+  { technique: 'spiral_riser', label: 'Spiral FX' },
+  { technique: 'double_drop', label: 'Double Drop' },
+  { technique: 'fakeout_drop', label: 'Fake-Out' },
+  { technique: 'scratch_cut', label: 'Scratch' },
+  { technique: 'phrase_cut', label: 'Cut' },
+  { technique: 'space_drop', label: 'Space Drop' },
+  { technique: 'vinyl_brake', label: 'Brake' },
+  { technique: 'dub_brake', label: 'Dub Brake' },
+  { technique: 'backspin', label: 'Backspin' },
 ];
 
 export const DEMO_TRACKS: Track[] = [
