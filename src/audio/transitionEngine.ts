@@ -734,8 +734,25 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
       ? 3.5 * Math.min(8, Math.max(0, ((tracks[a].bpm - tracks[b].bpm) / tracks[a].bpm) * 100))
       : 0;
   const link = (a: string, b: string, i: number) => step(a, b) + tempoTrend(a, b, i);
+  const dropScore = (id: string) => (tracks[id].hasDrop === false ? 0.3 : 1) * (0.35 + tracks[id].energyScore);
+  let peakSong = all[0];
+  for (const id of all) if (dropScore(id) > dropScore(peakSong)) peakSong = id;
+  const peakAt =
+    mode === 'energy_wave' ? n - 1 : mode === 'harmonic' ? Math.round((n - 1) * 0.72) : Math.max(1, Math.round((n - 1) * 0.65));
+  const peakCost = (id: string, i: number) => (id === peakSong ? (70 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
+  const liftCost = (path: string[]) => {
+    let count = 0;
+    let near = 0;
+    const window = Math.max(1, Math.round(n * 0.15));
+    for (let i = 1; i < path.length; i++) {
+      if (getCamelotDistance(tracks[path[i - 1]].musicalKey, tracks[path[i]].musicalKey).signedShift !== 2) continue;
+      count++;
+      if (Math.abs(i - peakAt) <= window) near++;
+    }
+    return (count === 0 ? 10 : 0) + Math.max(0, count - 1) * 28 + (count - near) * 16 - (near > 0 ? 22 : 0);
+  };
   const cost = (path: string[]) =>
-    path.reduce((sum, id, i) => sum + place(id, i) + (i ? link(path[i - 1], id, i) : 0), 0);
+    path.reduce((sum, id, i) => sum + place(id, i) + peakCost(id, i) + (i ? link(path[i - 1], id, i) : 0), 0) + liftCost(path);
 
   const greedy = (start: string) => {
     const path = [start];
