@@ -9,7 +9,7 @@
  * 5. Key: whole-track chroma matched against Krumhansl key profiles.
  */
 
-export const ANALYSIS_VERSION = 5;
+export const ANALYSIS_VERSION = 6;
 
 const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A']; // C, C#, D...
 const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
@@ -498,7 +498,16 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
     avg(dropBar, 8) - avg(dropBar - 8, 8) >= 0.12 &&
     avg(dropBar, 8) >= 0.55 &&
     avgBass(dropBar, 4) >= 0.45 &&
-    avgBass(dropBar, 4) - avgBass(dropBar - 4, 4) >= 0.05;
+    avgBass(dropBar, 4) - avgBass(dropBar - 4, 4) >= 0.1;
+
+  const section = new Float64Array(12);
+  const fromFrame = Math.max(0, Math.floor((barTime(dropBar) - frames.lag) * frames.fps));
+  const toFrame = Math.min(frames.notes.length / 12, Math.floor((barTime(dropBar) + 8 * bar - frames.lag) * frames.fps));
+  for (let f = fromFrame; f < toFrame; f++) {
+    for (let p = 0; p < 12; p++) section[p] += frames.notes[f * 12 + p];
+  }
+  const sectionLoud = section.reduce((s, v) => s + v, 0);
+  const musicalKey = sectionLoud > 8 ? estimateKey(section) : estimateKey(frames.chroma);
 
   // Breakdown: quietest phrase after the drop
   let breakBar = Math.floor(n * 0.6);
@@ -528,7 +537,7 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
   return {
     duration,
     bpm,
-    musicalKey: estimateKey(frames.chroma),
+    musicalKey,
     energyScore,
     cueInSec: barTime(cueBar),
     dropSec: barTime(dropBar),
