@@ -130,7 +130,21 @@ export function loadPersistedState(): {
         // Ensure demo covers always reflect current bundled asset paths
         const merged = [...DEMO_TRACKS.map((dt) => {
           const saved = parsed.find((p) => p.id === dt.id);
-          return saved ? { ...dt, waveformPeaks: saved.waveformPeaks || [] } : dt;
+          if (!saved) return dt;
+          // Keep the measurements. The catalog still owns the title, art and written cues.
+          return {
+            ...dt,
+            waveformPeaks: saved.waveformPeaks?.length ? saved.waveformPeaks : dt.waveformPeaks,
+            analysisVersion: saved.analysisVersion,
+            duration: saved.duration || dt.duration,
+            barEnergy: saved.barEnergy,
+            barBass: saved.barBass,
+            barVocal: saved.barVocal,
+            gainTrim: saved.gainTrim,
+            gridOffsetSec: saved.gridOffsetSec,
+            phraseBar: saved.phraseBar,
+            hasDrop: saved.hasDrop ?? dt.hasDrop,
+          };
         })];
         const locals = parsed.filter((p) => p.source === 'local');
         tracks = [...merged, ...locals];
