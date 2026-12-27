@@ -202,7 +202,7 @@ function chooseMixOut(
 }
 
 /** Moves whose whole point is that the next song arrives at its drop */
-const DROP_TECHNIQUES: TransitionTechnique[] = ['loop_tighten', 'drop_swap', 'loop_build', 'fakeout_drop', 'spiral_riser'];
+const DROP_TECHNIQUES: TransitionTechnique[] = ['loop_tighten', 'drop_swap', 'drop_tease', 'loop_build', 'fakeout_drop', 'spiral_riser'];
 
 /** Moves that stop the old beat first, so the next tempo can be different */
 const RESET_TECHNIQUES: TransitionTechnique[] = ['slip_roll', 'space_drop', 'dub_brake', 'vinyl_brake', 'backspin'];
@@ -278,7 +278,8 @@ export function planTransition(
   playlist: Playlist,
   recentMoves: TransitionTechnique[] = [],
   preset?: NextMixPreset | null,
-  stage?: SetStage
+  stage?: SetStage,
+  teaseUsed = false
 ): TransitionPlan {
   // saved recipes are set, and shown, only for the In Order list; in other orders the app plans every mix
   const override =
@@ -380,7 +381,7 @@ export function planTransition(
   const drums = steadyDrums(fromTrack, grooveAt);
   const peakish = stage === 'build' || stage === 'peak';
   const TRICKS: TransitionTechnique[] = [
-    'drop_swap', 'loop_tighten', 'loop_build', 'fakeout_drop', 'spiral_riser', 'slip_roll',
+    'drop_swap', 'drop_tease', 'loop_tighten', 'loop_build', 'fakeout_drop', 'spiral_riser', 'slip_roll',
     'double_drop', 'scratch_cut', 'backspin', 'space_drop', 'dub_brake', 'vinyl_brake',
   ];
   const justTricked = TRICKS.includes(recentMoves[0]);
@@ -393,6 +394,8 @@ export function planTransition(
     switch (tech) {
       case 'drop_swap':
         return nextHasDrop && peakish;
+      case 'drop_tease':
+        return nextHasDrop && stage === 'peak' && !teaseUsed && tempoOk && keyOk && !justTricked && wild !== 'smooth';
       case 'loop_build':
       case 'loop_tighten':
         return nextHasDrop && tempoOk && keyOk && peakish && drums;
@@ -429,6 +432,7 @@ export function planTransition(
       if (allow(tech) && !candidates.some((c) => c.tech === tech)) candidates.push(pick(tech, reason));
     };
     add('drop_swap', 'The next song has a real drop');
+    add('drop_tease', 'One bar of the next drop, then the real one');
     add('loop_tighten', 'The bar is drums, so it can be looped into the drop');
     add('loop_build', 'Drum bar, shortened, released on the one');
     add('double_drop', 'Both drops are real, same key, almost the same tempo');
@@ -456,7 +460,7 @@ export function planTransition(
     ? ['echo_out']
     : !keyOk
     ? ['echo_out']
-    : ['drop_swap', 'loop_tighten', 'loop_build', 'spiral_riser', 'fakeout_drop', 'slip_roll', 'double_drop', 'scratch_cut', 'backspin'];
+    : ['drop_swap', 'loop_tighten', 'loop_build', 'drop_tease', 'spiral_riser', 'fakeout_drop', 'slip_roll', 'double_drop', 'scratch_cut', 'backspin'];
   const preferred: TransitionTechnique | null =
     !wanted.length && !override && earned
       ? menu.find((tech) => allow(tech) && candidates.some((c) => c.tech === tech) && !recentMoves.includes(tech)) ?? null
