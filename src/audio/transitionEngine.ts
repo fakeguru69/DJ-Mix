@@ -150,16 +150,33 @@ function clashingBars(from: Track, outSec: number, to: Track, inSec: number, bar
  * Use the first loud phrase instead, so the record is actually heard.
  */
 function playableDrop(track: Track): number {
-  const phrase = 8 * barSecOf(track);
-  if (track.duration - track.dropSec >= phrase * 4) return track.dropSec;
   const bar = barSecOf(track);
+  const phrase = 8 * bar;
+  const room = track.duration - track.dropSec;
+  // A drop in the last half, or with only a chorus left after it, is the ending.
+  const usable = track.hasDrop !== false && track.dropSec <= track.duration * 0.55 && room >= phrase * 4;
+  if (usable) return track.dropSec;
   const early = phraseBoundaries(track).find(
     (t) =>
       t >= track.cueInSec - bar &&
-      t <= track.duration * 0.4 &&
-      barAverage(track, track.barEnergy, t, t + phrase) >= 0.4
+      t <= Math.min(track.duration * 0.42, Math.max(track.cueInSec + bar, track.duration - phrase * 4)) &&
+      barAverage(track, track.barEnergy, t, t + phrase) >= 0.42
   );
   return early ?? track.cueInSec;
+}
+
+/** A drop a DJ can land on: the low end arrives, energy lifts, and the song continues. */
+function realDrop(track: Track): boolean {
+  if (track.hasDrop === false) return false;
+  const bar = barSecOf(track);
+  const phrase = 8 * bar;
+  if (track.dropSec > track.duration * 0.6) return false;
+  if (track.duration - track.dropSec < phrase * 3) return false;
+  const before = barAverage(track, track.barEnergy, track.dropSec - phrase, track.dropSec);
+  const after = barAverage(track, track.barEnergy, track.dropSec, track.dropSec + phrase);
+  const bassBefore = barAverage(track, track.barBass, track.dropSec - 4 * bar, track.dropSec);
+  const bassAfter = barAverage(track, track.barBass, track.dropSec, track.dropSec + 4 * bar);
+  return after >= 0.48 && bassAfter >= 0.35 && (after - before >= 0.08 || bassAfter - bassBefore >= 0.1);
 }
 
 /** Cue out: the phrase boundary that best suits the chosen play length */
@@ -172,11 +189,17 @@ function chooseMixOut(
 ): number {
   const bar = barSecOf(track);
   const phrase = 8 * bar;
-  const latest = Math.max(bar, track.duration - mixSec - 0.3);
+  // Leave while the record still has a kick. The last fifth is the outro.
+  const musicalEnd =
+    track.outroStartSec > track.duration * 0.55
+      ? Math.min(track.outroStartSec, track.duration * 0.78)
+      : track.duration * 0.78;
+  const latest = Math.max(track.cueInSec + phrase, Math.min(track.duration - mixSec - 0.3, musicalEnd));
   // The song is entered at its drop. Leaving four bars later is a cameo, not a play.
   // Peak: four phrases after the drop. Build: six. Warm-up and closing: eight.
   const stayPhrases = stage === 'peak' ? 4 : stage === 'warmup' || stage === 'closing' ? 8 : 6;
-  const earliest = Math.min(latest, Math.max(track.cueInSec + phrase, playableDrop(track) + stayPhrases * phrase));
+  let earliest = Math.min(latest, Math.max(track.cueInSec + phrase, playableDrop(track) + stayPhrases * phrase));
+  if (earliest > latest - bar) earliest = Math.max(track.cueInSec + phrase, latest - phrase);
   // a set number of seconds after the cue-in, never past the given share of the song
   const after = (seconds: number, share: number) => Math.max(earliest, Math.min(track.duration * share, track.cueInSec + seconds));
   // Auto counts phrases, not minutes, and keeps plays short so the mix is the point.
@@ -204,15 +227,20 @@ function chooseMixOut(
   for (const t of candidates) {
     const before = barAverage(track, track.barEnergy, t - 8 * bar, t);
     const after = barAverage(track, track.barEnergy, t, t + 8 * bar);
+    const bassBefore = barAverage(track, track.barBass, t - 4 * bar, t);
+    const vocalBefore = barAverage(track, track.barVocal, t - 4 * bar, t);
+    const vocalAfter = barAverage(track, track.barVocal, t, t + 2 * bar);
     const score =
       -Math.abs(t - target) / (8 * bar) + // the chosen play length comes first
-      (before - after) * 1.2 + // leave on a comma, even a phrase early
-      before * 0.6 - // leave while the song still has energy
-      Math.abs(barAverage(track, track.barEnergy, t - 4 * bar, t) - barAverage(track, track.barEnergy, t, t + 4 * bar)) * 0.3 + // a clear change
+      (before - after) * 0.7 + // leave on a comma, even a phrase early
+      before * 0.35 + // leave while the song still has energy
+      (bassBefore >= 0.4 ? 1.8 : bassBefore < 0.25 ? -3 : 0) + // a blend needs a kick to leave from
+      (vocalBefore - vocalAfter) * 1.1 + // the vocal should be finishing, not starting
+      (t > track.duration * 0.72 ? -1.8 : 0) +
       // leaving from a near-silent stretch sounds like the music has stopped
       (barAverage(track, track.barEnergy, t, t + 4 * bar) < 0.35 ? -1.5 : 0) +
       // one overlapping vocal bar is tolerated, two or more count as a clash
-      (next && clashingBars(track, t, next.track, next.inSec, next.bars) >= 2 ? -1 : 0);
+      (next && clashingBars(track, t, next.track, next.inSec, next.bars) >= 2 ? -1.6 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = t;
@@ -326,14 +354,13 @@ export function planTransition(
   let candidates: Pick[];
 
   // many songs have no drop, and some have almost no intro before it
-  const nextHasDrop = toTrack.hasDrop !== false;
   const shortIntro = toTrack.dropSec - toTrack.cueInSec < 8 * barSecOf(toTrack) - 0.1;
 
   // Auto only lists moves that keep the music going; Turntablist is the exception, by choice
   if (!tempoOk) {
-    // Tempos too far apart to overlap. Echo, then a cut. A roll still needs a shared grid.
+    // Tempos too far apart to overlap. A cut on the one, or an echo of a hit. Never a blend.
     const gap = `Tempo ${Math.round(fromTrack.bpm)}→${Math.round(toTrack.bpm)}: no overlap`;
-    candidates = [pick('echo_out', gap)];
+    candidates = [pick('phrase_cut', gap), pick('echo_out', gap)];
   } else if (persona === 'turntablist' && wild !== 'smooth') {
     candidates = [
       pick('scratch_cut', 'Tempos match: scratch in on the one'),
@@ -343,9 +370,10 @@ export function planTransition(
       pick('dub_brake', 'Brake out, drop in'),
     ];
   } else if (!keyOk) {
-    // A filter does not fix clashing notes. Echo or cut. A drop swap only if there is a real drop and we are not warming up.
+    // A filter does not fix clashing notes. Cut on the one, or echo a hit. Do not lay the melodies together.
     candidates = [
-      pick('echo_out', `${cam.label}: the next groove takes over, keys should not overlap`),
+      pick('phrase_cut', `${cam.label}: cut on the one, the keys should not overlap`),
+      pick('echo_out', `${cam.label}: echo a hit, then the next groove`),
     ];
   } else if (persona === 'open_format' && wild !== 'smooth') {
     candidates = [
@@ -366,14 +394,14 @@ export function planTransition(
     if (shortIntro) blends.unshift(introLoop);
     else blends.push(introLoop);
     // Big moves only pay off when the next track has a real drop. No synth riser or fake slip in Auto.
-    const impacts: Pick[] = calm || !nextHasDrop
+    const impacts: Pick[] = calm || !realDrop(toTrack)
       ? []
       : [
           pick('loop_tighten', 'Loop tighter while the next song builds into its drop'),
           pick('drop_swap', `${cam.label}: drop swap on the one`),
           pick('loop_build', `${cam.label}: loop build into the drop`),
         ];
-    if (!calm && nextHasDrop && wild === 'showcase' && cam.isSmooth && bpmInfo.deltaPct <= 3) {
+    if (!calm && realDrop(toTrack) && wild === 'showcase' && cam.steps === 0 && bpmInfo.deltaPct <= 3) {
       impacts.splice(1, 0, pick('double_drop', 'Key and tempo match: two drops at once'));
     }
     candidates = [...blends, ...impacts];
@@ -412,39 +440,44 @@ export function planTransition(
   const justTricked = TRICKS.includes(recentMoves[0]);
   const paused = recentMoves.slice(0, 3).some((m) => PAUSE_MOVES.includes(m));
   const allow = (tech: TransitionTechnique): boolean => {
-    if (tech === 'bass_swap' || tech === 'harmonic_fade' || tech === 'phrase_cut' || tech === 'echo_out') return true;
-    if (tech === 'filter_blend' || tech === 'loop_bridge') return tempoOk && keyOk;
+    // A blend needs beats that lock and keys that can share a bar. A cut does not.
+    if (tech === 'echo_out' || tech === 'phrase_cut') return true;
+    if (tech === 'bass_swap') return tempoOk && keyOk && bpmInfo.deltaPct <= 6;
+    // Harmonic only when the sounding keys are the same or relative. ±1 is a bass swap, not two melodies.
+    if (tech === 'harmonic_fade') return tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
+    if (tech === 'filter_blend' || tech === 'loop_bridge') return tempoOk && keyOk && bpmInfo.deltaPct <= 6;
     if (tech === 'intro_loop') return tempoOk && keyOk && bpmInfo.deltaPct <= 4 && vocalAt(toTrack, toTrack.cueInSec) < 0.35;
     if (justTricked && TRICKS.includes(tech)) return false;
+    const drop = realDrop(toTrack);
     switch (tech) {
       case 'drop_swap':
-        return nextHasDrop && peakish;
+        return drop && peakish && tempoOk && keyOk;
       case 'drop_tease':
-        return nextHasDrop && stage === 'peak' && !teaseUsed && tempoOk && keyOk && !justTricked && wild !== 'smooth';
+        return drop && stage === 'peak' && !teaseUsed && tempoOk && keyOk && !justTricked && wild !== 'smooth';
       case 'loop_build':
       case 'loop_tighten':
-        return nextHasDrop && tempoOk && keyOk && peakish && drums;
+        return drop && tempoOk && keyOk && peakish && drums;
       case 'double_drop':
         return (
-          nextHasDrop && fromTrack.hasDrop !== false && cam.isSmooth && bpmInfo.deltaPct <= 3 &&
+          drop && realDrop(fromTrack) && cam.steps === 0 && bpmInfo.deltaPct <= 3 &&
           stage === 'peak' && bassAt(fromTrack, fromTrack.dropSec) >= 0.4 && bassAt(toTrack, toTrack.dropSec) >= 0.4 &&
           (wild === 'showcase' || wild === 'club')
         );
       case 'fakeout_drop':
-        return nextHasDrop && stage === 'peak' && energyJump >= 0.08 && !paused && wild !== 'smooth' && persona !== 'chill_harmonic';
+        return drop && stage === 'peak' && energyJump >= 0.08 && !paused && wild !== 'smooth' && persona !== 'chill_harmonic';
       case 'spiral_riser':
-        return nextHasDrop && peakish && tempoOk && keyOk && wild !== 'smooth' && persona !== 'chill_harmonic';
+        return drop && peakish && tempoOk && keyOk && wild !== 'smooth' && persona !== 'chill_harmonic';
       case 'slip_roll':
-        return tempoOk && nextHasDrop && drums && peakish && wild !== 'smooth';
+        return tempoOk && drop && drums && peakish && wild !== 'smooth';
       case 'scratch_cut':
-        return persona === 'turntablist' && tempoOk && nextHasDrop && drums && !paused && stage === 'peak';
+        return persona === 'turntablist' && tempoOk && drop && drums && !paused && stage === 'peak';
       case 'backspin':
-        return persona === 'turntablist' && tempoOk && nextHasDrop && drums && !paused && stage === 'peak';
+        return persona === 'turntablist' && tempoOk && drop && drums && !paused && stage === 'peak';
       case 'space_drop':
-        return !tempoOk && nextHasDrop && !paused && stage !== 'warmup' && stage !== 'closing';
+        return !tempoOk && drop && !paused && stage !== 'warmup' && stage !== 'closing';
       case 'dub_brake':
       case 'vinyl_brake':
-        return !tempoOk && nextHasDrop && !paused && stage !== 'warmup' && (wild !== 'smooth' || persona === 'turntablist');
+        return !tempoOk && drop && !paused && stage !== 'warmup' && (wild !== 'smooth' || persona === 'turntablist');
       default:
         return false;
     }
@@ -623,7 +656,20 @@ export function planTransition(
           (recentMoves.includes(b.technique) ? 3 : 0) +
           rank(b.technique) * 0.05 -
           (b.technique === preferred ? 1.5 : 0) +
-          (['phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake', 'backspin'].includes(b.technique) ? 18 : 0),
+          (['phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake', 'backspin'].includes(b.technique) ? 8 : 0) +
+          // A blend out of a fade has no kick to swap. A cut is the honest move.
+          (b.isBlend &&
+          (barAverage(fromTrack, fromTrack.barBass, b.mixOutSec - 4 * barSecOf(fromTrack), b.mixOutSec) < 0.28 ||
+            b.mixOutSec > fromTrack.duration * 0.8)
+            ? 24
+            : 0) +
+          // Echoing a sung line repeats the lyric. Cut it instead.
+          (b.technique === 'echo_out' &&
+          barAverage(fromTrack, fromTrack.barVocal, b.mixOutSec - 2 * barSecOf(fromTrack), b.mixOutSec) > 0.5
+            ? 8
+            : 0) +
+          // Identical or relative keys are the one time a long melodic blend is the right move.
+          (b.technique === 'harmonic_fade' && cam.steps === 0 ? -2 : 0),
       }))
       .sort((a, b) => a.score - b.score);
 

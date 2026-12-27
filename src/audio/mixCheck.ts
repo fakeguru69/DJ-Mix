@@ -1,5 +1,17 @@
 import type { MixCheck, MixCheckItem, Track } from '../types/dj';
 
+function avgBars(track: Track, key: 'barEnergy' | 'barBass' | 'barVocal', from: number, to: number): number {
+  const values = track[key];
+  if (!values?.length || !track.bpm) return key === 'barEnergy' ? 0.45 : 0.4;
+  const bar = 240 / track.bpm;
+  const offset = track.gridOffsetSec ?? 0;
+  const a = Math.max(0, Math.round((from - offset) / bar));
+  const b = Math.min(values.length, Math.max(a + 1, Math.round((to - offset) / bar)));
+  let sum = 0;
+  for (let i = a; i < b; i++) sum += values[i] ?? 0;
+  return b > a ? sum / (b - a) : 0;
+}
+
 /**
  * What makes a mix work, as checks a DJ would run: tempo, key, phrasing,
  * one vocal at a time, and whether the next song delivers the energy the move promises.
@@ -54,9 +66,21 @@ export function assessMix(f: MixFacts): MixCheck {
 
   if (f.isBlend) {
     add('Bass', 'good', 'Only one bass line plays at a time');
+    const bassLeft = avgBars(f.from, 'barBass', f.mixOutSec - (240 / f.from.bpm) * 4, f.mixOutSec);
+    if (f.mixOutSec > f.from.duration * 0.8 || bassLeft < 0.28) {
+      add('Groove', 'bad', 'The kick has already left. A blend needs a groove to swap from, not the fade-out');
+    } else if (bassLeft < 0.38) add('Groove', 'care', 'The low end is thinning, so the bass swap has to be quick');
+    else add('Groove', 'good', 'The outgoing kick is still playing');
     if (f.vocalClashBars >= 2) add('Vocals', 'bad', `Both songs sing or lead together for ${f.vocalClashBars} bars`);
     else if (f.vocalClashBars === 1) add('Vocals', 'care', 'Vocals or lead melodies cross for 1 bar');
     else add('Vocals', 'good', 'No two vocals or lead melodies at once');
+  } else if (!f.resetsBeat) {
+    const bassLeft = avgBars(f.from, 'barBass', f.mixOutSec - (240 / f.from.bpm) * 2, f.mixOutSec);
+    const arrive = avgBars(f.to, 'barEnergy', f.mixInSec, f.mixInSec + 240 / f.to.bpm);
+    if (f.mixOutSec > f.from.duration * 0.88 || bassLeft < 0.18) {
+      add('Exit', 'bad', 'This cut is in the fade-out. The hit to leave on is already gone');
+    } else if (arrive < 0.32) add('Entry', 'bad', 'The next song is still quiet on its first beat');
+    else add('Exit', 'good', 'Leaving on a hit, into a section that is already moving');
   }
 
   if (f.pauses) add('Flow', 'care', 'This move pauses or slows the music on purpose');
@@ -64,8 +88,14 @@ export function assessMix(f: MixFacts): MixCheck {
   else add('Flow', 'good', 'The music keeps going');
 
   if (f.isDropMove) {
-    if (!f.hasDrop) add('Energy', 'bad', 'This move promises a drop, and the next song does not have one');
-    else if (f.arriving >= f.leaving * 0.95) add('Energy', 'good', 'The next drop is strong enough to reward the build');
+    const bar = 240 / f.to.bpm;
+    const before = avgBars(f.to, 'barEnergy', f.to.dropSec - 8 * bar, f.to.dropSec);
+    const after = avgBars(f.to, 'barEnergy', f.to.dropSec, f.to.dropSec + 8 * bar);
+    const bassIn = avgBars(f.to, 'barBass', f.to.dropSec, f.to.dropSec + 4 * bar);
+    const room = f.to.duration - f.to.dropSec;
+    if (!f.hasDrop || f.to.dropSec > f.to.duration * 0.62 || room < 8 * bar * 3 || after < 0.48 || bassIn < 0.35 || after < before + 0.08) {
+      add('Drop', 'bad', 'That moment is not a drop. The low end does not arrive, or the song is already ending');
+    } else if (f.arriving >= f.leaving * 0.95) add('Energy', 'good', 'The next drop is strong enough to reward the build');
     else add('Energy', 'bad', 'The build promises more than the next song delivers');
   } else if (f.arriving < f.leaving * 0.6) add('Energy', 'bad', 'Energy collapses when the next song takes over');
   else if (f.arriving < f.leaving * 0.85) add('Energy', 'care', 'Energy falls noticeably');

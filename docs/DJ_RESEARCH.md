@@ -51,6 +51,7 @@ A dramatic move still has to pass these. Each planned mix is marked **Works**, *
 | Bass | One bass line at a time | Two bass lines at once (the app's blends always swap the bass) |
 | Vocals | One vocal or lead melody at a time | Both sing for 2 bars or more |
 | Energy | A build is followed by a drop at least as strong as what came before | A build with a weak drop after it |
+| Groove | The outgoing kick is still playing at the cue-out | The cue-out is in the fade, where there is nothing left to swap |
 
 The percentage limits are the app's own working numbers, not figures from the sources.
 
@@ -85,3 +86,28 @@ Sources:
 - [Digital DJ Tips: doing nothing between transitions](https://www.digitaldjtips.com/doing-nothing-between-transitions/)
 - [Digital DJ Tips: echo out at any tempo](https://www.digitaldjtips.com/echo-out-any-bpm/)
 - [Crossfader: DJ looping guide](https://wearecrossfader.co.uk/blog/dj-looping-guide/)
+
+## Criteria the mixer now enforces
+
+A move is only chosen when the records can pay for it. The check is on the actual cue, not the song as a whole.
+
+**Basic blend** (bass swap, filter, loop, intro loop):
+
+- Tempos within 6% (or a true half/double). No key-lock, so a bigger nudge changes the key and is refused.
+- Sounding keys are the same, relative, ±1, or a +2 boost. Otherwise it is a cut.
+- The exit is a phrase boundary while the outgoing kick is still playing, and not in the last fifth of the song. An outro fade is not a mix point.
+- The incoming track is already moving by the time it takes over. A quiet intro is skipped forward toward the groove.
+- One bass at a time: incoming lows stay out until a downbeat, then the outgoing lows are gone inside one beat.
+- Two bars of both vocals is a failed mix. One bar is tolerated.
+
+**Harmonic blend** adds: sounding keys are the same or the relative major/minor, tempo within 4%, and the new melody stays down until that same downbeat. It is not a long crossfade of two hooks.
+
+**Echo handoff:** a cut, not a second song. Dry signal is gone inside one beat. One hit is thrown on the new tempo and dies in about four beats. The new song is already at full level on the 1. If the exit is a sung line, a phrase cut is preferred so the lyric is not repeated.
+
+**Phrase cut:** outgoing ends on the 1, incoming starts on its 1, no overlap. Used when tempo or key cannot be blended, or when a blend would leave from a fade.
+
+**Drop swap, loop into a drop, spiral, tease:** only if the next moment is a real drop — the low end arrives, energy lifts, and at least three phrases of the song remain after it. The old groove stays until the last two beats. There is no hole and no long filter-out before the drop.
+
+**Double drop:** same or relative key, tempos within 3%, and both drops are real. Otherwise it is two choruses on top of each other, which is not a technique.
+
+**Brake, backspin, space:** still last. They stop the beat, so they are not used to keep a set moving.
