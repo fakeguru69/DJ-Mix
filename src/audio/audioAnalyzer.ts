@@ -9,7 +9,7 @@
  * 5. Key: whole-track chroma matched against Krumhansl key profiles.
  */
 
-export const ANALYSIS_VERSION = 2;
+export const ANALYSIS_VERSION = 3;
 
 const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A']; // C, C#, D...
 const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
@@ -39,6 +39,8 @@ export interface AnalyzedAudio {
   barVocal: number[];
   /** Level correction so songs play at a similar loudness */
   gainTrim: number;
+  /** A real drop: a clear jump into a loud section */
+  hasDrop: boolean;
 }
 
 export function extractWaveformPeaks(buffer: AudioBuffer, buckets = 240): number[] {
@@ -483,6 +485,9 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
     }
   }
 
+  // many songs have no drop: the best section is then only a little louder than the one before
+  const hasDrop = avg(dropBar, 8) - avg(dropBar - 8, 8) >= 0.12 && avg(dropBar, 8) >= 0.6;
+
   // Breakdown: quietest phrase after the drop
   let breakBar = Math.floor(n * 0.6);
   let quiet = 9;
@@ -525,5 +530,6 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
     barBass,
     barVocal,
     gainTrim,
+    hasDrop,
   };
 }

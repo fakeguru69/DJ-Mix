@@ -54,9 +54,34 @@ A dramatic move still has to pass these. Each planned mix is marked **Works**, *
 
 The percentage limits are the app's own working numbers, not figures from the sources.
 
-Play order: **Best Blend** keeps neighbouring songs compatible. **Party Arc** follows warm up, build, peak about two thirds in, release, strong finish.
+Play order: **Best Blend** keeps neighbouring songs compatible. **DJ Set** follows the stages below.
 
 Sources:
 - [DJ.Studio: anatomy of a great DJ mix](https://dj.studio/blog/anatomy-great-dj-mix-structure-energy-flow-transition-logic)
 - [The Ghost Production: fixing bad DJ transitions](https://theghostproduction.com/fix-bad-dj-transitions)
 - [Digital DJ Tips: where to transition](https://www.digitaldjtips.com/how-pro-djs-know-where-to-transition-plus-a-big-cheat/)
+
+## Planning a whole set (DJ Set order)
+
+Set guides describe a warm-up, a build, a peak about two thirds to three quarters in, and a controlled finish, with most songs playing about two and a half to three and a half minutes.
+
+| Stage | Share of the running order | Songs | Big moves (loops into a drop) |
+| --- | --- | --- | --- |
+| Warm-up | first quarter | moderate energy | none |
+| Build | to about 60% | energy and tempo rise | after two blends |
+| Peak | to about 85% | the strongest songs | every other mix |
+| Closing | the rest | strong finish | none |
+
+Which move belongs to which stage is the app's own judgement; the sources do not assign moves to stages. The Showcase setting uses big moves whenever they pass the checks.
+
+- **No pauses in Auto.** Backspin, scratch, fake-out, space drop and brake moves pause or slow the music on purpose, so they are used only when picked (or with the Turntablist style).
+- **Keep the energy.** If the next song would still be quiet when it takes over, it starts nearer its drop.
+- **Songs without a drop.** Many songs have none. The app then uses blends and loop rolls instead of build-ups.
+- **Not possible in this app:** separating vocals from the music (stems), and changing speed without changing pitch.
+
+Sources:
+- [Mixgraph: DJ set planning guide](https://www.mixgraph.io/learn/dj-set-planning-guide)
+- [DJ Learn: how to build a DJ set](https://djlearn.de/en/how-to-build-a-dj-set)
+- [Digital DJ Tips: doing nothing between transitions](https://www.digitaldjtips.com/doing-nothing-between-transitions/)
+- [Digital DJ Tips: echo out at any tempo](https://www.digitaldjtips.com/echo-out-any-bpm/)
+- [Crossfader: DJ looping guide](https://wearecrossfader.co.uk/blog/dj-looping-guide/)

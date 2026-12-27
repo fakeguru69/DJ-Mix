@@ -86,7 +86,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       }
 
       // Drop marker tick
-      if (track && totalDur > 0 && track.dropSec > 0) {
+      if (track && totalDur > 0 && track.dropSec > 0 && track.hasDrop !== false) {
         const dropX = Math.max(4, Math.min(width - 4, (track.dropSec / totalDur) * width));
         ctx.fillStyle = '#f8fafc';
         ctx.globalAlpha = 0.85;

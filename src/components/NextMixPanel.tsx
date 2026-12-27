@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MIX_STYLES, TECHNIQUES, TECHNIQUE_LIST } from '../data/djCatalog';
+import { MIX_STYLES, PAUSE_MOVES, TECHNIQUES, TECHNIQUE_LIST } from '../data/djCatalog';
 import type { MixBars, MixVerdict, NextMixPreset, Track, TransitionPlan, TransitionTechnique } from '../types/dj';
 
 export const VERDICTS: Record<MixVerdict, { label: string; color: string }> = {
@@ -61,6 +61,7 @@ export function NextMixPanel({ from, plan, preset, onChange, positionSec, disabl
             {TECHNIQUE_LIST.map((t) => (
               <button key={t.id} type="button" disabled={disabled} aria-pressed={picked.includes(t.id)} onClick={() => toggle([t.id])} className={chip(picked.includes(t.id))}>
                 {t.label}
+                {PAUSE_MOVES.includes(t.id) ? ' (pauses)' : ''}
               </button>
             ))}
           </div>

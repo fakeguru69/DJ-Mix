@@ -33,7 +33,11 @@ function levels(plan: TransitionPlan, bars: number, t: number): [number, number]
     case 'loop_bridge':
       return [t < bars ? Math.cos((x * Math.PI) / 2) : 0, t < 0 ? 0 : Math.sin((x * Math.PI) / 2)];
     case 'echo_out':
-      return [t < 0.7 ? 1 : 0, t >= 1 ? 1 : 0];
+      return [t < bars ? 1 : 0, t >= bars ? 1 : 0];
+    case 'loop_tighten':
+      return [t < bars / 2 ? 1 : t < bars ? 1 - 0.3 * (2 * x - 1) : 0, t < 0 ? 0 : t < bars ? clamp(x * 2) * 0.9 : 1];
+    case 'intro_loop':
+      return [t < bars / 2 ? 1 : t < bars ? 2 - 2 * x : 0, t < 0 ? 0 : clamp(x / 0.35)];
     case 'space_drop':
       return [t < bars ? 1 - x : 0, x < 0.5 ? 0 : clamp((x - 0.5) * 2)];
     case 'scratch_cut':
@@ -44,7 +48,7 @@ function levels(plan: TransitionPlan, bars: number, t: number): [number, number]
       return [t < bars ? 1 : 0, t >= bars ? 1 : 0];
     case 'loop_build':
     case 'drop_swap':
-      return [t < bars - 0.125 ? 1 : 0, t >= bars ? 1 : 0];
+      return [t < bars ? 1 : 0, t >= bars ? 1 : 0];
     case 'fakeout_drop':
       return [t < bars - 0.375 ? 1 : 0, t >= bars ? 1 : 0];
     default:
@@ -83,8 +87,9 @@ export function MixView({ engine, from, to, plan }: Props) {
   const barSec = 240 / from.bpm;
   const mixOut = running?.startPos ?? shown.mixOutSec;
   const isBlend = BLEND_TECHNIQUES.includes(shown.technique);
-  const sync = isBlend ? shown.syncRate : 1;
-  const enter = isBlend ? 0 : shown.technique === 'echo_out' ? 1 : shown.technique === 'space_drop' ? bars / 2 : bars;
+  const overlaps = isBlend || shown.technique === 'loop_tighten';
+  const sync = overlaps ? shown.syncRate : 1;
+  const enter = overlaps ? 0 : shown.technique === 'space_drop' ? bars / 2 : bars;
   const playBar = running ? running.elapsedSec / barSec : null;
 
   useEffect(() => {
@@ -124,7 +129,12 @@ export function MixView({ engine, from, to, plan }: Props) {
       const step = (2 / W) * total;
       const [outLevel, inLevel] = levels(shown, bars, t);
 
-      const src = shown.technique === 'loop_build' && t >= 0 && t < bars ? loopedBar(t, bars) : t;
+      const src =
+        shown.technique === 'loop_build' && t >= 0 && t < bars
+          ? loopedBar(t, bars)
+          : shown.technique === 'loop_tighten' && t >= bars / 2 && t < bars
+          ? loopedBar(t - bars / 2, bars / 2)
+          : t;
       const a = mixOut + src * barSec;
       const hOut = peak(buffers[0], a, a + step * barSec) * ROW;
       ctx.fillStyle = 'rgba(255,255,255,0.14)'; // the song itself
@@ -133,7 +143,13 @@ export function MixView({ engine, from, to, plan }: Props) {
       ctx.fillRect(x, OUT_Y - (hOut * outLevel) / 2, 1.4, hOut * outLevel);
 
       if (t >= enter) {
-        const b = shown.mixInSec + (t - enter) * barSec * sync;
+        let into = t - enter;
+        if (shown.technique === 'intro_loop' && t < bars) {
+          // the opening repeats until the bass changes over, then the song plays on
+          const loop = Math.max(1, Math.min(4, bars / 2));
+          into = t < bars / 2 ? t % loop : loop + t - bars / 2;
+        } else if (shown.technique === 'intro_loop') into = t - bars / 2 + Math.max(1, Math.min(4, bars / 2));
+        const b = shown.mixInSec + into * barSec * sync;
         const hIn = peak(buffers[1], b, b + step * barSec * sync) * ROW;
         ctx.fillStyle = 'rgba(255,255,255,0.14)';
         ctx.fillRect(x, IN_Y - hIn / 2, 1.4, hIn);
@@ -156,7 +172,7 @@ export function MixView({ engine, from, to, plan }: Props) {
     mark(0, enter === 0 ? 'Cue-out + cue-in' : 'Cue-out', 'right');
     if (enter > 0 && enter < bars) mark(enter, 'Cue-in', 'center');
     mark(bars, enter >= bars ? 'Cue-in' : shown.technique === 'echo_out' ? 'Mix ends' : 'Takes over', 'left');
-    if (bars >= 8 && ['bass_swap', 'filter_blend', 'double_drop', 'harmonic_fade', 'loop_bridge'].includes(shown.technique)) mark(bars / 2, 'Bass swaps', 'center');
+    if (bars >= 8 && ['bass_swap', 'filter_blend', 'double_drop', 'harmonic_fade', 'loop_bridge', 'intro_loop'].includes(shown.technique)) mark(bars / 2, 'Bass swaps', 'center');
 
     if (playBar !== null && playBar >= first && playBar <= bars + EDGE_BARS) {
       ctx.fillStyle = '#facc15';

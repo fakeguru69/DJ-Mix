@@ -1,4 +1,4 @@
-import { TECHNIQUES, TECHNIQUE_LIST } from '../data/djCatalog';
+import { PAUSE_MOVES, TECHNIQUES, TECHNIQUE_LIST } from '../data/djCatalog';
 import { assessMix } from './mixCheck';
 import type {
   EntryPoint,
@@ -90,6 +90,7 @@ export const BLEND_TECHNIQUES: TransitionTechnique[] = [
   'filter_blend',
   'loop_bridge',
   'double_drop',
+  'intro_loop',
 ];
 
 const barSecOf = (t: Track) => 240 / t.bpm;
@@ -121,12 +122,19 @@ function barAverage(track: Track, values: number[] | undefined, from: number, to
   return b > a ? sum / (b - a) : 0;
 }
 
+/** Where the next song has got to, i bars into a mix; Intro Loop repeats its opening for the first half */
+function inSecAt(to: Track, inSec: number, bars: number, i: number, introLoop: boolean): number {
+  const loop = Math.max(1, Math.min(4, bars / 2));
+  const bar = !introLoop ? i : i < bars / 2 ? i % loop : loop + i - bars / 2;
+  return inSec + bar * barSecOf(to);
+}
+
 /** Bars in which both songs would have busy vocals or lead melody at once */
-function clashingBars(from: Track, outSec: number, to: Track, inSec: number, bars: number): number {
+function clashingBars(from: Track, outSec: number, to: Track, inSec: number, bars: number, introLoop = false): number {
   let count = 0;
   for (let i = 0; i < bars; i++) {
     const a = outSec + i * barSecOf(from);
-    const b = inSec + i * barSecOf(to);
+    const b = inSecAt(to, inSec, bars, i, introLoop);
     if (
       barAverage(from, from.barVocal, a, a + barSecOf(from)) > 0.6 &&
       barAverage(to, to.barVocal, b, b + barSecOf(to)) > 0.6
@@ -150,7 +158,8 @@ function chooseMixOut(
     lengthMode === 'quick'
       ? earliest
       : lengthMode === 'radio'
-      ? Math.max(earliest, track.duration * 0.66)
+      ? // about two and a half to three minutes of each song, never past three quarters of it
+        Math.max(earliest, Math.min(track.duration * 0.75, track.cueInSec + 165))
       : Math.min(latest, Math.max(track.outroStartSec, track.duration - mixSec - 8 * bar));
 
   const candidates = phraseBoundaries(track).filter((t) => t >= earliest - 0.05 && t <= latest + 0.05);
@@ -165,9 +174,12 @@ function chooseMixOut(
     const before = barAverage(track, track.barEnergy, t - 8 * bar, t);
     const after = barAverage(track, track.barEnergy, t, t + 8 * bar);
     const score =
-      -Math.abs(t - target) / (16 * bar) +
-      (before - after) * 0.8 - // leaving as the song winds down sounds natural
+      -Math.abs(t - target) / (8 * bar) + // the chosen play length comes first
+      (before - after) * 0.3 + // a natural turning point
+      before * 0.6 - // leave while the song still has energy
       Math.abs(barAverage(track, track.barEnergy, t - 4 * bar, t) - barAverage(track, track.barEnergy, t, t + 4 * bar)) * 0.3 + // a clear change
+      // leaving from a near-silent stretch sounds like the music has stopped
+      (barAverage(track, track.barEnergy, t, t + 4 * bar) < 0.35 ? -1.5 : 0) +
       // one overlapping vocal bar is tolerated, two or more count as a clash
       (next && clashingBars(track, t, next.track, next.inSec, next.bars) >= 2 ? -1 : 0);
     if (score > bestScore) {
@@ -179,10 +191,10 @@ function chooseMixOut(
 }
 
 /** Moves whose whole point is that the next song arrives at its drop */
-const DROP_TECHNIQUES: TransitionTechnique[] = ['drop_swap', 'loop_build', 'fakeout_drop', 'spiral_riser'];
+const DROP_TECHNIQUES: TransitionTechnique[] = ['loop_tighten', 'drop_swap', 'loop_build', 'fakeout_drop', 'spiral_riser'];
 
 /** Moves that stop the old beat first, so the next tempo can be different */
-const RESET_TECHNIQUES: TransitionTechnique[] = ['echo_out', 'space_drop', 'dub_brake', 'vinyl_brake', 'backspin'];
+const RESET_TECHNIQUES: TransitionTechnique[] = ['echo_out', 'slip_roll', 'space_drop', 'dub_brake', 'vinyl_brake', 'backspin'];
 
 /** Moves the cue-out earlier or later by whole 8-bar phrases, as far as the song allows */
 function shiftCueOut(track: Track, sec: number, shift: number, mixSec: number) {
@@ -231,14 +243,36 @@ function autoBlendBars(
   return bars;
 }
 
+/** Where in the set a mix falls; a DJ mixes differently as the night goes on */
+export type SetStage = 'warmup' | 'build' | 'peak' | 'closing';
+
+export const STAGE_LABELS: Record<SetStage, string> = {
+  warmup: 'Warm-up',
+  build: 'Build',
+  peak: 'Peak',
+  closing: 'Closing',
+};
+
+/** The stage a song belongs to, by its place in the running order (DJ Set order only) */
+export function setStage(queue: string[], trackId: string, mode: OrderMode): SetStage | undefined {
+  const i = queue.indexOf(trackId);
+  // a handful of songs is too short to have stages
+  if (mode !== 'arc' || i < 0 || queue.length < 5) return undefined;
+  const x = i / (queue.length - 1);
+  return x <= 0.25 ? 'warmup' : x < 0.6 ? 'build' : x <= 0.85 ? 'peak' : 'closing';
+}
+
 export function planTransition(
   fromTrack: Track,
   toTrack: Track,
   playlist: Playlist,
   recentMoves: TransitionTechnique[] = [],
-  preset?: NextMixPreset | null
+  preset?: NextMixPreset | null,
+  stage?: SetStage
 ): TransitionPlan {
-  const override = playlist.transitionOverrides[makePairKey(fromTrack.id, toTrack.id)];
+  // saved recipes are set, and shown, only for the In Order list; in other orders the app plans every mix
+  const override =
+    playlist.orderMode === 'ordered' ? playlist.transitionOverrides[makePairKey(fromTrack.id, toTrack.id)] : undefined;
   const bpmInfo = computeBpmRelationship(fromTrack.bpm, toTrack.bpm);
   const heardKey = bpmInfo.deltaPct <= 8 ? keyAtSpeed(toTrack.musicalKey, bpmInfo.ratio) : toTrack.musicalKey;
   const cam = heardKey
@@ -255,13 +289,16 @@ export function planTransition(
   const pick = (tech: TransitionTechnique, reason: string): Pick => ({ tech, reason });
   let candidates: Pick[];
 
+  // many songs have no drop, and some have almost no intro before it
+  const nextHasDrop = toTrack.hasDrop !== false;
+  const shortIntro = toTrack.dropSec - toTrack.cueInSec < 8 * barSecOf(toTrack) - 0.1;
+
+  // Auto only lists moves that keep the music going; Turntablist is the exception, by choice
   if (!tempoOk) {
-    // Tempos too far apart to overlap: exit cleanly, then start on the one
+    // Tempos too far apart to overlap: change over on the bar line with no pause
     const gap = `Tempo ${Math.round(fromTrack.bpm)}→${Math.round(toTrack.bpm)}: no overlap`;
-    candidates = [pick('echo_out', gap)];
-    if (persona === 'chill_harmonic' || wild === 'smooth') candidates.push(pick('space_drop', gap), pick('phrase_cut', gap));
-    else candidates.push(pick('dub_brake', gap), pick('backspin', gap), pick('phrase_cut', gap));
-    if (persona === 'turntablist' || wild === 'showcase') candidates.unshift(pick('scratch_cut', gap));
+    candidates = [pick('echo_out', gap), pick('slip_roll', gap), pick('phrase_cut', gap)];
+    if (persona === 'turntablist' || wild === 'showcase') candidates.push(pick('scratch_cut', gap), pick('dub_brake', gap));
   } else if (persona === 'turntablist' && wild !== 'smooth') {
     candidates = [
       pick('scratch_cut', 'Tempos match: scratch in on the one'),
@@ -273,49 +310,41 @@ export function planTransition(
   } else if (!keyOk) {
     candidates = [
       pick('filter_blend', `${cam.label}: filtered blend hides the clash`),
-      pick('drop_swap', `${cam.label}: swap at the drop, little overlap`),
       pick('echo_out', `${cam.label}: echo out instead of blending`),
+      // a drop move is left out while warming up or closing
+      ...(stage === 'warmup' || stage === 'closing' ? [] : [pick('drop_swap', `${cam.label}: swap at the drop, little overlap`)]),
     ];
   } else if (persona === 'open_format' && wild !== 'smooth') {
     candidates = [
       pick('phrase_cut', 'Open format: clean cut on the phrase'),
-      pick('scratch_cut', 'Open format: scratch in'),
+      pick('slip_roll', 'Open format: loop roll'),
       pick('echo_out', 'Open format: echo out'),
-      pick('backspin', 'Open format: rewind'),
-    ];
-  } else if (persona === 'club_drop' && wild !== 'smooth') {
-    candidates = [
-      pick('loop_build', `${cam.label}: loop build into the drop`),
-      pick('bass_swap', `${cam.label}: bass swap`),
-      pick('drop_swap', `${cam.label}: drop swap`),
-      pick('spiral_riser', 'Rising tension into the drop'),
-      pick('fakeout_drop', 'Silence, then slam'),
-    ];
-  } else if (persona === 'chill_harmonic' || wild === 'smooth' || energyJump < -0.12) {
-    candidates = [
-      pick('bass_swap', `${cam.label}: long blend, one bass line at a time`),
-      pick('harmonic_fade', `${cam.label}: gentle melodic blend`),
-      pick('filter_blend', `${cam.label}: filter handover`),
-    ];
-  } else if (energyJump > 0.12) {
-    candidates = [
-      pick('loop_build', 'Energy lift: loop tighter and tighter into the drop'),
-      pick('drop_swap', 'Energy lift: swap straight into the drop'),
-      pick('spiral_riser', 'Energy lift: rising tension'),
-      pick('fakeout_drop', 'Energy lift: silence, then slam'),
-      pick('bass_swap', `${cam.label}: bass swap`),
     ];
   } else {
-    candidates = [
+    const calm = persona === 'chill_harmonic' || wild === 'smooth' || energyJump < -0.12;
+    const blends: Pick[] = [
       pick('bass_swap', `${cam.label}: bass swap on the phrase`),
-      pick('loop_build', `${cam.label}: loop build into the next drop`),
-      pick('drop_swap', `${cam.label}: drop swap`),
+      pick('harmonic_fade', `${cam.label}: gentle melodic blend`),
       pick('filter_blend', `${cam.label}: filter handover`),
+      pick('loop_bridge', `${cam.label}: loop the groove while the next song comes in`),
     ];
-    if (wild === 'showcase') {
-      if (cam.isSmooth && bpmInfo.deltaPct <= 3) candidates.splice(1, 0, pick('double_drop', 'Key and tempo match: two drops at once'));
-      candidates.push(pick('fakeout_drop', 'Silence, then slam'), pick('scratch_cut', 'Scratch in on the one'));
+    const introLoop = pick('intro_loop', `${cam.label}: loop the next song's opening, then let it run`);
+    // a short intro is exactly what the intro loop is for
+    if (shortIntro) blends.unshift(introLoop);
+    else blends.push(introLoop);
+    const impacts: Pick[] = calm
+      ? []
+      : [
+          pick('loop_tighten', 'Loop tighter while the next song builds into its drop'),
+          pick('loop_build', `${cam.label}: loop build into the drop`),
+          pick('drop_swap', `${cam.label}: drop swap`),
+          pick('spiral_riser', 'Rising tension into the drop'),
+          pick('slip_roll', 'Loop roll into the strongest part of the next song'),
+        ];
+    if (!calm && wild === 'showcase' && cam.isSmooth && bpmInfo.deltaPct <= 3) {
+      impacts.splice(1, 0, pick('double_drop', 'Key and tempo match: two drops at once'));
     }
+    candidates = [...blends, ...impacts];
   }
 
   const wanted = preset?.techniques ?? [];
@@ -337,35 +366,69 @@ export function planTransition(
     }
 
     // Songs that cannot be beatmatched must not be layered for long, even by choice
-    if (isBlend && !tempoOk && bars > 2) bars = 2;
+    if ((isBlend || technique === 'loop_tighten') && !tempoOk && bars > 2) bars = 2;
+
+    // the next song plays underneath while the old one loops, and arrives on its drop
+    const buildsUnder = technique === 'loop_tighten';
+    const overlaps = isBlend || buildsUnder;
+    if (buildsUnder) {
+      while (bars > 2 && toTrack.dropSec - bars * barSecOf(toTrack) < toTrack.cueInSec - 0.1) bars = (bars / 2) as MixBars;
+    }
 
     // a drop move must arrive on the drop, even when whole songs are being played
     const isDropMove = DROP_TECHNIQUES.includes(technique) && entry === 'auto';
-    const mixInSec = isDropMove ? toTrack.dropSec : chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
+    const introLoop = technique === 'intro_loop';
+    let mixInSec = buildsUnder
+      ? Math.max(toTrack.cueInSec, toTrack.dropSec - bars * barSecOf(toTrack))
+      : isDropMove
+      ? toTrack.dropSec
+      : introLoop && entry === 'auto'
+      ? // the loop plus half the mix leads the drop onto the bass change when the song allows
+        Math.max(toTrack.cueInSec, toTrack.dropSec - Math.max(1, Math.min(4, bars / 2)) * barSecOf(toTrack))
+      : chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
+    // Keep the energy: if the next song would still be in a quiet stretch once it takes over, start nearer its drop
+    if (entry === 'auto' && !isDropMove) {
+      const playing = barAverage(fromTrack, fromTrack.barEnergy, fromTrack.dropSec, fromTrack.dropSec + 16 * barSecOf(fromTrack));
+      const wait = isBlend ? (bars / 2) * barSecOf(toTrack) : 0;
+      const at = mixInSec + wait;
+      if (at < toTrack.dropSec && barAverage(toTrack, toTrack.barEnergy, at, at + 8 * barSecOf(toTrack)) < playing * 0.8) {
+        mixInSec = Math.max(toTrack.cueInSec, snapToBar(toTrack, toTrack.dropSec - wait));
+      }
+    }
+
     const mixSec = bars * barSecOf(fromTrack);
     const cue = shiftCueOut(
       fromTrack,
-      chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: isBlend ? bars : 0 }),
+      chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: overlaps ? bars : 0 }),
       preset?.cueShift ?? 0,
       mixSec
     );
     const mixOutSec = cue.sec;
 
     // where the next song is once it has taken over
-    const takeover = isBlend ? mixInSec + (bars / 2) * barSecOf(toTrack) : mixInSec;
+    const takeover = buildsUnder
+      ? mixInSec + bars * barSecOf(toTrack)
+      : isBlend
+      ? inSecAt(toTrack, mixInSec, bars, bars / 2, introLoop)
+      : mixInSec;
     const check = assessMix({
       from: fromTrack,
       to: toTrack,
       mixOutSec,
       mixInSec,
-      isBlend,
+      isBlend: overlaps,
       isDropMove,
+      hasDrop: toTrack.hasDrop !== false,
+      pauses: PAUSE_MOVES.includes(technique),
+      // the first bar heard after the change, when the old song is not covering it
+      quietStart:
+        !overlaps && barAverage(toTrack, toTrack.barEnergy, mixInSec, mixInSec + barSecOf(toTrack)) < 0.4,
       resetsBeat: RESET_TECHNIQUES.includes(technique),
       bars,
       tempoPct: bpmInfo.deltaPct,
       keyOk,
       keyLabel: cam.label,
-      vocalClashBars: isBlend ? clashingBars(fromTrack, mixOutSec, toTrack, mixInSec, bars) : 0,
+      vocalClashBars: overlaps ? clashingBars(fromTrack, mixOutSec, toTrack, mixInSec, bars, introLoop) : 0,
       outOnPhrase: onPhrase(fromTrack, mixOutSec),
       // a drop landing on the handover counts, as does the song's own first beat
       inOnPhrase:
@@ -375,7 +438,7 @@ export function planTransition(
       leaving: barAverage(fromTrack, fromTrack.barEnergy, mixOutSec - 8 * barSecOf(fromTrack), mixOutSec),
       arriving: barAverage(toTrack, toTrack.barEnergy, takeover, takeover + 8 * barSecOf(toTrack)),
     });
-    return { technique, isBlend, bars, mixInSec, mixOutSec, cue, check };
+    return { technique, isBlend, overlaps, bars, mixInSec, mixOutSec, cue, check };
   };
 
   const autoOrder = candidates.map((c) => c.tech);
@@ -398,12 +461,20 @@ export function planTransition(
     ranked = best([override.technique]);
   } else {
     let pool = autoOrder;
-    // Blends are the backbone; a dramatic move is only for after two blends in a row
+    // Blends are the backbone; Club alternates them with a bigger move, Showcase prefers the bigger move
     if (tempoOk && keyOk && persona !== 'open_format' && persona !== 'turntablist') {
       const blends = autoOrder.filter((t) => BLEND_TECHNIQUES.includes(t));
-      const impacts = autoOrder.filter((t) => !BLEND_TECHNIQUES.includes(t));
-      const due = wild !== 'smooth' && recentMoves.length >= 2 && recentMoves.slice(0, 2).every((m) => BLEND_TECHNIQUES.includes(m));
-      const delivers = impacts.length > 0 && build(impacts[0]).check.verdict !== 'risky';
+      // without a real drop, only the loop roll delivers an impact
+      const impacts = autoOrder.filter(
+        (t) => !BLEND_TECHNIQUES.includes(t) && (nextHasDrop || !DROP_TECHNIQUES.includes(t))
+      );
+      // In a DJ set the big moves are saved: none while warming up or closing, now and then while
+      // building, every other mix at the peak. Outside a set they alternate.
+      const blendsNeeded = stage === 'build' ? 2 : 1;
+      const rested =
+        recentMoves.length >= blendsNeeded && recentMoves.slice(0, blendsNeeded).every((m) => BLEND_TECHNIQUES.includes(m));
+      const due = wild === 'showcase' || (stage !== 'warmup' && stage !== 'closing' && rested);
+      const delivers = impacts.length > 0 && impacts.some((t) => build(t).check.verdict !== 'risky');
       pool = due && delivers ? impacts : blends.length ? blends : autoOrder;
     }
     ranked = best(pool);
@@ -412,9 +483,9 @@ export function planTransition(
   }
 
   const picked = ranked[0];
-  const { technique, isBlend, bars, mixInSec, mixOutSec } = picked;
+  const { technique, overlaps, bars, mixInSec, mixOutSec } = picked;
   // Speed matching only matters while both songs play; beyond ±8% it sounds wrong
-  const syncRate = isBlend && tempoOk ? bpmInfo.ratio : 1;
+  const syncRate = overlaps && tempoOk ? bpmInfo.ratio : 1;
   const half = (bars * barSecOf(fromTrack)) / 2;
   const bothBusy =
     barAverage(fromTrack, fromTrack.barVocal, mixOutSec, mixOutSec + 2 * half) > 0.6 &&
@@ -497,7 +568,7 @@ const ENERGY_SHAPES: Partial<Record<OrderMode, [number, number][]>> = {
   // warm up, peak, breather, climax
   energy_wave: [[0, 0.15], [0.3, 0.75], [0.55, 0.4], [1, 1]],
   // warm up, build, peak about two thirds in, release, strong finish
-  arc: [[0, 0.1], [0.35, 0.55], [0.65, 1], [0.82, 0.45], [1, 0.75]],
+  arc: [[0, 0.35], [0.35, 0.6], [0.65, 1], [0.82, 0.45], [1, 0.75]],
 };
 
 function shapeAt(points: [number, number][], x: number): number {
@@ -510,7 +581,7 @@ function shapeAt(points: [number, number][], x: number): number {
 }
 
 /**
- * Best Blend, Energy Wave and Party Arc: judge the whole running order, not only the next song.
+ * Best Blend, Energy Wave and DJ Set: judge the whole running order, not only the next song.
  * Starts with the best song-by-song route, then keeps moving songs while the total improves.
  */
 function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMode, pinned: string | null): string[] {
@@ -520,10 +591,18 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
   const shape = ENERGY_SHAPES[mode];
   const n = all.length;
   const place = (id: string, i: number) =>
-    shape ? 70 * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 25 * level.get(id)! : 0;
-  const step = (a: string, b: string) => -scorePair(tracks[a], tracks[b]);
+    shape ? (mode === 'arc' ? 55 : 70) * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 25 * level.get(id)! : 0;
+  // a fall in energy costs more than a rise
+  const step = (a: string, b: string) =>
+    -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, tracks[a].energyScore - tracks[b].energyScore);
+  // in a DJ set the tempo creeps up until the peak has passed
+  const tempoTrend = (a: string, b: string, i: number) =>
+    mode === 'arc' && i / (n - 1) <= 0.75
+      ? 3.5 * Math.min(8, Math.max(0, ((tracks[a].bpm - tracks[b].bpm) / tracks[a].bpm) * 100))
+      : 0;
+  const link = (a: string, b: string, i: number) => step(a, b) + tempoTrend(a, b, i);
   const cost = (path: string[]) =>
-    path.reduce((sum, id, i) => sum + place(id, i) + (i ? step(path[i - 1], id) : 0), 0);
+    path.reduce((sum, id, i) => sum + place(id, i) + (i ? link(path[i - 1], id, i) : 0), 0);
 
   const greedy = (start: string) => {
     const path = [start];
@@ -532,7 +611,8 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
       const last = path[path.length - 1];
       let pick = 0;
       for (let i = 1; i < left.length; i++) {
-        if (step(last, left[i]) + place(left[i], path.length) < step(last, left[pick]) + place(left[pick], path.length)) pick = i;
+        const at = path.length;
+        if (link(last, left[i], at) + place(left[i], at) < link(last, left[pick], at) + place(left[pick], at)) pick = i;
       }
       path.push(left.splice(pick, 1)[0]);
     }

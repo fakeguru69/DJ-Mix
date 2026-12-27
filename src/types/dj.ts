@@ -17,7 +17,9 @@ export type TransitionTechnique =
   | 'harmonic_fade'
   | 'filter_blend'
   | 'phrase_cut'
-  | 'loop_build';
+  | 'loop_build'
+  | 'loop_tighten'
+  | 'intro_loop';
 
 export type ScratchPattern = 'baby' | 'chirp' | 'flare' | 'crab' | 'stab';
 
@@ -107,6 +109,8 @@ export interface Track {
   barBass?: number[];
   barVocal?: number[];
   gainTrim?: number;
+  /** False when no section jumps in energy enough to count as a drop */
+  hasDrop?: boolean;
 }
 
 export interface Playlist {

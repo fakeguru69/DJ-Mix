@@ -15,6 +15,11 @@ export interface MixFacts {
   /** The move stops the old beat before the new one, so a tempo change can pass */
   resetsBeat: boolean;
   bars: number;
+  hasDrop: boolean;
+  /** The move pauses or slows the music on purpose */
+  pauses: boolean;
+  /** The next song starts on a very quiet bar with nothing covering it */
+  quietStart: boolean;
   tempoPct: number;
   keyOk: boolean;
   keyLabel: string;
@@ -54,10 +59,16 @@ export function assessMix(f: MixFacts): MixCheck {
     else add('Vocals', 'good', 'No two vocals or lead melodies at once');
   }
 
+  if (f.pauses) add('Flow', 'care', 'This move pauses or slows the music on purpose');
+  else if (f.quietStart) add('Flow', 'bad', 'The next song starts very quietly, which sounds like a stop');
+  else add('Flow', 'good', 'The music keeps going');
+
   if (f.isDropMove) {
-    if (f.arriving >= f.leaving * 0.95) add('Energy', 'good', 'The next drop is strong enough to reward the build');
+    if (!f.hasDrop) add('Energy', 'care', 'The next song has no clear drop, so it arrives at its strongest part');
+    else if (f.arriving >= f.leaving * 0.95) add('Energy', 'good', 'The next drop is strong enough to reward the build');
     else add('Energy', 'bad', 'The build promises more than the next song delivers');
-  } else if (f.arriving < f.leaving * 0.7) add('Energy', 'care', 'Energy falls noticeably');
+  } else if (f.arriving < f.leaving * 0.6) add('Energy', 'bad', 'Energy collapses when the next song takes over');
+  else if (f.arriving < f.leaving * 0.85) add('Energy', 'care', 'Energy falls noticeably');
   else add('Energy', 'good', 'Energy holds or lifts');
 
   const bad = items.filter((i) => i.level === 'bad').length;
