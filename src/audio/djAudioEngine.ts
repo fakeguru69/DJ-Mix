@@ -20,6 +20,8 @@ const LOOKAHEAD_SEC = 3;
 
 interface DeckNodes {
   low: BiquadFilterNode;
+  /** Highpass that opens when the bass is cut, so the kick click goes with it */
+  body: BiquadFilterNode;
   mid: BiquadFilterNode;
   high: BiquadFilterNode;
   filter: BiquadFilterNode;
@@ -104,8 +106,16 @@ function createForwardSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: nu
   return out;
 }
 
-/** Play `outSec` of `buffer` starting at `startSec`, at tempo `rate`, without changing pitch. */
-function stretchKeepPitch(ctx: AudioContext, buffer: AudioBuffer, startSec: number, outSec: number, rate: number): AudioBuffer {
+/** Play `outSec` of `buffer` from `startSec`. Tempo may glide from `rate` to `endRate`; pitch stays. */
+function stretchKeepPitch(
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  startSec: number,
+  outSec: number,
+  rate: number,
+  endRate = rate,
+  glideSec = 0
+): AudioBuffer {
   const sr = buffer.sampleRate;
   const outLen = Math.max(1, Math.floor(outSec * sr));
   const out = ctx.createBuffer(buffer.numberOfChannels, outLen, sr);
@@ -113,11 +123,19 @@ function stretchKeepPitch(ctx: AudioContext, buffer: AudioBuffer, startSec: numb
   const hop = 512;
   const scale = (2 * hop) / grain;
   const inStart = Math.floor(startSec * sr);
+  const gDur = Math.max(glideSec, 0.0001);
+  const at = (sample: number) => {
+    const t = sample / sr;
+    const steady = Math.min(t, Math.max(0, outSec - glideSec));
+    const g = Math.max(0, t - steady);
+    const consumed = steady * rate + rate * g + ((endRate - rate) * g * g) / (2 * gDur);
+    return inStart + Math.floor(consumed * sr);
+  };
   for (let c = 0; c < buffer.numberOfChannels; c++) {
     const src = buffer.getChannelData(c);
     const dst = out.getChannelData(c);
     for (let pos = 0; pos < outLen; pos += hop) {
-      const base = inStart + Math.floor(pos * rate);
+      const base = at(pos);
       for (let i = 0; i < grain && pos + i < outLen; i++) {
         const s = base + i;
         if (s < 0 || s >= src.length) continue;
@@ -164,7 +182,7 @@ export class DjAudioEngine {
   private activePad: string | null = null;
   private preparing = false;
   /** Incoming audio was time-stretched so the blend matches tempo without shifting pitch */
-  private pitchLock: { entrySec: number; rate: number } | null = null;
+  private pitchLock: { songAtEnd: number; glide: number } | null = null;
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
@@ -270,6 +288,11 @@ export class DjAudioEngine {
     low.frequency.value = 280;
     low.gain.value = 0;
 
+    const body = ctx.createBiquadFilter();
+    body.type = 'highpass';
+    body.frequency.value = 30;
+    body.Q.value = 0.7;
+
     const mid = ctx.createBiquadFilter();
     mid.type = 'peaking';
     mid.frequency.value = 1000;
@@ -295,7 +318,8 @@ export class DjAudioEngine {
     const reverbSend = ctx.createGain();
     reverbSend.gain.value = 0;
 
-    low.connect(mid);
+    low.connect(body);
+    body.connect(mid);
     mid.connect(high);
     high.connect(filter);
     filter.connect(gain);
@@ -309,7 +333,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, mid, high, filter, gain, delaySend, reverbSend },
+      nodes: { low, body, mid, high, filter, gain, delaySend, reverbSend },
       source: null,
       buffer: null,
       track: null,
@@ -378,6 +402,8 @@ export class DjAudioEngine {
     deck.nodes.filter.frequency.cancelScheduledValues(now);
     deck.nodes.filter.Q.value = 0.9;
     deck.nodes.low.gain.setValueAtTime(0, now);
+    deck.nodes.body.frequency.cancelScheduledValues(now);
+    deck.nodes.body.frequency.setValueAtTime(30, now);
     deck.nodes.mid.gain.setValueAtTime(0, now);
     deck.nodes.high.gain.setValueAtTime(0, now);
     deck.nodes.delaySend.gain.cancelScheduledValues(now);
@@ -1339,14 +1365,6 @@ export class DjAudioEngine {
     this.transitionDurSec = rawDur;
 
     const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec + inBeat.offsetSec));
-    const lockPitch = overlaps && Math.abs(syncRate - 1) > 0.008 && syncRate > 0.9 && syncRate < 1.1;
-    const lockedBuf = lockPitch
-      ? stretchKeepPitch(ctx, inBuf, entrySec, Math.min(48, Math.max(1, inBuf.duration - entrySec)), syncRate)
-      : null;
-    this.pitchLock = lockPitch ? { entrySec, rate: syncRate } : null;
-    const inPlayBuf = lockedBuf ?? inBuf;
-    const inPlayAt = lockedBuf ? 0 : entrySec;
-    const inPlayRate = lockedBuf ? 1 : syncRate;
     const scratchSourceSec = Math.max(0, Math.min(inBuf.duration - 1, toTrack.dropSec));
     let syncRate = 1;
     if (overlaps && plan.syncRate !== 1) {
@@ -1357,6 +1375,19 @@ export class DjAudioEngine {
     } else if (overlaps && Math.abs(toTrack.bpm / fromTrack.bpm - 1) < 0.08) {
       syncRate = inBeat.periodSec / (outBeat.periodSec / outRate);
     }
+    const glide = 4 * (240 / toTrack.bpm);
+    const lockPitch = overlaps && Math.abs(syncRate - 1) > 0.008 && syncRate > 0.9 && syncRate < 1.1;
+    const cover = lockPitch ? Math.min(48, Math.max(1, inBuf.duration - entrySec - 0.2), rawDur + glide) : 0;
+    const glideUsed = lockPitch ? Math.max(0, cover - rawDur) : 0;
+    const lockedBuf = lockPitch
+      ? stretchKeepPitch(ctx, inBuf, entrySec, cover, syncRate, 1, glideUsed)
+      : null;
+    this.pitchLock = lockPitch
+      ? { songAtEnd: Math.min(inBuf.duration - 0.25, entrySec + Math.min(rawDur, cover) * syncRate + (glideUsed * (syncRate + 1)) / 2), glide: glideUsed }
+      : null;
+    const inPlayBuf = lockedBuf ?? inBuf;
+    const inPlayAt = lockedBuf ? 0 : entrySec;
+    const inPlayRate = lockedBuf ? 1 : syncRate;
 
     this.runningMix = { plan: { ...plan, mixInSec: entrySec, syncRate }, bars, startPos };
 
@@ -1384,6 +1415,33 @@ export class DjAudioEngine {
     // The new song lands on a bar line: at the end of the build-up
     const hitPoint = rawDur;
     const hitCtx = now + hitPoint;
+    /** The bar near `around` that is drums rather than a vocal, so a loop or a roll has something to grab. */
+    const drumStart = (track: Track, around: number, beat: number) => {
+      const bar = beat * 4;
+      const off = track.gridOffsetSec ?? 0;
+      let bestT = Math.max(0, around - bar);
+      let best = -99;
+      for (let k = -3; k <= 0; k++) {
+        const t = Math.max(0, around + k * bar);
+        const i = Math.max(0, Math.round((t - off) / bar));
+        const score = (track.barBass?.[i] ?? 0.45) - (track.barVocal?.[i] ?? 0) * 1.6;
+        if (score > best) {
+          best = score;
+          bestT = t;
+        }
+      }
+      return bestT;
+    };
+    /** Open a highpass so the click of the kick leaves with the bass. */
+    const cutKick = (deck: ActiveDeckState, t0: number, t1: number) => {
+      const a = Math.min(t0, t1);
+      const b = Math.max(a + 0.05, t1);
+      deck.nodes.body.frequency.setValueAtTime(30, a);
+      deck.nodes.body.frequency.exponentialRampToValueAtTime(220, b);
+    };
+    const kickBack = (deck: ActiveDeckState, t: number) => {
+      deck.nodes.body.frequency.setValueAtTime(30, t);
+    };
     // Total length of the move; blends end at rawDur
     let endAfter = rawDur;
 
@@ -1432,7 +1490,7 @@ export class DjAudioEngine {
     /** The last bar of the old song, halved again and again between two moments */
     const tightenLoop = (from: number, to: number) => {
       const beat = outBeat.periodSec; // song time
-      const loopFrom = Math.max(0, startPos - 4 * beat);
+      const loopFrom = drumStart(fromTrack, startPos, beat);
       const step = (to - from) / 4;
       [4, 2, 1, 0.5].forEach((beats, i) =>
         loopPlay(outBuffer, outDeck.nodes.low, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1))
@@ -1457,7 +1515,7 @@ export class DjAudioEngine {
     } else if (tech === 'slip_roll') {
       // The record keeps playing. A drum hit repeats over the last bar, then both release on the 1.
       const rollFrom = Math.max(now, hitCtx - beatSec * 4);
-      const slice = createForwardSlice(ctx, outBuffer, Math.max(0, startPos), outBeat.periodSec / 2);
+      const slice = createForwardSlice(ctx, outBuffer, drumStart(fromTrack, startPos, outBeat.periodSec), outBeat.periodSec / 2);
       let cursor = rollFrom - now;
       while (cursor < hitPoint - 0.02) {
         const p = cursor / hitPoint;
@@ -1491,6 +1549,7 @@ export class DjAudioEngine {
       const arm = hitCtx - beatSec * 4;
       outDeck.nodes.low.gain.setValueAtTime(0, arm);
       outDeck.nodes.low.gain.linearRampToValueAtTime(-40, hitCtx - beatSec);
+      cutKick(outDeck, arm, hitCtx - beatSec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx + beatSec * 0.25);
       landAt(hitCtx);
@@ -1505,12 +1564,14 @@ export class DjAudioEngine {
       inDeck.nodes.low.gain.setValueAtTime(-40, now);
       inDeck.nodes.low.gain.setValueAtTime(-40, hitCtx - 0.02);
       inDeck.nodes.low.gain.linearRampToValueAtTime(0, hitCtx);
+      kickBack(inDeck, hitCtx);
       inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, now);
       inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, hitCtx - beatSec);
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, hitCtx);
       const arm = hitCtx - beatSec * 4;
       outDeck.nodes.low.gain.setValueAtTime(0, arm);
       outDeck.nodes.low.gain.linearRampToValueAtTime(-40, hitCtx - beatSec);
+      cutKick(outDeck, arm, hitCtx - beatSec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, arm);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx + beatSec * 0.25);
       if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.55, lead + hitPoint);
@@ -1617,13 +1678,16 @@ export class DjAudioEngine {
       startUnder();
       const swap = now + rawDur / 2; // a bar line: only one bass line plays at a time
       inDeck.nodes.low.gain.setValueAtTime(-40, now);
+      cutKick(inDeck, now, now + 0.05);
       inDeck.nodes.high.gain.setValueAtTime(-6, now);
       inDeck.nodes.high.gain.linearRampToValueAtTime(0, swap);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + rawDur * 0.4);
       outDeck.nodes.low.gain.setValueAtTime(0, swap - 0.02);
       outDeck.nodes.low.gain.linearRampToValueAtTime(-40, swap);
+      cutKick(outDeck, swap - beatSec, swap);
       inDeck.nodes.low.gain.setValueAtTime(-40, swap - 0.02);
       inDeck.nodes.low.gain.linearRampToValueAtTime(0, swap);
+      kickBack(inDeck, swap);
       outDeck.nodes.high.gain.setValueAtTime(0, swap);
       outDeck.nodes.high.gain.linearRampToValueAtTime(-12, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, swap);
@@ -1644,10 +1708,10 @@ export class DjAudioEngine {
     } else {
       // harmonic_fade / loop_bridge
       if (tech === 'loop_bridge' && outDeck.source) {
+        const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
-        const loopFrom = Math.max(0, startPos - loopLen);
         outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = startPos;
+        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
         // switch looping on only once the loop region has been reached
         const source = outDeck.source;
         this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
@@ -1667,6 +1731,8 @@ export class DjAudioEngine {
       inDeck.nodes.low.gain.linearRampToValueAtTime(0, swap);
       outDeck.nodes.low.gain.setValueAtTime(0, swap - 0.02);
       outDeck.nodes.low.gain.linearRampToValueAtTime(-40, swap);
+      cutKick(outDeck, swap - beatSec, swap);
+      kickBack(inDeck, swap);
     }
 
     // Melody/vocal range: the old song leads until the swap, then the new one
@@ -1699,10 +1765,15 @@ export class DjAudioEngine {
       const t = ctx.currentTime;
       // The blend was time-stretched. Hand back to the original file at the matching point, still at its own pitch.
       if (this.pitchLock && inDeck.source) {
-        const played = this.playedSeconds(inDeck, t);
-        const songPos = Math.min(inBuf.duration - 0.2, this.pitchLock.entrySec + played * this.pitchLock.rate);
-        this.pitchLock = null;
-        this.startDeckPlayback(inDeck, inBuf, toTrack, songPos, 1, false, 4, t);
+        const lock = this.pitchLock;
+        const handBack = () => {
+          if (this.pitchLock !== lock || !this.ctx) return;
+          this.pitchLock = null;
+          const t2 = this.ctx.currentTime;
+          this.startDeckPlayback(inDeck, inBuf, toTrack, lock.songAtEnd, 1, false, 4, t2);
+        };
+        if (lock.glide > 0.25) this.pendingTimers.push(window.setTimeout(handBack, lock.glide * 1000));
+        else handBack();
       } else if (inDeck.source && syncRate !== 1) {
         const glide = 8 * (240 / toTrack.bpm);
         const played = this.playedSeconds(inDeck, t);
