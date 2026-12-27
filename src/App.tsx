@@ -18,6 +18,7 @@ import { MixSettingsBar } from './components/MixSettingsBar';
 import { PerformancePanel } from './components/PerformancePanel';
 import { PlaybookView } from './components/PlaybookView';
 import { PlaylistView } from './components/PlaylistView';
+import { MixView } from './components/MixView';
 import { WaveformCanvas } from './components/WaveformCanvas';
 import { ORDER_MODES, QUICK_MIX_TRIGGERS, TECHNIQUE_LIST, TECHNIQUES } from './data/djCatalog';
 import type {
@@ -574,6 +575,15 @@ export default function App() {
                     })}
                   </div>
                 </div>
+
+                {nextTrackAndPlan && activeTrack && engineRef.current && (
+                  <MixView
+                    engine={engineRef.current}
+                    from={activeTrack}
+                    to={nextTrackAndPlan.nextTrack}
+                    plan={nextTrackAndPlan.plan}
+                  />
+                )}
 
                 {/* Manual choice for the next mix only, plus what the app plans to do */}
                 {nextTrackAndPlan && (

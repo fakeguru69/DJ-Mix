@@ -137,6 +137,7 @@ export class DjAudioEngine {
   private bannerTimeout: number | null = null;
   private activePad: string | null = null;
   private preparing = false;
+  private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
   private wakeLock: { release: () => Promise<void> } | null = null;
@@ -1254,6 +1255,7 @@ export class DjAudioEngine {
     const rawDur = bars * barSec;
 
     this.transitionStartCtx = now;
+    this.runningMix = { plan, bars, startPos };
     this.transitionDurSec = rawDur;
 
     const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec));
@@ -1562,6 +1564,12 @@ export class DjAudioEngine {
     }, (lead + endAfter) * 1000 + 40);
 
     this.emitSnapshot(true);
+  }
+
+  /** The mix now playing (or about to start), with seconds since its first beat */
+  public getRunningMix() {
+    if (!this.isTransitioning || !this.runningMix || !this.ctx) return null;
+    return { ...this.runningMix, elapsedSec: this.ctx.currentTime - this.transitionStartCtx };
   }
 
   public getSnapshot(): EngineSnapshot {
