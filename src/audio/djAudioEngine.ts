@@ -1480,19 +1480,15 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.8, lead + hitPoint);
     } else if (tech === 'loop_build') {
-      // 1 bar loops, then half bar, one beat, half beat, each for a quarter of the build
+      // Loops get shorter, the beat never stops. Bass leaves on the last bar. The drop is the payoff.
       tightenLoop(now, hitCtx);
-      sweep(outDeck, 'highpass', 20, 900, now + rawDur / 2, hitCtx);
-      // no pause: the loop runs right up to the drop
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.02);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
-      if (plan.fx.riserRoll) {
-        const build = rawDur / 2;
-        this.triggerNoiseRiser(build, 0.28, lead + rawDur / 2);
-        this.triggerSnareRoll(60 / beatSec, build, 0.24, lead + rawDur / 2);
-      }
+      const arm = hitCtx - beatSec * 4;
+      outDeck.nodes.low.gain.setValueAtTime(0, arm);
+      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, hitCtx - beatSec);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx + beatSec * 0.25);
       landAt(hitCtx);
-      if (plan.fx.subBoom) this.triggerSubBoom(0.9, lead + hitPoint);
+      if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.7, lead + hitPoint);
     } else if (tech === 'loop_tighten') {
       // the new song builds underneath while the old one loops tighter; no break in the beat
       startUnder();
@@ -1506,11 +1502,12 @@ export class DjAudioEngine {
       inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, now);
       inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, hitCtx - beatSec);
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, hitCtx);
-      sweep(outDeck, 'highpass', 20, 1200, now + rawDur / 2, hitCtx);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, now + rawDur / 2);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * 0.7, hitCtx - 0.02);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
-      if (plan.fx.subBoom) this.triggerSubBoom(0.6, lead + hitPoint);
+      const arm = hitCtx - beatSec * 4;
+      outDeck.nodes.low.gain.setValueAtTime(0, arm);
+      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, hitCtx - beatSec);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, arm);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx + beatSec * 0.25);
+      if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.55, lead + hitPoint);
     } else if (tech === 'intro_loop') {
       // loop the new song's opening under the old one, then let it play on when the bass changes over
       const half = now + rawDur / 2;
