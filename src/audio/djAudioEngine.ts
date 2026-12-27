@@ -259,6 +259,7 @@ export class DjAudioEngine {
   private bannerTimeout: number | null = null;
   private activePad: string | null = null;
   private preparing = false;
+  private warmingId: string | null = null;
   /** Incoming audio was time-stretched so the blend matches tempo without shifting pitch */
   private pitchLock: { songAtEnd: number; glide: number } | null = null;
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
@@ -583,12 +584,13 @@ export class DjAudioEngine {
   }
 
   public async ensureBuffer(track: Track): Promise<AudioBuffer | null> {
+    const ctx = this.ensureContext();
     const cached = this.bufferCache.get(track.id);
     if (cached) {
       this.analyzeIfNeeded(track, cached);
+      if (!this.stems.has(cached)) this.stems.set(cached, splitBass(ctx, cached));
       return cached;
     }
-    const ctx = this.ensureContext();
 
     if (track.source === 'demo' && track.demoKey) {
       this.loadingLabel = `Synthesizing ${track.title}…`;
@@ -596,6 +598,7 @@ export class DjAudioEngine {
       await new Promise((r) => setTimeout(r, 12));
       const rendered = renderDemoTrack(ctx, track.demoKey);
       this.cacheBuffer(track.id, rendered.buffer);
+      if (!this.stems.has(rendered.buffer)) this.stems.set(rendered.buffer, splitBass(ctx, rendered.buffer));
       this.analyzeIfNeeded(track, rendered.buffer);
       this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
       this.loadingLabel = null;
@@ -609,6 +612,7 @@ export class DjAudioEngine {
     try {
       const decoded = await ctx.decodeAudioData(stored);
       this.cacheBuffer(track.id, decoded);
+      if (!this.stems.has(decoded)) this.stems.set(decoded, splitBass(ctx, decoded));
       this.analyzeIfNeeded(track, decoded);
       this.loadingLabel = null;
       return decoded;
@@ -1391,6 +1395,20 @@ export class DjAudioEngine {
       if (pos >= active.buffer.duration - 0.2) this.restartActive(0);
       return;
     }
+    const cached = this.bufferCache.get(next.nextTrack.id);
+    if (!cached || !this.stems.has(cached)) {
+      // A mix started before the next song is ready collapses: the work takes longer than the mix.
+      if (this.warmingId !== next.nextTrack.id) {
+        const id = next.nextTrack.id;
+        this.warmingId = id;
+        this.loadingLabel = `Preparing ${next.nextTrack.title}…`;
+        void this.ensureBuffer(next.nextTrack).finally(() => {
+          if (this.warmingId === id) this.warmingId = null;
+        });
+      }
+      return;
+    }
+    if (this.loadingLabel?.startsWith('Preparing ')) this.loadingLabel = null;
     if (pos >= next.plan.mixOutSec - LOOKAHEAD_SEC) {
       void this.executeTransition(next.nextTrack, next.plan, next.plan.mixOutSec);
     }
@@ -1482,8 +1500,8 @@ export class DjAudioEngine {
     while (startPos < outPos + 0.05) startPos += outBeat.periodSec * 4;
     if (startPos > outBuffer.duration - 0.5) startPos = outPos + 0.1;
     // `now` is the moment the mix begins, which may be a few seconds ahead
-    const now = ctxNow + (startPos - outPos) / outRate;
-    const lead = now - ctxNow;
+    const now0 = ctxNow + (startPos - outPos) / outRate;
+    let now = now0;
 
     const barSec = (4 * outBeat.periodSec) / outRate;
     const beatSec = barSec / 4;
@@ -1524,6 +1542,17 @@ export class DjAudioEngine {
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = lockedBuf ? 0 : entrySec;
     const inPlayRate = lockedBuf ? 1 : syncRate;
+
+    // The preparation above can take longer than the mix. Start from where the song is now, not from the time we began.
+    const heard = this.getDeckPosition(outDeck);
+    if (startPos < heard + 0.08) {
+      const bar = outBeat.periodSec * 4;
+      startPos = Math.min(outBuffer.duration - 0.4, heard + bar);
+    }
+    now = ctx.currentTime + Math.max(0.08, (startPos - heard) / Math.max(0.5, outRate));
+    const lead = now - ctx.currentTime;
+    this.transitionStartCtx = now;
+    this.transitionDurSec = rawDur;
 
     this.runningMix = { plan: { ...plan, mixInSec: entrySec, syncRate }, bars, startPos };
 
@@ -1941,8 +1970,12 @@ export class DjAudioEngine {
       if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.45, lead + rawDur / 2);
     }
 
+    this.activeTransition = tech;
+    this.activeTransitionLabel = TECHNIQUES[tech].label;
     this.setBanner(`${TECHNIQUES[tech].label} → ${toTrack.title}`, (lead + endAfter) * 1000 + 800);
 
+    const swapIn = Math.max(0.05, this.transitionStartCtx + endAfter - ctx.currentTime);
+    this.transitionDurSec = endAfter;
     this.transitionTimer = window.setTimeout(() => {
       this.stopDeckSource(outDeck);
       this.resetDeckProcessing(outDeck, 0);
@@ -2000,7 +2033,7 @@ export class DjAudioEngine {
       if (following) void this.ensureBuffer(following.nextTrack);
 
       this.emitSnapshot(true);
-    }, (lead + endAfter) * 1000 + 40);
+    }, swapIn * 1000 + 40);
 
     this.emitSnapshot(true);
   }
