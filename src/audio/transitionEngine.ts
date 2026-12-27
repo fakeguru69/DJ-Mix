@@ -410,11 +410,13 @@ export function planTransition(
         return tempoOk && nextHasDrop && drums && peakish && wild !== 'smooth';
       case 'scratch_cut':
         return persona === 'turntablist' && tempoOk && nextHasDrop && drums && !paused && stage === 'peak';
+      case 'backspin':
+        return persona === 'turntablist' && tempoOk && nextHasDrop && drums && !paused && stage === 'peak';
       case 'space_drop':
+        return !tempoOk && nextHasDrop && !paused && stage !== 'warmup' && stage !== 'closing';
       case 'dub_brake':
       case 'vinyl_brake':
-      case 'backspin':
-        return false;
+        return !tempoOk && nextHasDrop && !paused && stage !== 'warmup' && (wild !== 'smooth' || persona === 'turntablist');
       default:
         return false;
     }
@@ -437,6 +439,7 @@ export function planTransition(
     add('dub_brake', 'Different tempo: brake, then the next drop');
     add('scratch_cut', 'A scratch, once, into a drop');
     add('backspin', 'A rewind, once, into a drop');
+    add('phrase_cut', 'A cut, only if nothing else keeps the energy');
     if (!candidates.length) candidates = [pick('echo_out', 'Safe handoff'), pick('phrase_cut', 'Safe handoff')];
   }
 
@@ -583,7 +586,15 @@ export function planTransition(
   const best = (list: TransitionTechnique[]) =>
     list
       .map(build)
-      .map((b) => ({ ...b, score: b.check.penalty + (recentMoves.includes(b.technique) ? 3 : 0) + rank(b.technique) * 0.05 - (b.technique === preferred ? 1.5 : 0) }))
+      .map((b) => ({
+        ...b,
+        score:
+          b.check.penalty +
+          (recentMoves.includes(b.technique) ? 3 : 0) +
+          rank(b.technique) * 0.05 -
+          (b.technique === preferred ? 1.5 : 0) +
+          (['phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake', 'backspin'].includes(b.technique) ? 18 : 0),
+      }))
       .sort((a, b) => a.score - b.score);
 
   let ranked: ReturnType<typeof best>;
