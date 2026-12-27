@@ -1421,6 +1421,12 @@ export class DjAudioEngine {
       await this.playTrack(toTrack, toTrack.cueInSec);
       return;
     }
+    if (
+      outDeck.track.id === toTrack.id ||
+      outDeck.track.title.trim().toLowerCase() === toTrack.title.trim().toLowerCase()
+    ) {
+      return;
+    }
 
     this.preparing = true;
     const generation = this.generation;
