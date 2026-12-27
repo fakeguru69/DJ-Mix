@@ -111,3 +111,14 @@ A move is only chosen when the records can pay for it. The check is on the actua
 **Double drop:** same or relative key, tempos within 3%, and both drops are real. Otherwise it is two choruses on top of each other, which is not a technique.
 
 **Brake, backspin, space:** still last. They stop the beat, so they are not used to keep a set moving.
+
+## Booth notes in the app
+
+The same rules are written as booth notes in the app (More → Mix notes), in `src/data/mixNotes.ts`. They are the criteria, not a second mixer. The player still decides in `transitionEngine.ts`.
+
+Added from the same pass:
+
+- Digital DJ Tips (Phil Morse): a beatmix is tempo, downbeat and phrase together. About ±4% is the practical window. Leave from a beats section, or enter on one, so two vocals are not the mix. Shorter plays move the energy faster.
+- DJcity: bass swap on a structural 1, after the incoming low end has been kept out.
+- Setflow, DJ Learn, Help4Party: echo is the move when tempos should not overlap (dry cut, short throw, new song already full). A drop swap only counts if the drop is the payoff.
+

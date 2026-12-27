@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, Pause, Play, Sliders } from 'lucide-react';
+import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, NotebookText, Pause, Play, Sliders } from 'lucide-react';
 import { deleteAudioBlob, loadPersistedState, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { DjAudioEngine } from './audio/djAudioEngine';
 import { buildOrderedQueue, makePairKey, planTransition, setStage } from './audio/transitionEngine';
+import { MixNotesView } from './components/MixNotesView';
 import { MixSettingsBar } from './components/MixSettingsBar';
 import { PerformancePanel } from './components/PerformancePanel';
 import { PlaybookView } from './components/PlaybookView';
@@ -25,7 +26,7 @@ import type {
   TransitionTechnique,
 } from './types/dj';
 
-type TabKey = 'player' | 'playlists' | 'more' | 'fx' | 'playbook' | 'settings';
+type TabKey = 'player' | 'playlists' | 'more' | 'fx' | 'playbook' | 'notes' | 'settings';
 
 function sameRecording(a: Track, b: Track): boolean {
   return a.id === b.id || a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
@@ -460,6 +461,7 @@ export default function App() {
   const moreItems: { id: TabKey; label: string; hint: string; icon: React.ReactNode }[] = [
     { id: 'settings', label: 'Mix settings', hint: 'How bold the automatic mixes get', icon: <Sliders className="h-5 w-5" /> },
     { id: 'fx', label: 'FX Deck', hint: 'Live effects, loops and scratching', icon: <Disc3 className="h-5 w-5" /> },
+    { id: 'notes', label: 'Mix notes', hint: 'The rules a mix has to pass', icon: <NotebookText className="h-5 w-5" /> },
     { id: 'playbook', label: 'Playbook', hint: 'What each mixing move does', icon: <BookOpen className="h-5 w-5" /> },
   ];
   const inMore = tab === 'more' || moreItems.some((m) => m.id === tab);
@@ -627,6 +629,7 @@ export default function App() {
           </div>
         )}
 
+        {tab === 'notes' && <MixNotesView />}
         {tab === 'playbook' && <PlaybookView onDemoTechnique={(tech) => void handleDemoFromPlaybook(tech)} />}
       </main>
 
