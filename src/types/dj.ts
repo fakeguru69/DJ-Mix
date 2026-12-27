@@ -6,6 +6,7 @@ export type TransitionTechnique =
   | 'slip_roll'
   | 'fakeout_drop'
   | 'drop_swap'
+  | 'drop_tease'
   | 'double_drop'
   | 'bass_swap'
   | 'echo_out'
