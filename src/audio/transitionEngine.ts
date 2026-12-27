@@ -369,7 +369,20 @@ export function planTransition(
   const bassAt = (track: Track, sec: number) =>
     track.barBass?.length ? barAverage(track, track.barBass, sec, sec + barSecOf(track)) : 0.5;
   const grooveAt = Math.min(fromTrack.duration * 0.55, fromTrack.dropSec + 16 * barSecOf(fromTrack));
-  const drums = vocalAt(fromTrack, grooveAt) < 0.4;
+  const steadyDrums = (track: Track, around: number) => {
+    if (!track.barBass?.length) return vocalAt(track, around) < 0.3;
+    const bar = barSecOf(track);
+    const center = Math.round((around - (track.gridOffsetSec ?? 0)) / bar);
+    for (let k = -6; k <= 1; k++) {
+      const i = center + k;
+      if (i < 1 || i >= track.barBass.length) continue;
+      const bass = track.barBass[i];
+      const vocal = track.barVocal?.[i] ?? 0;
+      if (bass >= 0.4 && vocal < 0.28 && Math.abs(bass - track.barBass[i - 1]) < 0.22) return true;
+    }
+    return false;
+  };
+  const drums = steadyDrums(fromTrack, grooveAt);
   const peakish = stage === 'build' || stage === 'peak';
   const TRICKS: TransitionTechnique[] = [
     'drop_swap', 'loop_tighten', 'loop_build', 'fakeout_drop', 'spiral_riser', 'slip_roll',
@@ -577,7 +590,7 @@ export function planTransition(
   const best = (list: TransitionTechnique[]) =>
     list
       .map(build)
-      .map((b) => ({ ...b, score: b.check.penalty + (recentMoves.includes(b.technique) ? 3 : 0) + rank(b.technique) * 0.05 - (b.technique === preferred ? 6 : 0) }))
+      .map((b) => ({ ...b, score: b.check.penalty + (recentMoves.includes(b.technique) ? 3 : 0) + rank(b.technique) * 0.05 - (b.technique === preferred ? 1.5 : 0) }))
       .sort((a, b) => a.score - b.score);
 
   let ranked: ReturnType<typeof best>;
@@ -690,7 +703,21 @@ export function buildOrderedQueue(
 
   if (mode === 'bpm_climb') {
     pool.sort((a, b) => tracksMap[a].bpm - tracksMap[b].bpm);
-    return pinned ? [pinned, ...pool] : pool;
+    const ids = pinned ? [pinned, ...pool] : pool;
+    const clash = (a: string, b: string) => {
+      const cam = getCamelotDistance(tracksMap[a].musicalKey, tracksMap[b].musicalKey);
+      return !cam.isSmooth && cam.signedShift !== 2;
+    };
+    const near = (a: string, b: string) => Math.abs(tracksMap[a].bpm - tracksMap[b].bpm) / tracksMap[a].bpm <= 0.04;
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = pinned ? 1 : 0; i < ids.length - 2; i++) {
+        if (!clash(ids[i], ids[i + 1]) || !near(ids[i + 1], ids[i + 2])) continue;
+        const swappedClash = clash(ids[i], ids[i + 2]);
+        if (swappedClash) continue;
+        [ids[i + 1], ids[i + 2]] = [ids[i + 2], ids[i + 1]];
+      }
+    }
+    return ids;
   }
 
   return smartOrder(tracksMap, pool, mode, pinned);
@@ -723,22 +750,44 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
   const level = new Map(byEnergy.map((id, i) => [id, i / Math.max(1, byEnergy.length - 1)]));
   const shape = ENERGY_SHAPES[mode];
   const n = all.length;
+  const dropPower = (id: string) => {
+    const t = tracks[id];
+    if (t.hasDrop === false || !t.barEnergy?.length) return 0;
+    const bar = barSecOf(t);
+    const i = Math.round(((t.dropSec ?? 0) - (t.gridOffsetSec ?? 0)) / bar);
+    const avg = (from: number, len: number) => {
+      let s = 0;
+      let c = 0;
+      for (let k = Math.max(0, from); k < Math.min(t.barEnergy!.length, from + len); k++) {
+        s += t.barEnergy![k];
+        c++;
+      }
+      return c ? s / c : 0;
+    };
+    return Math.max(0, avg(i, 8) - avg(i - 8, 8));
+  };
+  let peakSong = all[0];
+  for (const id of all) if (dropPower(id) > dropPower(peakSong)) peakSong = id;
+  if (dropPower(peakSong) < 0.08) {
+    peakSong = all.slice().sort((a, b) => tracks[b].energyScore - tracks[a].energyScore)[0];
+  }
+  const peakAt =
+    mode === 'energy_wave' ? n - 1 : mode === 'harmonic' ? Math.round((n - 1) * 0.72) : Math.max(1, Math.round((n - 1) * 0.65));
   const place = (id: string, i: number) =>
     shape ? (mode === 'arc' ? 55 : 70) * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 25 * level.get(id)! : 0;
-  // a fall in energy costs more than a rise
-  const step = (a: string, b: string) =>
-    -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, tracks[a].energyScore - tracks[b].energyScore);
+  // a fall in energy costs more than a rise, and a style jump only belongs on the peak song
+  const step = (a: string, b: string) => {
+    const rise = tracks[b].energyScore - tracks[a].energyScore;
+    const clash = rise > 0.35 && b !== peakSong ? (rise - 0.35) * 45 : 0;
+    const crash = -rise > 0.35 && a !== peakSong ? (-rise - 0.35) * 30 : 0;
+    return -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, -rise) + clash + crash;
+  };
   // in a DJ set the tempo creeps up until the peak has passed
   const tempoTrend = (a: string, b: string, i: number) =>
     mode === 'arc' && i / (n - 1) <= 0.75
       ? 3.5 * Math.min(8, Math.max(0, ((tracks[a].bpm - tracks[b].bpm) / tracks[a].bpm) * 100))
       : 0;
   const link = (a: string, b: string, i: number) => step(a, b) + tempoTrend(a, b, i);
-  const dropScore = (id: string) => (tracks[id].hasDrop === false ? 0.3 : 1) * (0.35 + tracks[id].energyScore);
-  let peakSong = all[0];
-  for (const id of all) if (dropScore(id) > dropScore(peakSong)) peakSong = id;
-  const peakAt =
-    mode === 'energy_wave' ? n - 1 : mode === 'harmonic' ? Math.round((n - 1) * 0.72) : Math.max(1, Math.round((n - 1) * 0.65));
   const peakCost = (id: string, i: number) => (id === peakSong ? (70 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
   const liftCost = (path: string[]) => {
     let count = 0;
