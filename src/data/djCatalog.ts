@@ -115,11 +115,11 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
   },
   echo_out: {
     id: 'echo_out',
-    label: 'Echo-Out Reset',
-    shortLabel: 'Echo-Out',
+    label: 'Echo Handoff',
+    shortLabel: 'Echo',
     category: 'Bridge',
-    defaultBars: 1,
-    summary: 'Echoes the last beat over the start of the next song. Handles big tempo or style jumps with no pause.',
+    defaultBars: 2,
+    summary: 'The next groove is already playing. The old kick steps aside and only the top end echoes away, so the energy never stops.',
     wildnessMin: 'smooth',
   },
   vinyl_brake: {
