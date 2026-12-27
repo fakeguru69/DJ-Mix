@@ -677,7 +677,7 @@ export default function App() {
                 {/* One-Touch Creative Mix Now Strip right under transport */}
                 <div className="space-y-1.5 border-t border-white/[0.08] pt-3">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Tap any move below to mix immediately</span>
+                    <span>Tap a move to mix at the next 4-bar block</span>
                     <button
                       type="button"
                       onClick={() => setTab('fx')}

@@ -162,7 +162,9 @@ function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBl
   if (!isBlend) return lengthMode === 'full' ? track.cueInSec : track.dropSec;
   if (lengthMode === 'full') return track.cueInSec;
   const lead = track.dropSec - mixBarsCount * barSecOf(track);
-  return lead >= track.cueInSec - 0.05 ? snapToBar(track, lead) : track.cueInSec;
+  if (lead >= track.cueInSec - 0.05) return snapToBar(track, lead);
+  // not enough intro before the drop: start on the first phrase instead
+  return phraseBoundaries(track).find((t) => t >= track.cueInSec - barSecOf(track) * 0.5) ?? track.cueInSec;
 }
 
 function autoBlendBars(
@@ -173,7 +175,7 @@ function autoBlendBars(
   keyOk: boolean,
   lengthMode: LengthMode
 ): MixBars {
-  let bars: MixBars = wild === 'smooth' ? 16 : 8;
+  let bars: MixBars = wild === 'smooth' ? 32 : wild === 'showcase' ? 8 : 16;
   if (!keyOk) bars = 4;
   // Speed changes also change pitch, so keep those overlaps shorter
   if (tempoPct > 4 && bars > 8) bars = 8;
@@ -273,7 +275,15 @@ export function planTransition(
     }
   }
 
-  const chosen = candidates.find((c) => !recentMoves.includes(c.tech)) ?? candidates[0];
+  // Blends are the backbone; a dramatic move is only for after two blends in a row
+  let chosen = candidates.find((c) => !recentMoves.includes(c.tech)) ?? candidates[0];
+  if (tempoOk && keyOk && persona !== 'open_format' && persona !== 'turntablist') {
+    const blends = candidates.filter((c) => BLEND_TECHNIQUES.includes(c.tech));
+    const impacts = candidates.filter((c) => !BLEND_TECHNIQUES.includes(c.tech));
+    const due = wild !== 'smooth' && recentMoves.length >= 2 && recentMoves.slice(0, 2).every((m) => BLEND_TECHNIQUES.includes(m));
+    const pool = due && impacts.length ? impacts : blends.length ? blends : candidates;
+    chosen = pool.find((c) => !recentMoves.includes(c.tech)) ?? pool[0];
+  }
 
   const manualTech = preset && preset.technique !== 'auto' ? preset.technique : override?.technique;
   const technique = manualTech ?? chosen.tech;
@@ -290,17 +300,29 @@ export function planTransition(
     bars = (bars / 2) as MixBars;
   }
 
+  // Songs that cannot be beatmatched must not be layered for long, even by choice
+  if (isBlend && !tempoOk && bars > 2) bars = 2;
+
   const entry: EntryPoint = override?.entryPoint ?? 'auto';
   // Speed matching only matters while both songs play; beyond ±8% it sounds wrong
   const syncRate = isBlend && tempoOk ? bpmInfo.ratio : 1;
+
+  const mixOutSec = chooseMixOut(fromTrack, bars * barSecOf(fromTrack), playlist.lengthMode);
+  const mixInSec = chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
+  const half = (bars * barSecOf(fromTrack)) / 2;
+  const bothBusy =
+    barAverage(fromTrack, fromTrack.barVocal, mixOutSec, mixOutSec + 2 * half) > 0.6 &&
+    barAverage(toTrack, toTrack.barVocal, mixInSec, mixInSec + 2 * half) > 0.6;
 
   return {
     fromTrackId: fromTrack.id,
     toTrackId: toTrack.id,
     technique,
     bars,
-    mixOutSec: chooseMixOut(fromTrack, bars * barSecOf(fromTrack), playlist.lengthMode),
-    mixInSec: chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode),
+    mixOutSec,
+    mixInSec,
+    midCutDb: bothBusy ? -10 : -5,
+    showcase: wild === 'showcase',
     syncRate,
     punch: wild !== 'smooth',
     scratchPattern: override?.scratchPattern ?? (wild === 'showcase' ? 'flare' : persona === 'turntablist' ? 'chirp' : 'baby'),

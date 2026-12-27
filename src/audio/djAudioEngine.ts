@@ -10,6 +10,7 @@ import type {
 import { ANALYSIS_VERSION, analyzeAudioBuffer } from './audioAnalyzer';
 import { loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
+import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES } from './transitionEngine';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
@@ -175,14 +176,14 @@ export class DjAudioEngine {
     liveFilter.Q.value = 0.7;
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -8;
-    compressor.knee.value = 10;
-    compressor.ratio.value = 6;
-    compressor.attack.value = 0.004;
-    compressor.release.value = 0.14;
+    compressor.threshold.value = -4;
+    compressor.knee.value = 4;
+    compressor.ratio.value = 12;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.25;
 
     const masterGain = ctx.createGain();
-    masterGain.gain.value = 0.9;
+    masterGain.gain.value = 1;
 
     // Shared tempo-synced Delay FX bus
     const delayNode = ctx.createDelay(2.0);
@@ -210,7 +211,11 @@ export class DjAudioEngine {
     reverbHp.connect(reverbWet);
     reverbWet.connect(liveFilter);
 
-    liveFilter.connect(compressor);
+    // Leave headroom so overlapping songs do not make the limiter pump
+    const headroom = ctx.createGain();
+    headroom.gain.value = 0.75;
+    liveFilter.connect(headroom);
+    headroom.connect(compressor);
     compressor.connect(masterGain);
     masterGain.connect(ctx.destination);
 
@@ -1160,13 +1165,13 @@ export class DjAudioEngine {
 
   // ---------- AUTO & ONE-TOUCH TRANSITION ENGINE ----------
 
-  /** Next bar line of a playing deck, at least `minAhead` seconds away */
-  private nextBarSec(deck: ActiveDeckState, minAhead: number): number {
+  /** Next 4-bar block of a playing deck, at least `minAhead` seconds away */
+  private nextBlockSec(deck: ActiveDeckState, minAhead: number): number {
     const track = deck.track!;
     const bar = 240 / track.bpm;
-    const offset = track.gridOffsetSec ?? 0;
+    const offset = (track.gridOffsetSec ?? 0) + ((track.phraseBar ?? 0) % 4) * bar;
     const pos = this.getDeckPosition(deck) + minAhead;
-    return offset + Math.ceil((pos - offset) / bar) * bar;
+    return offset + Math.ceil((pos - offset) / (4 * bar)) * 4 * bar;
   }
 
   private checkAutoTransition(): void {
@@ -1239,14 +1244,19 @@ export class DjAudioEngine {
     const outPos = this.getDeckPosition(outDeck);
     const outRate = this.rateAt(outDeck, ctxNow);
 
-    // Start on the planned bar line; if it has passed, use the next one
-    let startPos = mixAtSec !== undefined && mixAtSec > outPos + 0.05 ? mixAtSec : this.nextBarSec(outDeck, 0.15);
+    // Start on the planned bar line; if it has passed, use the next 4-bar block
+    const planned = mixAtSec !== undefined && mixAtSec > outPos + 0.3 ? mixAtSec : this.nextBlockSec(outDeck, 0.6);
+    // Fit both grids to the drum hits around the mix, as a DJ would by ear
+    const outBeat = fitLocalBeat(outBuffer, planned, 60 / fromTrack.bpm);
+    const inBeat = fitLocalBeat(inBuf, plan.mixInSec, 60 / toTrack.bpm);
+    let startPos = planned + outBeat.offsetSec;
+    while (startPos < outPos + 0.05) startPos += outBeat.periodSec * 4;
     if (startPos > outBuffer.duration - 0.5) startPos = outPos + 0.1;
     // `now` is the moment the mix begins, which may be a few seconds ahead
     const now = ctxNow + (startPos - outPos) / outRate;
     const lead = now - ctxNow;
 
-    const barSec = 240 / fromTrack.bpm / outRate;
+    const barSec = (4 * outBeat.periodSec) / outRate;
     const beatSec = barSec / 4;
     // Shorten the mix if the old song has less audio left than planned
     const room = (outBuffer.duration - startPos) / outRate;
@@ -1255,12 +1265,21 @@ export class DjAudioEngine {
     const rawDur = bars * barSec;
 
     this.transitionStartCtx = now;
-    this.runningMix = { plan, bars, startPos };
     this.transitionDurSec = rawDur;
 
-    const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec));
+    const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec + inBeat.offsetSec));
     const scratchSourceSec = Math.max(0, Math.min(inBuf.duration - 1, toTrack.dropSec));
-    const syncRate = isBlend ? plan.syncRate : 1;
+    let syncRate = 1;
+    if (isBlend && plan.syncRate !== 1) {
+      // keep the planned half/double-time relationship, using the measured beat lengths
+      const rough = 60 / toTrack.bpm / (60 / fromTrack.bpm / outRate);
+      const octave = 2 ** Math.round(Math.log2(plan.syncRate / rough));
+      syncRate = (inBeat.periodSec / (outBeat.periodSec / outRate)) * octave;
+    } else if (isBlend && Math.abs(toTrack.bpm / fromTrack.bpm - 1) < 0.08) {
+      syncRate = inBeat.periodSec / (outBeat.periodSec / outRate);
+    }
+
+    this.runningMix = { plan: { ...plan, mixInSec: entrySec, syncRate }, bars, startPos };
 
     outDeck.role = 'outgoing';
     inDeck.role = 'incoming';
@@ -1324,7 +1343,7 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.85, lead + hitPoint);
     } else if (tech === 'slip_roll') {
-      const slice = createForwardSlice(ctx, outBuffer, Math.max(0, startPos), (240 / fromTrack.bpm) / 8);
+      const slice = createForwardSlice(ctx, outBuffer, Math.max(0, startPos), outBeat.periodSec / 2);
       let cursor = 0;
       while (cursor < hitPoint - 0.02) {
         const p = cursor / hitPoint;
@@ -1350,7 +1369,7 @@ export class DjAudioEngine {
       if (plan.fx.subBoom) this.triggerSubBoom(0.8, lead + hitPoint);
     } else if (tech === 'loop_build') {
       // 1 bar loops, then half bar, one beat, half beat, each for a quarter of the build
-      const beat = 60 / fromTrack.bpm; // song time
+      const beat = outBeat.periodSec; // song time
       const loopFrom = Math.max(0, startPos - 4 * beat);
       const lengths = [4, 2, 1, 0.5];
       lengths.forEach((beats, i) => {
@@ -1487,7 +1506,7 @@ export class DjAudioEngine {
     } else {
       // harmonic_fade / loop_bridge
       if (tech === 'loop_bridge' && outDeck.source) {
-        const loopLen = 240 / fromTrack.bpm;
+        const loopLen = 4 * outBeat.periodSec;
         const loopFrom = Math.max(0, startPos - loopLen);
         outDeck.source.loopStart = loopFrom;
         outDeck.source.loopEnd = startPos;
@@ -1504,17 +1523,31 @@ export class DjAudioEngine {
         inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * Math.sin((x * Math.PI) / 2) + 0.0001, at);
         outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * Math.cos((x * Math.PI) / 2) + 0.0001, at);
       }
-      inDeck.nodes.low.gain.setValueAtTime(-12, now);
-      inDeck.nodes.low.gain.linearRampToValueAtTime(0, hitCtx);
-      outDeck.nodes.low.gain.setValueAtTime(0, now);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-12, hitCtx);
+      const swap = now + rawDur / 2;
+      inDeck.nodes.low.gain.setValueAtTime(-26, now);
+      inDeck.nodes.low.gain.setValueAtTime(-26, swap - 0.02);
+      inDeck.nodes.low.gain.linearRampToValueAtTime(0, swap);
+      outDeck.nodes.low.gain.setValueAtTime(0, swap - 0.02);
+      outDeck.nodes.low.gain.linearRampToValueAtTime(-26, swap);
+    }
+
+    // Melody/vocal range: the old song leads until the swap, then the new one
+    if (isBlend && tech !== 'double_drop') {
+      const swap = now + rawDur / 2;
+      const ease = Math.min(barSec, rawDur / 4);
+      inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, now);
+      inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, swap - ease);
+      inDeck.nodes.mid.gain.linearRampToValueAtTime(0, swap + ease);
+      outDeck.nodes.mid.gain.setValueAtTime(0, swap - ease);
+      outDeck.nodes.mid.gain.linearRampToValueAtTime(plan.midCutDb, swap + ease);
     }
 
     // Blends get their impact on the bar where the bass changes over
     if (plan.punch && (tech === 'bass_swap' || tech === 'filter_blend')) {
       const build = Math.min(2 * barSec, rawDur / 2);
       if (plan.fx.riserRoll) this.triggerNoiseRiser(build, 0.2, lead + rawDur / 2 - build);
-      if (plan.fx.subBoom) this.triggerSubBoom(0.6, lead + rawDur / 2);
+      // the incoming bass is the impact in a blend; the extra boom is for Showcase only
+      if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.45, lead + rawDur / 2);
     }
 
     this.setBanner(`${TECHNIQUES[tech].label} → ${toTrack.title}`, (lead + endAfter) * 1000 + 800);
