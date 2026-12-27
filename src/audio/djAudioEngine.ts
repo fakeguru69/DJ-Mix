@@ -1466,7 +1466,11 @@ export class DjAudioEngine {
       tech = 'echo_out';
       overlaps = false;
     }
-    let startPos = planned + outBeat.offsetSec;
+    // A platter nudge is a few tens of milliseconds. A bigger "correction" is the
+    // detector locking onto a snare, which puts the whole mix off the kick.
+    const platter = (offsetSec: number, reliable: boolean) =>
+      reliable && Math.abs(offsetSec) <= 0.03 ? offsetSec : 0;
+    let startPos = planned + platter(outBeat.offsetSec, outBeatStart.reliable);
     while (startPos < outPos + 0.05) startPos += outBeat.periodSec * 4;
     if (startPos > outBuffer.duration - 0.5) startPos = outPos + 0.1;
     // `now` is the moment the mix begins, which may be a few seconds ahead
@@ -1484,7 +1488,9 @@ export class DjAudioEngine {
     this.transitionStartCtx = now;
     this.transitionDurSec = rawDur;
 
-    const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec + inBeat.offsetSec));
+    const nominalPeriod = 60 / fromTrack.bpm;
+    if (Math.abs(outBeat.periodSec / nominalPeriod - 1) > 0.02) outBeat.periodSec = nominalPeriod;
+    const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec + platter(inBeat.offsetSec, inBeat.reliable)));
     const leaveR = windowRms(outBuffer, startPos - 8 * outBeat.periodSec * 4, 8 * outBeat.periodSec * 4);
     const enterR = windowRms(inBuf, entrySec, 8 * inBeat.periodSec * 4);
     inLevel *= Math.max(0.55, Math.min(1.8, leaveR / Math.max(0.0008, enterR)));
@@ -1499,16 +1505,18 @@ export class DjAudioEngine {
     } else if (overlaps && Math.abs(toTrack.bpm / fromTrack.bpm - 1) < 0.08) {
       syncRate = inBeat.periodSec / (outBeat.periodSec / outRate);
     }
-    const glide = 4 * (240 / toTrack.bpm);
-    const lockPitch = overlaps && Math.abs(syncRate - 1) > 0.008 && syncRate > 0.9 && syncRate < 1.1;
-    const cover = lockPitch ? Math.min(48, Math.max(1, inBuf.duration - entrySec - 0.2), rawDur + glide) : 0;
-    const glideUsed = lockPitch ? Math.max(0, cover - rawDur) : 0;
-    const lockedBuf = lockPitch
-      ? stretchKeepPitch(ctx, inBuf, entrySec, cover, syncRate, 1, glideUsed)
-      : null;
-    this.pitchLock = lockPitch
-      ? { songAtEnd: Math.min(inBuf.duration - 0.25, entrySec + Math.min(rawDur, cover) * syncRate + (glideUsed * (syncRate + 1)) / 2), glide: glideUsed }
-      : null;
+    const nominalRate = (60 / toTrack.bpm) / ((60 / fromTrack.bpm) / Math.max(0.5, outRate));
+    if (!Number.isFinite(syncRate) || syncRate <= 0) syncRate = nominalRate;
+    // A wild measured tempo is the beat detector, not the song. Trust the analysed BPM.
+    if (overlaps && plan.syncRate === 1 && Math.abs(syncRate / nominalRate - 1) > 0.012) syncRate = nominalRate;
+    if (overlaps && plan.syncRate === 1 && (syncRate < 0.94 || syncRate > 1.06)) {
+      tech = 'phrase_cut';
+      overlaps = false;
+      syncRate = 1;
+    }
+    // Beatmatch with the pitch fader. Stretching the vocal made the blend sound broken and froze the phone.
+    const lockedBuf = null;
+    this.pitchLock = null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = lockedBuf ? 0 : entrySec;
     const inPlayRate = lockedBuf ? 1 : syncRate;
@@ -1534,7 +1542,9 @@ export class DjAudioEngine {
     this.delayNode!.delayTime.cancelScheduledValues(ctxNow);
     this.delayNode!.delayTime.setValueAtTime(Math.min(1.5, beatSec * 0.75), now);
     this.delayFeedback!.gain.cancelScheduledValues(ctxNow);
-    this.delayFeedback!.gain.setValueAtTime(0.58, now);
+    this.delayFeedback!.gain.setValueAtTime(0.2, now);
+    outDeck.nodes.delaySend.gain.cancelScheduledValues(ctxNow);
+    outDeck.nodes.delaySend.gain.setValueAtTime(0, now);
 
     if (plan.fx.riserRoll && ['drop_swap', 'fakeout_drop', 'spiral_riser', 'slip_roll'].includes(tech)) {
       const build = rawDur * 0.98;
@@ -1591,6 +1601,19 @@ export class DjAudioEngine {
       this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, when);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(inLevel, when);
+    };
+    /** The new song stays under until a phrase 1, then it takes the channel. One voice, not two. */
+    const takeOver = (swap: number) => {
+      const under = inLevel * 0.42;
+      const rise = Math.max(now + beatSec, Math.min(swap - beatSec, now + barSec * 2));
+      const hold = Math.max(rise + 0.03, Math.min(swap, hitCtx - beatSec));
+      const full = Math.min(hitCtx, Math.max(hold + beatSec * 0.5, swap + beatSec * 0.5));
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(under, rise);
+      inDeck.nodes.gain.gain.setValueAtTime(under, hold);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, full);
+      const outEnd = Math.min(hitCtx, Math.max(swap + beatSec, swap + barSec * 4));
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, Math.max(now + 0.02, swap));
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.max(swap + beatSec, outEnd));
     };
     /** Starts the new song silently, speed-matched, under the old one */
     const startUnder = () => {
@@ -1698,7 +1721,10 @@ export class DjAudioEngine {
       // the new song builds underneath while the old one loops tighter; no break in the beat
       startUnder();
       tightenLoop(now + rawDur / 2, hitCtx);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.9, now + rawDur / 2);
+      const underAt = Math.max(now + beatSec, Math.min(now + barSec * 2, hitCtx - beatSec * 2));
+      const holdAt = Math.max(underAt + 0.03, hitCtx - beatSec);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.4, underAt);
+      inDeck.nodes.gain.gain.setValueAtTime(inLevel * 0.4, Math.min(holdAt, hitCtx - 0.05));
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hitCtx);
       // one bass line: the new song's arrives with its drop
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
@@ -1725,7 +1751,7 @@ export class DjAudioEngine {
       loopPlay(inBuf, inDeck.nodes.low, entrySec, loopSec, syncRate, now, half);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + rawDur * 0.35);
+      takeOver(half);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, half - 0.02);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, half);
@@ -1826,39 +1852,30 @@ export class DjAudioEngine {
     } else if (tech === 'double_drop') {
       startUnder();
       inDeck.nodes.bass.gain.setValueAtTime(0.0158, now);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.92, now + rawDur * 0.22);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.4, now + rawDur * 0.3);
+      inDeck.nodes.gain.gain.setValueAtTime(inLevel * 0.4, now + rawDur / 2 - beatSec);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + rawDur / 2 + beatSec * 0.5);
       outDeck.nodes.mid.gain.setValueAtTime(-4, now);
       outDeck.nodes.bass.gain.setValueAtTime(1, now + rawDur / 2 - 0.02);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.0158, now + rawDur / 2);
       inDeck.nodes.bass.gain.setValueAtTime(0.0158, now + rawDur / 2 - 0.02);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, now + rawDur / 2);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.92, now + rawDur * 0.62);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
-      inDeck.nodes.gain.gain.setValueAtTime(inLevel * 0.92, now + rawDur * 0.62);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hitCtx);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, now + rawDur / 2);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.min(hitCtx, now + rawDur / 2 + barSec * 2));
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap') {
       startUnder();
       const swapBars = Math.max(1, Math.min(Math.floor(rawDur / barSec) - 1 || 1, Math.round((rawDur * 0.5) / barSec)));
       const swap = Math.min(hitCtx - beatSec, now + swapBars * barSec);
-      const hook = Math.max(now + beatSec, swap - barSec);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       cutKick(inDeck, now, now + 0.05);
-      inDeck.nodes.high.gain.setValueAtTime(-6, now);
-      inDeck.nodes.high.gain.linearRampToValueAtTime(0, hook);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, Math.min(hook, now + rawDur * 0.35));
-      outDeck.nodes.high.gain.setValueAtTime(0, hook - 0.02);
-      outDeck.nodes.high.gain.linearRampToValueAtTime(-10, hook + beatSec * 2);
-      outDeck.nodes.mid.gain.setValueAtTime(0, hook - 0.02);
-      outDeck.nodes.mid.gain.linearRampToValueAtTime(-8, hook + beatSec * 2);
+      takeOver(swap);
       outDeck.nodes.bass.gain.setValueAtTime(1, swap - beatSec);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap + beatSec * 0.25);
       kickBack(inDeck, swap);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, swap);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
     } else if (tech === 'filter_blend') {
       startUnder();
       const half = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
@@ -1871,14 +1888,12 @@ export class DjAudioEngine {
       outDeck.nodes.bass.gain.setValueAtTime(1, half - beatSec);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, half);
       cutKick(outDeck, half - beatSec, half);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, half);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, half);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      takeOver(half);
     } else if (tech === 'harmonic_fade') {
       // Same key: the old melody leads until the phrase, then the new one. Bass swaps on that 1.
       startUnder();
       const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, Math.min(swap, now + barSec * 2));
+      takeOver(swap);
       inDeck.nodes.mid.gain.setValueAtTime(-16, now);
       inDeck.nodes.mid.gain.setValueAtTime(-16, swap - beatSec);
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, swap + beatSec);
@@ -1891,8 +1906,6 @@ export class DjAudioEngine {
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);
       kickBack(inDeck, swap);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, swap);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
     } else {
       // harmonic_fade / loop_bridge
       if (tech === 'loop_bridge' && outDeck.source) {
@@ -1905,15 +1918,8 @@ export class DjAudioEngine {
         this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
       }
       startUnder();
-      // equal-power curves keep the loudness steady through the middle
-      const steps = 16;
-      for (let i = 1; i <= steps; i++) {
-        const x = i / steps;
-        const at = now + rawDur * x;
-        inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * Math.sin((x * Math.PI) / 2) + 0.0001, at);
-        outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * Math.cos((x * Math.PI) / 2) + 0.0001, at);
-      }
-      const swap = now + rawDur / 2;
+      const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
+      takeOver(swap);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - 0.02);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
@@ -1921,36 +1927,6 @@ export class DjAudioEngine {
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);
       kickBack(inDeck, swap);
-    }
-
-    if (['bass_swap', 'filter_blend', 'loop_bridge'].includes(tech) && rawDur >= beatSec * 16) {
-      const vocalBars = fromTrack.barVocal;
-      const barLen = (60 / fromTrack.bpm) * 4;
-      const barIndex = vocalBars?.length
-        ? Math.max(0, Math.min(vocalBars.length - 1, Math.round((startPos - (fromTrack.gridOffsetSec ?? 0)) / barLen)))
-        : -1;
-      if (barIndex >= 0 && (vocalBars?.[barIndex] ?? 0) > 0.45) {
-        const throwAt = now + Math.min(rawDur * 0.3, beatSec * 8);
-        const throwEnd = throwAt + beatSec * 4;
-        this.delayNode!.delayTime.setValueAtTime(Math.min(0.75, beatSec * 0.75), throwAt);
-        this.delayFeedback!.gain.setValueAtTime(0.32, throwAt);
-        this.delayFeedback!.gain.setValueAtTime(0.32, throwEnd);
-        this.delayFeedback!.gain.linearRampToValueAtTime(0.05, throwEnd + beatSec * 4);
-        outDeck.nodes.delaySend.gain.setValueAtTime(0.0001, throwAt);
-        outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.65, throwAt + beatSec * 0.5);
-        outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, throwEnd);
-      }
-    }
-
-    // Melody/vocal range: the old song leads until the swap, then the new one
-    if (BLEND_TECHNIQUES.includes(tech) && tech !== 'double_drop' && tech !== 'harmonic_fade') {
-      const swap = now + rawDur / 2;
-      const ease = Math.min(barSec, rawDur / 4);
-      inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, now);
-      inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, swap - ease);
-      inDeck.nodes.mid.gain.linearRampToValueAtTime(0, swap + ease);
-      outDeck.nodes.mid.gain.setValueAtTime(0, swap - ease);
-      outDeck.nodes.mid.gain.linearRampToValueAtTime(plan.midCutDb, swap + ease);
     }
 
     // Blends get their impact on the bar where the bass changes over
