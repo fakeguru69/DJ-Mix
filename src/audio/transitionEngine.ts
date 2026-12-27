@@ -363,6 +363,97 @@ export function planTransition(
   const listBars = playlist.mixBars && playlist.mixBars !== 'auto' ? playlist.mixBars : undefined;
   const entry: EntryPoint = override?.entryPoint ?? 'auto';
 
+  // A trick is allowed only when the records can pay for it.
+  const vocalAt = (track: Track, sec: number) =>
+    track.barVocal?.length ? barAverage(track, track.barVocal, sec, sec + 2 * barSecOf(track)) : 0;
+  const bassAt = (track: Track, sec: number) =>
+    track.barBass?.length ? barAverage(track, track.barBass, sec, sec + barSecOf(track)) : 0.5;
+  const grooveAt = Math.min(fromTrack.duration * 0.55, fromTrack.dropSec + 16 * barSecOf(fromTrack));
+  const drums = vocalAt(fromTrack, grooveAt) < 0.4;
+  const peakish = stage === 'build' || stage === 'peak';
+  const TRICKS: TransitionTechnique[] = [
+    'drop_swap', 'loop_tighten', 'loop_build', 'fakeout_drop', 'spiral_riser', 'slip_roll',
+    'double_drop', 'scratch_cut', 'backspin', 'space_drop', 'dub_brake', 'vinyl_brake',
+  ];
+  const justTricked = TRICKS.includes(recentMoves[0]);
+  const paused = recentMoves.slice(0, 3).some((m) => PAUSE_MOVES.includes(m));
+  const allow = (tech: TransitionTechnique): boolean => {
+    if (tech === 'bass_swap' || tech === 'harmonic_fade' || tech === 'phrase_cut' || tech === 'echo_out') return true;
+    if (tech === 'filter_blend' || tech === 'loop_bridge') return tempoOk && keyOk;
+    if (tech === 'intro_loop') return tempoOk && keyOk && bpmInfo.deltaPct <= 4 && vocalAt(toTrack, toTrack.cueInSec) < 0.35;
+    if (justTricked && TRICKS.includes(tech)) return false;
+    switch (tech) {
+      case 'drop_swap':
+        return nextHasDrop && peakish;
+      case 'loop_build':
+      case 'loop_tighten':
+        return nextHasDrop && tempoOk && keyOk && peakish && drums;
+      case 'double_drop':
+        return (
+          nextHasDrop && fromTrack.hasDrop !== false && cam.isSmooth && bpmInfo.deltaPct <= 3 &&
+          stage === 'peak' && bassAt(fromTrack, fromTrack.dropSec) >= 0.4 && bassAt(toTrack, toTrack.dropSec) >= 0.4 &&
+          (wild === 'showcase' || wild === 'club')
+        );
+      case 'fakeout_drop':
+        return nextHasDrop && stage === 'peak' && energyJump >= 0.08 && !paused && wild !== 'smooth' && persona !== 'chill_harmonic';
+      case 'spiral_riser':
+        return nextHasDrop && peakish && tempoOk && keyOk && wild !== 'smooth' && persona !== 'chill_harmonic';
+      case 'slip_roll':
+        return tempoOk && nextHasDrop && drums && peakish && wild !== 'smooth';
+      case 'space_drop':
+        return !tempoOk && nextHasDrop && !paused && stage !== 'warmup' && stage !== 'closing';
+      case 'dub_brake':
+      case 'vinyl_brake':
+        return !tempoOk && nextHasDrop && !paused && stage !== 'warmup' && (wild !== 'smooth' || persona === 'turntablist');
+      case 'scratch_cut':
+      case 'backspin':
+        return persona === 'turntablist' && tempoOk && nextHasDrop && drums && !paused && stage === 'peak';
+      default:
+        return false;
+    }
+  };
+
+  // Hand-picked moves are left alone. Auto both refuses a trick that cannot work and keeps one that can.
+  if (!wanted.length && !override) {
+    candidates = candidates.filter((c) => allow(c.tech));
+    const add = (tech: TransitionTechnique, reason: string) => {
+      if (allow(tech) && !candidates.some((c) => c.tech === tech)) candidates.push(pick(tech, reason));
+    };
+    add('drop_swap', 'The next song has a real drop');
+    add('loop_tighten', 'The bar is drums, so it can be looped into the drop');
+    add('loop_build', 'Drum bar, shortened, released on the one');
+    add('double_drop', 'Both drops are real, same key, almost the same tempo');
+    add('fakeout_drop', 'The next drop is harder, so one beat of silence pays');
+    add('spiral_riser', 'Riser over the groove, the drop is the payoff');
+    add('slip_roll', 'Beat repeat on a drum hit');
+    add('space_drop', 'Tempos cannot overlap; the wash hides the join and the drop pays it');
+    add('dub_brake', 'Different tempo: brake, then the next drop');
+    add('scratch_cut', 'A scratch, once, into a drop');
+    add('backspin', 'A rewind, once, into a drop');
+    if (!candidates.length) candidates = [pick('echo_out', 'Safe handoff'), pick('phrase_cut', 'Safe handoff')];
+  }
+
+  const blendsNeededLater = stage === 'build' ? 2 : 1;
+  const earned =
+    wild !== 'smooth' &&
+    persona !== 'chill_harmonic' &&
+    !justTricked &&
+    (stage === 'peak' ||
+      (stage === 'build' &&
+        recentMoves.length >= blendsNeededLater &&
+        recentMoves.slice(0, blendsNeededLater).every((m) => BLEND_TECHNIQUES.includes(m) && m !== 'double_drop')));
+  const menu: TransitionTechnique[] = !tempoOk
+    ? bpmInfo.deltaPct > 12
+      ? ['dub_brake', 'space_drop', 'echo_out']
+      : ['space_drop', 'echo_out']
+    : !keyOk
+    ? ['echo_out', 'phrase_cut']
+    : ['drop_swap', 'loop_tighten', 'loop_build', 'spiral_riser', 'fakeout_drop', 'slip_roll', 'double_drop', 'scratch_cut', 'backspin'];
+  const preferred: TransitionTechnique | null =
+    !wanted.length && !override && earned
+      ? menu.find((tech) => allow(tech) && candidates.some((c) => c.tech === tech) && !recentMoves.includes(tech)) ?? null
+      : null;
+
   /** Works out cue points and checks for one move */
   const build = (technique: TransitionTechnique) => {
     const isBlend = BLEND_TECHNIQUES.includes(technique);
@@ -387,18 +478,20 @@ export function planTransition(
     }
 
     // a drop move must arrive on the drop, even when whole songs are being played
-    const isDropMove = DROP_TECHNIQUES.includes(technique) && entry === 'auto';
+    const hitsDrop =
+      entry === 'auto' &&
+      (DROP_TECHNIQUES.includes(technique) || technique === 'double_drop' || technique === 'space_drop');
     const introLoop = technique === 'intro_loop';
     let mixInSec = buildsUnder
       ? Math.max(toTrack.cueInSec, toTrack.dropSec - bars * barSecOf(toTrack))
-      : isDropMove
+      : hitsDrop
       ? toTrack.dropSec
       : introLoop && entry === 'auto'
       ? // the loop plus half the mix leads the drop onto the bass change when the song allows
         Math.max(toTrack.cueInSec, toTrack.dropSec - Math.max(1, Math.min(4, bars / 2)) * barSecOf(toTrack))
       : chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
     // Keep the energy: if the next song would still be in a quiet stretch once it takes over, start nearer its drop
-    if (entry === 'auto' && !isDropMove) {
+    if (entry === 'auto' && !hitsDrop) {
       const playing = barAverage(fromTrack, fromTrack.barEnergy, fromTrack.dropSec, fromTrack.dropSec + 16 * barSecOf(fromTrack));
       const wait = isBlend ? (bars / 2) * barSecOf(toTrack) : 0;
       const at = mixInSec + wait;
@@ -416,17 +509,24 @@ export function planTransition(
       toTrack.duration * 0.6 - bars * barSecOf(toTrack)
     );
     mixInSec = cueIn.sec;
-    const onItsDrop = isDropMove && !cueIn.applied;
+    const onItsDrop = hitsDrop && !cueIn.applied;
 
     const mixSec = bars * barSecOf(fromTrack);
-    const cue = shiftCue(
+    const mixOut = shiftCue(
       fromTrack,
       chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: overlaps ? bars : 0 }, stage),
       preset?.cueShift ?? 0,
       fromTrack.cueInSec + 8 * barSecOf(fromTrack),
       fromTrack.duration - mixSec - 0.25
     );
-    const mixOutSec = cue.sec;
+    let mixOutSec = mixOut.sec;
+    // A double drop only works if the outgoing song is on its drop at the same moment.
+    if (technique === 'double_drop') {
+      const drop = snapToBar(fromTrack, fromTrack.dropSec);
+      const earliest = fromTrack.cueInSec + 4 * barSecOf(fromTrack);
+      const latest = fromTrack.duration - mixSec - 0.25;
+      if (drop >= earliest && drop <= latest) mixOutSec = drop;
+    }
 
     // where the next song is once it has taken over
     const takeover = buildsUnder
@@ -461,7 +561,11 @@ export function planTransition(
       leaving: barAverage(fromTrack, fromTrack.barEnergy, mixOutSec - 8 * barSecOf(fromTrack), mixOutSec),
       arriving: barAverage(toTrack, toTrack.barEnergy, takeover, takeover + 8 * barSecOf(toTrack)),
     });
-    return { technique, isBlend, overlaps, bars, mixInSec, mixOutSec, cue, cueIn, check };
+    if (technique === 'double_drop' && Math.abs(mixOutSec - snapToBar(fromTrack, fromTrack.dropSec)) > barSecOf(fromTrack)) {
+      check.penalty += 25;
+      check.verdict = 'risky';
+    }
+    return { technique, isBlend, overlaps, bars, mixInSec, mixOutSec, cue: mixOut, cueIn, check };
   };
 
   const autoOrder = candidates.map((c) => c.tech);
@@ -473,7 +577,7 @@ export function planTransition(
   const best = (list: TransitionTechnique[]) =>
     list
       .map(build)
-      .map((b) => ({ ...b, score: b.check.penalty + (recentMoves.includes(b.technique) ? 3 : 0) + rank(b.technique) * 0.05 }))
+      .map((b) => ({ ...b, score: b.check.penalty + (recentMoves.includes(b.technique) ? 3 : 0) + rank(b.technique) * 0.05 - (b.technique === preferred ? 6 : 0) }))
       .sort((a, b) => a.score - b.score);
 
   let ranked: ReturnType<typeof best>;
@@ -486,11 +590,8 @@ export function planTransition(
     let pool = autoOrder;
     // Blends are the backbone; Club alternates them with a bigger move, Showcase prefers the bigger move
     if (tempoOk && keyOk && persona !== 'open_format' && persona !== 'turntablist') {
-      const blends = autoOrder.filter((t) => BLEND_TECHNIQUES.includes(t));
-      // without a real drop, only the loop roll delivers an impact
-      const impacts = autoOrder.filter(
-        (t) => !BLEND_TECHNIQUES.includes(t) && (nextHasDrop || !DROP_TECHNIQUES.includes(t))
-      );
+      const blends = autoOrder.filter((t) => BLEND_TECHNIQUES.includes(t) && t !== 'double_drop');
+      const impacts = autoOrder.filter((t) => TRICKS.includes(t));
       // In a DJ set the big moves are saved: none while warming up or closing, now and then while
       // building, every other mix at the peak. Outside a set they alternate.
       const blendsNeeded = stage === 'build' ? 2 : 1;
