@@ -26,6 +26,8 @@ interface DeckNodes {
   high: BiquadFilterNode;
   filter: BiquadFilterNode;
   gain: GainNode;
+  /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
+  bass: GainNode;
   delaySend: GainNode;
   reverbSend: GainNode;
 }
@@ -34,6 +36,7 @@ interface ActiveDeckState {
   id: 'A' | 'B';
   nodes: DeckNodes;
   source: AudioBufferSourceNode | null;
+  bassSource: AudioBufferSourceNode | null;
   buffer: AudioBuffer | null;
   track: Track | null;
   startedAtCtx: number;
@@ -147,6 +150,57 @@ function stretchKeepPitch(
   return out;
 }
 
+/** Low band plus the click of each kick, and everything else. Muting the low band then takes the kick with it. */
+function splitBass(ctx: AudioContext, buffer: AudioBuffer): { bass: AudioBuffer; rest: AudioBuffer } {
+  const sr = buffer.sampleRate;
+  const bass = ctx.createBuffer(buffer.numberOfChannels, buffer.length, sr);
+  const rest = ctx.createBuffer(buffer.numberOfChannels, buffer.length, sr);
+  const a = Math.exp((-2 * Math.PI * 150) / sr);
+  const holdN = Math.floor(0.014 * sr);
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const src = buffer.getChannelData(ch);
+    const lo = bass.getChannelData(ch);
+    const hi = rest.getChannelData(ch);
+    let y = 0;
+    let prev = 0;
+    let hold = 0;
+    for (let i = 0; i < src.length; i++) {
+      prev = y;
+      y = (1 - a) * src[i] + a * y;
+      if (y - prev > 0.012) hold = holdN;
+      if (hold > 0) {
+        lo[i] = src[i];
+        hi[i] = 0;
+        hold--;
+      } else {
+        lo[i] = y;
+        hi[i] = src[i] - y;
+      }
+    }
+  }
+  return { bass, rest };
+}
+
+/** The loudest sample near a cue, which is where a scratch has to grab. */
+function transientAt(buffer: AudioBuffer, aroundSec: number): number {
+  const sr = buffer.sampleRate;
+  const ch = buffer.getChannelData(0);
+  const center = Math.max(0, Math.min(ch.length - 1, Math.floor(aroundSec * sr)));
+  const win = Math.floor(0.05 * sr);
+  let best = center;
+  let peak = 0;
+  const a0 = Math.max(0, center - win);
+  const a1 = Math.min(ch.length, center + win);
+  for (let i = a0; i < a1; i++) {
+    const v = Math.abs(ch[i]);
+    if (v > peak) {
+      peak = v;
+      best = i;
+    }
+  }
+  return Math.max(0, best / sr - 0.012);
+}
+
 export class DjAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -163,6 +217,7 @@ export class DjAudioEngine {
   private activeDeckId: 'A' | 'B' = 'A';
 
   private bufferCache = new Map<string, AudioBuffer>();
+  private stems = new WeakMap<AudioBuffer, { bass: AudioBuffer; rest: AudioBuffer }>();
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -312,6 +367,9 @@ export class DjAudioEngine {
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
 
+    const bass = ctx.createGain();
+    bass.gain.value = 1;
+
     const delaySend = ctx.createGain();
     delaySend.gain.value = 0;
 
@@ -322,6 +380,7 @@ export class DjAudioEngine {
     body.connect(mid);
     mid.connect(high);
     high.connect(filter);
+    bass.connect(filter);
     filter.connect(gain);
     gain.connect(this.liveFilter!);
 
@@ -333,8 +392,9 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, mid, high, filter, gain, delaySend, reverbSend },
+      nodes: { low, body, mid, high, filter, gain, bass, delaySend, reverbSend },
       source: null,
+      bassSource: null,
       buffer: null,
       track: null,
       startedAtCtx: 0,
@@ -396,12 +456,14 @@ export class DjAudioEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     deck.nodes.low.gain.cancelScheduledValues(now);
+    deck.nodes.bass.gain.cancelScheduledValues(now);
+    deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.mid.gain.cancelScheduledValues(now);
     deck.nodes.high.gain.cancelScheduledValues(now);
     deck.nodes.filter.type = 'allpass';
     deck.nodes.filter.frequency.cancelScheduledValues(now);
     deck.nodes.filter.Q.value = 0.9;
-    deck.nodes.low.gain.setValueAtTime(0, now);
+    deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.body.frequency.cancelScheduledValues(now);
     deck.nodes.body.frequency.setValueAtTime(30, now);
     deck.nodes.mid.gain.setValueAtTime(0, now);
@@ -428,6 +490,16 @@ export class DjAudioEngine {
         // already stopped
       }
       deck.source = null;
+    }
+    if (deck.bassSource) {
+      try {
+        deck.bassSource.onended = null;
+        deck.bassSource.stop();
+        deck.bassSource.disconnect();
+      } catch {
+        // already stopped
+      }
+      deck.bassSource = null;
     }
     deck.isPlaying = false;
   }
@@ -614,19 +686,30 @@ export class DjAudioEngine {
 
     const safeOffset = Math.max(0, Math.min(buffer.duration - 0.1, offsetSec));
     const startAt = whenCtx !== undefined ? Math.max(ctx.currentTime, whenCtx) : ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.playbackRate.setValueAtTime(rate, startAt);
+    const split = this.stems.get(buffer) ?? splitBass(ctx, buffer);
+    if (!this.stems.has(buffer)) this.stems.set(buffer, split);
+    const rest = ctx.createBufferSource();
+    rest.buffer = split.rest;
+    rest.playbackRate.setValueAtTime(rate, startAt);
+    const bassSrc = ctx.createBufferSource();
+    bassSrc.buffer = split.bass;
+    bassSrc.playbackRate.setValueAtTime(rate, startAt);
     if (loop) {
       const barSec = (60 / track.bpm) * 4;
-      src.loop = true;
-      src.loopStart = safeOffset;
-      src.loopEnd = Math.min(buffer.duration, safeOffset + barSec * loopBars);
+      const loopEnd = Math.min(buffer.duration, safeOffset + barSec * loopBars);
+      for (const src of [rest, bassSrc]) {
+        src.loop = true;
+        src.loopStart = safeOffset;
+        src.loopEnd = loopEnd;
+      }
     }
-    src.connect(deck.nodes.low);
-    src.start(startAt, safeOffset);
+    rest.connect(deck.nodes.body);
+    bassSrc.connect(deck.nodes.bass);
+    rest.start(startAt, safeOffset);
+    bassSrc.start(startAt, safeOffset);
 
-    deck.source = src;
+    deck.source = rest;
+    deck.bassSource = bassSrc;
     deck.buffer = buffer;
     deck.track = track;
     deck.startedAtCtx = startAt;
@@ -983,9 +1066,10 @@ export class DjAudioEngine {
   ): void {
     if (!this.ctx || !this.liveFilter) return;
     const ctx = this.ctx;
-    const sliceDur = Math.min(0.45, Math.max(0.18, 60 / bpm));
-    const fwd = createForwardSlice(ctx, buffer, startSec, sliceDur);
-    const rev = createReversedSlice(ctx, buffer, startSec, sliceDur);
+    const cue = transientAt(buffer, startSec);
+    const sliceDur = 0.085;
+    const fwd = createForwardSlice(ctx, buffer, cue, sliceDur);
+    const rev = createReversedSlice(ctx, buffer, cue, sliceDur);
     const beat = 60 / bpm;
 
     const scheduleStroke = (offset: number, dur: number, isReverse: boolean, rate: number, gainPeak: number, clicks = 1) => {
@@ -1008,9 +1092,8 @@ export class DjAudioEngine {
       }
 
       const hp = ctx.createBiquadFilter();
-      hp.type = 'bandpass';
-      hp.frequency.value = 1450;
-      hp.Q.value = 0.65;
+      hp.type = 'highpass';
+      hp.frequency.value = 180;
 
       src.connect(hp);
       hp.connect(g);
@@ -1178,6 +1261,12 @@ export class DjAudioEngine {
         active.source.playbackRate.setValueAtTime(1, now);
         active.source.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
         active.source.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
+        if (active.bassSource) {
+          active.bassSource.playbackRate.cancelScheduledValues(now);
+          active.bassSource.playbackRate.setValueAtTime(1, now);
+          active.bassSource.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
+          active.bassSource.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
+        }
       }
       this.setBanner('Turntable brake dip');
       this.pendingTimers.push(
@@ -1497,12 +1586,13 @@ export class DjAudioEngine {
       );
       // the original playback stops as the loops take over
       outDeck.source?.stop(from);
+      outDeck.bassSource?.stop(from);
     };
     holdOut();
 
     if (tech === 'scratch_cut') {
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * 0.14, now + rawDur * 0.16);
-      outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - beatSec);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
       this.fireScratchPattern(inBuf, scratchSourceSec, fromTrack.bpm, plan.scratchPattern, hitPoint, lead);
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.75, lead + hitPoint);
@@ -1547,8 +1637,8 @@ export class DjAudioEngine {
       // Loops get shorter, the beat never stops. Bass leaves on the last bar. The drop is the payoff.
       tightenLoop(now, hitCtx);
       const arm = hitCtx - beatSec * 4;
-      outDeck.nodes.low.gain.setValueAtTime(0, arm);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, hitCtx - beatSec);
+      outDeck.nodes.bass.gain.setValueAtTime(1, arm);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, hitCtx - beatSec);
       cutKick(outDeck, arm, hitCtx - beatSec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx + beatSec * 0.25);
@@ -1561,16 +1651,16 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.9, now + rawDur / 2);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hitCtx);
       // one bass line: the new song's arrives with its drop
-      inDeck.nodes.low.gain.setValueAtTime(-40, now);
-      inDeck.nodes.low.gain.setValueAtTime(-40, hitCtx - 0.02);
-      inDeck.nodes.low.gain.linearRampToValueAtTime(0, hitCtx);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, hitCtx - 0.02);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, hitCtx);
       kickBack(inDeck, hitCtx);
       inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, now);
       inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, hitCtx - beatSec);
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, hitCtx);
       const arm = hitCtx - beatSec * 4;
-      outDeck.nodes.low.gain.setValueAtTime(0, arm);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, hitCtx - beatSec);
+      outDeck.nodes.bass.gain.setValueAtTime(1, arm);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, hitCtx - beatSec);
       cutKick(outDeck, arm, hitCtx - beatSec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, arm);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx + beatSec * 0.25);
@@ -1586,11 +1676,11 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + rawDur * 0.35);
-      inDeck.nodes.low.gain.setValueAtTime(-40, now);
-      inDeck.nodes.low.gain.setValueAtTime(-40, half - 0.02);
-      inDeck.nodes.low.gain.linearRampToValueAtTime(0, half);
-      outDeck.nodes.low.gain.setValueAtTime(0, half - 0.02);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, half);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, half - 0.02);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, half);
+      outDeck.nodes.bass.gain.setValueAtTime(1, half - 0.02);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, half);
       sweep(outDeck, 'highpass', 20, 900, half, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, half);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
@@ -1599,8 +1689,8 @@ export class DjAudioEngine {
       // and the new song's own drop — not a mute — lands on the 1.
       const pull = Math.max(beatSec * 4, Math.min(rawDur, beatSec * 8));
       const arm = hitCtx - pull;
-      outDeck.nodes.low.gain.setValueAtTime(0, arm);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, arm + beatSec);
+      outDeck.nodes.bass.gain.setValueAtTime(1, arm);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, arm + beatSec);
       sweep(outDeck, 'highpass', 80, 900, arm, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx + beatSec * 0.25);
@@ -1642,6 +1732,11 @@ export class DjAudioEngine {
         outDeck.source.playbackRate.cancelScheduledValues(ctxNow);
         outDeck.source.playbackRate.setValueAtTime(outRate, now);
         outDeck.source.playbackRate.exponentialRampToValueAtTime(0.05, hitCtx);
+        if (outDeck.bassSource) {
+          outDeck.bassSource.playbackRate.cancelScheduledValues(ctxNow);
+          outDeck.bassSource.playbackRate.setValueAtTime(outRate, now);
+          outDeck.bassSource.playbackRate.exponentialRampToValueAtTime(0.05, hitCtx);
+        }
       }
       sweep(outDeck, 'lowpass', 20000, 240, now, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
@@ -1662,13 +1757,13 @@ export class DjAudioEngine {
       landAt(hitCtx);
     } else if (tech === 'double_drop') {
       startUnder();
-      inDeck.nodes.low.gain.setValueAtTime(-36, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.0158, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.92, now + rawDur * 0.22);
       outDeck.nodes.mid.gain.setValueAtTime(-4, now);
-      outDeck.nodes.low.gain.setValueAtTime(0, now + rawDur / 2 - 0.02);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-36, now + rawDur / 2);
-      inDeck.nodes.low.gain.setValueAtTime(-36, now + rawDur / 2 - 0.02);
-      inDeck.nodes.low.gain.linearRampToValueAtTime(0, now + rawDur / 2);
+      outDeck.nodes.bass.gain.setValueAtTime(1, now + rawDur / 2 - 0.02);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.0158, now + rawDur / 2);
+      inDeck.nodes.bass.gain.setValueAtTime(0.0158, now + rawDur / 2 - 0.02);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, now + rawDur / 2);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.92, now + rawDur * 0.62);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
       inDeck.nodes.gain.gain.setValueAtTime(inLevel * 0.92, now + rawDur * 0.62);
@@ -1677,16 +1772,16 @@ export class DjAudioEngine {
     } else if (tech === 'bass_swap') {
       startUnder();
       const swap = now + rawDur / 2; // a bar line: only one bass line plays at a time
-      inDeck.nodes.low.gain.setValueAtTime(-40, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       cutKick(inDeck, now, now + 0.05);
       inDeck.nodes.high.gain.setValueAtTime(-6, now);
       inDeck.nodes.high.gain.linearRampToValueAtTime(0, swap);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + rawDur * 0.4);
-      outDeck.nodes.low.gain.setValueAtTime(0, swap - 0.02);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, swap);
+      outDeck.nodes.bass.gain.setValueAtTime(1, swap - 0.02);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);
-      inDeck.nodes.low.gain.setValueAtTime(-40, swap - 0.02);
-      inDeck.nodes.low.gain.linearRampToValueAtTime(0, swap);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - 0.02);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
       kickBack(inDeck, swap);
       outDeck.nodes.high.gain.setValueAtTime(0, swap);
       outDeck.nodes.high.gain.linearRampToValueAtTime(-12, hitCtx);
@@ -1697,11 +1792,11 @@ export class DjAudioEngine {
       const half = now + rawDur / 2;
       sweep(inDeck, 'lowpass', 350, 20000, now, half);
       sweep(outDeck, 'highpass', 20, 1800, half, hitCtx);
-      inDeck.nodes.low.gain.setValueAtTime(-40, now);
-      inDeck.nodes.low.gain.setValueAtTime(-40, half - 0.02);
-      inDeck.nodes.low.gain.linearRampToValueAtTime(0, half);
-      outDeck.nodes.low.gain.setValueAtTime(0, half - 0.02);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, half);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, half - 0.02);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, half);
+      outDeck.nodes.bass.gain.setValueAtTime(1, half - 0.02);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, half);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, half);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, half);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
@@ -1726,11 +1821,11 @@ export class DjAudioEngine {
         outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * Math.cos((x * Math.PI) / 2) + 0.0001, at);
       }
       const swap = now + rawDur / 2;
-      inDeck.nodes.low.gain.setValueAtTime(-40, now);
-      inDeck.nodes.low.gain.setValueAtTime(-40, swap - 0.02);
-      inDeck.nodes.low.gain.linearRampToValueAtTime(0, swap);
-      outDeck.nodes.low.gain.setValueAtTime(0, swap - 0.02);
-      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, swap);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - 0.02);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
+      outDeck.nodes.bass.gain.setValueAtTime(1, swap - 0.02);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);
       kickBack(inDeck, swap);
     }
@@ -1785,6 +1880,11 @@ export class DjAudioEngine {
         inDeck.source.playbackRate.cancelScheduledValues(t);
         inDeck.source.playbackRate.setValueAtTime(syncRate, t);
         inDeck.source.playbackRate.linearRampToValueAtTime(1, t + glide);
+        if (inDeck.bassSource) {
+          inDeck.bassSource.playbackRate.cancelScheduledValues(t);
+          inDeck.bassSource.playbackRate.setValueAtTime(syncRate, t);
+          inDeck.bassSource.playbackRate.linearRampToValueAtTime(1, t + glide);
+        }
       }
       inDeck.nodes.filter.type = 'allpass';
       inDeck.nodes.filter.frequency.cancelScheduledValues(t);
