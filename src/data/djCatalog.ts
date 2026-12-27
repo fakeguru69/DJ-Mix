@@ -68,6 +68,15 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     summary: 'Replaces the outgoing track’s expected climax with the incoming track’s punchiest drop.',
     wildnessMin: 'smooth',
   },
+  drop_tease: {
+    id: 'drop_tease',
+    label: 'Drop Tease',
+    shortLabel: 'Tease',
+    category: 'Drop',
+    defaultBars: 8,
+    summary: 'One bar of the next drop, back to this record, then the real drop eight bars later. Once in a set.',
+    wildnessMin: 'club',
+  },
   double_drop: {
     id: 'double_drop',
     label: 'Double-Drop Mashup',
@@ -247,7 +256,7 @@ export const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
 /** Families of moves the user can allow for the next mix */
 export const MIX_STYLES: { id: string; label: string; moves: TransitionTechnique[] }[] = [
   { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'harmonic_fade', 'filter_blend', 'loop_bridge', 'intro_loop'] },
-  { id: 'build', label: 'Build and drop', moves: ['loop_tighten', 'loop_build', 'drop_swap', 'spiral_riser', 'fakeout_drop', 'double_drop', 'slip_roll'] },
+  { id: 'build', label: 'Build and drop', moves: ['loop_tighten', 'loop_build', 'drop_swap', 'drop_tease', 'spiral_riser', 'fakeout_drop', 'double_drop', 'slip_roll'] },
   { id: 'cut', label: 'Clean exit', moves: ['echo_out', 'phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake'] },
   { id: 'tricks', label: 'DJ tricks', moves: ['scratch_cut', 'backspin'] },
 ];
@@ -259,6 +268,7 @@ export const QUICK_MIX_TRIGGERS: { technique: TransitionTechnique; label: string
   { technique: 'echo_out', label: 'Echo' },
   { technique: 'bass_swap', label: 'Bass Swap' },
   { technique: 'drop_swap', label: 'Drop Swap' },
+  { technique: 'drop_tease', label: 'Drop Tease' },
   { technique: 'harmonic_fade', label: 'Harmonic' },
   { technique: 'filter_blend', label: 'Filter Blend' },
   { technique: 'loop_bridge', label: 'Loop Bridge' },
