@@ -1455,30 +1455,36 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.85, lead + hitPoint);
     } else if (tech === 'slip_roll') {
+      // The record keeps playing. A drum hit repeats over the last bar, then both release on the 1.
+      const rollFrom = Math.max(now, hitCtx - beatSec * 4);
       const slice = createForwardSlice(ctx, outBuffer, Math.max(0, startPos), outBeat.periodSec / 2);
-      let cursor = 0;
+      let cursor = rollFrom - now;
       while (cursor < hitPoint - 0.02) {
         const p = cursor / hitPoint;
-        const div = p < 0.5 ? beatSec / 2 : p < 0.75 ? beatSec / 4 : beatSec / 8;
+        const div = p < 0.55 ? beatSec / 2 : p < 0.8 ? beatSec / 4 : beatSec / 8;
         const src = ctx.createBufferSource();
         src.buffer = slice;
         src.playbackRate.value = outRate;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.95 * outLevel, now + cursor);
+        g.gain.setValueAtTime(0.85 * outLevel, now + cursor);
         g.gain.setValueAtTime(0.0001, now + cursor + Math.min(div * 0.97, hitPoint - cursor));
-        const hp = ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.setValueAtTime(60 + p * 640, now + cursor); // thinner, but still audible
-        src.connect(hp);
-        hp.connect(g);
+        src.connect(g);
         g.connect(this.liveFilter!);
         src.start(now + cursor);
         src.stop(now + cursor + div);
         cursor += div;
       }
-      outDeck.nodes.gain.gain.setValueAtTime(0.0001, now + 0.005);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
       landAt(hitCtx);
-      if (plan.fx.subBoom) this.triggerSubBoom(0.8, lead + hitPoint);
+    } else if (tech === 'fakeout_drop') {
+      // One beat of silence, not a bar and a half, and the next record is the hit.
+      const blackoutStart = hitCtx - beatSec;
+      sweep(outDeck, 'highpass', 80, 1400, blackoutStart - beatSec, blackoutStart);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, blackoutStart - 0.02);
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, blackoutStart);
+      landAt(hitCtx);
+      if (plan.showcase) this.triggerSubBoom(0.45, lead + hitPoint);
     } else if (tech === 'loop_build') {
       // Loops get shorter, the beat never stops. Bass leaves on the last bar. The drop is the payoff.
       tightenLoop(now, hitCtx);
@@ -1527,14 +1533,6 @@ export class DjAudioEngine {
       sweep(outDeck, 'highpass', 20, 900, half, hitCtx);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, half);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
-    } else if (tech === 'fakeout_drop') {
-      const blackoutStart = hitCtx - beatSec * 1.5;
-      sweep(outDeck, 'highpass', 20, 3600, now, blackoutStart);
-      outDeck.nodes.gain.gain.setValueAtTime(0.0001, blackoutStart);
-      outDeck.nodes.reverbSend.gain.setValueAtTime(0.55, blackoutStart - 0.14);
-      outDeck.nodes.reverbSend.gain.exponentialRampToValueAtTime(0.0001, blackoutStart + 0.32);
-      landAt(hitCtx);
-      this.triggerSubBoom(1.0, lead + hitPoint);
     } else if (tech === 'drop_swap') {
       // A drop works when the groove never stops, the old bass leaves on the last bar,
       // and the new song's own drop — not a mute — lands on the 1.
@@ -1552,28 +1550,27 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
       landAt(hitCtx);
     } else if (tech === 'spiral_riser') {
-      this.delayFeedback!.gain.setValueAtTime(0.76, now);
-      this.delayNode!.delayTime.setValueAtTime(beatSec * 0.5, now);
+      // The groove stays. The riser only covers the last two bars, and the drop is the record.
+      const arm = hitCtx - beatSec * 8;
+      this.delayFeedback!.gain.setValueAtTime(0.55, arm);
+      this.delayNode!.delayTime.setValueAtTime(beatSec * 0.5, arm);
       this.delayNode!.delayTime.exponentialRampToValueAtTime(Math.max(0.075, beatSec * 0.16), hitCtx);
-      outDeck.nodes.delaySend.gain.setValueAtTime(0.24, now);
-      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.95, hitCtx - 0.08);
+      outDeck.nodes.delaySend.gain.setValueAtTime(0.0001, arm);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.7, hitCtx - beatSec);
       outDeck.nodes.delaySend.gain.setValueAtTime(0.0001, hitCtx);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * 0.7, hitCtx - 0.02);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
-      this.triggerNoiseRiser(hitPoint, 0.34, lead);
+      this.triggerNoiseRiser(Math.min(hitPoint, beatSec * 8), 0.22, lead + Math.max(0, hitPoint - beatSec * 8));
       landAt(hitCtx);
-      if (plan.fx.subBoom) this.triggerSubBoom(0.8, lead + hitPoint);
     } else if (tech === 'space_drop') {
-      const enter = now + rawDur / 2;
-      sweep(outDeck, 'highpass', 20, 2200, now, hitCtx);
-      outDeck.nodes.reverbSend.gain.setValueAtTime(0.15, now);
-      outDeck.nodes.reverbSend.gain.linearRampToValueAtTime(0.95, enter);
-      outDeck.nodes.reverbSend.gain.exponentialRampToValueAtTime(0.0001, hitCtx);
-      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.0001, hitCtx);
-      this.startDeckPlayback(inDeck, inBuf, toTrack, entrySec, 1, false, 4, enter);
-      inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
-      inDeck.nodes.gain.gain.setValueAtTime(0.0001, enter);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hitCtx);
+      // Wash the outgoing song away. The next song's drop, not a fade, answers it.
+      sweep(outDeck, 'highpass', 180, 2400, now, hitCtx);
+      outDeck.nodes.reverbSend.gain.setValueAtTime(0.2, now);
+      outDeck.nodes.reverbSend.gain.linearRampToValueAtTime(0.8, hitCtx - beatSec);
+      outDeck.nodes.reverbSend.gain.setValueAtTime(0.0001, hitCtx);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - beatSec);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      landAt(hitCtx);
     } else if (tech === 'dub_brake' || tech === 'vinyl_brake') {
       if (tech === 'dub_brake') {
         this.delayFeedback!.gain.setValueAtTime(0.7, now);
@@ -1615,7 +1612,7 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
       inDeck.nodes.gain.gain.setValueAtTime(inLevel * 0.92, now + rawDur * 0.62);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hitCtx);
-      this.triggerSubBoom(0.75, lead);
+      if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap') {
       startUnder();
       const swap = now + rawDur / 2; // a bar line: only one bass line plays at a time
