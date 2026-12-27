@@ -1539,11 +1539,17 @@ export class DjAudioEngine {
       landAt(hitCtx);
       this.triggerSubBoom(1.0, lead + hitPoint);
     } else if (tech === 'drop_swap') {
-      sweep(outDeck, 'highpass', 20, 1200, now, hitCtx);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.02);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      // A drop works when the groove never stops, the old bass leaves on the last bar,
+      // and the new song's own drop — not a mute — lands on the 1.
+      const pull = Math.max(beatSec * 4, Math.min(rawDur, beatSec * 8));
+      const arm = hitCtx - pull;
+      outDeck.nodes.low.gain.setValueAtTime(0, arm);
+      outDeck.nodes.low.gain.linearRampToValueAtTime(-40, arm + beatSec);
+      sweep(outDeck, 'highpass', 80, 900, arm, hitCtx);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx + beatSec * 0.25);
       landAt(hitCtx);
-      if (plan.fx.subBoom) this.triggerSubBoom(0.88, lead + hitPoint);
+      if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.7, lead + hitPoint);
     } else if (tech === 'phrase_cut') {
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.02);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
