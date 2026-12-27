@@ -27,6 +27,22 @@ import type {
 
 type TabKey = 'player' | 'playlists' | 'more' | 'fx' | 'playbook' | 'settings';
 
+function sameRecording(a: Track, b: Track): boolean {
+  return a.id === b.id || a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
+}
+
+/** The next different song. A duplicate copy of the one playing is not a mix. */
+function nextDifferent(queue: string[], map: Record<string, Track>, current: Track): Track | null {
+  if (queue.length <= 1) return null;
+  const idx = queue.indexOf(current.id);
+  const start = idx < 0 ? 0 : idx + 1;
+  for (let step = 0; step < queue.length; step++) {
+    const candidate = map[queue[(start + step) % queue.length]];
+    if (candidate && !sameRecording(candidate, current)) return candidate;
+  }
+  return null;
+}
+
 const INITIAL_SNAPSHOT: EngineSnapshot = {
   isPlaying: false,
   isTransitioning: false,
@@ -198,16 +214,13 @@ export default function App() {
           map[t.id] = t;
         });
         const q = queueRef.current.filter((id) => Boolean(map[id]));
-        if (q.length <= 1) return null;
-        const idx = q.indexOf(curTrack.id);
-        const nextId = q[(idx + 1) % q.length];
-        const nextTrack = map[nextId];
-        if (!nextTrack || nextTrack.id === curTrack.id) return null;
+        const nextTrack = nextDifferent(q, map, map[curTrack.id] ?? curTrack);
+        if (!nextTrack) return null;
         const preset = forceTechnique
           ? { ...nextPresetRef.current, techniques: [forceTechnique] }
           : nextPresetRef.current;
         // Use the latest measurements even if the screen has not redrawn yet
-        const stage = setStage(q, nextId, pl.orderMode);
+        const stage = setStage(q, nextTrack.id, pl.orderMode);
         const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset, stage, teaseUsedRef.current);
         return { nextTrack, plan };
       },
@@ -226,11 +239,9 @@ export default function App() {
 
   const nextTrackAndPlan = useMemo(() => {
     if (!activeTrack || queue.length <= 1) return null;
-    const idx = queue.indexOf(activeTrack.id);
-    const nextId = queue[(idx + 1) % queue.length];
-    const nextTrack = trackMap[nextId];
-    if (!nextTrack || nextTrack.id === activeTrack.id) return null;
-    const stage = setStage(queue, nextId, activePlaylist.orderMode);
+    const nextTrack = nextDifferent(queue, trackMap, activeTrack);
+    if (!nextTrack) return null;
+    const stage = setStage(queue, nextTrack.id, activePlaylist.orderMode);
     const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset, stage, teaseUsedRef.current);
     return { nextTrack, plan };
   }, [activeTrack, queue, trackMap, activePlaylist, nextPreset]);
@@ -472,7 +483,7 @@ export default function App() {
         )}
       </header>
 
-      <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+      <main ref={mainRef} className={`min-h-0 flex-1 px-4 ${tab === 'player' ? 'flex flex-col overflow-hidden pb-1' : 'overflow-y-auto pb-3'}`}>
         {(snapshot.loadingLabel || snapshot.lastMoveBanner) && (
           <p className="mb-2 truncate rounded-xl bg-[#171b24] px-3 py-1.5 text-xs text-slate-200">
             {snapshot.loadingLabel ?? snapshot.lastMoveBanner}
@@ -486,6 +497,7 @@ export default function App() {
         {uploadError && tab !== 'playlists' && <p className="mb-2 text-xs text-red-300">{uploadError}</p>}
 
         {tab === 'player' && (
+          <div className="min-h-0 flex-1">
           <PlayerView
             snapshot={snapshot}
             track={activeTrack}
@@ -509,6 +521,7 @@ export default function App() {
             onPrevious={handlePrevious}
             onMixNow={() => void handleMixNow()}
           />
+          </div>
         )}
 
         {tab === 'playlists' && (
