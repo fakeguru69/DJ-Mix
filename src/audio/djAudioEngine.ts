@@ -1292,10 +1292,12 @@ export class DjAudioEngine {
     this.delayFeedback!.gain.setValueAtTime(0.58, now);
 
     if (plan.fx.riserRoll && ['drop_swap', 'fakeout_drop', 'spiral_riser', 'slip_roll'].includes(tech)) {
-      this.triggerNoiseRiser(rawDur * 0.98, 0.28, lead);
-      this.triggerSnareRoll(fromTrack.bpm * outRate, rawDur * 0.98, 0.26, lead);
+      // drop moves leave half a beat of silence before the hit
+      const build = tech === 'drop_swap' ? rawDur - beatSec / 2 : rawDur * 0.98;
+      this.triggerNoiseRiser(build, 0.28, lead);
+      this.triggerSnareRoll(60 / beatSec, build, 0.26, lead);
     }
-    if (plan.fx.reverseSwell && ['drop_swap', 'space_drop', 'backspin', 'fakeout_drop'].includes(tech)) {
+    if (plan.fx.reverseSwell && ['space_drop', 'backspin', 'fakeout_drop'].includes(tech)) {
       const swell = Math.min(1.5, rawDur * 0.5);
       // ends exactly where the new song hits
       this.triggerReverseSwell(swell, 0.3, lead + (tech === 'space_drop' ? rawDur / 2 : rawDur) - swell);
@@ -1389,11 +1391,13 @@ export class DjAudioEngine {
       // the original playback stops as the loops take over
       outDeck.source?.stop(now);
       sweep(outDeck, 'highpass', 20, 1400, now + rawDur / 2, hitCtx);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.02);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      const gap = hitCtx - beatSec / 2; // short silence, so the drop lands harder
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, gap - 0.02);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, gap);
       if (plan.fx.riserRoll) {
-        this.triggerNoiseRiser(rawDur / 2, 0.28, lead + rawDur / 2);
-        this.triggerSnareRoll(fromTrack.bpm * outRate, rawDur / 2, 0.24, lead + rawDur / 2);
+        const build = rawDur / 2 - beatSec / 2;
+        this.triggerNoiseRiser(build, 0.28, lead + rawDur / 2);
+        this.triggerSnareRoll(60 / beatSec, build, 0.24, lead + rawDur / 2);
       }
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.9, lead + hitPoint);
@@ -1407,7 +1411,8 @@ export class DjAudioEngine {
       this.triggerSubBoom(1.0, lead + hitPoint);
     } else if (tech === 'drop_swap') {
       sweep(outDeck, 'highpass', 20, 2800, now, hitCtx);
-      outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - beatSec / 2 - 0.02);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx - beatSec / 2);
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.88, lead + hitPoint);
     } else if (tech === 'phrase_cut') {

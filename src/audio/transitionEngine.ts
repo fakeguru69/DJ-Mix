@@ -120,8 +120,28 @@ function barAverage(track: Track, values: number[] | undefined, from: number, to
   return b > a ? sum / (b - a) : 0;
 }
 
+/** Bars in which both songs would have busy vocals or lead melody at once */
+function clashingBars(from: Track, outSec: number, to: Track, inSec: number, bars: number): number {
+  let count = 0;
+  for (let i = 0; i < bars; i++) {
+    const a = outSec + i * barSecOf(from);
+    const b = inSec + i * barSecOf(to);
+    if (
+      barAverage(from, from.barVocal, a, a + barSecOf(from)) > 0.6 &&
+      barAverage(to, to.barVocal, b, b + barSecOf(to)) > 0.6
+    )
+      count++;
+  }
+  return count;
+}
+
 /** Cue out: the phrase boundary that best suits the chosen play length */
-function chooseMixOut(track: Track, mixSec: number, lengthMode: LengthMode): number {
+function chooseMixOut(
+  track: Track,
+  mixSec: number,
+  lengthMode: LengthMode,
+  next?: { track: Track; inSec: number; bars: number }
+): number {
   const bar = barSecOf(track);
   const latest = Math.max(bar, track.duration - mixSec - 0.3);
   const earliest = Math.min(latest, Math.max(track.dropSec + 8 * bar, track.cueInSec + 16 * bar));
@@ -146,7 +166,9 @@ function chooseMixOut(track: Track, mixSec: number, lengthMode: LengthMode): num
     const score =
       -Math.abs(t - target) / (16 * bar) +
       (before - after) * 0.8 - // leaving as the song winds down sounds natural
-      barAverage(track, track.barVocal, t, t + mixSec) * 0.5; // do not talk over vocals
+      Math.abs(barAverage(track, track.barEnergy, t - 4 * bar, t) - barAverage(track, track.barEnergy, t, t + 4 * bar)) * 0.3 + // a clear change
+      // one overlapping vocal bar is tolerated, two or more count as a clash
+      (next && clashingBars(track, t, next.track, next.inSec, next.bars) >= 2 ? -1 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = t;
@@ -155,13 +177,16 @@ function chooseMixOut(track: Track, mixSec: number, lengthMode: LengthMode): num
   return best;
 }
 
-/** Cue in: for blends, start early enough that the next drop lands as the mix ends */
+/** Moves whose whole point is that the next song arrives at its drop */
+const DROP_TECHNIQUES: TransitionTechnique[] = ['drop_swap', 'loop_build', 'fakeout_drop', 'spiral_riser'];
+
+/** Cue in: for blends, the next song's drop lands on the bass swap, half way through the mix */
 function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBlend: boolean, lengthMode: LengthMode): number {
   if (entry === 'intro' || entry === 'beat1') return track.cueInSec;
   if (entry === 'drop') return track.dropSec;
   if (!isBlend) return lengthMode === 'full' ? track.cueInSec : track.dropSec;
   if (lengthMode === 'full') return track.cueInSec;
-  const lead = track.dropSec - mixBarsCount * barSecOf(track);
+  const lead = track.dropSec - (mixBarsCount / 2) * barSecOf(track);
   if (lead >= track.cueInSec - 0.05) return snapToBar(track, lead);
   // not enough intro before the drop: start on the first phrase instead
   return phraseBoundaries(track).find((t) => t >= track.cueInSec - barSecOf(track) * 0.5) ?? track.cueInSec;
@@ -179,12 +204,9 @@ function autoBlendBars(
   if (!keyOk) bars = 4;
   // Speed changes also change pitch, so keep those overlaps shorter
   if (tempoPct > 4 && bars > 8) bars = 8;
-  const bar = barSecOf(from);
-  const exit = chooseMixOut(from, bars * bar, lengthMode);
-  const vocalClash =
-    barAverage(from, from.barVocal, exit, exit + bars * bar) > 0.6 &&
-    barAverage(to, to.barVocal, to.cueInSec, to.cueInSec + 8 * bar) > 0.6;
-  if (vocalClash && bars > 4) bars = 4;
+  const inSec = chooseMixIn(to, bars, 'auto', true, lengthMode);
+  const exit = chooseMixOut(from, bars * barSecOf(from), lengthMode, { track: to, inSec, bars });
+  if (clashingBars(from, exit, to, inSec, bars) >= 2 && bars > 4) bars = (bars / 2) as MixBars;
   return bars;
 }
 
@@ -281,7 +303,11 @@ export function planTransition(
     const blends = candidates.filter((c) => BLEND_TECHNIQUES.includes(c.tech));
     const impacts = candidates.filter((c) => !BLEND_TECHNIQUES.includes(c.tech));
     const due = wild !== 'smooth' && recentMoves.length >= 2 && recentMoves.slice(0, 2).every((m) => BLEND_TECHNIQUES.includes(m));
-    const pool = due && impacts.length ? impacts : blends.length ? blends : candidates;
+    const bar = barSecOf(toTrack);
+    const delivers =
+      barAverage(toTrack, toTrack.barEnergy, toTrack.dropSec, toTrack.dropSec + 8 * bar) >=
+      barAverage(fromTrack, fromTrack.barEnergy, fromTrack.duration * 0.4, fromTrack.duration * 0.75) * 0.95;
+    const pool = due && delivers && impacts.length ? impacts : blends.length ? blends : candidates;
     chosen = pool.find((c) => !recentMoves.includes(c.tech)) ?? pool[0];
   }
 
@@ -307,8 +333,16 @@ export function planTransition(
   // Speed matching only matters while both songs play; beyond ±8% it sounds wrong
   const syncRate = isBlend && tempoOk ? bpmInfo.ratio : 1;
 
-  const mixOutSec = chooseMixOut(fromTrack, bars * barSecOf(fromTrack), playlist.lengthMode);
-  const mixInSec = chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
+  // a drop move must arrive on the drop, even when whole songs are being played
+  const mixInSec =
+    DROP_TECHNIQUES.includes(technique) && entry === 'auto'
+      ? toTrack.dropSec
+      : chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
+  const mixOutSec = chooseMixOut(fromTrack, bars * barSecOf(fromTrack), playlist.lengthMode, {
+    track: toTrack,
+    inSec: mixInSec,
+    bars: isBlend ? bars : 0,
+  });
   const half = (bars * barSecOf(fromTrack)) / 2;
   const bothBusy =
     barAverage(fromTrack, fromTrack.barVocal, mixOutSec, mixOutSec + 2 * half) > 0.6 &&
@@ -345,7 +379,7 @@ export function scorePair(a: Track, b: Track): number {
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
   const bpm = computeBpmRelationship(a.bpm, b.bpm);
   const key = cam.isSmooth ? 30 : cam.signedShift === 2 ? 18 : -cam.steps * 6;
-  return key - bpm.deltaPct * 2.5 - Math.abs(b.energyScore - a.energyScore) * 20;
+  return key - bpm.deltaPct * 2.5 - Math.max(0, bpm.deltaPct - 5) * 4 - Math.abs(b.energyScore - a.energyScore) * 20;
 }
 
 export function buildOrderedQueue(

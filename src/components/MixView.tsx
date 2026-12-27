@@ -42,6 +42,9 @@ function levels(plan: TransitionPlan, bars: number, t: number): [number, number]
       return [t < 0 ? 1 : t < bars ? 0.24 : 0, t >= bars ? 1 : 0];
     case 'slip_roll':
       return [t < bars ? 1 : 0, t >= bars ? 1 : 0];
+    case 'loop_build':
+    case 'drop_swap':
+      return [t < bars - 0.125 ? 1 : 0, t >= bars ? 1 : 0];
     case 'fakeout_drop':
       return [t < bars - 0.375 ? 1 : 0, t >= bars ? 1 : 0];
     default:
