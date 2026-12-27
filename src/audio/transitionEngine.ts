@@ -153,10 +153,15 @@ function chooseMixOut(
   stage?: SetStage
 ): number {
   const bar = barSecOf(track);
+  const phrase = 8 * bar;
   const latest = Math.max(bar, track.duration - mixSec - 0.3);
-  const earliest = Math.min(latest, Math.max(track.dropSec + 8 * bar, track.cueInSec + 16 * bar));
+  // Hear the drop (half a phrase of it) and one phrase of the song, then the mix may start.
+  const earliest = Math.min(latest, Math.max(track.dropSec + 4 * bar, track.cueInSec + phrase));
   // a set number of seconds after the cue-in, never past the given share of the song
   const after = (seconds: number, share: number) => Math.max(earliest, Math.min(track.duration * share, track.cueInSec + seconds));
+  // Auto counts phrases, not minutes, and keeps plays short so the mix is the point.
+  // Peak: 6 phrases. Build: 8. Warm-up and closing: 10. At 128 BPM that is about 1.5, 2, and 2.5 minutes.
+  const autoPhrases = stage === 'peak' ? 6 : stage === 'warmup' || stage === 'closing' ? 10 : 8;
   const target =
     lengthMode === 'quick'
       ? earliest
@@ -165,8 +170,7 @@ function chooseMixOut(
       : lengthMode === 'long'
       ? after(240, 0.9) // about four minutes
       : lengthMode === 'auto'
-      ? // like a DJ: let songs breathe early and late in a set, move faster at the peak
-        after(stage === 'peak' ? 135 : stage === 'warmup' || stage === 'closing' ? 195 : 165, stage === 'peak' ? 0.7 : 0.8)
+      ? Math.max(earliest, Math.min(track.duration * (stage === 'peak' ? 0.5 : 0.62), track.cueInSec + autoPhrases * phrase))
       : Math.min(latest, Math.max(track.outroStartSec, track.duration - mixSec - 8 * bar));
 
   const candidates = phraseBoundaries(track).filter((t) => t >= earliest - 0.05 && t <= latest + 0.05);
@@ -182,7 +186,7 @@ function chooseMixOut(
     const after = barAverage(track, track.barEnergy, t, t + 8 * bar);
     const score =
       -Math.abs(t - target) / (8 * bar) + // the chosen play length comes first
-      (before - after) * 0.3 + // a natural turning point
+      (before - after) * 1.2 + // leave on a comma, even a phrase early
       before * 0.6 - // leave while the song still has energy
       Math.abs(barAverage(track, track.barEnergy, t - 4 * bar, t) - barAverage(track, track.barEnergy, t, t + 4 * bar)) * 0.3 + // a clear change
       // leaving from a near-silent stretch sounds like the music has stopped
@@ -238,10 +242,11 @@ function autoBlendBars(
   lengthMode: LengthMode,
   stage?: SetStage
 ): MixBars {
-  let bars: MixBars = wild === 'smooth' ? 32 : wild === 'showcase' ? 8 : 16;
+  // Short overlaps: this player has no key-lock, so a long blend drifts in pitch.
+  let bars: MixBars = wild === 'smooth' ? 16 : 8;
   if (!keyOk) bars = 4;
-  // Speed changes also change pitch, so keep those overlaps shorter
-  if (tempoPct > 4 && bars > 8) bars = 8;
+  if (tempoPct > 3 && bars > 8) bars = 8;
+  if (tempoPct > 5 && bars > 4) bars = 4;
   const inSec = chooseMixIn(to, bars, 'auto', true, lengthMode);
   const exit = chooseMixOut(from, bars * barSecOf(from), lengthMode, { track: to, inSec, bars }, stage);
   if (clashingBars(from, exit, to, inSec, bars) >= 2 && bars > 4) bars = (bars / 2) as MixBars;
@@ -314,9 +319,9 @@ export function planTransition(
     ];
   } else if (!keyOk) {
     candidates = [
-      pick('filter_blend', `${cam.label}: filtered blend hides the clash`),
-      pick('echo_out', `${cam.label}: echo out instead of blending`),
-      // a drop move is left out while warming up or closing
+      pick('echo_out', `${cam.label}: echo out, keys should not overlap`),
+      pick('phrase_cut', `${cam.label}: cut on the phrase`),
+      pick('filter_blend', `${cam.label}: short filter only`),
       ...(stage === 'warmup' || stage === 'closing' ? [] : [pick('drop_swap', `${cam.label}: swap at the drop, little overlap`)]),
     ];
   } else if (persona === 'open_format' && wild !== 'smooth') {
