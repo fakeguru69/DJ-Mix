@@ -149,17 +149,24 @@ function chooseMixOut(
   track: Track,
   mixSec: number,
   lengthMode: LengthMode,
-  next?: { track: Track; inSec: number; bars: number }
+  next?: { track: Track; inSec: number; bars: number },
+  stage?: SetStage
 ): number {
   const bar = barSecOf(track);
   const latest = Math.max(bar, track.duration - mixSec - 0.3);
   const earliest = Math.min(latest, Math.max(track.dropSec + 8 * bar, track.cueInSec + 16 * bar));
+  // a set number of seconds after the cue-in, never past the given share of the song
+  const after = (seconds: number, share: number) => Math.max(earliest, Math.min(track.duration * share, track.cueInSec + seconds));
   const target =
     lengthMode === 'quick'
       ? earliest
       : lengthMode === 'radio'
-      ? // about two and a half to three minutes of each song, never past three quarters of it
-        Math.max(earliest, Math.min(track.duration * 0.75, track.cueInSec + 165))
+      ? after(165, 0.75) // about two and three quarter minutes
+      : lengthMode === 'long'
+      ? after(240, 0.9) // about four minutes
+      : lengthMode === 'auto'
+      ? // like a DJ: let songs breathe early and late in a set, move faster at the peak
+        after(stage === 'peak' ? 135 : stage === 'warmup' || stage === 'closing' ? 195 : 165, stage === 'peak' ? 0.7 : 0.8)
       : Math.min(latest, Math.max(track.outroStartSec, track.duration - mixSec - 8 * bar));
 
   const candidates = phraseBoundaries(track).filter((t) => t >= earliest - 0.05 && t <= latest + 0.05);
@@ -196,12 +203,9 @@ const DROP_TECHNIQUES: TransitionTechnique[] = ['loop_tighten', 'drop_swap', 'lo
 /** Moves that stop the old beat first, so the next tempo can be different */
 const RESET_TECHNIQUES: TransitionTechnique[] = ['echo_out', 'slip_roll', 'space_drop', 'dub_brake', 'vinyl_brake', 'backspin'];
 
-/** Moves the cue-out earlier or later by whole 8-bar phrases, as far as the song allows */
-function shiftCueOut(track: Track, sec: number, shift: number, mixSec: number) {
-  const bar = barSecOf(track);
-  const allowed = phraseBoundaries(track).filter(
-    (t) => t >= track.cueInSec + 8 * bar - 0.05 && t <= track.duration - mixSec - 0.25
-  );
+/** Moves a cue point earlier or later by whole 8-bar phrases, staying between min and max */
+function shiftCue(track: Track, sec: number, shift: number, min: number, max: number) {
+  const allowed = phraseBoundaries(track).filter((t) => t >= min - 0.05 && t <= max);
   if (!allowed.length) return { sec, applied: 0, canEarlier: false, canLater: false };
   let nearest = 0;
   allowed.forEach((t, i) => {
@@ -231,14 +235,15 @@ function autoBlendBars(
   wild: WildnessLevel,
   tempoPct: number,
   keyOk: boolean,
-  lengthMode: LengthMode
+  lengthMode: LengthMode,
+  stage?: SetStage
 ): MixBars {
   let bars: MixBars = wild === 'smooth' ? 32 : wild === 'showcase' ? 8 : 16;
   if (!keyOk) bars = 4;
   // Speed changes also change pitch, so keep those overlaps shorter
   if (tempoPct > 4 && bars > 8) bars = 8;
   const inSec = chooseMixIn(to, bars, 'auto', true, lengthMode);
-  const exit = chooseMixOut(from, bars * barSecOf(from), lengthMode, { track: to, inSec, bars });
+  const exit = chooseMixOut(from, bars * barSecOf(from), lengthMode, { track: to, inSec, bars }, stage);
   if (clashingBars(from, exit, to, inSec, bars) >= 2 && bars > 4) bars = (bars / 2) as MixBars;
   return bars;
 }
@@ -358,7 +363,7 @@ export function planTransition(
     let bars: MixBars =
       presetBars ??
       override?.bars ??
-      (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, keyOk, playlist.lengthMode) : TECHNIQUES[technique].defaultBars);
+      (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, keyOk, playlist.lengthMode, stage) : TECHNIQUES[technique].defaultBars);
 
     // Never plan a mix longer than the songs can hold
     while (bars > 1 && (bars * barSecOf(fromTrack) > fromTrack.duration * 0.35 || bars * barSecOf(toTrack) > toTrack.duration * 0.4)) {
@@ -396,12 +401,24 @@ export function planTransition(
       }
     }
 
+    // a cue-in moved by hand wins over the automatic one
+    const cueIn = shiftCue(
+      toTrack,
+      mixInSec,
+      preset?.inShift ?? 0,
+      toTrack.cueInSec - barSecOf(toTrack) / 2,
+      toTrack.duration * 0.6 - bars * barSecOf(toTrack)
+    );
+    mixInSec = cueIn.sec;
+    const onItsDrop = isDropMove && !cueIn.applied;
+
     const mixSec = bars * barSecOf(fromTrack);
-    const cue = shiftCueOut(
+    const cue = shiftCue(
       fromTrack,
-      chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: overlaps ? bars : 0 }),
+      chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: overlaps ? bars : 0 }, stage),
       preset?.cueShift ?? 0,
-      mixSec
+      fromTrack.cueInSec + 8 * barSecOf(fromTrack),
+      fromTrack.duration - mixSec - 0.25
     );
     const mixOutSec = cue.sec;
 
@@ -417,7 +434,7 @@ export function planTransition(
       mixOutSec,
       mixInSec,
       isBlend: overlaps,
-      isDropMove,
+      isDropMove: onItsDrop,
       hasDrop: toTrack.hasDrop !== false,
       pauses: PAUSE_MOVES.includes(technique),
       // the first bar heard after the change, when the old song is not covering it
@@ -438,7 +455,7 @@ export function planTransition(
       leaving: barAverage(fromTrack, fromTrack.barEnergy, mixOutSec - 8 * barSecOf(fromTrack), mixOutSec),
       arriving: barAverage(toTrack, toTrack.barEnergy, takeover, takeover + 8 * barSecOf(toTrack)),
     });
-    return { technique, isBlend, overlaps, bars, mixInSec, mixOutSec, cue, check };
+    return { technique, isBlend, overlaps, bars, mixInSec, mixOutSec, cue, cueIn, check };
   };
 
   const autoOrder = candidates.map((c) => c.tech);
@@ -517,6 +534,7 @@ export function planTransition(
     harmonicLabel: cam.label,
     check: picked.check,
     cueShift: { applied: picked.cue.applied, canEarlier: picked.cue.canEarlier, canLater: picked.cue.canLater },
+    inShift: { applied: picked.cueIn.applied, canEarlier: picked.cueIn.canEarlier, canLater: picked.cueIn.canLater },
     alternatives: ranked.slice(1, 4).map((r) => ({ technique: r.technique, verdict: r.check.verdict })),
   };
 }

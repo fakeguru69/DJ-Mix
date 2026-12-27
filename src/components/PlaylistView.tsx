@@ -1,17 +1,9 @@
-import React, { useState } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Music,
-  Play,
-  Plus,
-  Sliders,
-  Trash2,
-  Upload,
-} from 'lucide-react';
-import { makePairKey, planTransition } from '../audio/transitionEngine';
+import React, { useState, type ReactNode } from 'react';
+import { MoreHorizontal, Music, Play, Plus, Sliders, Trash2, Upload } from 'lucide-react';
+import { makePairKey, planTransition, setStage, STAGE_LABELS } from '../audio/transitionEngine';
 import { ORDER_MODES, TECHNIQUES } from '../data/djCatalog';
-import type { OrderMode, Playlist, Track, TransitionRecipe } from '../types/dj';
+import type { Playlist, Track, TransitionRecipe } from '../types/dj';
+import { formatTime, Sheet } from './common';
 import { RecipeModal } from './RecipeModal';
 
 interface PlaylistViewProps {
@@ -34,13 +26,11 @@ interface PlaylistViewProps {
   onSaveRecipe: (fromId: string, toId: string, recipe: TransitionRecipe | null) => void;
   onImportFiles: (files: FileList) => void;
   onDeleteLocalTrack: (trackId: string) => void;
-}
-
-function formatTime(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${m}:${rem.toString().padStart(2, '0')}`;
+  /** The order the songs will play in */
+  queue: string[];
+  onOpenOrder: () => void;
+  /** The mix plan, shown above the songs */
+  children?: ReactNode;
 }
 
 export const PlaylistView: React.FC<PlaylistViewProps> = ({
@@ -63,7 +53,11 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
   onSaveRecipe,
   onImportFiles,
   onDeleteLocalTrack,
+  queue,
+  onOpenOrder,
+  children,
 }) => {
+  const [menuId, setMenuId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [editingName, setEditingName] = useState(false);
@@ -76,7 +70,11 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
     trackMap[t.id] = t;
   });
 
-  const playlistTracks = activePlaylist.trackIds
+  // show songs as they will play; In Order shows your own list, which can be moved around
+  const inOrder = activePlaylist.orderMode === 'ordered';
+  const samePlaylist = queue.length === activePlaylist.trackIds.length && queue.every((id) => activePlaylist.trackIds.includes(id));
+  const listIds = !inOrder && samePlaylist ? queue : activePlaylist.trackIds;
+  const playlistTracks = listIds
     .map((id) => trackMap[id])
     .filter((t): t is Track => Boolean(t));
 
@@ -183,9 +181,8 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
                   {activePlaylist.name}
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
-                  {playlistTracks.length} tracks ·{' '}
-                  {ORDER_MODES.find((m) => m.id === activePlaylist.orderMode)?.label} ·{' '}
-                  {activePlaylist.wildness.charAt(0).toUpperCase() + activePlaylist.wildness.slice(1)} mode
+                  {playlistTracks.length} {playlistTracks.length === 1 ? 'song' : 'songs'} ·{' '}
+                  {Math.round(playlistTracks.reduce((sum, t) => sum + t.duration, 0) / 60)} minutes of music
                 </p>
               </>
             )}
@@ -215,33 +212,11 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
           </div>
         </div>
 
-        {/* Order Mode + Add Songs + Upload */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-1 flex-wrap gap-1.5">
-            {ORDER_MODES.map((m) => {
-              const active = activePlaylist.orderMode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onUpdatePlaylist(activePlaylist.id, { orderMode: m.id as OrderMode })}
-                  className={`min-h-[44px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-[#38bdf8]/20 text-[#e0f2fe] border border-[#38bdf8]/60'
-                      : 'bg-[#0e1118] text-slate-400 border border-white/[0.08] hover:text-slate-100'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
+        {/* Add songs and play order */}
         <div className="flex flex-wrap gap-2">
           <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#ff5a36] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#ff6d4c] whitespace-nowrap">
             <Upload className="h-4 w-4" />
-            <span>{uploading ? 'Analyzing audio…' : 'Upload Phone Songs'}</span>
+            <span>{uploading ? 'Adding songs…' : 'Add songs from phone'}</span>
             <input
               type="file"
               accept="audio/*"
@@ -262,7 +237,14 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
             className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/[0.12] bg-[#1a202c] px-4 text-xs font-semibold text-slate-100 hover:bg-white/10 whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
-            Add from Library ({unaddedTracks.length})
+            Add from library ({unaddedTracks.length})
+          </button>
+          <button
+            type="button"
+            onClick={onOpenOrder}
+            className="min-h-[44px] rounded-xl border border-white/[0.12] px-4 text-xs font-semibold text-slate-100 whitespace-nowrap"
+          >
+            Order: {ORDER_MODES.find((m) => m.id === activePlaylist.orderMode)?.label}
           </button>
         </div>
 
@@ -325,12 +307,7 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
           </div>
         )}
 
-        {activePlaylist.orderMode !== 'ordered' && playlistTracks.length > 1 && (
-          <p className="text-xs text-slate-400">
-            Songs play in the {ORDER_MODES.find((m) => m.id === activePlaylist.orderMode)?.label} order, not the order listed
-            here. See Play order on the Player tab. Choose In Order to set your own order, move songs and edit each mix.
-          </p>
-        )}
+        {children}
 
         {/* Track rows + clickable Layer 3 Transition Connectors */}
         {playlistTracks.length === 0 ? (
@@ -338,13 +315,14 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
             <Music className="mx-auto h-7 w-7 text-slate-500" />
             <p className="mt-2 text-sm font-medium text-slate-200">This playlist is empty</p>
             <p className="mt-1 text-xs text-slate-400">
-              Upload MP3/WAV/M4A songs from your device or add demo tracks from the library.
+              Add MP3, WAV or M4A songs from your phone, or add demo songs from the library.
             </p>
           </div>
         ) : (
           <div className="space-y-1">
             {playlistTracks.map((track, idx) => {
               const isCurrent = track.id === currentTrackId;
+              const stage = setStage(listIds, track.id, activePlaylist.orderMode);
               const nextTrack = playlistTracks[idx + 1] ?? null;
               const pairKey = nextTrack ? makePairKey(track.id, nextTrack.id) : null;
               const customRecipe = pairKey ? activePlaylist.transitionOverrides[pairKey] ?? null : null;
@@ -400,44 +378,19 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
                         {track.title}
                       </p>
                       <p className="font-mono text-[11px] tabular-nums text-slate-400">
+                        {stage ? `${STAGE_LABELS[stage]} · ` : ''}
                         {Math.round(track.bpm)} BPM · {track.musicalKey} · {formatTime(track.duration)}
-                        {track.source === 'local' ? ' · Local' : ''}
                       </p>
                     </button>
 
-                    <div className="flex items-center shrink-0">
-                      {/* moving songs only matters when the listed order is the play order */}
-                      {activePlaylist.orderMode === 'ordered' && (
-                        <>
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        aria-label={`Move ${track.title} up`}
-                        onClick={() => onMoveTrack(activePlaylist.id, idx, -1)}
-                        className="flex h-11 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white disabled:opacity-25"
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === playlistTracks.length - 1}
-                        aria-label={`Move ${track.title} down`}
-                        onClick={() => onMoveTrack(activePlaylist.id, idx, 1)}
-                        className="flex h-11 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white disabled:opacity-25"
-                      >
-                        <ArrowDown className="h-4 w-4" />
-                      </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${track.title} from playlist`}
-                        onClick={() => onRemoveTrackFromPlaylist(activePlaylist.id, track.id)}
-                        className="flex h-11 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-red-500/10 hover:text-red-400"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Options for ${track.title}`}
+                      onClick={() => setMenuId(track.id)}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400"
+                    >
+                      <MoreHorizontal className="h-5 w-5" />
+                    </button>
                   </div>
 
                   {/* Layer 3 Transition Connector */}
@@ -469,6 +422,45 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
           </div>
         )}
       </div>
+
+      {menuId &&
+        (() => {
+          const track = trackMap[menuId];
+          const index = activePlaylist.trackIds.indexOf(menuId);
+          if (!track || index < 0) return null;
+          const row = 'min-h-[48px] w-full rounded-xl border border-white/[0.12] px-4 text-left text-sm font-semibold text-slate-100 disabled:opacity-35';
+          const done = (action: () => void) => () => {
+            action();
+            setMenuId(null);
+          };
+          return (
+            <Sheet title={track.title} onClose={() => setMenuId(null)}>
+              <button type="button" className={row} onClick={done(() => onPlayTrack(track))}>
+                Play now
+              </button>
+              {inOrder ? (
+                <>
+                  <button type="button" className={row} disabled={index === 0} onClick={() => onMoveTrack(activePlaylist.id, index, -1)}>
+                    Move up (now number {index + 1})
+                  </button>
+                  <button type="button" className={row} disabled={index === activePlaylist.trackIds.length - 1} onClick={() => onMoveTrack(activePlaylist.id, index, 1)}>
+                    Move down
+                  </button>
+                </>
+              ) : (
+                <p className="text-xs text-slate-400">To move songs yourself, set the order to In Order.</p>
+              )}
+              <button type="button" className={row} onClick={done(() => onRemoveTrackFromPlaylist(activePlaylist.id, track.id))}>
+                Remove from this playlist
+              </button>
+              {track.source === 'local' && (
+                <button type="button" className={`${row} !text-red-300`} onClick={done(() => onDeleteLocalTrack(track.id))}>
+                  Delete from every playlist and the app
+                </button>
+              )}
+            </Sheet>
+          );
+        })()}
 
       {recipePair && (
         <RecipeModal

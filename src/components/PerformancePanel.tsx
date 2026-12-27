@@ -62,10 +62,10 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
 
   return (
     <div className={`space-y-5 rounded-2xl border border-white/[0.08] bg-[#131720] ${compact ? 'p-4' : 'p-5'}`}>
-      {/* Layer 2: One-Touch Mix Now With... */}
+      {/* Layer 2: One-Touch Mix now with... */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-100">Mix Now With</h3>
+          <h3 className="text-sm font-semibold text-slate-100">Mix now with</h3>
           <span className="text-xs text-slate-500">One tap transitions immediately</span>
         </div>
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">

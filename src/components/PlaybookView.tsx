@@ -17,7 +17,7 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({ onDemoTechnique }) =
           Creative DJ Techniques Playbook
         </h2>
         <p className="max-w-2xl text-sm text-slate-400">
-          Every mixing technique researched for CueFlow—showing how pro DJs perform it, how Auto-DJ chooses it, and how you can trigger it live on a phone.
+          Every mixing technique researched for DJ Player—showing how pro DJs perform it, how Auto-DJ chooses it, and how you can trigger it live on a phone.
         </p>
       </div>
 

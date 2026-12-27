@@ -34,8 +34,9 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     if (!canvas || !container) return;
 
     const render = () => {
-      const rect = container.getBoundingClientRect();
-      const width = Math.max(120, Math.floor(rect.width));
+      // the space inside the padding, so nothing at the right edge is cut off
+      const box = getComputedStyle(container);
+      const width = Math.max(120, Math.floor(container.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight)));
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = width * dpr;
       canvas.height = height * dpr;

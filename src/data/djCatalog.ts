@@ -1,6 +1,7 @@
 import type {
   MixBars,
   MixPersona,
+  LengthMode,
   OrderMode,
   PlaybookTechnique,
   ScratchPattern,
@@ -228,6 +229,14 @@ export const ORDER_MODES: { id: OrderMode; label: string; desc: string }[] = [
   { id: 'harmonic', label: 'Best Blend', desc: 'Orders all songs so neighbours match in key, tempo and energy' },
 ];
 
+export const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Auto', hint: 'DJ picks' },
+  { id: 'quick', label: 'Short', hint: 'early exit' },
+  { id: 'radio', label: 'Medium', hint: '2¾ min' },
+  { id: 'long', label: 'Long', hint: '4 min' },
+  { id: 'full', label: 'Full', hint: 'to outro' },
+];
+
 /** Families of moves the user can allow for the next mix */
 export const MIX_STYLES: { id: string; label: string; moves: TransitionTechnique[] }[] = [
   { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'harmonic_fade', 'filter_blend', 'loop_bridge', 'intro_loop'] },
@@ -366,7 +375,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'DJs push and pull the record on a vocal or kick transient while either keeping the fader open (Baby) or slicing tight rising envelopes (Chirp/Stab).',
     autoBehavior: 'Fires a tempo-locked 2-bar scratch teaser in Turntablist, Open Format and Showcase modes.',
-    semiAutoControl: 'Tap Scratch in the Mix Now bar or drag the thumb-scrub virtual platter live.',
+    semiAutoControl: 'In FX Deck, tap Scratch under Mix now with, or drag the thumb-scrub virtual platter live.',
     bestFor: 'Hip-Hop, Open Format, hype transitions',
   },
   {
@@ -388,7 +397,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Hard spin backward whips the audio into a rising high-pitched swoosh to reset the energy and slam a fresh anthem on beat 1.',
     autoBehavior: 'Triggers automatically on dramatic mood shifts or big BPM resets.',
-    semiAutoControl: 'One-tap Backspin trigger on the player bar or live FX pad.',
+    semiAutoControl: 'In FX Deck, tap Backspin under Mix now with.',
     bestFor: 'Anthem reveals & room resets',
   },
   {
@@ -410,7 +419,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Builds hype with Track A’s riser, then substitutes its expected drop with the punchy drop of Track B on the exact downbeat.',
     autoBehavior: 'Aligns Track A’s build climax directly into Track B’s detected drop point.',
-    semiAutoControl: 'Tap Drop Swap in Mix Now or lock Entry Point to Drop inside a playlist recipe.',
+    semiAutoControl: 'In FX Deck, tap Drop Swap under Mix now with, or lock Entry Point to Drop inside a playlist recipe.',
     bestFor: 'House, Bass House, Electro, Trap',
   },
   {
@@ -421,7 +430,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Stacks two tracks so both drops land on the exact same millisecond, carving competing bass frequencies so it hits clean.',
     autoBehavior: 'Used automatically in Showcase mode when tempos are within 3% and keys match.',
-    semiAutoControl: 'Trigger Double Drop directly from the Mix Now bar or pin it to a track pair.',
+    semiAutoControl: 'In FX Deck, tap Double Drop under Mix now with, or pin it to a pair of songs.',
     bestFor: 'Drum & Bass, Tech House, peak energy',
   },
   {
@@ -432,7 +441,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Stutters 1/4 → 1/8 → 1/16 → 1/32 beat slices while the underlying track continues silently so release lands perfectly on beat.',
     autoBehavior: 'Builds machine-gun momentum over the final 2 bars before high-energy swaps.',
-    semiAutoControl: 'Tap Slip Roll pad or trigger from the Mix Now bar.',
+    semiAutoControl: 'In FX Deck, tap the Slip Roll pad or Slip Roll under Mix now with.',
     bestFor: 'Pop hooks, EDM, Trap & party transitions',
   },
   {
@@ -443,7 +452,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Combines pitch-gliding feedback echoes with a sweeping white-noise rise, cutting dry on beat 1 for maximum impact.',
     autoBehavior: 'Fires automatically in Club & Showcase modes when climbing upward in energy.',
-    semiAutoControl: 'One-tap Spiral FX combo button.',
+    semiAutoControl: 'In FX Deck, tap Spiral FX under Mix now with.',
     bestFor: 'Mainstage builds & energy climbs',
   },
   {
@@ -454,7 +463,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Washes mid/high frequencies into a cavernous reverb while high-pass filtering out the kick, leaving a floating bridge into the next beat.',
     autoBehavior: 'Signature transition in Chill Harmonic and emotional vocal handoffs.',
-    semiAutoControl: 'One-tap Space Drop combo trigger.',
+    semiAutoControl: 'In FX Deck, tap Space Drop under Mix now with.',
     bestFor: 'Vocal tracks, Deep House, genre bridges',
   },
   {
@@ -465,7 +474,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Powers down the platter with a Vinyl Brake while feeding a rhythmic ping-pong dub echo tail across the downbeat.',
     autoBehavior: 'Bridges medium-to-large BPM changes in Open Format & Turntablist styles.',
-    semiAutoControl: 'One-tap Dub Brake combo button or Vinyl Brake FX pad.',
+    semiAutoControl: 'In FX Deck, tap Dub Brake under Mix now with, or the Brake Dip pad.',
     bestFor: 'Hip-Hop, R&B, dramatic style changes',
   },
   {
@@ -476,7 +485,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'The open-format lifeline: echoes the last beat of Track A while Track B starts straight away, so the tempo can change with no pause.',
     autoBehavior: 'First choice when tempos differ by more than 8%, including after half or double time.',
-    semiAutoControl: 'Tap Echo Freeze FX pad or Echo-Out in Mix Now.',
+    semiAutoControl: 'In FX Deck, tap the Echo Freeze pad or Echo-Out under Mix now with.',
     bestFor: '92 BPM Hip-Hop → 128 BPM House jumps',
   },
   {
@@ -487,7 +496,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Same/±1 keys blend smoothly; +2 whole-step lifts feel bright and euphoric (8A → 10A); +7 shifts (8A → 3A) deliver edgy peak gear-changes over drum-only windows.',
     autoBehavior: 'Times the mix so the next song’s drop lands on the bass swap, half way through.',
-    semiAutoControl: 'Switch Playlist Order to Best Blend or Energy Wave.',
+    semiAutoControl: 'Set Order to Best Blend or Energy Wave.',
     bestFor: 'Seamless hour-long sets that actually build emotion',
   },
   {
@@ -497,7 +506,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'Songs are built in blocks of 8 bars (32 beats). DJs start and finish mixes where a new block begins, so changes land where listeners expect them.',
     autoBehavior: 'Finds each song’s beat, bar and 8-bar block, then starts every mix on a block or bar line.',
-    semiAutoControl: 'Mix Now waits for the next 4-bar block before it starts.',
+    semiAutoControl: 'Mix now waits for the next 4-bar block before it starts.',
     bestFor: 'Every transition',
   },
   {
@@ -508,7 +517,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'One knob removes lows from the old song while the new song opens up from a muffled sound, so the two do not crowd each other.',
     autoBehavior: 'Used when keys clash but tempos are close.',
-    semiAutoControl: 'Choose Filter Blend as the next mix type.',
+    semiAutoControl: 'Choose Filter Blend under Next mix.',
     bestFor: 'Key clashes and genre shifts',
   },
   {
@@ -519,7 +528,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     realCraft:
       'The DJ loops one bar, halves the loop again and again while taking out the bass, then releases straight into the next song’s drop with the bass back.',
     autoBehavior: 'Used in Club and Showcase modes after two blends, when tempos and keys match and the next drop is strong enough.',
-    semiAutoControl: 'Tap Loop Build or choose it as the next mix type.',
+    semiAutoControl: 'Choose Loop Build under Next mix.',
     bestFor: 'Peak moments and energy lifts',
   },
   {

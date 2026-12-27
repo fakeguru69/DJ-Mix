@@ -22,7 +22,7 @@ The idea is delay then payoff: take something away, build expectation, give it a
 |---|---|---|
 | Remove bass and kick | Their return marks the drop | Loop Build, Drop Swap |
 | Riser getting louder, drum roll getting faster | Signals that something is coming | Riser and roll now follow the measured beat |
-| Short silence before the drop | Seen in one of their strongest examples; not tested on its own | Half-beat gap in Loop Build and Drop Swap |
+| Short silence before the drop | Seen in one of their strongest examples; not tested on its own | Not used: it was tried in Loop Build and Drop Swap, then removed because it sounded like the music had stopped |
 | Full-strength drop | The drop gave the strongest body response | Automatic mode only builds up if the next drop is strong enough |
 
 Loop Build's loop halving comes from the user's DJ manual; these studies did not test it.
