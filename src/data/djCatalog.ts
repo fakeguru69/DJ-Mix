@@ -230,7 +230,7 @@ export const ORDER_MODES: { id: OrderMode; label: string; desc: string }[] = [
 ];
 
 export const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
-  { id: 'auto', label: 'Auto', hint: 'DJ picks' },
+  { id: 'auto', label: 'Auto', hint: 'short, mix-first' },
   { id: 'quick', label: 'Short', hint: 'early exit' },
   { id: 'radio', label: 'Medium', hint: '2¾ min' },
   { id: 'long', label: 'Long', hint: '4 min' },
