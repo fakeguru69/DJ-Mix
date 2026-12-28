@@ -8,6 +8,7 @@ import type {
   TransitionTechnique,
 } from '../types/dj';
 import { ANALYSIS_VERSION, analyzeAudioBuffer } from './audioAnalyzer';
+import { MixRecorder } from './mixRecorder';
 import { loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
@@ -184,6 +185,7 @@ function transientAt(buffer: AudioBuffer, aroundSec: number): number {
 export class DjAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private recorder: MixRecorder | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private delayNode: DelayNode | null = null;
   private delayFeedback: GainNode | null = null;
@@ -301,6 +303,7 @@ export class DjAudioEngine {
     headroom.connect(compressor);
     compressor.connect(masterGain);
     masterGain.connect(ctx.destination);
+    this.recorder = new MixRecorder(ctx, masterGain);
 
     this.liveFilter = liveFilter;
     this.compressor = compressor;
@@ -731,6 +734,7 @@ export class DjAudioEngine {
     if (this.rafId !== null) return;
     // setInterval keeps firing (more slowly) when the app is in the background
     this.rafId = window.setInterval(() => {
+      this.recorder?.sample();
       this.checkAutoTransition();
       this.emitSnapshot(false);
     }, 60);
@@ -761,6 +765,7 @@ export class DjAudioEngine {
 
   /** Cancels a mix in progress and leaves only the current song */
   private abortTransition(): void {
+    this.recorder?.cancel();
     this.generation++;
     this.preparing = false;
     this.stopLoopSources();
@@ -2016,6 +2021,20 @@ export class DjAudioEngine {
     this.activeTransition = tech;
     this.activeTransitionLabel = TECHNIQUES[tech].label;
     this.setBanner(`${TECHNIQUES[tech].label} → ${toTrack.title}`, (lead + endAfter) * 1000 + 800);
+
+    this.recorder?.start(
+      {
+        from: fromTrack.title,
+        to: toTrack.title,
+        move: TECHNIQUES[tech].label,
+        outSec: Math.round(startPos * 10) / 10,
+        inSec: Math.round(entrySec * 10) / 10,
+        bars,
+        rate: Math.round(syncRate * 1000) / 1000,
+      },
+      this.transitionStartCtx,
+      this.transitionStartCtx + endAfter
+    );
 
     const swapIn = Math.max(0.05, this.transitionStartCtx + endAfter - ctx.currentTime);
     this.transitionDurSec = endAfter;

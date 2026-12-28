@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { getCamelotDistance, planTransition, scorePair, setStage, STAGE_LABELS } from '../audio/transitionEngine';
+import { ANALYSIS_VERSION } from '../audio/audioAnalyzer';
+import { onMixLogged, readMixLog } from '../audio/mixRecorder';
+import { pairKey, planTransition, setStage, shownScore, STAGE_LABELS } from '../audio/transitionEngine';
 import { ORDER_MODES, TECHNIQUES } from '../data/djCatalog';
 import type { Playlist, Track, TransitionPlan, TransitionTechnique } from '../types/dj';
 import { VERDICTS } from './common';
@@ -25,6 +27,8 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
   const [token, setToken] = useState(() => localStorage.getItem('gh-report-token') || '');
   const [tokenSaved, setTokenSaved] = useState(false);
   const list = queue.map((id) => tracks[id]).filter(Boolean);
+  const [mixLog, setMixLog] = useState(readMixLog);
+  useEffect(() => onMixLogged(() => setMixLog(readMixLog())), []);
   const mode = ORDER_MODES.find((m) => m.id === playlist.orderMode)?.label;
 
   // Always planned, so the score is the phone's own result on the real analysis
@@ -35,7 +39,7 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
     if (!next) return null;
     if (i === current) history = recentMoves;
     const plan =
-      i === current && currentPlan
+      i === current && currentPlan?.toTrackId === next.id
         ? currentPlan
         : planTransition(t, next, playlist, history, null, setStage(queue, next.id, playlist.orderMode));
     history = [plan.technique, ...history].slice(0, 3);
@@ -43,27 +47,51 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
   });
 
   const scored = plans.filter((p): p is TransitionPlan => Boolean(p));
-  const effects = scored.filter((p) => p.technique === 'filter_blend' || p.technique === 'loop_tighten').length;
-  const cuts = scored.filter((p) => p.technique === 'phrase_cut' || p.technique === 'drop_swap').length;
-  const blendScores = scored.map((_p, i) => scorePair(list[i], list[i + 1])).filter((s) => s > -100);
+  const effects = scored.filter((p) => p.technique !== 'bass_swap' && p.technique !== 'echo_out' && p.technique !== 'phrase_cut').length;
+  const echoes = scored.filter((p) => p.technique === 'echo_out').length;
+  const cuts = scored.filter((p) => p.technique === 'phrase_cut').length;
+  const blendScores = scored.map((_p, i) => shownScore(list[i], list[i + 1])).filter((s): s is number => s !== null);
   const avg = blendScores.length ? Math.round(blendScores.reduce((s, n) => s + n, 0) / blendScores.length) : 0;
   const stranded = scored.length - blendScores.length;
 
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const summary = `Score ${avg} · ${count(effects, 'effect')} · ${count(echoes, 'echo out')} · ${count(cuts, 'cut')}${stranded ? ` · ${stranded} cannot blend` : ''}`;
+  const scoreText = (a: Track, b: Track) => shownScore(a, b) ?? 'cannot blend';
+  const analysed = list.every((t) => t.analysisVersion === ANALYSIS_VERSION);
+
   const report = () => {
-    const lines = [`Mix plan: ${mode}, ${list.length} songs`, `Score ${avg} · ${effects} effects · ${cuts} cuts`, ''];
+    const lines = [`Mix plan: ${mode}, ${list.length} songs`, summary, ''];
     list.forEach((t, i) => {
       const plan = plans[i];
       const next = list[i + 1];
       lines.push(`${i + 1}. ${t.title}  ${Math.round(t.bpm)} BPM  ${t.musicalKey}`);
       if (plan && next) {
-        const cam = getCamelotDistance(t.musicalKey, next.musicalKey);
+        const cam = pairKey(t, next);
         const delta = (Math.abs(next.bpm - t.bpm) / t.bpm) * 100;
         lines.push(
-          `   ${TECHNIQUES[plan.technique].label}  out ${time(plan.mixOutSec)} in ${time(plan.mixInSec)}  ${plan.bars} bars  Δ${delta.toFixed(1)}%  ${cam.label}  ${Math.round(scorePair(t, next))}  ${plan.check.verdict}`
+          `   ${TECHNIQUES[plan.technique].label}  out ${time(plan.mixOutSec)} in ${time(plan.mixInSec)}  ${plan.bars} bars  Δ${delta.toFixed(1)}%  ${cam.label}  ${scoreText(t, next)}  ${plan.check.verdict}`
         );
         lines.push(`   ${plan.reason}`);
         lines.push(`   ${plan.check.items.map((it) => `${it.label}: ${it.text}`).join(' | ')}`);
       }
+    });
+    // what the app measured in each song, so a plan can be replayed and checked away from the phone
+    lines.push('', `Song measurements (analysis ${ANALYSIS_VERSION}); one digit 0-9 per bar`);
+    const digits = (v?: number[]) => (v ?? []).map((x) => Math.round(Math.min(1, Math.max(0, x)) * 9)).join('');
+    list.forEach((t, i) => {
+      lines.push(
+        `${i + 1}. v${t.analysisVersion ?? '-'} bpm=${t.bpm} key=${t.musicalKey} len=${t.duration.toFixed(2)} grid=${(t.gridOffsetSec ?? 0).toFixed(3)} phrase=${t.phraseBar ?? 0} cue=${t.cueInSec.toFixed(2)} drop=${t.dropSec.toFixed(2)} hasDrop=${t.hasDrop !== false ? 1 : 0} outro=${t.outroStartSec.toFixed(2)} energy=${t.energyScore.toFixed(2)}`
+      );
+      lines.push(`   E ${digits(t.barEnergy)}`, `   B ${digits(t.barBass)}`, `   V ${digits(t.barVocal)}`);
+    });
+    lines.push('', `Mixes actually played (${mixLog.length}); level in dB each second, mix from second start to end, - means not measured`);
+    const levels = (v: (number | null)[]) => v.map((x) => x ?? '-').join(' ');
+    mixLog.forEach((m) => {
+      lines.push(
+        `${m.at} ${m.from} -> ${m.to}: ${m.move}, out ${m.outSec} in ${m.inSec}, ${m.bars} bars, rate ${m.rate}, start ${m.start} end ${m.end}`,
+        `   all  ${levels(m.all)}`,
+        `   bass ${levels(m.bass)}`
+      );
     });
     return lines.join('\n');
   };
@@ -78,11 +106,15 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
     }
   };
 
+  // changes with the songs, their order, the settings, the measurements and the scoring, so a stale report is replaced
+  const reportKey = `plan2-${ANALYSIS_VERSION}-${mode}-${playlist.lengthMode}-${summary}-${list.map((t) => t.id).join()}-${mixLog[mixLog.length - 1]?.at ?? ''}`;
+
   // Send the plan once it is ready. Prefer GitHub (private) when a token is saved.
   useEffect(() => {
-    if (scored.length < 1) return;
+    // wait until every song has been measured by this version of the app
+    if (scored.length < 1 || !analysed) return;
     const text = report();
-    const key = `plan-${avg}-${effects}-${cuts}-${list.length}`;
+    const key = reportKey;
     if (sessionStorage.getItem(key) === 'ok') return;
     let stop = false;
 
@@ -137,7 +169,7 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
       stop = true;
       window.clearInterval(timer);
     };
-  }, [avg, effects, cuts, list.length]);
+  }, [reportKey, analysed]);
 
   const saveToken = () => {
     const clean = token.trim();
@@ -156,7 +188,7 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
       <div className="flex min-h-[44px] w-full items-center justify-between gap-2">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-w-0 flex-1 text-left text-xs font-semibold text-slate-100">
           <span className="block">Mix plan: {mode}, {list.length} songs</span>
-          <span className="block font-mono font-normal text-slate-400">Score {avg} · {effects} effects · {cuts} cuts{stranded ? ` · ${stranded} cannot blend` : ''}{sent ? ` · ${sent}` : ''}</span>
+          <span className="block font-mono font-normal text-slate-400">{summary}{sent ? ` · ${sent}` : ''}</span>
         </button>
         <button type="button" onClick={copy} className="shrink-0 text-xs font-bold text-[#38bdf8]">{copied ? 'Copied' : 'Copy'}</button>
         <button type="button" onClick={() => setOpen(!open)} className="shrink-0 text-xs font-bold text-[#38bdf8]">{open ? 'Hide' : 'Show'}</button>
@@ -182,7 +214,7 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
               const stage = setStage(queue, t.id, playlist.orderMode);
               const from = i ? plans[i - 1]?.mixInSec ?? t.cueInSec : t.cueInSec;
               const to = plan ? plan.mixOutSec : t.duration;
-              const cam = next ? getCamelotDistance(t.musicalKey, next.musicalKey) : null;
+              const cam = next ? pairKey(t, next) : null;
               const delta = next ? (Math.abs(next.bpm - t.bpm) / t.bpm) * 100 : 0;
               return (
                 <li key={t.id}>
@@ -202,7 +234,7 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
                         {' · '}out {time(plan.mixOutSec)} → in {time(plan.mixInSec)}
                         {' · '}{plan.bars} bars
                         {' · '}Δ{delta.toFixed(1)}% {cam?.label}
-                        {' · '}{Math.round(scorePair(t, next))}
+                        {' · '}{scoreText(t, next)}
                         {' · '}<span className={VERDICTS[plan.check.verdict].color}>{VERDICTS[plan.check.verdict].label}</span>
                       </p>
                       <p>{plan.reason}</p>

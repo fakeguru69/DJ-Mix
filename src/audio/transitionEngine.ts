@@ -81,6 +81,25 @@ export function computeBpmRelationship(bpmA: number, bpmB: number): {
   return { deltaPct: directPct, isHalfDouble: false, ratio: directRatio };
 }
 
+/**
+ * How song b's key sits against song a once b is played at a's tempo: the one answer
+ * the planner, the scores and the screen all use.
+ */
+export function pairKey(a: Track, b: Track): ReturnType<typeof getCamelotDistance> {
+  const rel = computeBpmRelationship(a.bpm, b.bpm);
+  const rate = rel.isHalfDouble ? rel.ratio : Math.min(1.08, Math.max(0.92, a.bpm / b.bpm));
+  const heard = (rel.deltaPct <= 8 ? keyAtSpeed(b.musicalKey, rate) : null) ?? b.musicalKey;
+  const cam = getCamelotDistance(a.musicalKey, heard);
+  // say so when the speed change is why the key differs from the one listed for the song
+  return heard === b.musicalKey ? cam : { ...cam, label: `${cam.label} after speed change` };
+}
+
+/** The score as shown: 0 to 100, or null for a pair whose beats cannot be matched */
+export function shownScore(a: Track, b: Track): number | null {
+  const score = scorePair(a, b);
+  return score < 0 ? null : Math.min(100, Math.round(score));
+}
+
 export function makePairKey(fromId: string, toId: string): string {
   return `${fromId}->${toId}`;
 }
@@ -453,15 +472,7 @@ export function planTransition(
   const override =
     playlist.orderMode === 'ordered' ? playlist.transitionOverrides[makePairKey(fromTrack.id, toTrack.id)] : undefined;
   const bpmInfo = computeBpmRelationship(fromTrack.bpm, toTrack.bpm);
-  // The rate the incoming song is actually played at. A nudge under half a semitone
-  // does not change the key; only a pitch that lands on a new semitone does.
-  const matchRate = Math.min(1.08, Math.max(0.92, fromTrack.bpm / toTrack.bpm));
-  const pitched =
-    bpmInfo.deltaPct <= 8
-      ? keyAtSpeed(toTrack.musicalKey, bpmInfo.isHalfDouble ? bpmInfo.ratio : matchRate)
-      : toTrack.musicalKey;
-  const heardKey = pitched ?? toTrack.musicalKey;
-  const cam = getCamelotDistance(fromTrack.musicalKey, heardKey);
+  const cam = pairKey(fromTrack, toTrack);
   const keyOk = cam.isSmooth || cam.signedShift === 2;
   // bpmInfo.deltaPct is how far apart the tempos are (half/double time counts as a match)
   const tempoOk = bpmInfo.deltaPct <= 8;
@@ -735,8 +746,9 @@ export function planTransition(
       if (groove !== undefined) mixInSec = groove;
     }
 
-    // where the next song is once it has taken over
-    const takeover = buildsUnder
+    // where the next song is once it has taken over; a planned handover does that at the end of the mix
+    const planned = Boolean(handover) && !mixOut.applied && !cueIn.applied;
+    const takeover = buildsUnder || planned
       ? mixInSec + bars * barSecOf(toTrack)
       : isBlend
       ? inSecAt(toTrack, mixInSec, bars, bars / 2, introLoop)
@@ -760,10 +772,10 @@ export function planTransition(
       keyLabel: cam.label,
       vocalClashBars: overlaps ? clashingBars(fromTrack, mixOutSec, toTrack, mixInSec, bars, introLoop) : 0,
       vocalHeld: technique === 'bass_swap' || technique === 'filter_blend',
-      outOnPhrase: onPhrase(fromTrack, mixOutSec),
+      outOnPhrase: onPhrase(fromTrack, planned ? mixOutSec + mixSec : mixOutSec),
       // a drop landing on the handover counts, as does the song's own first beat
       inOnPhrase:
-        onPhrase(toTrack, mixInSec) ||
+        onPhrase(toTrack, planned ? takeover : mixInSec) ||
         Math.abs(takeover - toTrack.dropSec) < barSecOf(toTrack) / 4 ||
         Math.abs(mixInSec - toTrack.cueInSec) < barSecOf(toTrack) / 4,
       leaving: barAverage(fromTrack, fromTrack.barEnergy, mixOutSec - 8 * barSecOf(fromTrack), mixOutSec),
@@ -809,6 +821,7 @@ export function planTransition(
       .sort((a, b) => a.score - b.score);
 
   let ranked: ReturnType<typeof best>;
+  let echoWhy = '';
   const userChose = wanted.length > 0;
   if (userChose) {
     // One named move is played as asked. A style is a group, so a move that cannot work is dropped, and the cut remains.
@@ -831,7 +844,14 @@ export function planTransition(
     // a song that opens singing cannot be laid under notes it does not agree with
     const opensSinging = barAverage(toTrack, toTrack.barVocal, plain.mixInSec, plain.mixInSec + (plain.bars / 2) * barSecOf(toTrack)) > SUNG;
     const clash = !cam.isSmooth || Math.abs(12 * Math.log2(bpmInfo.ratio || 1)) > 0.5;
-    if (!tempoLock || kickLeft < 0.15 || bothSing || (opensSinging && clash)) ranked = best(['echo_out']);
+    echoWhy = kickLeft < 0.15
+      ? 'The song leaving has no drums left to mix over'
+      : bothSing
+      ? 'Both songs would be singing at once'
+      : opensSinging && clash
+      ? 'The next song opens with singing and the keys clash'
+      : '';
+    if (!tempoLock || echoWhy) ranked = best(['echo_out']);
     else ranked = best([cam.isSmooth && recentMoves[0] !== 'filter_blend' ? 'filter_blend' : 'bass_swap']);
   }
 
@@ -878,7 +898,7 @@ export function planTransition(
       : technique === 'echo_out'
       ? bpmInfo.deltaPct > 6 || bpmInfo.isHalfDouble
         ? `Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, too far to beatmatch: echo out on the 1.`
-        : 'The two songs cannot be layered here (singing or clashing notes): echo out on the 1.'
+        : `${echoWhy || 'No clean blend here'}: echo out on the 1.`
       : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
     isManualOverride: Boolean(userChose || override || presetBars),
     bpmRatio: bpmInfo.ratio,
@@ -931,12 +951,11 @@ function loopExitSec(track: Track): number | null {
  * would be a cut loses to any pair that blends. Key comes next, because that
  * is what makes a filter or a loop worth doing. Energy is only a tie-break.
  */
-export function scorePair(a: Track, b: Track): number {
+export function scorePair(a: Track, b: Track, cam = pairKey(a, b)): number {
   const rel = computeBpmRelationship(a.bpm, b.bpm);
   const direct = (Math.abs(b.bpm - a.bpm) / Math.max(1, a.bpm)) * 100;
   // A pair that cannot share a beat is not a mix.
   if (rel.isHalfDouble || direct > 6) return -500 - Math.min(direct, 80);
-  const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
   // A legal blend starts high. Closer tempos score higher. An effect pair scores highest,
   // so the order locks those first, but a clean bass swap is still a good mix.
   let score = 88 - direct * 1.2;
@@ -1024,6 +1043,12 @@ function shapeAt(points: [number, number][], x: number): number {
 }
 
 /**
+ * The order is built on the songs' listed keys. Using the keys as they sound after a speed
+ * change was tried and gave a worse set in the mix lab (12 changes passing instead of 14).
+ */
+const orderScore = (a: Track, b: Track) => scorePair(a, b, getCamelotDistance(a.musicalKey, b.musicalKey));
+
+/**
  * Best Blend, Energy Wave and DJ Set: judge the whole running order, not only the next song.
  * Starts with the best song-by-song route, then keeps moving songs while the total improves.
  */
@@ -1062,7 +1087,7 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     const artistA = tracks[a].artist.trim().toLowerCase();
     const artistB = tracks[b].artist.trim().toLowerCase();
     const sameArtist = artistA.length > 0 && artistA === artistB && artistA !== 'local library' ? 25 : 0;
-    return -scorePair(tracks[a], tracks[b]) + sameArtist;
+    return -orderScore(tracks[a], tracks[b]) + sameArtist;
   };
   const link = (a: string, b: string, _i: number) => step(a, b);
   const peakCost = (id: string, i: number) => (mode === 'arc' ? 0 : id === peakSong ? (12 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
@@ -1167,7 +1192,7 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
   }
   // A song nothing else can blend with goes last, so the set does not open on a cut.
   const orphan = (id: string) =>
-    all.every((other) => other === id || scorePair(tracks[id], tracks[other]) < 0);
+    all.every((other) => other === id || orderScore(tracks[id], tracks[other]) < 0);
   const playable = best.filter((id) => !orphan(id));
   const loners = best.filter((id) => orphan(id));
   return [...(playable.length ? playable : best), ...loners];

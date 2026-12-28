@@ -1,4 +1,5 @@
 {
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)reports'",
   "functions": {
     "api/plan.js": { "maxDuration": 10 }
   }

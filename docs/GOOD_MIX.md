@@ -44,3 +44,13 @@ The lab builds 20 test songs from separate drum, bass, chord and voice parts, wi
 - The voice detector was tuned on these synthetic voices. Its 80 to 86% hit rate is not a promise for real records.
 - Keys are given to the lab, so key detection is not tested.
 - A pass means no measured fault. Whether a change is exciting still needs an ear.
+
+## What the app's report holds
+
+The mix plan report (Playlists tab, then Copy, or sent to GitHub when a token is saved) has three parts:
+
+1. The plan: order, moves, cue points and scores. These are estimates made before anything is heard.
+2. Song measurements: bar by bar energy, bass and singing, so a plan can be replayed away from the phone.
+3. Mixes actually played: the level of the whole mix and of the bass for each second around every change. This shows gaps and jumps in the real music. It does not show whether two singers overlapped.
+
+The last 40 changes are kept on the phone. Nothing records the sound itself.
