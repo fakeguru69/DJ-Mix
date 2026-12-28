@@ -94,13 +94,12 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
       const repo = 'DJ-Mix';
       const path = 'reports/latest-plan.txt';
       const api = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
-      const headers = {
+      const headers: Record<string, string> = {
         Authorization: `Bearer ${tok}`,
         Accept: 'application/vnd.github+json',
         'Content-Type': 'application/json',
       };
       try {
-        // Get current sha if the file exists
         let sha: string | undefined;
         const existing = await fetch(api, { headers });
         if (existing.ok) {
@@ -118,8 +117,12 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
           setSent('Sent to GitHub');
           return true;
         }
-      } catch {
-        /* fall through */
+        const errText = await put.text();
+        setSent(`Failed ${put.status}`);
+        console.warn('GitHub write failed', put.status, errText);
+      } catch (e) {
+        setSent('Network error');
+        console.warn('GitHub write error', e);
       }
       return false;
     };
