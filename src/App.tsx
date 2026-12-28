@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, NotebookText, Pause, Play, Sliders } from 'lucide-react';
 import { deleteAudioBlob, loadPersistedState, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { DjAudioEngine } from './audio/djAudioEngine';
-import { buildOrderedQueue, makePairKey, planTransition, setStage } from './audio/transitionEngine';
+import { buildOrderedQueue, makePairKey, planTransition, scorePair, setStage } from './audio/transitionEngine';
 import { MixNotesView } from './components/MixNotesView';
 import { MixSettingsBar } from './components/MixSettingsBar';
 import { PerformancePanel } from './components/PerformancePanel';
@@ -37,11 +37,16 @@ function nextDifferent(queue: string[], map: Record<string, Track>, current: Tra
   if (queue.length <= 1) return null;
   const idx = queue.indexOf(current.id);
   const start = idx < 0 ? 0 : idx + 1;
-  for (let step = 0; step < queue.length; step++) {
-    const candidate = map[queue[(start + step) % queue.length]];
-    if (candidate && !sameRecording(candidate, current)) return candidate;
-  }
-  return null;
+  const positional = map[queue[(start) % queue.length]];
+  const others = queue
+    .map((id) => map[id])
+    .filter((t): t is Track => Boolean(t) && !sameRecording(t, current));
+  if (!others.length) return null;
+  // Follow the set order when that join can blend. Otherwise take the closest tempo left,
+  // so a song nothing else matches does not wrap into something 40 BPM away.
+  const positionalOk = positional && !sameRecording(positional, current) && scorePair(current, positional) >= 0;
+  if (positionalOk) return positional;
+  return others.slice().sort((a, b) => scorePair(current, b) - scorePair(current, a))[0];
 }
 
 const INITIAL_SNAPSHOT: EngineSnapshot = {
@@ -156,8 +161,7 @@ export default function App() {
     buildOrderedQueue(
       activePlaylist.trackIds,
       Object.fromEntries(tracks.map((t) => [t.id, t])),
-      activePlaylist.orderMode,
-      currentTrackId ?? undefined
+      activePlaylist.orderMode
     )
   );
 
@@ -176,10 +180,7 @@ export default function App() {
     const nextQ = buildOrderedQueue(
       activePlaylist.trackIds,
       map,
-      activePlaylist.orderMode,
-      currentTrackId && activePlaylist.trackIds.includes(currentTrackId)
-        ? currentTrackId
-        : undefined
+      activePlaylist.orderMode
     );
     setQueue(nextQ);
     queueRef.current = nextQ;

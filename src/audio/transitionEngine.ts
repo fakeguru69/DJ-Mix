@@ -1055,5 +1055,10 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     }
     if (!improved) break;
   }
-  return best;
+  // A song nothing else can blend with goes last, so the set does not open on a cut.
+  const orphan = (id: string) =>
+    all.every((other) => other === id || scorePair(tracks[id], tracks[other]) < 0);
+  const playable = best.filter((id) => !orphan(id));
+  const loners = best.filter((id) => orphan(id));
+  return [...(playable.length ? playable : best), ...loners];
 }
