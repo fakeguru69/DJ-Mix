@@ -86,12 +86,20 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
     let stop = false;
     const send = () => {
       if (stop || sessionStorage.getItem(key) === 'ok') return;
-      fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text })
-        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        .then((d) => {
-          if (d?.url) {
+      // Direct post to a public paste that allows browser CORS. No server needed.
+      fetch('https://dpaste.com/api/v2/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'content=' + encodeURIComponent(text) + '&title=DJ%20Mix%20Plan',
+      })
+        .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+        .then((url) => {
+          const clean = (url || '').trim();
+          if (clean.startsWith('http')) {
             sessionStorage.setItem(key, 'ok');
             setSent('Sent');
+            // Keep the URL so it can be shown or copied
+            sessionStorage.setItem('last-plan-url', clean);
           } else setSent('Retrying');
         })
         .catch(() => setSent('Retrying'));
