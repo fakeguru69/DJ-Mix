@@ -365,7 +365,16 @@ export class DjAudioEngine {
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
-    crossover.connect(bass);
+    // The sub is summed to mono. Club systems add the two channels there, and two stereo kicks cancel.
+    const bassMono = ctx.createGain();
+    bassMono.channelCount = 1;
+    bassMono.channelCountMode = 'explicit';
+    bassMono.channelInterpretation = 'speakers';
+    const bassMerge = ctx.createChannelMerger(2);
+    crossover.connect(bassMono);
+    bassMono.connect(bassMerge, 0, 0);
+    bassMono.connect(bassMerge, 0, 1);
+    bassMerge.connect(bass);
 
     const delaySend = ctx.createGain();
     delaySend.gain.value = 0;
@@ -1612,9 +1621,9 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(under, rise);
       inDeck.nodes.gain.gain.setValueAtTime(under, hold);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, full);
-      const outEnd = Math.min(hitCtx, Math.max(swap + beatSec, swap + barSec * 4));
+      const outEnd = Math.min(hitCtx, swap + barSec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, Math.max(now + 0.02, swap));
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.max(swap + beatSec, outEnd));
+      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.0001, Math.max(swap + beatSec, outEnd));
     };
     /** Starts the new song silently, speed-matched, under the old one */
     const startUnder = () => {
@@ -1875,7 +1884,7 @@ export class DjAudioEngine {
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
-      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap + beatSec * 0.25);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
       kickBack(inDeck, swap);
     } else if (tech === 'filter_blend') {
       startUnder();
@@ -1902,7 +1911,7 @@ export class DjAudioEngine {
       outDeck.nodes.mid.gain.linearRampToValueAtTime(-16, swap + beatSec);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
-      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap + beatSec * 0.25);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
       outDeck.nodes.bass.gain.setValueAtTime(1, swap - beatSec);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);

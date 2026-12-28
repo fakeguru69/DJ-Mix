@@ -868,7 +868,9 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     const artistA = tracks[a].artist.trim().toLowerCase();
     const artistB = tracks[b].artist.trim().toLowerCase();
     const sameArtist = artistA.length > 0 && artistA === artistB && artistA !== 'local library' ? 25 : 0;
-    return -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, -rise) + clash + crash + sameArtist;
+    const bpmStep = Math.abs(danceBpm(tracks[b].bpm) - danceBpm(tracks[a].bpm));
+    const tempoJump = bpmStep > 5 ? (bpmStep - 5) * 4 : 0;
+    return -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, -rise) + clash + crash + sameArtist + tempoJump;
   };
   // in a DJ set the dance tempo creeps up until the peak has passed.
   // Half-time and double-time are the same groove, not a jump of 80 BPM.
@@ -879,7 +881,11 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     const drop = ((from - to) / from) * 100;
     return drop > 0 ? 3.5 * Math.min(8, drop) : 0;
   };
-  const link = (a: string, b: string, i: number) => step(a, b) + tempoTrend(a, b, i);
+  const link = (a: string, b: string, i: number) => {
+    const rise = i / (n - 1) < 0.65 && i / (n - 1) > 0.2;
+    const up = getCamelotDistance(tracks[a].musicalKey, tracks[b].musicalKey).signedShift === 1;
+    return step(a, b) + tempoTrend(a, b, i) - (rise && up ? 12 : 0);
+  };
   const peakCost = (id: string, i: number) => (id === peakSong ? (70 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
   const liftCost = (path: string[]) => {
     let count = 0;
@@ -892,8 +898,19 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     }
     return (count === 0 ? 10 : 0) + Math.max(0, count - 1) * 28 + (count - near) * 16 - (near > 0 ? 22 : 0);
   };
+  const fatigue = (path: string[]) => {
+    let run = 0;
+    let pen = 0;
+    for (const id of path) {
+      run = (level.get(id) ?? 0) >= 0.8 ? run + 1 : 0;
+      if (run > 3) pen += 18;
+    }
+    return pen;
+  };
   const cost = (path: string[]) =>
-    path.reduce((sum, id, i) => sum + place(id, i) + peakCost(id, i) + (i ? link(path[i - 1], id, i) : 0), 0) + liftCost(path);
+    path.reduce((sum, id, i) => sum + place(id, i) + peakCost(id, i) + (i ? link(path[i - 1], id, i) : 0), 0) +
+    liftCost(path) +
+    fatigue(path);
 
   const greedy = (start: string) => {
     const path = [start];

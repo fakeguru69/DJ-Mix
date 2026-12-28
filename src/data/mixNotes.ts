@@ -51,7 +51,8 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
         title: 'One bass, one voice',
         when: 'The overlap itself',
         works: [
-          'One kick and one bass. The new low end stays out until a phrase 1, then the old low end is gone inside one beat. That swap is the mix.',
+          'One kick and one bass. Across the swap the two low ends add up to one, not two, and the low end is summed to the middle so the kicks cannot cancel.',
+          'Once the new song is up, the old one is gone inside a bar. It does not sit beside the new vocal for a phrase.',
           'One vocal or lead. Two bars of both singing is a failed mix. One bar can pass.',
           'Keys that can share a bar: the same key, the relative major or minor, or one step on the Camelot wheel. A long blend of clashing keys is just noise.',
         ],

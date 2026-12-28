@@ -69,3 +69,16 @@ Stem separation (Demucs, rekordbox STEMS, djay Neural Mix) is the only method in
 - Essentia rhythm extractors and librosa beat tracking, named in the spec as the analysis tools. Not linked into this app.
 - EBU R 128, named as a measurement reference. This player does not master to broadcast loudness.
 
+## The algorithmic manual, and what was left out
+
+A later manual states the same craft as formulas: Camelot scores, a bass swap where the two low ends add up to one, an equal-power fade, a tempo step of about 5 BPM, and no long run of peak records. Those are in the player. The decision table in that manual was not taken as written, because it assumes club records with long instrumental intros and a way to hear a vocal.
+
+| Its instruction | Why it was not applied |
+|---|---|
+| Blend for 64 beats whenever the keys agree | On a sung record that is two hooks at once. The blend stays a bass swap, and the old song leaves within a bar of the new one taking over |
+| Echo out when the keys clash or the tempo gap is over 10 BPM | An echo of a sung line repeats the lyric. The mix cuts on the 1 |
+| Only mix out of an outro or a breakdown, on a 32-beat line | These are radio edits. Waiting for the outro plays the whole song, which this player is not for. The exit is still a phrase, while the kick is there |
+| Hard-cut into a detected drop | The loudest section of these songs is the chorus, and the detector has called that a drop before |
+| Normalise every file to −8 LUFS | Needs a fresh analysis of the library. Tracks are already gain-trimmed. The master bus is already held back so two songs cannot slam the output |
+
+
