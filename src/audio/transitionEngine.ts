@@ -300,20 +300,27 @@ function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBl
 
   let best = start;
   let bestScore = -Infinity;
+  let foundClear = false;
   for (const t of candidates) {
     const bass = barAverage(track, track.barBass, t, t + 4 * bar);
     const vocal = barAverage(track, track.barVocal, t, t + 4 * bar);
     const energy = barAverage(track, track.barEnergy, t, t + 4 * bar);
+    // Prefer a clear groove: kick present, vocal clearly absent or very low.
+    // Any vocal activity on the entry is heavily penalised so we do not start on a singer.
+    const vocalClear = vocal < 0.22;
     const score =
-      (bass >= 0.4 ? 3 : bass < 0.25 ? -2 : 0) + // the kick must already be going
-      (vocal < 0.25 ? 3.5 : vocal > 0.45 ? -2.5 : 0) + // drums or hats, not a singer
-      (energy >= 0.4 ? 1.2 : energy < 0.3 ? -1.5 : 0) + // not a silent or spoken intro
-      -((t - start) / phrase) * 0.4; // earlier is better, all else equal
+      (bass >= 0.42 ? 4 : bass < 0.28 ? -3 : 0) +
+      (vocalClear ? 5 : vocal > 0.35 ? -6 : -2.5) +
+      (energy >= 0.38 ? 1.5 : energy < 0.28 ? -2 : 0) +
+      -((t - start) / phrase) * 0.25;
     if (score > bestScore) {
       bestScore = score;
       best = t;
+      if (vocalClear && bass >= 0.38) foundClear = true;
     }
   }
+  // If no clear low-vocal groove exists in the opening third, still take the best,
+  // but the engine will hold the incoming vocal fully until the handoff.
   return best;
 }
 

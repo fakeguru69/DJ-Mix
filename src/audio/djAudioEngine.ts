@@ -1938,16 +1938,22 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(under, now + barSec);
       inDeck.nodes.gain.gain.setValueAtTime(under, lastBar);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hand);
-      inDeck.nodes.vocal.gain.setValueAtTime(0.15, now);
-      inDeck.nodes.vocal.gain.setValueAtTime(0.15, lastBar);
+      // Hold the incoming vocal almost completely until the last bar.
+      // Hats and high percussion still come through the high shelf so the new groove is audible.
+      inDeck.nodes.vocal.gain.setValueAtTime(0.04, now);
+      inDeck.nodes.vocal.gain.setValueAtTime(0.04, lastBar);
       inDeck.nodes.vocal.gain.linearRampToValueAtTime(1, hand);
       inDeck.nodes.body.frequency.cancelScheduledValues(now);
-      inDeck.nodes.body.frequency.setValueAtTime(520, now);
-      inDeck.nodes.body.frequency.setValueAtTime(520, lastBar);
+      inDeck.nodes.body.frequency.setValueAtTime(680, now);
+      inDeck.nodes.body.frequency.setValueAtTime(680, lastBar);
       inDeck.nodes.body.frequency.exponentialRampToValueAtTime(BASS_HZ, hand);
-      inDeck.nodes.mid.gain.setValueAtTime(-12, now);
-      inDeck.nodes.mid.gain.setValueAtTime(-12, lastBar);
+      inDeck.nodes.mid.gain.setValueAtTime(-18, now);
+      inDeck.nodes.mid.gain.setValueAtTime(-18, lastBar);
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, hand);
+      // Bring a little high-end air so the incoming hats are heard from the start of the blend.
+      inDeck.nodes.high.gain.setValueAtTime(3, now);
+      inDeck.nodes.high.gain.setValueAtTime(3, lastBar);
+      inDeck.nodes.high.gain.linearRampToValueAtTime(0, hand);
       inDeck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
       inDeck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
