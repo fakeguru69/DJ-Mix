@@ -57,6 +57,7 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
   transitionProgress: 0,
   countdownSec: null,
   countdownBars: null,
+  fireAtSec: null,
   activeDeck: 'A',
   crossfader: -1,
   filterValue: 0,

@@ -46,6 +46,7 @@ interface ActiveDeckState {
   buffer: AudioBuffer | null;
   track: Track | null;
   startedAtCtx: number;
+  startOffset: number;
   /** File position this song was heard from. A seek does not move it, so +10s cannot push the mix later. */
   heardFromSec: number;
   playbackRate: number;
