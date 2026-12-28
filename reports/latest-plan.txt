@@ -161,7 +161,7 @@ Song measurements (analysis 7); one digit 0-9 per bar
    B 4434659989989998997988544445665554544444434676666665566666676786665777757769998644444433565655555556565554433443344422224656565656556656654350
    V 7797678878969987888987456653445543435424424867877978635668454954677642466647675699999645888796888888789786675767687756358977968878969999977699
 
-Mixes actually played (8); level in dB each second, mix from second start to end, - means not measured
+Mixes actually played (9); level in dB each second, mix from second start to end, - means not measured
 2026-12-28T12:04:30.544Z Madonna - Vogue (1990) -> C+C Music Factory - Gonna Make You Sweat (1991): Bass Swap Blend, out 75.1 in 2.2, 8 bars, rate 1.012, start 8 end 26
    all  -14 -13 -14 -14 -14 -14 -14 -14 -15 -14 -14 -14 -14 -14 -14 -14 -13 -13 -14 -15 -15 -15 -16 -14 -14 -13 -16 -14 -15 -14 - - - -
    bass -14 -13 -14 -14 -14 -13 -14 -14 -14 -14 -14 -13 -14 -14 -14 -13 -13 -14 -15 -15 -15 -15 -16 -15 -14 -13 -16 -13 -15 -14 - - - -
@@ -186,3 +186,6 @@ Mixes actually played (8); level in dB each second, mix from second start to end
 2026-12-28T12:07:48.048Z Tag Team - Whoomp! There It Is (1993) -> MC Hammer - U Can't Touch This (1990): Bass Swap Blend, out 136.9 in 52.2, 4 bars, rate 0.97, start 8 end 16
    all  -16 -15 -16 -15 -14 -14 -17 -14 -15 -17 -15 -14 -15 -17 -15 -14 -15 -15 -15 - - - - - -
    bass -18 -18 -18 -15 -15 -16 -19 -14 -15 -18 -16 -14 -16 -18 -16 -14 -16 -15 -14 - - - - - -
+2026-12-28T12:08:06.058Z MC Hammer - U Can't Touch This (1990) -> The Immortals - Mortal Kombat (1995): Filter Blend, out 109.8 in 47.1, 4 bars, rate 0.996, start 8 end 16
+   all  -15 -13 -13 -14 -15 -15 -17 -19 -17 -16 -16 -18 -15 -17 -22 -14 -13 -13 -13 - - - - - -
+   bass -16 -13 -12 -14 -15 -15 -18 -20 -18 -17 -17 -19 -16 -18 -32 -15 -14 -14 -14 - - - - - -
