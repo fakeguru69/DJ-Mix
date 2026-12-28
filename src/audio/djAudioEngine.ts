@@ -1877,32 +1877,26 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, now + rawDur / 2);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.min(hitCtx, now + rawDur / 2 + barSec * 2));
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
-    } else if (tech === 'bass_swap') {
+    } else if (tech === 'bass_swap' || tech === 'filter_blend') {
+      // One phrase of the new kick under the old vocal. The old kick is gone, so the
+      // low end never doubles. The new vocal stays filtered out until the 1, then the
+      // old song is already gone. Two hooks never share the bar.
       startUnder();
-      const swapBars = Math.max(1, Math.min(Math.floor(rawDur / barSec) - 1 || 1, Math.round((rawDur * 0.5) / barSec)));
-      const swap = Math.min(hitCtx - beatSec, now + swapBars * barSec);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
-      cutKick(inDeck, now, now + 0.05);
-      takeOver(swap);
-      outDeck.nodes.bass.gain.setValueAtTime(1, swap - beatSec);
-      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
-      cutKick(outDeck, swap - beatSec, swap);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
-      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
-      kickBack(inDeck, swap);
-    } else if (tech === 'filter_blend') {
-      startUnder();
-      const half = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
-      sweep(inDeck, 'lowpass', 400, 18000, now, half);
-      sweep(outDeck, 'highpass', 80, 700, half, hitCtx);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, half - beatSec);
-      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, half);
-      kickBack(inDeck, half);
-      outDeck.nodes.bass.gain.setValueAtTime(1, half - beatSec);
-      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, half);
-      cutKick(outDeck, half - beatSec, half);
-      takeOver(half);
+      const hand = hitCtx;
+      inDeck.nodes.gain.gain.cancelScheduledValues(now);
+      inDeck.nodes.gain.gain.setValueAtTime(inLevel, now);
+      inDeck.nodes.bass.gain.setValueAtTime(1, now);
+      inDeck.nodes.filter.type = 'lowpass';
+      inDeck.nodes.filter.Q.setValueAtTime(0.7, now);
+      inDeck.nodes.filter.frequency.setValueAtTime(160, now);
+      outDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      outDeck.nodes.body.frequency.setValueAtTime(400, now);
+      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 90, 900, now, hand);
+      const open = Math.max(now + beatSec, hand - beatSec);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, open);
+      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.0001, hand);
+      inDeck.nodes.filter.frequency.setValueAtTime(160, hand - 0.03);
+      inDeck.nodes.filter.frequency.exponentialRampToValueAtTime(16000, hand + beatSec * 0.3);
     } else if (tech === 'harmonic_fade') {
       // Same key: the old melody leads until the phrase, then the new one. Bass swaps on that 1.
       startUnder();

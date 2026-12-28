@@ -538,7 +538,10 @@ export function planTransition(
       override?.bars ??
       (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, cam.isSmooth, playlist.lengthMode, stage) : TECHNIQUES[technique].defaultBars);
 
-    // Never plan a mix longer than the songs can hold
+    // A blend is one phrase. Longer than that and two records are just playing together.
+    if (!presetBars && !override?.bars && !listBars && (technique === 'bass_swap' || technique === 'filter_blend') && bars > 4) {
+      bars = 4;
+    }
     while (bars > 1 && (bars * barSecOf(fromTrack) > fromTrack.duration * 0.35 || bars * barSecOf(toTrack) > toTrack.duration * 0.4)) {
       bars = (bars / 2) as MixBars;
     }
@@ -689,7 +692,7 @@ export function planTransition(
     // Auto blends when the tempos lock. The effect is chosen only when that pair can carry it.
     // Same key: a filter. A drum bar into a real drop: a loop. Otherwise a plain bass swap.
     // A cut is what remains when nothing in the playlist can sit next to this song.
-    const canBlend = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 6;
+    const canBlend = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 5;
     const drumBars = (track: Track, sec: number) => {
       if (!track.barBass?.length || !track.barVocal?.length) return false;
       const bar = barSecOf(track);
@@ -757,7 +760,7 @@ export function planTransition(
       : technique === 'bass_swap'
       ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. Bass swap from the first phrase, ${bars} bars.`
       : technique === 'phrase_cut'
-      ? bpmInfo.deltaPct > 6 || bpmInfo.isHalfDouble
+      ? bpmInfo.deltaPct > 5 || bpmInfo.isHalfDouble
         ? `Cut on the 1. Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so they are not laid together.`
         : 'Cut on the 1. The outgoing kick has already gone, so there is nothing to swap.'
       : technique === 'filter_blend'
@@ -821,7 +824,7 @@ function loopExitSec(track: Track): number | null {
 export function scorePair(a: Track, b: Track): number {
   const rel = computeBpmRelationship(a.bpm, b.bpm);
   const direct = (Math.abs(b.bpm - a.bpm) / Math.max(1, a.bpm)) * 100;
-  if (rel.isHalfDouble || direct > 6) return -500 - Math.min(direct, 80);
+  if (rel.isHalfDouble || direct > 5) return -500 - Math.min(direct, 80);
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
   let score = 120 - direct * 4;
   if (cam.steps === 0) score += 100;
@@ -839,7 +842,17 @@ export function buildOrderedQueue(
   mode: OrderMode,
   pinFirstTrackId?: string
 ): string[] {
-  const valid = trackIds.filter((id) => Boolean(tracksMap[id]));
+  const valid: string[] = [];
+  const seen = new Set<string>();
+  for (const id of trackIds) {
+    const track = tracksMap[id];
+    if (!track) continue;
+    const title = track.title.trim().toLowerCase();
+    if (seen.has(id) || seen.has(title)) continue;
+    seen.add(id);
+    seen.add(title);
+    valid.push(id);
+  }
   if (valid.length <= 1) return valid;
 
   const pinned = pinFirstTrackId && valid.includes(pinFirstTrackId) ? pinFirstTrackId : null;

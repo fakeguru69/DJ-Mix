@@ -104,7 +104,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'The order is chosen by which pairs can be mixed well. Tempos have to lock, within 6%, or the songs are not put together. Same key or the relative key is preferred: that pair gets a filter, and only when the tempos are within 5% so the sweep stays in tune. A loop is used only when this song has a real drum phrase inside the first minute and the next song has a real drop, with the tempos within 4%. Anything else is a plain bass swap. A cut is only when no song in the playlist can follow this one.',
+    lead: 'A mix is one phrase. The new kick replaces the old kick, and the new vocal stays out until the 1, when the old song is already gone. Two hooks never play together. Tempos have to be within 5% or it is a cut on the 1, not a blend. A filter only thins the outgoing song, and only when the keys are the same. The same recording is not queued twice.',
     notes: [
       {
         id: 'bass_swap',
