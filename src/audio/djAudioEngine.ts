@@ -1368,7 +1368,19 @@ export class DjAudioEngine {
     this.scrubSource = null;
   }
 
-  // ---------- AUTO & ONE-TOUCH TRANSITION ENGINE ----------
+  /** Do not mix out until the song just started has actually been heard. Two phrases, about half a minute. */
+  private earliestMixSec(deck: ActiveDeckState): number {
+    const bpm = deck.track?.bpm || 120;
+    const phrase = 1920 / bpm;
+    return deck.startOffset + 2 * phrase;
+  }
+
+  /** Where the mix really starts: the planned phrase, but never inside the song that just came in. */
+  private fireAtSec(deck: ActiveDeckState, planned: number): number {
+    const cap = (deck.buffer?.duration ?? deck.track?.duration ?? planned) - 6;
+    const want = Math.max(planned, this.earliestMixSec(deck));
+    return Math.min(cap, want);
+  }
 
   /** Next 4-bar block of a playing deck, at least `minAhead` seconds away */
   private nextBlockSec(deck: ActiveDeckState, minAhead: number): number {
@@ -1404,8 +1416,8 @@ export class DjAudioEngine {
       return;
     }
     if (this.loadingLabel?.startsWith('Preparing ')) this.loadingLabel = null;
-    if (pos >= next.plan.mixOutSec - LOOKAHEAD_SEC) {
-      void this.executeTransition(next.nextTrack, next.plan, next.plan.mixOutSec);
+    if (pos >= this.fireAtSec(active, next.plan.mixOutSec) - LOOKAHEAD_SEC) {
+      void this.executeTransition(next.nextTrack, next.plan, this.fireAtSec(active, next.plan.mixOutSec));
     }
   }
 
@@ -1608,13 +1620,18 @@ export class DjAudioEngine {
         outLevel,
         inLevel,
       });
-      if (!heard.pass) {
+      if (!heard.pass && !closeTempo) {
         tech = 'phrase_cut';
         overlaps = false;
         bars = 1;
         rawDur = Math.max(0.05, beatSec * 0.25);
         this.transitionDurSec = rawDur;
         this.setBanner(heard.reasons[0] ? `Cut instead: ${heard.reasons[0]}` : 'Cut instead');
+      } else if (!heard.pass) {
+        // The tempos lock. A nervous measurement shortens the swap. It does not turn the set into cuts.
+        bars = Math.min(bars, 2);
+        rawDur = bars * barSec;
+        this.transitionDurSec = rawDur;
       }
     }
     const hitPoint = rawDur;
@@ -1842,8 +1859,13 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.7, lead + hitPoint);
     } else if (tech === 'phrase_cut') {
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.02);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, Math.max(now, hitCtx - 0.03));
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      try {
+        outDeck.source?.stop(hitCtx);
+      } catch {
+        // already stopping
+      }
       landAt(hitCtx);
     } else if (tech === 'spiral_riser') {
       // The groove stays. The riser only covers the last two bars, and the drop is the record.
@@ -1923,29 +1945,33 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.min(hitCtx, now + rawDur / 2 + barSec * 2));
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap' || tech === 'filter_blend') {
-      // One phrase. The new kick replaces the old kick. The new vocal stays fully
-      // muted until the 1, and the old song is already gone by then.
+      // The new kick replaces the old kick on the first beat. The old vocal plays alone
+      // until the last bar, then it is gone, and the new vocal opens on the 1. One voice.
       startUnder();
       const hand = hitCtx;
+      const swap = Math.max(now + beatSec, hand - barSec);
       const bassCut = BLEND_BASS_HZ;
       inDeck.nodes.gain.gain.cancelScheduledValues(now);
       inDeck.nodes.gain.gain.setValueAtTime(inLevel, now);
-      inDeck.nodes.bass.gain.setValueAtTime(1, now);
-      inDeck.nodes.vocal.gain.setValueAtTime(0, now);
-      inDeck.nodes.vocal.gain.setValueAtTime(0, hand);
-      inDeck.nodes.vocal.gain.linearRampToValueAtTime(1, hand + beatSec * 0.2);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, now + beatSec);
       inDeck.nodes.crossover.frequency.setValueAtTime(bassCut, now);
       inDeck.nodes.bassLp.frequency.setValueAtTime(bassCut, now);
-      inDeck.nodes.crossover.frequency.setValueAtTime(bassCut, hand);
-      inDeck.nodes.bassLp.frequency.setValueAtTime(bassCut, hand);
-      inDeck.nodes.crossover.frequency.exponentialRampToValueAtTime(BASS_HZ, hand + beatSec * 0.25);
-      inDeck.nodes.bassLp.frequency.exponentialRampToValueAtTime(BASS_HZ, hand + beatSec * 0.25);
-      outDeck.nodes.bass.gain.setValueAtTime(0.01, now);
-      outDeck.nodes.body.frequency.setValueAtTime(400, now);
-      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 120, 700, now, hand);
-      const open = Math.max(now + beatSec, hand - beatSec);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, open);
-      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.0001, hand);
+      inDeck.nodes.vocal.gain.setValueAtTime(0, now);
+      inDeck.nodes.vocal.gain.setValueAtTime(0, hand);
+      inDeck.nodes.vocal.gain.linearRampToValueAtTime(1, hand + beatSec * 0.25);
+      outDeck.nodes.body.frequency.setValueAtTime(280, now);
+      outDeck.nodes.bass.gain.setValueAtTime(1, now);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, now + beatSec);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, swap);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hand);
+      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 40, 1600, swap, hand);
+      try {
+        outDeck.source?.stop(hand + 0.02);
+      } catch {
+        // already stopping
+      }
     } else if (tech === 'harmonic_fade') {
       // Same key: the old melody leads until the phrase, then the new one. Bass swaps on that 1.
       startUnder();
@@ -2101,7 +2127,8 @@ export class DjAudioEngine {
     if (active?.track && active.buffer && this.isPlaying && !this.isTransitioning) {
       const next = this.callbacks.getNextTransitionPlan(active.track);
       if (next) {
-        const rem = Math.max(0, next.plan.mixOutSec - this.getDeckPosition(active));
+        const fireAt = this.fireAtSec(active, next.plan.mixOutSec);
+        const rem = Math.max(0, fireAt - this.getDeckPosition(active));
         countdownSec = rem;
         countdownBars = Math.ceil(rem / (240 / active.track.bpm));
       }

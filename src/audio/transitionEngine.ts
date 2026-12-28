@@ -189,20 +189,22 @@ function chooseMixOut(
   next?: { track: Track; inSec: number; bars: number },
   stage?: SetStage
 ): number {
+  void stage;
   const bar = barSecOf(track);
   const phrase = 8 * bar;
+  const entry = firstPhrase(track);
   // Leave while the record still has a kick. The last fifth is the outro.
   const musicalEnd =
     track.outroStartSec > track.duration * 0.55
       ? Math.min(track.outroStartSec, track.duration * 0.78)
       : track.duration * 0.78;
-  const latest = Math.max(track.cueInSec + phrase, Math.min(track.duration - mixSec - 0.3, musicalEnd));
-  // A short listen leaves after a couple of phrases. It does not wait out a warm-up.
+  const latest = Math.max(entry + phrase, Math.min(track.duration - mixSec - 0.3, musicalEnd));
+  // Heard for two phrases at least. A song that starts and leaves inside one phrase is a cameo.
   const stayPhrases = 2;
-  let earliest = Math.min(latest, Math.max(track.cueInSec + phrase, track.cueInSec + stayPhrases * phrase));
-  if (earliest > latest - bar) earliest = Math.max(track.cueInSec + phrase, latest - phrase);
-  // a set number of seconds after the cue-in, never past the given share of the song
-  const after = (seconds: number, share: number) => Math.max(earliest, Math.min(track.duration * share, track.cueInSec + seconds));
+  let earliest = Math.min(latest, Math.max(entry + phrase, entry + stayPhrases * phrase));
+  if (earliest > latest - bar) earliest = Math.max(entry + phrase, latest - phrase);
+  // a set number of seconds after the entry, never past the given share of the song
+  const after = (seconds: number, share: number) => Math.max(earliest, Math.min(track.duration * share, entry + seconds));
   // About four phrases, near a minute. Long enough to know the song, short enough that the mix is the point.
   const autoPhrases = 4;
   const target =
@@ -213,7 +215,7 @@ function chooseMixOut(
       : lengthMode === 'long'
       ? after(240, 0.9) // about four minutes
       : lengthMode === 'auto'
-      ? Math.max(earliest, Math.min(track.duration * (stage === 'peak' ? 0.5 : 0.62), track.cueInSec + autoPhrases * phrase))
+      ? Math.max(earliest, Math.min(track.duration * 0.55, entry + autoPhrases * phrase))
       : Math.min(latest, Math.max(track.outroStartSec, track.duration - mixSec - 8 * bar));
 
   const candidates = phraseBoundaries(track).filter((t) => t >= earliest - 0.05 && t <= latest + 0.05);

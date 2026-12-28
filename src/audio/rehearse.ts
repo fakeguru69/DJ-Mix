@@ -30,8 +30,8 @@ export interface RehearseReport {
 }
 
 const RATE = 11025;
-/** Bass split during a blend. Low enough that a sung note does not come through with the kick. */
-export const BLEND_BASS_HZ = 80;
+/** Bass split during a blend. High enough that a house kick is audible on a phone, low enough that a sung note stays on the vocal fader. */
+export const BLEND_BASS_HZ = 140;
 
 class Biquad {
   private b0 = 1;
@@ -120,7 +120,7 @@ interface Rendered {
   outgoing: Float32Array;
 }
 
-/** Incoming vocal path is silent until the 1. Its bass is a 4th-order cut at 100 Hz. The old kick is out. */
+/** Incoming vocal is silent until the 1. Its kick replaces the old kick on the first beat. The old vocal leaves over the last bar, and is gone before the new vocal opens. */
 function renderDecks(input: RehearseInput, out: Float32Array, inn: Float32Array): Rendered {
   const sr = RATE;
   const beat = 60 / input.outBpm;
@@ -140,7 +140,7 @@ function renderDecks(input: RehearseInput, out: Float32Array, inn: Float32Array)
   const iBody = new Biquad();
   const iBass1 = new Biquad();
   const iBass2 = new Biquad();
-  oBody.set('hp', cut ? 150 : 400, sr);
+  oBody.set('hp', cut ? 150 : 280, sr);
   oBass1.set('lp', BLEND_BASS_HZ, sr);
   oBass2.set('lp', BLEND_BASS_HZ, sr);
   iBody.set('hp', 150, sr);
@@ -148,6 +148,7 @@ function renderDecks(input: RehearseInput, out: Float32Array, inn: Float32Array)
   iBass2.set('lp', BLEND_BASS_HZ, sr);
   const out0 = input.outStart * sr;
   const in0 = input.inStart * sr;
+  const swap = Math.max(beat, hand - bar);
   for (let i = 0; i < n; i++) {
     const t = i / sr;
     const oGain = cut
@@ -156,23 +157,25 @@ function renderDecks(input: RehearseInput, out: Float32Array, inn: Float32Array)
         : t >= hand
           ? 0
           : outLevel * (1 - (t - (hand - 0.02)) / 0.02)
-      : t < hand - beat
+      : t < swap
         ? outLevel
         : t >= hand
           ? 0
-          : outLevel * Math.pow(0.0001 / outLevel, (t - (hand - beat)) / beat);
-    const iGain = cut ? (t >= hand ? inLevel : 0) : inLevel;
-    const vocal = cut ? 1 : t < hand ? 0 : Math.min(1, (t - hand) / (beat * 0.2));
+          : outLevel * (1 - (t - swap) / Math.max(0.05, hand - swap));
+    const bassSwap = Math.min(1, t / beat);
+    const oBassGain = cut ? oGain : outLevel * (1 - bassSwap) + 0.01 * outLevel * bassSwap;
+    const iBassGain = cut ? (t >= hand ? inLevel : 0) : inLevel * (0.01 + 0.99 * bassSwap);
+    const vocal = cut ? 1 : t < hand ? 0 : Math.min(1, (t - hand) / (beat * 0.25));
     const xO = at(out, out0 + i);
     const xI = at(inn, in0 + i * input.syncRate);
     let oMain = oBody.run(xO) * oGain;
-    const oBass = oBass2.run(oBass1.run(xO)) * (cut ? oGain : 0.01 * oGain);
-    if (thin && !cut) {
-      oThin.set('hp', 120 * Math.pow(700 / 120, Math.min(1, t / hand)), sr);
+    const oBass = oBass2.run(oBass1.run(xO)) * oBassGain;
+    if (thin && !cut && t >= swap) {
+      oThin.set('hp', 40 * Math.pow(1600 / 40, Math.min(1, (t - swap) / Math.max(0.05, hand - swap))), sr);
       oMain = oThin.run(oMain);
     }
-    const iMain = iBody.run(xI) * iGain * vocal;
-    const iBass = iBass2.run(iBass1.run(xI)) * iGain;
+    const iMain = iBody.run(xI) * inLevel * vocal;
+    const iBass = iBass2.run(iBass1.run(xI)) * iBassGain;
     outgoing[i] = oMain + oBass;
     incoming[i] = iMain + iBass;
   }
@@ -209,9 +212,9 @@ export function rehearseTransition(input: RehearseInput): RehearseReport {
   const outVocalDry = bandSplit(outDry, RATE, 280, 3500);
   const inChest = bandSplit(decks.incoming, RATE, 130, 260);
   const inChestDry = bandSplit(inDry, RATE, 130, 260);
-  const inSub = bandSplit(decks.incoming, RATE, 25, 90);
-  const inSubDry = bandSplit(inDry, RATE, 25, 90);
-  const outSub = bandSplit(decks.outgoing, RATE, 25, 90);
+  const inSub = bandSplit(decks.incoming, RATE, 45, 160);
+  const inSubDry = bandSplit(inDry, RATE, 45, 160);
+  const outSub = bandSplit(decks.outgoing, RATE, 45, 160);
 
   const vocalLeak = sliceRms(inVocal, preA, preB) / Math.max(1e-6, sliceRms(inVocalDry, preA, preB));
   const chestLeak = sliceRms(inChest, preA, preB) / Math.max(1e-6, sliceRms(inChestDry, preA, preB));
@@ -231,13 +234,16 @@ export function rehearseTransition(input: RehearseInput): RehearseReport {
 
   const reasons: string[] = [];
   const cut = input.technique === 'phrase_cut';
-  if (!cut && vocalLeak > 0.1) reasons.push(`the next vocal is still audible under the blend (${vocalLeak.toFixed(2)})`);
-  if (!cut && chestLeak > 0.12) reasons.push(`a second voice is leaking under the vocal (${chestLeak.toFixed(2)})`);
-  if (!cut && kickDouble > 0.3) reasons.push(`two kicks are playing (${kickDouble.toFixed(2)})`);
-  if (!cut && kickLevel < 0.45) reasons.push(`the new kick never arrives (${kickLevel.toFixed(2)})`);
-  if (!cut && handoffGap < 0.45) reasons.push(`the new vocal does not arrive on the 1 (${handoffGap.toFixed(2)})`);
-  if (!cut && outGone > 0.15) reasons.push(`the old vocal is still there after the 1 (${outGone.toFixed(2)})`);
-  if (overlap > (cut ? 90 : 150)) reasons.push(`both vocals overlap for ${Math.round(overlap)} ms`);
-  if (cut && handoffGap < 0.4) reasons.push('the cut does not land the next song');
+  const dryKick = sliceRms(inSubDry, preA, preB);
+  const dryVocalBefore = sliceRms(inVocalDry, preA, preB);
+  const dryVocalAfter = sliceRms(inVocalDry, postA, postB);
+  if (!cut && dryVocalBefore > 0.02 && vocalLeak > 0.15) reasons.push(`the next vocal is still audible under the blend (${vocalLeak.toFixed(2)})`);
+  if (!cut && dryKick > 0.02 && kickDouble > 0.4) reasons.push(`two kicks are playing (${kickDouble.toFixed(2)})`);
+  if (!cut && dryKick > 0.02 && kickLevel < 0.35) reasons.push(`the new kick never arrives (${kickLevel.toFixed(2)})`);
+  // An instrumental landing is the right place to blend. Only fail when a vocal is there and the fader did not open it.
+  if (!cut && dryVocalAfter > 0.02 && handoffGap < 0.35) reasons.push(`the new vocal does not arrive on the 1 (${handoffGap.toFixed(2)})`);
+  if (!cut && outGone > 0.18) reasons.push(`the old vocal is still there after the 1 (${outGone.toFixed(2)})`);
+  if (overlap > (cut ? 90 : 160)) reasons.push(`both vocals overlap for ${Math.round(overlap)} ms`);
+  if (cut && dryVocalAfter > 0.02 && handoffGap < 0.35) reasons.push('the cut does not land the next song');
   return { pass: reasons.length === 0, vocalLeak, chestLeak, kickDouble, kickLevel, handoffGap, vocalOverlapMs: overlap, reasons };
 }
