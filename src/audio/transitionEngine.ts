@@ -591,6 +591,10 @@ export function planTransition(
       fromTrack.duration - mixSec - 0.25
     );
     let mixOutSec = mixOut.sec;
+    if (technique === 'loop_tighten') {
+      const drumExit = loopExitSec(fromTrack);
+      if (drumExit != null && drumExit < fromTrack.duration - mixSec - 0.3) mixOutSec = drumExit;
+    }
     // A double drop only works if the outgoing song is on its drop at the same moment.
     if (technique === 'double_drop') {
       const drop = snapToBar(fromTrack, fromTrack.dropSec);
@@ -682,13 +686,10 @@ export function planTransition(
   } else if (persona === 'turntablist') {
     ranked = best(autoOrder);
   } else {
-    // Auto starts from the safe move, then takes a trick when the songs give it an opening.
-    // The opening has to be structural. Brightness is not a singer, so a trick is refused
-    // unless the bar is clearly drums, or the trick is only a filter on a blend that was already legal.
-    // A short set blends any neighbour whose tempo can lock. Key decides the order,
-    // not whether the songs may touch. The overlap is a few bars and the new song stays quiet until the swap.
+    // Auto blends when the tempos lock. The effect is chosen only when that pair can carry it.
+    // Same key: a filter. A drum bar into a real drop: a loop. Otherwise a plain bass swap.
+    // A cut is what remains when nothing in the playlist can sit next to this song.
     const canBlend = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 6;
-    const safe: TransitionTechnique = canBlend ? 'bass_swap' : 'phrase_cut';
     const drumBars = (track: Track, sec: number) => {
       if (!track.barBass?.length || !track.barVocal?.length) return false;
       const bar = barSecOf(track);
@@ -703,28 +704,24 @@ export function planTransition(
       }
       return true;
     };
-    const lately = recentMoves.slice(0, 3);
-    const flowing = stage === 'build' || stage === 'peak';
-    const playful = wild !== 'smooth' && persona !== 'chill_harmonic';
-    const safePlan = best([safe])[0];
+    const lately = recentMoves.slice(0, 2);
+    const safePlan = best([canBlend ? 'bass_swap' : 'phrase_cut'])[0];
     const exit = safePlan.mixOutSec;
     const kickLeft = barAverage(fromTrack, fromTrack.barBass, exit - 4 * barSecOf(fromTrack), exit);
+    const grooveLeft = kickLeft >= 0.15 && exit <= fromTrack.duration * 0.75;
     let trick: TransitionTechnique | null = null;
-    if (canBlend && kickLeft >= 0.28 && flowing && lately[0] === 'bass_swap' && !lately.includes('filter_blend')) {
-      trick = 'filter_blend';
+    if (canBlend && grooveLeft && cam.isSmooth) {
+      const loopReady = loopExitSec(fromTrack) != null && realDrop(toTrack) && cam.steps === 0 && bpmInfo.deltaPct <= 4;
+      if (loopReady && lately[0] !== 'loop_tighten') {
+        const trial = best(['loop_tighten'])[0];
+        if (drumBars(fromTrack, trial.mixOutSec)) trick = 'loop_tighten';
+      }
+      if (!trick && cam.steps === 0 && bpmInfo.deltaPct <= 5 && lately[0] !== 'filter_blend') trick = 'filter_blend';
     }
-    if (playful && flowing && canBlend && realDrop(toTrack) && !lately.includes('loop_tighten')) {
-      const trial = best(['loop_tighten'])[0];
-      if (drumBars(fromTrack, trial.mixOutSec)) trick = 'loop_tighten';
-    }
-    if (playful && flowing && !canBlend && !lately.includes('echo_out')) {
-      const trial = best(['echo_out'])[0];
-      if (drumBars(fromTrack, trial.mixOutSec)) trick = 'echo_out';
-    }
-    if (!canBlend || kickLeft < 0.15 || exit > fromTrack.duration * 0.75) {
-      ranked = trick === 'echo_out' ? best(['echo_out']) : best(['phrase_cut']);
+    if (!canBlend || !grooveLeft) {
+      ranked = best(['phrase_cut']);
     } else {
-      ranked = best([trick ?? safe]);
+      ranked = best([trick ?? 'bass_swap']);
     }
   }
 
@@ -780,22 +777,60 @@ export function planTransition(
   };
 }
 
+/** A drum phrase inside the short play, so a loop is performed there and not on a vocal. */
+function loopExitSec(track: Track): number | null {
+  const bass = track.barBass;
+  const vocal = track.barVocal;
+  if (!bass?.length || !vocal?.length || !track.bpm) return null;
+  const bar = 240 / track.bpm;
+  const phrase = 8 * bar;
+  const earliest = (track.cueInSec || 0) + 2 * phrase;
+  const latest = (track.cueInSec || 0) + 6 * phrase;
+  const offset = track.gridOffsetSec ?? 0;
+  const target = (track.cueInSec || 0) + 4 * phrase;
+  let best: number | null = null;
+  let bestDist = Infinity;
+  const last = Math.min(bass.length, vocal.length);
+  for (let i = 4; i < last; i++) {
+    const t = offset + i * bar;
+    if (t < earliest || t > latest) continue;
+    let ok = true;
+    for (let k = -4; k < 0; k++) {
+      const j = i + k;
+      if (j < 1 || bass[j] < 0.45 || (vocal[j] ?? 1) > 0.22 || Math.abs(bass[j] - bass[j - 1]) > 0.18) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+    const dist = Math.abs(t - target);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = t;
+    }
+  }
+  return best;
+}
+
 /**
  * How well song b follows song a.
- * A neighbour is only "good" if the two songs can actually be mixed:
- * keys agree, tempos can share a grid. Energy is the tie-break, not the reason
- * to put two unmixable songs next to each other.
+ * The first question is whether the two songs can share a beat. A pair that
+ * would be a cut loses to any pair that blends. Key comes next, because that
+ * is what makes a filter or a loop worth doing. Energy is only a tie-break.
  */
 export function scorePair(a: Track, b: Track): number {
+  const rel = computeBpmRelationship(a.bpm, b.bpm);
+  const direct = (Math.abs(b.bpm - a.bpm) / Math.max(1, a.bpm)) * 100;
+  if (rel.isHalfDouble || direct > 6) return -500 - Math.min(direct, 80);
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
-  const bpm = computeBpmRelationship(a.bpm, b.bpm);
-  const key = cam.isSmooth ? 50 : cam.signedShift === 2 ? 28 : -cam.steps * 12;
-  const gap = bpm.deltaPct;
-  // Within 8% they can overlap. Beyond that the mix must be a cut, so those
-  // neighbours are saved for when nothing else is left.
-  const tempo = gap <= 8 ? -gap * 2 : -60 - Math.min(gap, 30);
-  const energy = -Math.abs(b.energyScore - a.energyScore) * 10;
-  return key + tempo + energy;
+  let score = 120 - direct * 4;
+  if (cam.steps === 0) score += 100;
+  else if (cam.isSmooth) score += 55;
+  else if (cam.signedShift === 2) score += 12;
+  else score -= cam.steps * 8;
+  if (cam.steps === 0 && realDrop(b)) score += 36;
+  if (cam.isSmooth && loopExitSec(a) != null && realDrop(b) && direct <= 4) score += 80;
+  return score - Math.abs(b.energyScore - a.energyScore) * 4;
 }
 
 export function buildOrderedQueue(
@@ -844,10 +879,6 @@ export function buildOrderedQueue(
   return smartOrder(tracksMap, pool, mode, pinned);
 }
 
-/** The tempo a dance set should be ordered by. A reading above 165 is usually double-time. */
-function danceBpm(bpm: number): number {
-  return bpm > 165 ? bpm / 2 : bpm;
-}
 const ENERGY_SHAPES: Partial<Record<OrderMode, [number, number][]>> = {
   // warm up, peak, breather, climax
   energy_wave: [[0, 0.15], [0.3, 0.75], [0.55, 0.4], [1, 1]],
@@ -899,25 +930,13 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     mode === 'energy_wave' ? n - 1 : mode === 'harmonic' ? Math.round((n - 1) * 0.72) : Math.max(1, Math.round((n - 1) * 0.65));
   const place = (id: string, i: number) =>
     shape ? (mode === 'arc' ? 12 : 70) * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 25 * level.get(id)! : 0;
-  // a fall in energy costs more than a rise, and a style jump only belongs on the peak song
   const step = (a: string, b: string) => {
-    const rise = tracks[b].energyScore - tracks[a].energyScore;
-    const clash = rise > 0.35 && b !== peakSong ? (rise - 0.35) * 45 : 0;
-    const crash = -rise > 0.35 && a !== peakSong ? (-rise - 0.35) * 30 : 0;
     const artistA = tracks[a].artist.trim().toLowerCase();
     const artistB = tracks[b].artist.trim().toLowerCase();
     const sameArtist = artistA.length > 0 && artistA === artistB && artistA !== 'local library' ? 25 : 0;
-    const bpmStep = Math.abs(danceBpm(tracks[b].bpm) - danceBpm(tracks[a].bpm));
-    const tempoJump = bpmStep > 6 ? (bpmStep - 6) * 8 : 0;
-    return -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, -rise) + clash + crash + sameArtist + tempoJump;
+    return -scorePair(tracks[a], tracks[b]) + sameArtist;
   };
-  // A short set does not climb in tempo. Songs that can share a blend sit together.
-  const tempoTrend = (_a: string, _b: string, _i: number) => 0;
-  const link = (a: string, b: string, i: number) => {
-    const rise = i / (n - 1) < 0.65 && i / (n - 1) > 0.2;
-    const up = getCamelotDistance(tracks[a].musicalKey, tracks[b].musicalKey).signedShift === 1;
-    return step(a, b) + tempoTrend(a, b, i) - (rise && up ? 12 : 0);
-  };
+  const link = (a: string, b: string, _i: number) => step(a, b);
   const peakCost = (id: string, i: number) => (id === peakSong ? (12 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
   const liftCost = (path: string[]) => {
     let count = 0;
