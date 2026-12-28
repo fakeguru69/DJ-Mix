@@ -14,10 +14,10 @@ interface Props {
 }
 
 const HINTS: Record<string, string> = {
-  blend: 'Both songs overlap',
-  build: 'Loops into impact',
-  cut: 'Echo, cut or brake out',
-  tricks: 'Scratch or backspin',
+  blend: 'Bass swap if key and tempo agree',
+  build: 'Only when the next song has a real drop',
+  cut: 'Cut on the 1. Echo is second',
+  tricks: 'Scratch, wash or a brake. These pause',
 };
 
 const card = (active: boolean) =>

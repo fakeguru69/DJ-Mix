@@ -448,6 +448,8 @@ export function planTransition(
   const justTricked = TRICKS.includes(recentMoves[0]);
   const paused = recentMoves.slice(0, 3).some((m) => PAUSE_MOVES.includes(m));
   const allow = (tech: TransitionTechnique): boolean => {
+    // An octave apart is a cut. Matching it would play a vocal at half or double speed.
+    if (bpmInfo.isHalfDouble && tech !== 'phrase_cut' && tech !== 'echo_out') return false;
     // A blend needs beats that lock and keys that can share a bar. A cut does not.
     if (tech === 'echo_out' || tech === 'phrase_cut') return true;
     if (tech === 'bass_swap') return tempoOk && keyOk && bpmInfo.deltaPct <= 6;
@@ -657,7 +659,8 @@ export function planTransition(
           (recentMoves.includes(b.technique) ? 3 : 0) +
           rank(b.technique) * 0.05 -
           (b.technique === preferred ? 1.5 : 0) +
-          (['space_drop', 'vinyl_brake', 'dub_brake', 'backspin'].includes(b.technique) ? 8 : 0) +
+          (['space_drop', 'vinyl_brake', 'dub_brake', 'backspin', 'echo_out'].includes(b.technique) ? 4 : 0) +
+          (b.technique === 'bass_swap' || b.technique === 'phrase_cut' ? -1 : 0) +
           // A blend out of a fade has no kick to swap. A cut is the honest move.
           (b.isBlend &&
           (barAverage(fromTrack, fromTrack.barBass, b.mixOutSec - 4 * barSecOf(fromTrack), b.mixOutSec) < 0.28 ||
@@ -668,16 +671,16 @@ export function planTransition(
           (b.technique === 'echo_out' &&
           barAverage(fromTrack, fromTrack.barVocal, b.mixOutSec - 2 * barSecOf(fromTrack), b.mixOutSec) > 0.5
             ? 8
-            : 0) +
-          // Identical or relative keys are the one time a long melodic blend is the right move.
-          (b.technique === 'harmonic_fade' && cam.steps === 0 ? -2 : 0),
+            : 0),
       }))
       .sort((a, b) => a.score - b.score);
 
   let ranked: ReturnType<typeof best>;
   const userChose = wanted.length > 0;
   if (userChose) {
-    ranked = best(wanted);
+    // One named move is played as asked. A style is a group, so a move that cannot work is dropped, and the cut remains.
+    const legal = wanted.length === 1 ? wanted : wanted.filter((t) => allow(t));
+    ranked = best(legal.length ? legal : ['phrase_cut']);
   } else if (override) {
     ranked = best([override.technique]);
   } else if (persona === 'turntablist') {

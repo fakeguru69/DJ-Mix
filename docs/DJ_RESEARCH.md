@@ -93,5 +93,8 @@ Three further manuals catalogue every club trick (blends, echo, loop rolls, brak
 | Wordplay, acapella mashups, key-shift to force a blend | Need a transcript or a stem, which this player does not have |
 | Scratching, juggling, crab, transform | Performance gestures. The app can play a scratch pattern when that move is chosen. It does not invent one |
 
+The manuals themselves are in [docs/references](references/README.md). That folder is the source. This file is the decision.
+
+
 
 

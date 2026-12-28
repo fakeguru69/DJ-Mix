@@ -65,7 +65,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Drop Swap',
     category: 'Drop',
     defaultBars: 4,
-    summary: 'Replaces the outgoing track’s expected climax with the incoming track’s punchiest drop.',
+    summary: 'Only when the next song has a real drop, not a loud chorus. Otherwise use a cut.',
     wildnessMin: 'smooth',
   },
   drop_tease: {
@@ -119,7 +119,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Bass Swap',
     category: 'Club',
     defaultBars: 8,
-    summary: 'Brings incoming track in with sub-bass killed, swapping lows cleanly on the phrase downbeat.',
+    summary: 'The next song comes in quietly, without its bass. On a phrase the low end swaps, and the old song is gone within a bar. Same key, close tempo.',
     wildnessMin: 'smooth',
   },
   echo_out: {
@@ -128,7 +128,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Echo',
     category: 'Bridge',
     defaultBars: 2,
-    summary: 'The next groove is already playing. The old kick steps aside and only the top end echoes away, so the energy never stops.',
+    summary: 'A cut on the 1, then one short echo of the last hit. It repeats a sung line, so it is not the automatic choice.',
     wildnessMin: 'smooth',
   },
   vinyl_brake: {
@@ -155,7 +155,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Harmonic',
     category: 'Club',
     defaultBars: 8,
-    summary: 'Long melodic equal-power crossfade matched for compatible Camelot keys and chill vibes.',
+    summary: 'Same key only. The old melody leads until the phrase, then leaves within a bar. Not two hooks at full level.',
     wildnessMin: 'smooth',
   },
   filter_blend: {
@@ -205,14 +205,28 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
   },
 };
 
-export const TECHNIQUE_LIST: TechniqueMeta[] = [
-  ...Object.values(TECHNIQUES).filter((t) => !['phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake', 'backspin'].includes(t.id)),
-  TECHNIQUES.phrase_cut,
-  TECHNIQUES.space_drop,
-  TECHNIQUES.vinyl_brake,
-  TECHNIQUES.dub_brake,
-  TECHNIQUES.backspin,
-];
+export const TECHNIQUE_LIST: TechniqueMeta[] = ([
+  'bass_swap',
+  'phrase_cut',
+  'filter_blend',
+  'harmonic_fade',
+  'intro_loop',
+  'loop_bridge',
+  'echo_out',
+  'drop_swap',
+  'drop_tease',
+  'loop_tighten',
+  'loop_build',
+  'double_drop',
+  'spiral_riser',
+  'slip_roll',
+  'fakeout_drop',
+  'scratch_cut',
+  'space_drop',
+  'vinyl_brake',
+  'dub_brake',
+  'backspin',
+] as TransitionTechnique[]).map((id) => TECHNIQUES[id]);
 
 export const SCRATCH_PATTERNS: { id: ScratchPattern; label: string; desc: string }[] = [
   { id: 'baby', label: 'Baby', desc: 'Open-fader forward/back pulse' },
@@ -223,17 +237,17 @@ export const SCRATCH_PATTERNS: { id: ScratchPattern; label: string; desc: string
 ];
 
 export const MIX_PERSONAS: { id: MixPersona; label: string; desc: string }[] = [
-  { id: 'adaptive', label: 'Smart Adaptive', desc: 'Matches technique to BPM gap, energy & key' },
-  { id: 'open_format', label: 'Open Format', desc: 'Party cuts, echoes, loop rolls & quick hits' },
-  { id: 'club_drop', label: 'Club & Drops', desc: 'Bass swaps, drop swaps, risers & fake-outs' },
-  { id: 'turntablist', label: 'Turntablist', desc: 'Scratches, stutters, dub brakes & rewinds' },
-  { id: 'chill_harmonic', label: 'Chill Harmonic', desc: 'Long key-matched blends & space washes' },
+  { id: 'adaptive', label: 'Smart Adaptive', desc: 'Same key and close tempo: a bass swap. Otherwise a cut on the 1' },
+  { id: 'open_format', label: 'Open Format', desc: 'Short plays and clean cuts. A blend only when the key and tempo agree' },
+  { id: 'club_drop', label: 'Club & Drops', desc: 'Bass swaps, and a drop only when the next record really has one' },
+  { id: 'turntablist', label: 'Turntablist', desc: 'Scratches and rewinds, and only into a drop that is actually there' },
+  { id: 'chill_harmonic', label: 'Chill Harmonic', desc: 'Key-matched bass swaps. No long overlap of two vocals' },
 ];
 
 export const WILDNESS_LEVELS: { id: WildnessLevel; label: string; desc: string }[] = [
-  { id: 'smooth', label: 'Smooth', desc: 'Seamless blends, bass swaps & space washes' },
-  { id: 'club', label: 'Club', desc: 'Risers, loops, drops & echoes' },
-  { id: 'showcase', label: 'Showcase', desc: 'Bold fake-outs, double drops, crab cuts & FX' },
+  { id: 'smooth', label: 'Smooth', desc: 'Bass swaps and cuts. No brakes' },
+  { id: 'club', label: 'Club', desc: 'The same, plus a drop when the record has one' },
+  { id: 'showcase', label: 'Showcase', desc: 'Allows the bold moves, still only when they can work' },
 ];
 
 export const ORDER_MODES: { id: OrderMode; label: string; desc: string }[] = [
@@ -255,30 +269,32 @@ export const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
 
 /** Families of moves the user can allow for the next mix */
 export const MIX_STYLES: { id: string; label: string; moves: TransitionTechnique[] }[] = [
-  { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'harmonic_fade', 'filter_blend', 'loop_bridge', 'intro_loop'] },
-  { id: 'build', label: 'Build and drop', moves: ['loop_tighten', 'loop_build', 'drop_swap', 'drop_tease', 'spiral_riser', 'fakeout_drop', 'double_drop', 'slip_roll'] },
-  { id: 'cut', label: 'Clean exit', moves: ['echo_out', 'phrase_cut', 'space_drop', 'vinyl_brake', 'dub_brake'] },
-  { id: 'tricks', label: 'DJ tricks', moves: ['scratch_cut', 'backspin'] },
+  { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'filter_blend', 'harmonic_fade', 'intro_loop', 'loop_bridge'] },
+  { id: 'build', label: 'Build and drop', moves: ['drop_swap', 'loop_tighten', 'loop_build', 'drop_tease', 'double_drop', 'spiral_riser', 'slip_roll', 'fakeout_drop'] },
+  { id: 'cut', label: 'Clean exit', moves: ['phrase_cut', 'echo_out'] },
+  { id: 'tricks', label: 'Resets', moves: ['scratch_cut', 'space_drop', 'vinyl_brake', 'dub_brake', 'backspin'] },
 ];
 
 /** Moves where the music pauses or slows on purpose; Auto avoids them */
 export const PAUSE_MOVES: TransitionTechnique[] = ['backspin', 'scratch_cut', 'fakeout_drop', 'space_drop', 'vinyl_brake', 'dub_brake'];
 
 export const QUICK_MIX_TRIGGERS: { technique: TransitionTechnique; label: string }[] = [
-  { technique: 'echo_out', label: 'Echo' },
   { technique: 'bass_swap', label: 'Bass Swap' },
+  { technique: 'phrase_cut', label: 'Cut' },
+  { technique: 'filter_blend', label: 'Filter Blend' },
+  { technique: 'harmonic_fade', label: 'Harmonic' },
+  { technique: 'intro_loop', label: 'Intro Loop' },
+  { technique: 'loop_bridge', label: 'Loop Bridge' },
   { technique: 'drop_swap', label: 'Drop Swap' },
   { technique: 'drop_tease', label: 'Drop Tease' },
-  { technique: 'harmonic_fade', label: 'Harmonic' },
-  { technique: 'filter_blend', label: 'Filter Blend' },
-  { technique: 'loop_bridge', label: 'Loop Bridge' },
+  { technique: 'loop_tighten', label: 'Loop Tighten' },
   { technique: 'loop_build', label: 'Loop Build' },
-  { technique: 'slip_roll', label: 'Slip Roll' },
-  { technique: 'spiral_riser', label: 'Spiral FX' },
   { technique: 'double_drop', label: 'Double Drop' },
+  { technique: 'spiral_riser', label: 'Spiral FX' },
+  { technique: 'slip_roll', label: 'Slip Roll' },
   { technique: 'fakeout_drop', label: 'Fake-Out' },
   { technique: 'scratch_cut', label: 'Scratch' },
-  { technique: 'phrase_cut', label: 'Cut' },
+  { technique: 'echo_out', label: 'Echo' },
   { technique: 'space_drop', label: 'Space Drop' },
   { technique: 'vinyl_brake', label: 'Brake' },
   { technique: 'dub_brake', label: 'Dub Brake' },
