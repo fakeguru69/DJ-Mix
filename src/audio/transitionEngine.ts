@@ -718,12 +718,13 @@ export function planTransition(
     const canBlend = tempoLock && grooveLeft;
     let trick: TransitionTechnique | null = null;
     if (canBlend && cam.isSmooth) {
-      const loopReady = loopExitSec(fromTrack) != null && realDrop(toTrack) && cam.steps === 0 && bpmInfo.deltaPct <= 4;
+      const loopReady = loopExitSec(fromTrack) != null && realDrop(toTrack) && bpmInfo.deltaPct <= 4;
       if (loopReady && lately[0] !== 'loop_tighten') {
         const trial = best(['loop_tighten'])[0];
         if (drumBars(fromTrack, trial.mixOutSec)) trick = 'loop_tighten';
       }
-      if (!trick && cam.steps === 0 && bpmInfo.deltaPct <= 4 && lately[0] !== 'filter_blend') trick = 'filter_blend';
+      // A filter is the effect that pays on a smooth key. Same key is best; a relative key still works.
+      if (!trick && cam.isSmooth && bpmInfo.deltaPct <= 4 && lately[0] !== 'filter_blend') trick = 'filter_blend';
     }
     if (!canBlend) {
       ranked = best(['phrase_cut']);
@@ -826,16 +827,18 @@ function loopExitSec(track: Track): number | null {
 export function scorePair(a: Track, b: Track): number {
   const rel = computeBpmRelationship(a.bpm, b.bpm);
   const direct = (Math.abs(b.bpm - a.bpm) / Math.max(1, a.bpm)) * 100;
-  if (rel.isHalfDouble || direct > 5) return -500 - Math.min(direct, 80);
+  // A pair that cannot share a beat is not a mix. Prefer any blendable pair over it.
+  if (rel.isHalfDouble || direct > 8) return -500 - Math.min(direct, 80);
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
-  let score = 120 - direct * 4;
-  if (cam.steps === 0) score += 100;
-  else if (cam.isSmooth) score += 55;
-  else if (cam.signedShift === 2) score += 12;
-  else score -= cam.steps * 8;
-  if (cam.steps === 0 && realDrop(b)) score += 36;
+  let score = 140 - direct * 6;
+  // Same key or relative: a filter or a loop can actually run. That is the point of the order.
+  if (cam.steps === 0) score += 160;
+  else if (cam.isSmooth) score += 90;
+  else if (cam.signedShift === 2) score += 20;
+  else score -= cam.steps * 14;
+  if (cam.steps === 0 && direct <= 4) score += 40;
   if (cam.isSmooth && loopExitSec(a) != null && realDrop(b) && direct <= 4) score += 80;
-  return score - Math.abs(b.energyScore - a.energyScore) * 4;
+  return score - Math.abs(b.energyScore - a.energyScore) * 2;
 }
 
 export function buildOrderedQueue(
@@ -944,7 +947,7 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
   const peakAt =
     mode === 'energy_wave' ? n - 1 : mode === 'harmonic' ? Math.round((n - 1) * 0.72) : Math.max(1, Math.round((n - 1) * 0.65));
   const place = (id: string, i: number) =>
-    shape ? (mode === 'arc' ? 12 : 70) * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 25 * level.get(id)! : 0;
+    shape && mode !== 'arc' ? 70 * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 8 * level.get(id)! : 0;
   const step = (a: string, b: string) => {
     const artistA = tracks[a].artist.trim().toLowerCase();
     const artistB = tracks[b].artist.trim().toLowerCase();
@@ -952,7 +955,7 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     return -scorePair(tracks[a], tracks[b]) + sameArtist;
   };
   const link = (a: string, b: string, _i: number) => step(a, b);
-  const peakCost = (id: string, i: number) => (id === peakSong ? (12 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
+  const peakCost = (id: string, i: number) => (mode === 'arc' ? 0 : id === peakSong ? (12 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
   const liftCost = (path: string[]) => {
     let count = 0;
     let near = 0;
@@ -962,7 +965,7 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
       count++;
       if (Math.abs(i - peakAt) <= window) near++;
     }
-    return (count === 0 ? 10 : 0) + Math.max(0, count - 1) * 28 + (count - near) * 16 - (near > 0 ? 22 : 0);
+    return (mode === 'arc' ? 0 : count === 0 ? 10 : 0) + Math.max(0, count - 1) * 28 + (count - near) * 16 - (near > 0 ? 22 : 0);
   };
   const fatigue = (path: string[]) => {
     let run = 0;
