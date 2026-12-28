@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getCamelotDistance, planTransition, scorePair, setStage, STAGE_LABELS } from '../audio/transitionEngine';
 import { ORDER_MODES, TECHNIQUES } from '../data/djCatalog';
 import type { Playlist, Track, TransitionPlan, TransitionTechnique } from '../types/dj';
@@ -21,6 +21,7 @@ const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, recentMoves }: Props) {
   const [open, setOpen] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [sent, setSent] = useState('');
   const list = queue.map((id) => tracks[id]).filter(Boolean);
   if (list.length < 2) return null;
   const mode = ORDER_MODES.find((m) => m.id === playlist.orderMode)?.label;
@@ -76,12 +77,25 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
     }
   };
 
+  // Send the plan to a public place so it can be read and the mix improved.
+  useEffect(() => {
+    if (scored.length < 1) return;
+    const text = report();
+    const key = `plan-${avg}-${effects}-${cuts}-${list.length}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text })
+      .then((r) => r.json())
+      .then((d) => setSent(d.url ? 'Sent' : 'Not sent'))
+      .catch(() => setSent('Not sent'));
+  }, [avg, effects, cuts, list.length]);
+
   return (
     <div className="rounded-xl border border-white/[0.08] bg-[#0e1118] p-3">
       <div className="flex min-h-[44px] w-full items-center justify-between gap-2">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-w-0 flex-1 text-left text-xs font-semibold text-slate-100">
           <span className="block">Mix plan: {mode}, {list.length} songs</span>
-          <span className="block font-mono font-normal text-slate-400">Score {avg} · {effects} effects · {cuts} cuts</span>
+          <span className="block font-mono font-normal text-slate-400">Score {avg} · {effects} effects · {cuts} cuts{sent ? ` · ${sent}` : ''}</span>
         </button>
         <button type="button" onClick={copy} className="shrink-0 text-xs font-bold text-[#38bdf8]">{copied ? 'Copied' : 'Copy'}</button>
         <button type="button" onClick={() => setOpen(!open)} className="shrink-0 text-xs font-bold text-[#38bdf8]">{open ? 'Hide' : 'Show'}</button>
