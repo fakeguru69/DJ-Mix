@@ -60,8 +60,7 @@ export function assessMix(f: MixFacts): MixCheck {
 
   if (!f.isBlend) add('Key', 'good', 'The two songs do not play together');
   else if (f.keyOk) add('Key', 'good', `${f.keyLabel}: melodies agree`);
-  else if (f.bars <= 4) add('Key', 'care', `${f.keyLabel}: keys clash, so the overlap is kept short`);
-  else add('Key', 'bad', `${f.keyLabel}: keys clash over a long overlap`);
+  else add('Key', 'bad', `${f.keyLabel}: keys clash, so these two should be cut, not blended`);
 
   if (f.outOnPhrase && f.inOnPhrase) add('Phrasing', 'good', 'Changes land where a musical section starts');
   else add('Phrasing', 'care', `${f.outOnPhrase ? 'Cue-in' : 'Cue-out'} is not at the start of a section`);
@@ -73,10 +72,10 @@ export function assessMix(f: MixFacts): MixCheck {
       add('Groove', 'bad', 'The kick has already left. A blend needs a groove to swap from, not the fade-out');
     } else if (bassLeft < 0.38) add('Groove', 'care', 'The low end is thinning, so the bass swap has to be quick');
     else add('Groove', 'good', 'The outgoing kick is still playing');
-    if (f.vocalHeld) add('Vocals', 'good', 'The next vocal stays out until the 1');
-    else if (f.vocalClashBars >= 2) add('Vocals', 'bad', `Both songs sing or lead together for ${f.vocalClashBars} bars`);
-    else if (f.vocalClashBars === 1) add('Vocals', 'care', 'Vocals or lead melodies cross for 1 bar');
-    else add('Vocals', 'good', 'No two vocals or lead melodies at once');
+    // Holding the next vocal at zero is not a mix. It is a hole, then the song slamming in.
+    if (f.vocalClashBars >= 2) add('Vocals', 'bad', `Both songs sing together for ${f.vocalClashBars} bars`);
+    else if (f.vocalClashBars === 1) add('Vocals', 'care', 'Vocals cross for 1 bar');
+    else add('Vocals', 'good', 'One singer. The other record is drums or hats');
   } else if (!f.resetsBeat) {
     const bassLeft = avgBars(f.from, 'barBass', f.mixOutSec - (240 / f.from.bpm) * 2, f.mixOutSec);
     const arrive = avgBars(f.to, 'barEnergy', f.mixInSec, f.mixInSec + 240 / f.to.bpm);

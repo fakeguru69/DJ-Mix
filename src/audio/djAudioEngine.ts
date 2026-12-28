@@ -12,7 +12,6 @@ import { loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES } from './transitionEngine';
-import { BLEND_BASS_HZ, rehearseTransition } from './rehearse';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -1538,9 +1537,10 @@ export class DjAudioEngine {
     const nominalPeriod = 60 / fromTrack.bpm;
     if (Math.abs(outBeat.periodSec / nominalPeriod - 1) > 0.02) outBeat.periodSec = nominalPeriod;
     const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec + platter(inBeat.offsetSec, inBeat.reliable)));
-    const leaveR = windowRms(outBuffer, startPos - 8 * outBeat.periodSec * 4, 8 * outBeat.periodSec * 4);
-    const enterR = windowRms(inBuf, entrySec, 8 * inBeat.periodSec * 4);
-    inLevel *= Math.max(0.75, Math.min(1.25, leaveR / Math.max(0.0008, enterR)));
+    const leaveR = windowRms(outBuffer, Math.max(0, startPos - 2 * outBeat.periodSec * 4), 2 * outBeat.periodSec * 4);
+    const enterR = windowRms(inBuf, entrySec, 2 * inBeat.periodSec * 4);
+    // Match the bars that actually join. A clamp of ±2 dB left an 8 dB jump on the cut.
+    inLevel *= Math.max(0.4, Math.min(2.6, leaveR / Math.max(0.0008, enterR)));
     let releaseSec = entrySec;
     const scratchSourceSec = Math.max(0, Math.min(inBuf.duration - 1, toTrack.dropSec));
     let syncRate = 1;
@@ -1568,13 +1568,13 @@ export class DjAudioEngine {
     const inPlayAt = lockedBuf ? 0 : entrySec;
     const inPlayRate = lockedBuf ? 1 : syncRate;
 
-    // The preparation above can take longer than the mix. Start from where the song is now, not from the time we began.
+    // The preparation above can take longer than the mix. Land on the next bar, with time to spare.
     const heard = this.getDeckPosition(outDeck);
-    if (startPos < heard + 0.08) {
-      const bar = outBeat.periodSec * 4;
-      startPos = Math.min(outBuffer.duration - 0.4, heard + bar);
-    }
-    now = ctx.currentTime + Math.max(0.08, (startPos - heard) / Math.max(0.5, outRate));
+    const gridBar = outBeat.periodSec * 4;
+    let snapped = startPos;
+    while (snapped < heard + 0.35 * Math.max(0.5, outRate)) snapped += gridBar;
+    if (snapped < outBuffer.duration - 0.45) startPos = snapped;
+    now = ctx.currentTime + Math.max(0.35, (startPos - heard) / Math.max(0.5, outRate));
     const lead = now - ctx.currentTime;
     this.transitionStartCtx = now;
     this.transitionDurSec = rawDur;
@@ -1604,34 +1604,30 @@ export class DjAudioEngine {
       this.triggerReverseSwell(swell, 0.3, lead + (tech === 'space_drop' ? rawDur / 2 : rawDur) - swell);
     }
 
-    // The new song lands on a bar line: at the end of the build-up
-    // Hear the mix before playing it. If the vocals or the kicks will fight, cut on the 1 instead.
-    if ((tech === 'bass_swap' || tech === 'filter_blend') && outBuffer && inBuf) {
-      const heard = rehearseTransition({
-        out: outBuffer.getChannelData(0),
-        inn: inBuf.getChannelData(0),
-        sampleRate: outBuffer.sampleRate,
-        outStart: startPos,
-        inStart: entrySec,
-        bars,
-        outBpm: fromTrack.bpm,
-        syncRate,
-        technique: tech,
-        outLevel,
-        inLevel,
-      });
-      if (!heard.pass && !closeTempo) {
+    // Two singers cannot share the speakers. Cut on the 1 instead of muting one of them.
+    if (tech === 'bass_swap' || tech === 'filter_blend') {
+      const vocalMean = (track: Track, sec: number, n: number) => {
+        const vals = track.barVocal;
+        if (!vals?.length || !track.bpm) return 0;
+        const barLen = 240 / track.bpm;
+        const off = track.gridOffsetSec ?? 0;
+        const a = Math.max(0, Math.round((sec - off) / barLen));
+        const b = Math.min(vals.length, a + Math.max(1, n));
+        let sum = 0;
+        let count = 0;
+        for (let i = a; i < b; i++) {
+          sum += vals[i] ?? 0;
+          count++;
+        }
+        return count ? sum / count : 0;
+      };
+      if (vocalMean(fromTrack, startPos, bars) > 0.34 && vocalMean(toTrack, entrySec, bars) > 0.34) {
         tech = 'phrase_cut';
         overlaps = false;
         bars = 1;
-        rawDur = Math.max(0.05, beatSec * 0.25);
+        rawDur = barSec;
         this.transitionDurSec = rawDur;
-        this.setBanner(heard.reasons[0] ? `Cut instead: ${heard.reasons[0]}` : 'Cut instead');
-      } else if (!heard.pass) {
-        // The tempos lock. A nervous measurement shortens the swap. It does not turn the set into cuts.
-        bars = Math.min(bars, 2);
-        rawDur = bars * barSec;
-        this.transitionDurSec = rawDur;
+        this.setBanner('Cut on the 1. Both records are singing here.');
       }
     }
     const hitPoint = rawDur;
@@ -1670,8 +1666,17 @@ export class DjAudioEngine {
     // Total length of the move; blends end at rawDur
     let endAfter = rawDur;
 
-    /** Keeps the old song at full level until the mix begins */
-    const holdOut = () => outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
+    /** Keeps the old song at full level until the mix begins, and drops any ramp left by the previous join */
+    const holdOut = () => {
+      outDeck.nodes.gain.gain.cancelScheduledValues(ctxNow);
+      outDeck.nodes.bass.gain.cancelScheduledValues(ctxNow);
+      outDeck.nodes.vocal.gain.cancelScheduledValues(ctxNow);
+      outDeck.nodes.body.frequency.cancelScheduledValues(ctxNow);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
+      outDeck.nodes.bass.gain.setValueAtTime(1, now);
+      outDeck.nodes.vocal.gain.setValueAtTime(1, now);
+      outDeck.nodes.body.frequency.setValueAtTime(BASS_HZ, now);
+    };
     /** Brings the new song in at full level on a given moment */
     const landAt = (when: number) => {
       this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, when);
@@ -1859,14 +1864,21 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.7, lead + hitPoint);
     } else if (tech === 'phrase_cut') {
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, Math.max(now, hitCtx - 0.03));
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      // Same loudness, no gap. The old song stays full until the 1, then the new one is already there.
+      const fade = 0.03;
+      const cut = hitCtx;
+      const from = Math.max(now, cut - fade);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, from);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, cut);
       try {
-        outDeck.source?.stop(hitCtx);
+        outDeck.source?.stop(cut + 0.02);
       } catch {
         // already stopping
       }
-      landAt(hitCtx);
+      this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, from);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, from);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, cut);
     } else if (tech === 'spiral_riser') {
       // The groove stays. The riser only covers the last two bars, and the drop is the record.
       const arm = hitCtx - beatSec * 8;
@@ -1945,30 +1957,30 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.min(hitCtx, now + rawDur / 2 + barSec * 2));
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap' || tech === 'filter_blend') {
-      // The new kick replaces the old kick on the first beat. The old vocal plays alone
-      // until the last bar, then it is gone, and the new vocal opens on the 1. One voice.
+      // The new song is already audible: hats, chords, vocal if it has one.
+      // Its kick stays out. The old song stays whole, kick included, until the 1.
+      // On the 1 the lows trade. The old channel leaves only after the new kick is in.
       startUnder();
       const hand = hitCtx;
-      const swap = Math.max(now + beatSec, hand - barSec);
-      const bassCut = BLEND_BASS_HZ;
+      const arm = Math.max(now + beatSec, hand - Math.min(barSec, rawDur));
       inDeck.nodes.gain.gain.cancelScheduledValues(now);
       inDeck.nodes.gain.gain.setValueAtTime(inLevel, now);
+      inDeck.nodes.vocal.gain.setValueAtTime(1, now);
+      inDeck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
+      inDeck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
-      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, now + beatSec);
-      inDeck.nodes.crossover.frequency.setValueAtTime(bassCut, now);
-      inDeck.nodes.bassLp.frequency.setValueAtTime(bassCut, now);
-      inDeck.nodes.vocal.gain.setValueAtTime(0, now);
-      inDeck.nodes.vocal.gain.setValueAtTime(0, hand);
-      inDeck.nodes.vocal.gain.linearRampToValueAtTime(1, hand + beatSec * 0.25);
-      outDeck.nodes.body.frequency.setValueAtTime(280, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, arm);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, hand);
+      outDeck.nodes.body.frequency.setValueAtTime(BASS_HZ, now);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
-      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, now + beatSec);
+      outDeck.nodes.bass.gain.setValueAtTime(1, arm);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, hand);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, swap);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hand - 0.02);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hand);
-      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 40, 1600, swap, hand);
+      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 120, 1600, arm, hand);
       try {
-        outDeck.source?.stop(hand + 0.02);
+        outDeck.source?.stop(hand + 0.03);
       } catch {
         // already stopping
       }
