@@ -162,7 +162,6 @@ export async function judge(order?: string[], save?: number[]) {
     };
     const so = split(out), si = split(inn);
     const bands = so.map((o, i) => ({ out: o, inn: si[i] }));
-    if ((window as unknown as { dbg?: number }).dbg === n + 1) console.log('DBG', tech, JSON.stringify(Array.from({ length: 36 }, (_, k) => bands.map((b) => [+(rms(b.inn, at(start + k * beat), W) * 1000).toFixed(1), +(rms(b.out, at(start + k * beat), W) * 1000).toFixed(1)]))).replace(/\],\[/g, ' '), JSON.stringify(main.info.mix?.plan), start, end);
     let preview = 0;
     for (let t = start; t < end - beat * 4; t += beat) {
       if (bands.some((b) => rms(b.inn, at(t), W) > 0.0012 && rms(b.inn, at(t), W) > rms(b.out, at(t), W) * 0.22)) preview += beat;
