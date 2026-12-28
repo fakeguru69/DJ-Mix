@@ -1933,7 +1933,9 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(under, now + barSec);
       inDeck.nodes.gain.gain.setValueAtTime(under, lastBar);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hand);
-      inDeck.nodes.vocal.gain.setValueAtTime(1, now);
+      inDeck.nodes.vocal.gain.setValueAtTime(0.15, now);
+      inDeck.nodes.vocal.gain.setValueAtTime(0.15, lastBar);
+      inDeck.nodes.vocal.gain.linearRampToValueAtTime(1, hand);
       inDeck.nodes.body.frequency.cancelScheduledValues(now);
       inDeck.nodes.body.frequency.setValueAtTime(520, now);
       inDeck.nodes.body.frequency.setValueAtTime(520, lastBar);
