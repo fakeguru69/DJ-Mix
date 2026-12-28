@@ -1463,7 +1463,8 @@ export class DjAudioEngine {
     const closeTempo =
       Math.abs(ratio - 1) < 0.06 || Math.abs(ratio - 0.5) < 0.04 || Math.abs(ratio - 2) < 0.08;
     if (overlaps && !closeTempo && (!outBeatStart.reliable || !inBeat.reliable)) {
-      tech = 'echo_out';
+      // An unreliable grid is a cut, not an echo. Echoing a lyric is worse than a join.
+      tech = 'phrase_cut';
       overlaps = false;
     }
     // A platter nudge is a few tens of milliseconds. A bigger "correction" is the
@@ -1493,7 +1494,7 @@ export class DjAudioEngine {
     const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec + platter(inBeat.offsetSec, inBeat.reliable)));
     const leaveR = windowRms(outBuffer, startPos - 8 * outBeat.periodSec * 4, 8 * outBeat.periodSec * 4);
     const enterR = windowRms(inBuf, entrySec, 8 * inBeat.periodSec * 4);
-    inLevel *= Math.max(0.55, Math.min(1.8, leaveR / Math.max(0.0008, enterR)));
+    inLevel *= Math.max(0.75, Math.min(1.25, leaveR / Math.max(0.0008, enterR)));
     let releaseSec = entrySec;
     const scratchSourceSec = Math.max(0, Math.min(inBuf.duration - 1, toTrack.dropSec));
     let syncRate = 1;

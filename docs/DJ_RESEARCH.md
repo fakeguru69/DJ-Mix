@@ -9,7 +9,7 @@ A bar is 4 beats. A phrase is a block of 8 bars (32 beats). The drop is where th
 | DJs changed tempo by less than 5% for 86.1% of songs, and rarely changed key (2.5%) | Kim et al. 2020 | Song order now marks down tempo gaps above 5% |
 | Mix points and mix lengths cluster every 32 beats | Kim et al. 2020 | Mixes start on phrase boundaries |
 | Good switch points sit at a clear change, on the first beat of a 4-bar block, with enough music after | Zehren et al. 2020 | Exit choice favours a clear change |
-| Bass is swapped quickly so only one song's bass is heard; the next drop is timed to the swap | Vande Veire and De Bie 2018 | The next drop now lands on the bass swap |
+| Bass is swapped quickly so only one song's bass is heard | Vande Veire and De Bie 2018 | Bass swap is the only automatic blend, and it starts at the first phrase rather than the chorus |
 | Two or more bars of overlapping vocals count as a clash | Vande Veire and De Bie 2018 | Exit choice avoids it (vocals are only estimated) |
 | The low EQ is the most prominent control in transitions; old song only fades down, new only up | Kim et al. 2022 (the direction of fades is their modelling assumption) | Bass swap on every blend |
 | Removing vocals or drums from a song improved listener ratings | Sowula 2024 | Not built: needs stem separation |
@@ -39,86 +39,33 @@ Loop Build's loop halving comes from the user's DJ manual; these studies did not
 
 Limits: the drum and bass study and the listening studies used small groups or one style. No full DJ books were read.
 
-## What makes a mix work or fail (and how the app checks it)
+## What the later specifications add
 
-A dramatic move still has to pass these. Each planned mix is marked **Works**, **Works, with care** or **Risky** (`src/audio/mixCheck.ts`).
+Two engineering specs (an AI DJ system specification and a DJ mixing intelligence manual) plus the working practice in Native Instruments, Mixxx, Roland and ordinary phrasing guides. Most of that writing describes a studio pipeline this player is not: stem separation, a rendered preview, a listener study, a learned ranker. The parts that change how this player behaves are below. The rest is deliberately not built, because guessing it from a brightness meter is what kept making the mixes wrong.
 
-| Check | Works | Fails |
-| --- | --- | --- |
-| Tempo | Beats match while both songs play, or the old beat stops first | Two songs more than 8% apart play together |
-| Key | Keys agree, or the songs do not overlap | A long overlap of clashing keys |
-| Phrasing | Changes start where an 8-bar section starts, or the next drop lands on the handover | The change starts in the middle of a section |
-| Bass | One bass line at a time | Two bass lines at once (the app's blends always swap the bass) |
-| Vocals | One vocal or lead melody at a time | Both sing for 2 bars or more |
-| Energy | A build is followed by a drop at least as strong as what came before | A build with a weak drop after it |
-| Groove | The outgoing kick is still playing at the cue-out | The cue-out is in the fade, where there is nothing left to swap |
+| Rule | Where it comes from | In the app |
+|---|---|---|
+| Start the next song at its intro, on a phrase. Do not hunt the chorus. | Native Instruments phrase mixing; DJ.Studio and rekordbox automix both mix outro into intro | Auto no longer moves the entry onto the loudest section |
+| A blend is 8 bars when the tempos are within about 4% and the keys agree. Otherwise a cut on the 1 | Native Instruments: within about 5 BPM for a beatmatch. VirtualDJ's smart mix is 4–8 seconds. The spec: do not force a long blend | Auto is a bass swap or a phrase cut. Nothing else is guessed |
+| An unreliable beat grid is a cut, not an effect | Spec, section 6.3 | A blend whose downbeat cannot be found becomes a cut, not an echo |
+| Keep half-time and double-time as hypotheses. A reading above 165 BPM is usually the same groove at twice the count | Spec, section 3.2. The 185 BPM brake was this | Set order uses the halved tempo. Playback still uses the analysed grid |
+| Order the whole path. Energy is a wave, not a ramp. Do not play the same artist twice | Roland, "The Wave". Spec, section 7 | DJ Set order looks several songs ahead, prefers a rise then a breath, and splits repeated artists |
+| Match loudness, then leave headroom. Two full faders clip | Mixxx gain staging. Spec, section 8 | Tracks are gain-trimmed at analysis. The incoming song is only nudged within about 2 dB at the join |
+| Say why, from the numbers, not from a label | Spec, section 15 | The mix line states the key relation, the tempo gap, and whether it is a swap or a cut |
+| Do not overlap two lead vocals. Effects are optional | Both specs, and every practical guide | Not detectable here. `barVocal` is mid-band energy, not a singer. That is why Auto will not attempt a mashup, a filter or an echo |
 
-The percentage limits are the app's own working numbers, not figures from the sources.
+## What was read and not built
 
-Play order: **Best Blend** keeps neighbouring songs compatible. **DJ Set** follows the stages below.
+Stem separation (Demucs, rekordbox STEMS, djay Neural Mix) is the only method in these sources that can actually remove a vocal. It needs a model, a licence check, and a render pass. It is not a Web Audio filter. A psychoacoustic consonance score (Gebhardt, Davies and Seeber 2016) needs the spectrum of the actual overlap, which this player does not render ahead of time. Listener preference training is a later phase in the spec, and it needs a corpus. Building any of those on top of the current meter would repeat the failure the specs warn about: a high score that is not the sound.
 
-Sources:
-- [DJ.Studio: anatomy of a great DJ mix](https://dj.studio/blog/anatomy-great-dj-mix-structure-energy-flow-transition-logic)
-- [The Ghost Production: fixing bad DJ transitions](https://theghostproduction.com/fix-bad-dj-transitions)
-- [Digital DJ Tips: where to transition](https://www.digitaldjtips.com/how-pro-djs-know-where-to-transition-plus-a-big-cheat/)
+## Sources added from this pass
 
-## Planning a whole set (DJ Set order)
-
-Set guides describe a warm-up, a build, a peak about two thirds to three quarters in, and a controlled finish, with most songs playing about two and a half to three and a half minutes.
-
-| Stage | Share of the running order | Songs | Big moves (loops into a drop) |
-| --- | --- | --- | --- |
-| Warm-up | first quarter | moderate energy | none |
-| Build | to about 60% | energy and tempo rise | after two blends |
-| Peak | to about 85% | the strongest songs | every other mix |
-| Closing | the rest | strong finish | none |
-
-Which move belongs to which stage is the app's own judgement; the sources do not assign moves to stages. The Showcase setting uses big moves whenever they pass the checks.
-
-- **No pauses in Auto.** Backspin, scratch, fake-out, space drop and brake moves pause or slow the music on purpose, so they are used only when picked (or with the Turntablist style).
-- **Keep the energy.** If the next song would still be quiet when it takes over, it starts nearer its drop.
-- **Songs without a drop.** Many songs have none. The app then uses blends and loop rolls instead of build-ups.
-- **Not possible in this app:** separating vocals from the music (stems), and changing speed without changing pitch.
-
-Sources:
-- [Mixgraph: DJ set planning guide](https://www.mixgraph.io/learn/dj-set-planning-guide)
-- [DJ Learn: how to build a DJ set](https://djlearn.de/en/how-to-build-a-dj-set)
-- [Digital DJ Tips: doing nothing between transitions](https://www.digitaldjtips.com/doing-nothing-between-transitions/)
-- [Digital DJ Tips: echo out at any tempo](https://www.digitaldjtips.com/echo-out-any-bpm/)
-- [Crossfader: DJ looping guide](https://wearecrossfader.co.uk/blog/dj-looping-guide/)
-
-## Criteria the mixer now enforces
-
-A move is only chosen when the records can pay for it. The check is on the actual cue, not the song as a whole.
-
-**Basic blend** (bass swap, filter, loop, intro loop):
-
-- Tempos within 6% (or a true half/double). No key-lock, so a bigger nudge changes the key and is refused.
-- Sounding keys are the same, relative, ±1, or a +2 boost. Otherwise it is a cut.
-- The exit is a phrase boundary while the outgoing kick is still playing, and not in the last fifth of the song. An outro fade is not a mix point.
-- The incoming track is already moving by the time it takes over. A quiet intro is skipped forward toward the groove.
-- One bass at a time: incoming lows stay out until a downbeat, then the outgoing lows are gone inside one beat.
-- Two bars of both vocals is a failed mix. One bar is tolerated.
-
-**Harmonic blend** adds: sounding keys are the same or the relative major/minor, tempo within 4%, and the new melody stays down until that same downbeat. It is not a long crossfade of two hooks.
-
-**Echo handoff:** a cut, not a second song. Dry signal is gone inside one beat. One hit is thrown on the new tempo and dies in about four beats. The new song is already at full level on the 1. If the exit is a sung line, a phrase cut is preferred so the lyric is not repeated.
-
-**Phrase cut:** outgoing ends on the 1, incoming starts on its 1, no overlap. Used when tempo or key cannot be blended, or when a blend would leave from a fade.
-
-**Drop swap, loop into a drop, spiral, tease:** only if the next moment is a real drop — the low end arrives, energy lifts, and at least three phrases of the song remain after it. The old groove stays until the last two beats. There is no hole and no long filter-out before the drop.
-
-**Double drop:** same or relative key, tempos within 3%, and both drops are real. Otherwise it is two choruses on top of each other, which is not a technique.
-
-**Brake, backspin, space:** still last. They stop the beat, so they are not used to keep a set moving.
-
-## Booth notes in the app
-
-The same rules are written as booth notes in the app (More → Mix notes), in `src/data/mixNotes.ts`. They are the criteria, not a second mixer. The player still decides in `transitionEngine.ts`.
-
-Added from the same pass:
-
-- Digital DJ Tips (Phil Morse): a beatmix is tempo, downbeat and phrase together. About ±4% is the practical window. Leave from a beats section, or enter on one, so two vocals are not the mix. Shorter plays move the energy faster.
-- DJcity: bass swap on a structural 1, after the incoming low end has been kept out.
-- Setflow, DJ Learn, Help4Party: echo is the move when tempos should not overlap (dry cut, short throw, new song already full). A drop swap only counts if the drop is the payoff.
+- Native Instruments, phrase mixing: https://www.native-instruments.com/blogs/blog/phrase-mixing
+- Native Instruments, five basic transitions: https://www.native-instruments.com/blogs/blog/dj-transitions
+- Mixxx, gain staging: https://mixxx.org/manual/2.2/en/chapters/djing_with_mixxx.html
+- Roland, crafting a set (the ramp and the wave): https://articles.roland.com/crafting-a-great-dj-set/
+- Gebhardt, Davies and Seeber 2016, psychoacoustic harmonic mixing: https://www.mdpi.com/2076-3417/6/5/123
+- Vande Veire and De Bie 2018, already cited above
+- Essentia rhythm extractors and librosa beat tracking, named in the spec as the analysis tools. Not linked into this app.
+- EBU R 128, named as a measurement reference. This player does not master to broadcast loudness.
 

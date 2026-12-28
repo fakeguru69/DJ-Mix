@@ -570,16 +570,9 @@ export function planTransition(
       ? // the loop plus half the mix leads the drop onto the bass change when the song allows
         Math.max(toTrack.cueInSec, dropAt - Math.max(1, Math.min(4, bars / 2)) * barSecOf(toTrack))
       : chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
-    // Keep the energy: if the next song would still be in a quiet stretch once it takes over, start nearer its drop
-    if (entry === 'auto' && !hitsDrop) {
-      const playing = barAverage(fromTrack, fromTrack.barEnergy, fromTrack.dropSec, fromTrack.dropSec + 16 * barSecOf(fromTrack));
-      const wait = isBlend ? (bars / 2) * barSecOf(toTrack) : 0;
-      const at = mixInSec + wait;
-      if (at < dropAt && barAverage(toTrack, toTrack.barEnergy, at, at + 8 * barSecOf(toTrack)) < playing * 0.8) {
-        mixInSec = Math.max(toTrack.cueInSec, snapToBar(toTrack, dropAt - wait));
-      }
-    }
-
+    // Do not move the entry onto the chorus. On a radio edit the loudest
+    // section is the hook, and starting there is how two vocals end up together.
+    // A drop move already has its own landing.
     // a cue-in moved by hand wins over the automatic one
     const cueIn = shiftCue(
       toTrack,
@@ -729,6 +722,14 @@ export function planTransition(
         : 'Your choice for this mix'
       : override
       ? 'Your saved recipe for this pair'
+      : technique === 'bass_swap'
+      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. Bass swap from the first phrase, ${bars} bars.`
+      : technique === 'phrase_cut'
+      ? bpmInfo.deltaPct > 4
+        ? `Cut on the 1. Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so they are not laid together.`
+        : cam.steps !== 0
+        ? `Cut on the 1. ${cam.label}: the keys should not share a long overlap.`
+        : 'Cut on the 1. The outgoing kick has already gone, so there is nothing to swap.'
       : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
     isManualOverride: Boolean(userChose || override || presetBars),
     bpmRatio: bpmInfo.ratio,
@@ -804,7 +805,10 @@ export function buildOrderedQueue(
   return smartOrder(tracksMap, pool, mode, pinned);
 }
 
-/** Target energy (0..1) through the set, as [position, energy] points */
+/** The tempo a dance set should be ordered by. A reading above 165 is usually double-time. */
+function danceBpm(bpm: number): number {
+  return bpm > 165 ? bpm / 2 : bpm;
+}
 const ENERGY_SHAPES: Partial<Record<OrderMode, [number, number][]>> = {
   // warm up, peak, breather, climax
   energy_wave: [[0, 0.15], [0.3, 0.75], [0.55, 0.4], [1, 1]],
@@ -861,13 +865,20 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     const rise = tracks[b].energyScore - tracks[a].energyScore;
     const clash = rise > 0.35 && b !== peakSong ? (rise - 0.35) * 45 : 0;
     const crash = -rise > 0.35 && a !== peakSong ? (-rise - 0.35) * 30 : 0;
-    return -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, -rise) + clash + crash;
+    const artistA = tracks[a].artist.trim().toLowerCase();
+    const artistB = tracks[b].artist.trim().toLowerCase();
+    const sameArtist = artistA.length > 0 && artistA === artistB && artistA !== 'local library' ? 25 : 0;
+    return -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, -rise) + clash + crash + sameArtist;
   };
-  // in a DJ set the tempo creeps up until the peak has passed
-  const tempoTrend = (a: string, b: string, i: number) =>
-    mode === 'arc' && i / (n - 1) <= 0.75
-      ? 3.5 * Math.min(8, Math.max(0, ((tracks[a].bpm - tracks[b].bpm) / tracks[a].bpm) * 100))
-      : 0;
+  // in a DJ set the dance tempo creeps up until the peak has passed.
+  // Half-time and double-time are the same groove, not a jump of 80 BPM.
+  const tempoTrend = (a: string, b: string, i: number) => {
+    if (mode !== 'arc' || i / (n - 1) > 0.75) return 0;
+    const from = danceBpm(tracks[a].bpm);
+    const to = danceBpm(tracks[b].bpm);
+    const drop = ((from - to) / from) * 100;
+    return drop > 0 ? 3.5 * Math.min(8, drop) : 0;
+  };
   const link = (a: string, b: string, i: number) => step(a, b) + tempoTrend(a, b, i);
   const peakCost = (id: string, i: number) => (id === peakSong ? (70 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
   const liftCost = (path: string[]) => {
@@ -906,6 +917,38 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     const path = greedy(s);
     const c = cost(path);
     if (c < bestCost) [best, bestCost] = [path, c];
+  }
+
+  // Look a few songs ahead. A greedy next-song pick can paint the set into a corner.
+  if (!pinned && n >= 4 && n <= 36) {
+    const width = 8;
+    const openers = [...all].sort((a, b) => tracks[a].energyScore - tracks[b].energyScore).slice(0, width);
+    let beam = openers.map((id) => ({
+      path: [id],
+      used: new Set([id]),
+      score: place(id, 0) + peakCost(id, 0),
+    }));
+    while (beam[0].path.length < n) {
+      const expanded: typeof beam = [];
+      for (const node of beam) {
+        const i = node.path.length;
+        const prev = node.path[i - 1];
+        for (const id of all) {
+          if (node.used.has(id)) continue;
+          expanded.push({
+            path: [...node.path, id],
+            used: new Set(node.used).add(id),
+            score: node.score + link(prev, id, i) + place(id, i) + peakCost(id, i),
+          });
+        }
+      }
+      expanded.sort((a, b) => a.score - b.score);
+      beam = expanded.slice(0, width);
+    }
+    for (const node of beam) {
+      const c = cost(node.path);
+      if (c < bestCost) [best, bestCost] = [node.path, c];
+    }
   }
 
   const first = pinned ? 1 : 0;
