@@ -762,7 +762,7 @@ export function planTransition(
       : override
       ? 'Your saved recipe for this pair'
       : technique === 'bass_swap'
-      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. The next song comes in under this one, bass swaps on the 1, ${bars} bars.`
+      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. Next song under with its vocal tucked, bass swaps on the last bar, ${bars} bars.`
       : technique === 'phrase_cut'
       ? `Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so this is a short fade on the 1, not a blend.`
       : technique === 'filter_blend'

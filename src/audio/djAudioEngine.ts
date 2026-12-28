@@ -1921,22 +1921,25 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.min(hitCtx, now + rawDur / 2 + barSec * 2));
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap' || tech === 'filter_blend') {
-      // The next song is already in the room, quieter, with its kick out.
-      // The song that is playing stays whole. On the last bar the kicks trade,
-      // the new song comes up to full, and the old one leaves. Nothing chops.
+      // The next song is already in the room, but only its hats and high end.
+      // Its kick stays out and its vocal is highpassed so it does not fight the singer.
+      // On the last bar the filter opens, the kicks trade, and the old song leaves.
       startUnder();
       const hand = hitCtx;
       const lastBar = Math.max(now + beatSec * 2, hand - barSec);
-      const under = inLevel * 0.8;
-      const tuck = Math.min(-6, plan.midCutDb);
+      const under = inLevel * 0.5;
       inDeck.nodes.gain.gain.cancelScheduledValues(now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(under, now + barSec);
       inDeck.nodes.gain.gain.setValueAtTime(under, lastBar);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hand);
       inDeck.nodes.vocal.gain.setValueAtTime(1, now);
-      inDeck.nodes.mid.gain.setValueAtTime(tuck, now);
-      inDeck.nodes.mid.gain.setValueAtTime(tuck, lastBar);
+      inDeck.nodes.body.frequency.cancelScheduledValues(now);
+      inDeck.nodes.body.frequency.setValueAtTime(520, now);
+      inDeck.nodes.body.frequency.setValueAtTime(520, lastBar);
+      inDeck.nodes.body.frequency.exponentialRampToValueAtTime(BASS_HZ, hand);
+      inDeck.nodes.mid.gain.setValueAtTime(-12, now);
+      inDeck.nodes.mid.gain.setValueAtTime(-12, lastBar);
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, hand);
       inDeck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
       inDeck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, now);
