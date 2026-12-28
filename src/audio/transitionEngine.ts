@@ -282,16 +282,39 @@ function firstPhrase(track: Track): number {
   return phraseBoundaries(track).find((t) => t >= track.cueInSec - bar * 0.5) ?? track.cueInSec;
 }
 
-/** Cue in: a blend starts at the top of the next record, not on its chorus. */
+/** Cue in: the first phrase that is already a groove.
+ *  Best practice: on the 1, kick present, vocal not started yet, not a silent intro.
+ *  If every early phrase is already singing, take the first phrase and the engine tucks that vocal. */
 function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBlend: boolean, lengthMode: LengthMode): number {
   if (entry === 'intro' || entry === 'beat1') return track.cueInSec;
   if (entry === 'drop') return playableDrop(track);
-  // Drop moves set their own landing. Everything else starts at the first phrase,
-  // because the "drop" on these songs is usually just the chorus.
   void mixBarsCount;
-  void isBlend;
   void lengthMode;
-  return firstPhrase(track);
+  const bar = barSecOf(track);
+  const phrase = 8 * bar;
+  const start = firstPhrase(track);
+  // Only the opening third. Cueing in at the chorus is a landing, not an entry.
+  const latest = Math.min(track.duration * 0.34, start + phrase * 3);
+  const candidates = phraseBoundaries(track).filter((t) => t >= start - 0.05 && t <= latest + 0.05);
+  if (!candidates.length || !isBlend) return start;
+
+  let best = start;
+  let bestScore = -Infinity;
+  for (const t of candidates) {
+    const bass = barAverage(track, track.barBass, t, t + 4 * bar);
+    const vocal = barAverage(track, track.barVocal, t, t + 4 * bar);
+    const energy = barAverage(track, track.barEnergy, t, t + 4 * bar);
+    const score =
+      (bass >= 0.4 ? 3 : bass < 0.25 ? -2 : 0) + // the kick must already be going
+      (vocal < 0.25 ? 3.5 : vocal > 0.45 ? -2.5 : 0) + // drums or hats, not a singer
+      (energy >= 0.4 ? 1.2 : energy < 0.3 ? -1.5 : 0) + // not a silent or spoken intro
+      -((t - start) / phrase) * 0.4; // earlier is better, all else equal
+    if (score > bestScore) {
+      bestScore = score;
+      best = t;
+    }
+  }
+  return best;
 }
 
 function autoBlendBars(
