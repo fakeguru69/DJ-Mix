@@ -187,6 +187,8 @@ export interface EngineSnapshot {
   transitionProgress: number; // 0..1
   countdownSec: number | null;
   countdownBars: number | null;
+  /** Where the mix will actually start, after a seek. The marker uses this, not the plan. */
+  fireAtSec: number | null;
   activeDeck: 'A' | 'B';
   crossfader: number; // -1 (A) to +1 (B)
   filterValue: number; // -1 (LPF) to +1 (HPF)

@@ -46,7 +46,8 @@ interface ActiveDeckState {
   buffer: AudioBuffer | null;
   track: Track | null;
   startedAtCtx: number;
-  startOffset: number;
+  /** File position this song was heard from. A seek does not move it, so +10s cannot push the mix later. */
+  heardFromSec: number;
   playbackRate: number;
   isPlaying: boolean;
   isLooping: boolean;
@@ -419,6 +420,7 @@ export class DjAudioEngine {
       track: null,
       startedAtCtx: 0,
       startOffset: 0,
+      heardFromSec: 0,
       playbackRate: 1,
       isPlaying: false,
       isLooping: false,
@@ -835,6 +837,7 @@ export class DjAudioEngine {
     this.resetDeckProcessing(active, track.gainTrim ?? 1);
     active.role = 'playing';
     this.startDeckPlayback(active, buf, track, startSec, 1, false);
+    active.heardFromSec = startSec;
     this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
     this.isPlaying = true;
     this.isTransitioning = false;
@@ -1367,11 +1370,12 @@ export class DjAudioEngine {
     this.scrubSource = null;
   }
 
-  /** Do not mix out until the song just started has actually been heard. Two phrases, about half a minute. */
+  /** Do not mix out until the song just started has actually been heard. Two phrases, about half a minute.
+   *  Measured from where the song came in, not from a +10s jump. */
   private earliestMixSec(deck: ActiveDeckState): number {
     const bpm = deck.track?.bpm || 120;
     const phrase = 1920 / bpm;
-    return deck.startOffset + 2 * phrase;
+    return (deck.heardFromSec ?? deck.startOffset) + 2 * phrase;
   }
 
   /** Where the mix really starts: the planned phrase, but never inside the song that just came in. */
@@ -2071,6 +2075,7 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(inLevel, t);
       inDeck.gainValue = 1;
       inDeck.role = 'playing';
+      inDeck.heardFromSec = this.getDeckPosition(inDeck);
 
       this.activeDeckId = inDeck.id;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
@@ -2114,11 +2119,14 @@ export class DjAudioEngine {
 
     let countdownSec: number | null = null;
     let countdownBars: number | null = null;
+    let fireAtSec: number | null = null;
     if (active?.track && active.buffer && this.isPlaying && !this.isTransitioning) {
       const next = this.callbacks.getNextTransitionPlan(active.track);
       if (next) {
-        const fireAt = this.fireAtSec(active, next.plan.mixOutSec);
-        const rem = Math.max(0, fireAt - this.getDeckPosition(active));
+        const planned = this.fireAtSec(active, next.plan.mixOutSec);
+        const pos = this.getDeckPosition(active);
+        fireAtSec = planned > pos + 0.3 ? planned : this.nextBlockSec(active, 0.6);
+        const rem = Math.max(0, fireAtSec - pos);
         countdownSec = rem;
         countdownBars = Math.ceil(rem / (240 / active.track.bpm));
       }
@@ -2137,6 +2145,7 @@ export class DjAudioEngine {
       transitionProgress,
       countdownSec,
       countdownBars,
+      fireAtSec,
       activeDeck: this.activeDeckId,
       crossfader: this.crossfader,
       filterValue: this.filterValue,

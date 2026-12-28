@@ -287,7 +287,7 @@ export default function App() {
   const cues = running
     ? { outSec: running.startPos, inSec: running.plan.mixInSec }
     : nextTrackAndPlan
-    ? { outSec: nextTrackAndPlan.plan.mixOutSec, inSec: nextTrackAndPlan.plan.mixInSec }
+    ? { outSec: snapshot.fireAtSec ?? nextTrackAndPlan.plan.mixOutSec, inSec: nextTrackAndPlan.plan.mixInSec }
     : null;
 
   // Playlist & track actions
