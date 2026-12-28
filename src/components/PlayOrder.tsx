@@ -25,7 +25,6 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
   const [token, setToken] = useState(() => localStorage.getItem('gh-report-token') || '');
   const [tokenSaved, setTokenSaved] = useState(false);
   const list = queue.map((id) => tracks[id]).filter(Boolean);
-  if (list.length < 2) return null;
   const mode = ORDER_MODES.find((m) => m.id === playlist.orderMode)?.label;
 
   // Always planned, so the score is the phone's own result on the real analysis
@@ -148,6 +147,9 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
       setTimeout(() => setTokenSaved(false), 1500);
     }
   };
+
+  // after every hook: returning earlier crashed the app when a playlist had fewer than two songs
+  if (list.length < 2) return null;
 
   return (
     <div className="rounded-xl border border-white/[0.08] bg-[#0e1118] p-3">

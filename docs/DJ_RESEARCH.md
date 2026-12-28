@@ -2,6 +2,8 @@
 
 A bar is 4 beats. A phrase is a block of 8 bars (32 beats). The drop is where the full beat and bass hit.
 
+> What counts as a good mix, and how it is measured: [GOOD_MIX.md](GOOD_MIX.md). Where this page disagrees with it, GOOD_MIX.md is current.
+
 ## Basics of a good mix
 
 | Finding | Source | In the app |

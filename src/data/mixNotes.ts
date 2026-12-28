@@ -81,8 +81,8 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
         title: 'Stay long enough to be heard',
         when: 'Auto length',
         works: [
-          'Count phrases after the song has arrived, not minutes from the start. Peak: about 6 phrases. Build: 8. Warm-up and closing: 10.',
-          'At 128 BPM that is roughly a minute and a half, two minutes, and two and a half.',
+          'Auto leaves about 40 bars after the song starts, moving to the nearest phrase where the change is cleanest.',
+          'At 128 BPM that is about a minute and a quarter.',
           'Shorter plays raise the energy faster. Longer plays let a room settle. Neither excuse is a reason to mix out of the outro.',
         ],
         skip: ['Leaving four bars after the drop. That is a cameo. The drop has to be danced to, or it was not worth landing on.'],
@@ -104,14 +104,15 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'Every mix is rehearsed before it plays. A blend is one phrase: the new kick replaces the old kick, and the new vocal is muted until the 1, when the old song is already gone. If that rehearsal fails, the app cuts on the 1 instead of blending. Tempos have to be within 5%. The same recording is not queued twice.',
+    lead: 'Auto plans each change backwards from the first beat where the new song takes over. Tempos within 6%: up to 8 bars of the new song come in underneath, then bass and lead change on that beat. Tempos further apart, or no place where the two can be layered cleanly: an echo out on the beat. The same recording is not queued twice.',
     notes: [
       {
         id: 'bass_swap',
         title: 'Bass swap',
-        when: 'Tempos within 6%, keys compatible, both grooves still playing. The default club mix.',
+        when: 'Tempos within 6% and the old kick still playing. The default.',
         works: [
-          'New song in with its bass cut, so only hats and mids sit on the old kick.',
+          'New song in with its kick held back and its hats lifted, so it is heard coming.',
+          'Clashing or detuned keys: only its hats and drum hits come through until the change.',
           'On the phrase 1, old bass out and new bass in, inside one beat. Not a slow crossfade of the low end.',
           'The new melody does not sit at full level until that same 1. Before it, the old song still leads.',
         ],

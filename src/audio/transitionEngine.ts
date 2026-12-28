@@ -325,6 +325,84 @@ function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBl
   return best;
 }
 
+/** Above this a bar is treated as sung. barVocal is an estimate, so it is used to steer, not to promise. */
+const SUNG = 0.34;
+
+export interface Handover {
+  outSec: number;
+  inSec: number;
+  bars: MixBars;
+  /** Bars in which both songs would be singing */
+  overlap: number;
+  score: number;
+}
+
+/**
+ * Plans a blend backwards from the moment the new song takes over, the way a DJ counts.
+ * Both songs reach the first beat of one of their 8-bar phrases together: the old one
+ * leaves there, and the new one can start singing there. Up to that point only one of them sings.
+ */
+export function chooseHandover(from: Track, to: Track, wantBars: MixBars, lengthMode: LengthMode): Handover | null {
+  const barF = barSecOf(from);
+  const barT = barSecOf(to);
+  const at = (track: Track, values: number[] | undefined, t: number) => barAverage(track, values, t, t + barSecOf(track));
+  const startF = firstPhrase(from);
+  const startT = firstPhrase(to);
+  const exits = phraseBoundaries(from).filter((e) => e >= startF + 16 * barF - 0.05 && e <= Math.min(from.duration - barF, from.duration * 0.82));
+  if (!exits.length) return null;
+  const target =
+    lengthMode === 'quick' ? startF + 16 * barF
+    : lengthMode === 'long' ? startF + 240
+    : lengthMode === 'full' ? from.duration
+    : Math.min(from.duration * 0.6, startF + 40 * barF);
+
+  let best: Handover | null = null;
+  const sizes = [...new Set([wantBars, 8, 4].filter((b) => b <= Math.max(wantBars, 4)))] as MixBars[];
+  for (const bars of sizes) {
+    const entries = phraseBoundaries(to)
+      .map((b) => b - bars * barT)
+      .filter((t) => t >= Math.max(0, (to.gridOffsetSec ?? 0) - 0.3) && t >= startT - barT / 2 && t <= to.duration * 0.4)
+      .map((t) => Math.max(0, t));
+    for (const exit of exits) {
+      const outSec = exit - bars * barF;
+      if (outSec < startF) continue;
+      for (const inSec of entries) {
+        let overlap = 0;
+        let drums = 0;
+        let beatOut = 0;
+        for (let i = 0; i < bars; i++) {
+          const a = outSec + i * barF;
+          const b = inSec + i * barT;
+          if (at(from, from.barVocal, a) > SUNG && at(to, to.barVocal, b) > SUNG) overlap++;
+          if (at(to, to.barBass, b) >= 0.25) drums++;
+          if (at(from, from.barBass, a) >= 0.25) beatOut++;
+        }
+        const last = at(from, from.barVocal, exit - barF);
+        const next = at(from, from.barVocal, exit);
+        const score =
+          -8 * overlap +
+          5 * (drums / bars) + // the new song has to be heard coming
+          3 * (beatOut / bars) +
+          // leaving from something far thinner than what arrives sounds like a slam
+          -16 * Math.max(0, barAverage(to, to.barEnergy, inSec + bars * barT, inSec + (bars + 4) * barT) - barAverage(from, from.barEnergy, outSec - 2 * barF, outSec + 4 * barF) - 0.2) +
+          // coming out of a quiet stretch would make the arrival slam
+          (barAverage(from, from.barEnergy, outSec - 4 * barF, outSec + 2 * barF) < 0.45 ? -5 : 0) +
+          (at(to, to.barVocal, inSec) > SUNG ? -2 : 0) +
+          (last > SUNG && next <= SUNG ? 2 : 0) + // the old line has just finished
+          (last > SUNG && next > SUNG ? -1 : 0) +
+          // it must land on a beat as big as the one being left, or the floor drops
+          (at(to, to.barBass, inSec + bars * barT) < 0.25 ? -6 : 0) +
+          14 * Math.min(0, barAverage(to, to.barEnergy, inSec + bars * barT, inSec + (bars + 4) * barT) - barAverage(from, from.barEnergy, exit - 4 * barF, exit) + 0.1) +
+          -Math.abs(exit - target) / (8 * barF) * 0.8 +
+          -((inSec - startT) / (8 * barT)) * 0.6 +
+          (bars >= wantBars ? 0 : -1.5);
+        if (!best || score > best.score) best = { outSec, inSec, bars, overlap, score };
+      }
+    }
+  }
+  return best;
+}
+
 function autoBlendBars(
   from: Track,
   to: Track,
@@ -603,6 +681,15 @@ export function planTransition(
       ? // the loop plus half the mix leads the drop onto the bass change when the song allows
         Math.max(toTrack.cueInSec, dropAt - Math.max(1, Math.min(4, bars / 2)) * barSecOf(toTrack))
       : chooseMixIn(toTrack, bars, entry, isBlend, playlist.lengthMode);
+    // A blend is planned as one handover: where the old song leaves and where the new one enters
+    const handover =
+      (technique === 'bass_swap' || technique === 'filter_blend') && entry === 'auto' && !hitsDrop && !override?.bars
+        ? chooseHandover(fromTrack, toTrack, presetBars ?? listBars ?? 8, playlist.lengthMode)
+        : null;
+    if (handover) {
+      bars = handover.bars;
+      mixInSec = handover.inSec;
+    }
     // Do not move the entry onto the chorus. On a radio edit the loudest
     // section is the hook, and starting there is how two vocals end up together.
     // A drop move already has its own landing.
@@ -611,7 +698,7 @@ export function planTransition(
       toTrack,
       mixInSec,
       preset?.inShift ?? 0,
-      toTrack.cueInSec - barSecOf(toTrack) / 2,
+      Math.min(mixInSec, toTrack.cueInSec - barSecOf(toTrack) / 2),
       toTrack.duration * 0.6 - bars * barSecOf(toTrack)
     );
     mixInSec = cueIn.sec;
@@ -620,7 +707,7 @@ export function planTransition(
     const mixSec = bars * barSecOf(fromTrack);
     const mixOut = shiftCue(
       fromTrack,
-      chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: overlaps ? bars : 0 }, stage),
+      handover?.outSec ?? chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: overlaps ? bars : 0 }, stage),
       preset?.cueShift ?? 0,
       fromTrack.cueInSec + 8 * barSecOf(fromTrack),
       fromTrack.duration - mixSec - 0.25
@@ -636,6 +723,16 @@ export function planTransition(
       const earliest = fromTrack.cueInSec + 4 * barSecOf(fromTrack);
       const latest = fromTrack.duration - mixSec - 0.25;
       if (drop >= earliest && drop <= latest) mixOutSec = drop;
+    }
+
+    // An echo out happens at the change itself: leave on a phrase, arrive on a phrase with a beat
+    if (technique === 'echo_out' && entry === 'auto' && !cueIn.applied && !mixOut.applied) {
+      const swap = chooseHandover(fromTrack, toTrack, 8, playlist.lengthMode);
+      if (swap) mixOutSec = swap.outSec + swap.bars * barSecOf(fromTrack);
+      const groove = phraseBoundaries(toTrack).find(
+        (t) => t >= toTrack.cueInSec - barSecOf(toTrack) / 2 && barAverage(toTrack, toTrack.barBass, t, t + 2 * barSecOf(toTrack)) >= 0.35
+      );
+      if (groove !== undefined) mixInSec = groove;
     }
 
     // where the next song is once it has taken over
@@ -722,46 +819,20 @@ export function planTransition(
   } else if (persona === 'turntablist') {
     ranked = best(autoOrder);
   } else {
-    // Club default: if the tempos can lock, blend. A cut is only for a tempo
-    // that would gallop, or a song whose kick has already gone.
-    // One singer. The incoming vocal is tucked, and a cue where both sing is avoided.
-    const tempoLock = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 8;
-    const drumBars = (track: Track, sec: number) => {
-      if (!track.barBass?.length || !track.barVocal?.length) return false;
-      const bar = barSecOf(track);
-      const offset = track.gridOffsetSec ?? 0;
-      const center = Math.round((sec - offset) / bar);
-      for (let k = -4; k < 0; k++) {
-        const i = center + k;
-        if (i < 1 || i >= track.barBass.length || i >= track.barVocal.length) return false;
-        const bass = track.barBass[i];
-        const vocal = track.barVocal[i] ?? 1;
-        if (bass < 0.45 || vocal > 0.22 || Math.abs(bass - track.barBass[i - 1]) > 0.18) return false;
-      }
-      return true;
-    };
-    const lately = recentMoves.slice(0, 2);
-    const safePlan = best([tempoLock ? 'bass_swap' : 'phrase_cut'])[0];
-    const exit = safePlan.mixOutSec;
-    const kickLeft = barAverage(fromTrack, fromTrack.barBass, exit - 4 * barSecOf(fromTrack), exit);
-    const grooveLeft = kickLeft >= 0.15 && exit <= fromTrack.duration * 0.75;
-    const canBlend = tempoLock && grooveLeft;
-    let trick: TransitionTechnique | null = null;
-    if (canBlend && cam.isSmooth) {
-      const loopReady = loopExitSec(fromTrack) != null && realDrop(toTrack) && bpmInfo.deltaPct <= 4;
-      if (loopReady && lately[0] !== 'loop_tighten') {
-        const trial = best(['loop_tighten'])[0];
-        if (drumBars(fromTrack, trial.mixOutSec)) trick = 'loop_tighten';
-      }
-      // A filter is the effect that pays on a smooth key. Same key is best; a relative key still works.
-      // Same or relative key up to 6% still locks, so a legal effect is not missed for half a percent.
-      if (!trick && cam.isSmooth && bpmInfo.deltaPct <= 6 && lately[0] !== 'filter_blend') trick = 'filter_blend';
-    }
-    if (!canBlend) {
-      ranked = best(['phrase_cut']);
-    } else {
-      ranked = best([trick ?? 'bass_swap']);
-    }
+    // Auto, in the order a DJ would ask:
+    //  1. Can the beats lock within 6% (about one semitone on the pitch fader)? If not, echo out.
+    //  2. Is there a place where the two singers never meet? If not, echo out on the 1.
+    //  3. Blend. Same or neighbouring key may add a filter sweep; a clash is handled by the mids.
+    const tempoLock = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 6;
+    const plain = best([tempoLock ? 'bass_swap' : 'echo_out'])[0];
+    const window = plain.bars * barSecOf(fromTrack);
+    const kickLeft = barAverage(fromTrack, fromTrack.barBass, plain.mixOutSec, plain.mixOutSec + window);
+    const bothSing = clashingBars(fromTrack, plain.mixOutSec, toTrack, plain.mixInSec, plain.bars) > 1;
+    // a song that opens singing cannot be laid under notes it does not agree with
+    const opensSinging = barAverage(toTrack, toTrack.barVocal, plain.mixInSec, plain.mixInSec + (plain.bars / 2) * barSecOf(toTrack)) > SUNG;
+    const clash = !cam.isSmooth || Math.abs(12 * Math.log2(bpmInfo.ratio || 1)) > 0.5;
+    if (!tempoLock || kickLeft < 0.15 || bothSing || (opensSinging && clash)) ranked = best(['echo_out']);
+    else ranked = best([cam.isSmooth && recentMoves[0] !== 'filter_blend' ? 'filter_blend' : 'bass_swap']);
   }
 
   const picked = ranked[0];
@@ -780,7 +851,10 @@ export function planTransition(
     bars,
     mixOutSec,
     mixInSec,
-    midCutDb: bothBusy ? -10 : -5,
+    vocalClashBars: overlaps ? clashingBars(fromTrack, mixOutSec, toTrack, mixInSec, bars) : 0,
+    // keys that clash: the new song's notes are all but removed until the 1
+    // Without key lock a speed change detunes the song: beyond half a semitone its notes no longer agree
+    midCutDb: !cam.isSmooth || Math.abs(12 * Math.log2(syncRate || 1)) > 0.5 ? -24 : bothBusy ? -10 : -5,
     showcase: wild === 'showcase',
     syncRate,
     punch: wild !== 'smooth',
@@ -794,15 +868,17 @@ export function planTransition(
       : override
       ? 'Your saved recipe for this pair'
       : technique === 'bass_swap'
-      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. Next song under with its vocal tucked, bass swaps on the last bar, ${bars} bars.`
+      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. ${bars} bars of the next song coming in, then bass and lead change on the 1.`
       : technique === 'phrase_cut'
       ? `Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so this is a short fade on the 1, not a blend.`
       : technique === 'filter_blend'
-      ? `${cam.label}. A legal bass swap, with a filter, because the kick is still there.`
+      ? `${cam.label}. The next song comes in, then the old one is filtered away from the 1.`
       : technique === 'loop_tighten'
       ? 'The bar leaving is drums, and the next song has a real drop. Loop in, land on the 1.'
       : technique === 'echo_out'
-      ? 'The songs cannot share a blend, and the bar leaving is drums. One echo of that hit, then the next song.'
+      ? bpmInfo.deltaPct > 6 || bpmInfo.isHalfDouble
+        ? `Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, too far to beatmatch: echo out on the 1.`
+        : 'The two songs cannot be layered here (singing or clashing notes): echo out on the 1.'
       : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
     isManualOverride: Boolean(userChose || override || presetBars),
     bpmRatio: bpmInfo.ratio,
@@ -859,7 +935,7 @@ export function scorePair(a: Track, b: Track): number {
   const rel = computeBpmRelationship(a.bpm, b.bpm);
   const direct = (Math.abs(b.bpm - a.bpm) / Math.max(1, a.bpm)) * 100;
   // A pair that cannot share a beat is not a mix.
-  if (rel.isHalfDouble || direct > 8) return -500 - Math.min(direct, 80);
+  if (rel.isHalfDouble || direct > 6) return -500 - Math.min(direct, 80);
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
   // A legal blend starts high. Closer tempos score higher. An effect pair scores highest,
   // so the order locks those first, but a clean bass swap is still a good mix.

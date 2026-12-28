@@ -1,0 +1,46 @@
+# What a good mix is, and how this app is tested for it
+
+For a 30 to 60 minute set of 20 to 40 pop and dance songs. A set is judged by its worst change, so each change passes or fails.
+
+## A change passes only if all of these hold
+
+| What the listener notices | Measured as |
+|---|---|
+| One singer at a time | Both voices audible for no more than 1.5 beats |
+| One bass line | Both basses audible for no more than 2.5 beats |
+| No sour notes | Notes that disagree, or are detuned by a speed change, overlap for no more than 4.5 beats |
+| Kicks land together | Typical gap between the two kicks 25 ms or less |
+| The beat never stops | No gap in the kick longer than 1.5 beats |
+| No hole, no slam | No dip over 5 dB. Energy falls no more than 3.5 dB and lifts no more than 6 dB |
+| Same loudness song to song | The two songs' usual loudness within 2 dB as played |
+| It happens on the phrase | The new song takes over on the first beat of an 8-bar phrase of both songs |
+| No chopped line | The old singer is not cut off in the middle of a section |
+| A blend starts on a groove | The new song has drums and no singer where a blend begins. A cut may land on a first word, because nothing else is playing |
+| The new song is heard coming | In a blend, audible for at least 4 beats before it takes over |
+| Voices sound natural | Speed changed by no more than about one semitone (6%) |
+
+## Points where a DJ differs from "score 90 and never cut"
+
+- A cut or an echo out is correct when tempos are more than 6% apart, or when a song opens on a singer over notes that clash. Forcing a blend there is the fault.
+- A score worked out from the app's own plan proves nothing: the plan always agrees with itself. The score has to come from the sound.
+- Matching keys on paper stop matching when the speed changes by more than about 3%.
+
+## How the loop works
+
+`npx vite --port 3200` then `python3 scripts/mixlab/run.py round-name`.
+
+The lab builds 20 test songs from separate drum, bass, chord and voice parts, with the tempos and keys of the real playlist. It runs the app's own analysis, planner and mixing engine, renders every change, then checks each part separately. Reports go to `reports/mixlab-round-name.md`.
+
+## Results
+
+| Version | Changes passing all checks |
+|---|---|
+| Before (28 December 2026, afternoon) | 0 of 19 |
+| After | see `reports/mixlab-after.md` |
+
+## What this test cannot tell you
+
+- The test songs are synthetic. Real singers, real drum fills and fade-outs are harder, above all for finding the voice.
+- The voice detector was tuned on these synthetic voices. Its 80 to 86% hit rate is not a promise for real records.
+- Keys are given to the lab, so key detection is not tested.
+- A pass means no measured fault. Whether a change is exciting still needs an ear.

@@ -9,7 +9,7 @@
  * 5. Key: whole-track chroma matched against Krumhansl key profiles.
  */
 
-export const ANALYSIS_VERSION = 6;
+export const ANALYSIS_VERSION = 7;
 
 const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A']; // C, C#, D...
 const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
@@ -35,7 +35,7 @@ export interface AnalyzedAudio {
   barEnergy: number[];
   /** Bass level of each bar, 0..1 */
   barBass: number[];
-  /** Share of mid-range melody/vocal content in each bar, 0..1 */
+  /** How much of each bar sounds sung (wavering tones), 0..1. An estimate, not a voice detector. */
   barVocal: number[];
   /** Level correction so songs play at a similar loudness */
   gainTrim: number;
@@ -123,6 +123,9 @@ interface Frames {
   energy: Float32Array;
   low: Float32Array;
   mid: Float32Array;
+  /** Per-frame strength of tones whose pitch wavers, and of all clear tones: singing wavers, keyboards hold still */
+  wobble: Float32Array;
+  tones: Float32Array;
   chroma: Float64Array;
   /** Per-frame pitch content, 12 values per frame */
   notes: Float32Array;
@@ -139,6 +142,11 @@ function computeFrames(mono: Float32Array, rate: number): Frames {
   const energy = new Float32Array(count);
   const low = new Float32Array(count);
   const mid = new Float32Array(count);
+  const wobble = new Float32Array(count);
+  const tones = new Float32Array(count);
+  // tone positions of the last few frames, compared about a tenth of a second apart
+  const history: number[][] = [];
+  const LAG = 8;
   const chroma = new Float64Array(12);
   const notes = new Float32Array(count * 12);
   const window = new Float32Array(size);
@@ -194,6 +202,30 @@ function computeFrames(mono: Float32Array, rate: number): Frames {
         }
       }
     }
+    const peaks: number[] = [];
+    const before = history.length >= LAG ? history[history.length - LAG] : null;
+    for (let k = Math.max(4, midFrom); k <= midTo && k < size / 2 - 4; k++) {
+      const c = Math.hypot(re[k], im[k]);
+      const l = Math.hypot(re[k - 1], im[k - 1]);
+      const r = Math.hypot(re[k + 1], im[k + 1]);
+      if (c <= l || c < r) continue;
+      // a clear tone stands well above its surroundings; drum noise does not
+      const floor = (Math.hypot(re[k - 4], im[k - 4]) + Math.hypot(re[k + 4], im[k + 4])) / 2;
+      if (c < floor * 4 || c < 0.5) continue;
+      const a = Math.log(l + 1e-9);
+      const b = Math.log(c + 1e-9);
+      const d = Math.log(r + 1e-9);
+      const at = k + Math.max(-0.5, Math.min(0.5, (0.5 * (a - d)) / (a - 2 * b + d || 1)));
+      peaks.push(at);
+      tones[f] += c;
+      if (!before) continue;
+      let moved = Infinity;
+      for (const q of before) moved = Math.min(moved, Math.abs(at - q) / at);
+      // more than a held note drifts, less than a jump to another note
+      if (moved > 0.003 && moved < 0.02) wobble[f] += c;
+    }
+    history.push(peaks);
+    if (history.length > LAG) history.shift();
     onset[f] = f === 0 ? 0 : flux;
     lowOnset[f] = f === 0 ? 0 : lowFlux;
     energy[f] = Math.sqrt(sq / size);
@@ -203,7 +235,7 @@ function computeFrames(mono: Float32Array, rate: number): Frames {
     prev = cur;
     cur = t;
   }
-  return { fps: rate / hop, onset, lowOnset, energy, low, mid, chroma, notes, lag: (size * 0.75) / rate };
+  return { fps: rate / hop, onset, lowOnset, energy, low, mid, wobble, tones, chroma, notes, lag: (size * 0.75) / rate };
 }
 
 function sampleAt(arr: Float32Array, idx: number): number {
@@ -438,10 +470,12 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
   for (let t = gridOffsetSec; t + bar * 0.5 < duration; t += bar) {
     const e = meanBetween(frames.energy, frames.fps, t, t + bar);
     const low = meanBetween(frames.low, frames.fps, t, t + bar);
-    const mid = meanBetween(frames.mid, frames.fps, t, t + bar);
+    const tone = meanBetween(frames.tones, frames.fps, t, t + bar);
+    const wavering = meanBetween(frames.wobble, frames.fps, t, t + bar);
     rawE.push(e);
     rawLow.push(low);
-    rawVocal.push(mid / (mid + low + 1e-9));
+    // share of the tones that waver; a third of them or more counts as fully sung
+    rawVocal.push(Math.min(1, (wavering / (tone + 1e-9)) * 3));
   }
   const refE = percentile(rawE, 0.95) || 1;
   const refLow = percentile(rawLow, 0.95) || 1;
@@ -528,7 +562,7 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
   if (!outroBar) outroBar = [...bounds].reverse().find((i) => i <= n - 12) ?? Math.floor(n * 0.8);
 
   const loud = percentile(rawE, 0.75);
-  const gainTrim = Number(Math.max(0.6, Math.min(1.5, 0.2 / (loud || 0.2))).toFixed(2));
+  const gainTrim = Number(Math.max(0.5, Math.min(2.4, 0.2 / (loud || 0.2))).toFixed(2));
   const bassShare = barBass.reduce((s, v) => s + v, 0) / (n || 1);
   const energyScore = Number(
     Math.max(0.1, Math.min(0.99, loud * 1.8 + bassShare * 0.2 + (bpm - 70) / 400)).toFixed(2)

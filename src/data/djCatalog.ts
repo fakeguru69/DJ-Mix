@@ -407,7 +407,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'scratch_cut',
     realCraft:
       'DJs push and pull the record on a vocal or kick transient while either keeping the fader open (Baby) or slicing tight rising envelopes (Chirp/Stab).',
-    autoBehavior: 'Fires a tempo-locked 2-bar scratch teaser in Turntablist, Open Format and Showcase modes.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'In FX Deck, tap Scratch under Mix now with, or drag the thumb-scrub virtual platter live.',
     bestFor: 'Hip-Hop, Open Format, hype transitions',
   },
@@ -418,7 +418,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'scratch_cut',
     realCraft:
       'Rapid fader clicks split a single hand motion into 2–4 cuts (Flare), while a 4-finger fader roll fires blistering 1/32-note bursts (Crab).',
-    autoBehavior: 'Reserved sparingly for Showcase peak moments so cuts hit like a showcase routine.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'Select Flare or Crab pattern inside a transition recipe or live scratch preset.',
     bestFor: 'Party climaxes & showcase drops',
   },
@@ -429,7 +429,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'backspin',
     realCraft:
       'Hard spin backward whips the audio into a rising high-pitched swoosh to reset the energy and slam a fresh anthem on beat 1.',
-    autoBehavior: 'Triggers automatically on dramatic mood shifts or big BPM resets.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'In FX Deck, tap Backspin under Mix now with.',
     bestFor: 'Anthem reveals & room resets',
   },
@@ -440,7 +440,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'fakeout_drop',
     realCraft:
       'Right at the peak of a build-up, the DJ kills all sound dead for 1–2 beats so the sudden impact feels twice as massive.',
-    autoBehavior: 'Engages automatically before high-energy tracks in Club and Showcase tiers.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'Tap Fake-Out pad anytime for a dramatic blackout + automatic sub-boom release.',
     bestFor: 'EDM, Festival, workout peaks',
   },
@@ -451,7 +451,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'drop_swap',
     realCraft:
       'Builds hype with Track A’s riser, then substitutes its expected drop with the punchy drop of Track B on the exact downbeat.',
-    autoBehavior: 'Aligns Track A’s build climax directly into Track B’s detected drop point.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'In FX Deck, tap Drop Swap under Mix now with, or lock Entry Point to Drop inside a playlist recipe.',
     bestFor: 'House, Bass House, Electro, Trap',
   },
@@ -462,7 +462,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'double_drop',
     realCraft:
       'Stacks two tracks so both drops land on the exact same millisecond, carving competing bass frequencies so it hits clean.',
-    autoBehavior: 'Used automatically in Showcase mode when tempos are within 3% and keys match.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'In FX Deck, tap Double Drop under Mix now with, or pin it to a pair of songs.',
     bestFor: 'Drum & Bass, Tech House, peak energy',
   },
@@ -473,7 +473,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'slip_roll',
     realCraft:
       'Stutters 1/4 → 1/8 → 1/16 → 1/32 beat slices while the underlying track continues silently so release lands perfectly on beat.',
-    autoBehavior: 'Builds machine-gun momentum over the final 2 bars before high-energy swaps.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'In FX Deck, tap the Slip Roll pad or Slip Roll under Mix now with.',
     bestFor: 'Pop hooks, EDM, Trap & party transitions',
   },
@@ -484,7 +484,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'spiral_riser',
     realCraft:
       'Combines pitch-gliding feedback echoes with a sweeping white-noise rise, cutting dry on beat 1 for maximum impact.',
-    autoBehavior: 'Fires automatically in Club & Showcase modes when climbing upward in energy.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'In FX Deck, tap Spiral FX under Mix now with.',
     bestFor: 'Mainstage builds & energy climbs',
   },
@@ -495,7 +495,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'space_drop',
     realCraft:
       'Washes mid/high frequencies into a cavernous reverb while high-pass filtering out the kick, leaving a floating bridge into the next beat.',
-    autoBehavior: 'Signature transition in Chill Harmonic and emotional vocal handoffs.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'In FX Deck, tap Space Drop under Mix now with.',
     bestFor: 'Vocal tracks, Deep House, genre bridges',
   },
@@ -506,7 +506,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'dub_brake',
     realCraft:
       'Powers down the platter with a Vinyl Brake while feeding a rhythmic ping-pong dub echo tail across the downbeat.',
-    autoBehavior: 'Bridges medium-to-large BPM changes in Open Format & Turntablist styles.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'In FX Deck, tap Dub Brake under Mix now with, or the Brake Dip pad.',
     bestFor: 'Hip-Hop, R&B, dramatic style changes',
   },
@@ -517,7 +517,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'echo_out',
     realCraft:
       'The open-format lifeline: echoes the last beat of Track A while Track B starts straight away, so the tempo can change with no pause.',
-    autoBehavior: 'First choice when tempos differ by more than 8%, including after half or double time.',
+    autoBehavior: 'Auto uses it when tempos are more than 6% apart, or the two songs cannot be layered cleanly.',
     semiAutoControl: 'In FX Deck, tap the Echo Freeze pad or Echo-Out under Mix now with.',
     bestFor: '92 BPM Hip-Hop → 128 BPM House jumps',
   },
@@ -528,7 +528,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'bass_swap',
     realCraft:
       'Same/±1 keys blend smoothly; +2 whole-step lifts feel bright and euphoric (8A → 10A); +7 shifts (8A → 3A) deliver edgy peak gear-changes over drum-only windows.',
-    autoBehavior: 'Times the mix so the next song’s drop lands on the bass swap, half way through.',
+    autoBehavior: 'Auto lets the next song’s notes through early only when keys agree and the speed change is under half a semitone.',
     semiAutoControl: 'Set Order to Best Blend or Energy Wave.',
     bestFor: 'Seamless hour-long sets that actually build emotion',
   },
@@ -549,7 +549,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'filter_blend',
     realCraft:
       'One knob removes lows from the old song while the new song opens up from a muffled sound, so the two do not crowd each other.',
-    autoBehavior: 'Used when keys clash but tempos are close.',
+    autoBehavior: 'Auto uses it when keys agree: the old song is filtered away from the first beat of the change.',
     semiAutoControl: 'Choose Filter Blend under Next mix.',
     bestFor: 'Key clashes and genre shifts',
   },
@@ -560,7 +560,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'loop_build',
     realCraft:
       'The DJ loops one bar, halves the loop again and again while taking out the bass, then releases straight into the next song’s drop with the bass back.',
-    autoBehavior: 'Used in Club and Showcase modes after two blends, when tempos and keys match and the next drop is strong enough.',
+    autoBehavior: 'Auto does not choose this. Pick it under Mix style for the next mix.',
     semiAutoControl: 'Choose Loop Build under Next mix.',
     bestFor: 'Peak moments and energy lifts',
   },

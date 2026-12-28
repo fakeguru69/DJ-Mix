@@ -149,6 +149,7 @@ export interface TransitionPlan {
   /** Adds a riser and bass hit to blends (off in Smooth mode) */
   punch: boolean;
   /** How far to turn down melody/vocal range so only one main idea is heard (dB) */
+  vocalClashBars?: number;
   midCutDb: number;
   showcase: boolean;
   scratchPattern: ScratchPattern;
