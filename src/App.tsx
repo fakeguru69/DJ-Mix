@@ -478,6 +478,17 @@ export default function App() {
   const inMore = tab === 'more' || moreItems.some((m) => m.id === tab);
   const planned = nextTrackAndPlan?.plan ?? null;
 
+  const mixPlan = (
+    <PlayOrder
+      queue={queue}
+      tracks={trackMap}
+      playlist={activePlaylist}
+      currentId={activeTrack?.id ?? null}
+      currentPlan={planned}
+      recentMoves={recentMovesRef.current}
+    />
+  );
+
   return (
     <div className="mx-auto flex h-[100dvh] max-w-md flex-col bg-[#0b0d11] text-[#f1f5f9]">
       <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-2">
@@ -537,6 +548,9 @@ export default function App() {
           </div>
         )}
 
+        {/* hidden on other tabs so the report is still sent */}
+        {tab !== 'playlists' && <div hidden>{mixPlan}</div>}
+
         {tab === 'playlists' && (
           <PlaylistView
             playlists={playlists}
@@ -567,14 +581,7 @@ export default function App() {
             onImportFiles={(files) => void handleImportFiles(files)}
             onDeleteLocalTrack={(id) => void handleDeleteLocalTrack(id)}
           >
-            <PlayOrder
-              queue={queue}
-              tracks={trackMap}
-              playlist={activePlaylist}
-              currentId={activeTrack?.id ?? null}
-              currentPlan={planned}
-              recentMoves={recentMovesRef.current}
-            />
+            {mixPlan}
           </PlaylistView>
         )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { ANALYSIS_VERSION } from '../audio/audioAnalyzer';
 import { onMixLogged, readMixLog } from '../audio/mixRecorder';
 import { pairKey, planTransition, setStage, shownScore, STAGE_LABELS } from '../audio/transitionEngine';
@@ -19,8 +19,12 @@ interface Props {
 
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** The mix plan: the order, the cues and the effect, scored from the real analysis */
-export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, recentMoves }: Props) {
+/**
+ * The mix plan: the order, the cues and the effect, scored from the real analysis.
+ * It also sends the report, so it stays mounted (hidden) on every tab. memo keeps it
+ * from re-planning the whole playlist each time the playback position moves.
+ */
+export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, recentMoves }: Props) {
   const [open, setOpen] = useState(true);
   const [copied, setCopied] = useState(false);
   const [sent, setSent] = useState('');
@@ -249,4 +253,4 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
       )}
     </div>
   );
-}
+});
