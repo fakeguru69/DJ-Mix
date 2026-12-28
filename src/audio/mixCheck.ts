@@ -36,6 +36,8 @@ export interface MixFacts {
   keyOk: boolean;
   keyLabel: string;
   vocalClashBars: number;
+  /** The incoming vocal is muted until the handoff, so source vocals do not stack */
+  vocalHeld?: boolean;
   outOnPhrase: boolean;
   inOnPhrase: boolean;
   /** Energy (0..1) just before the cue-out, and of the next song once it takes over */
@@ -71,7 +73,8 @@ export function assessMix(f: MixFacts): MixCheck {
       add('Groove', 'bad', 'The kick has already left. A blend needs a groove to swap from, not the fade-out');
     } else if (bassLeft < 0.38) add('Groove', 'care', 'The low end is thinning, so the bass swap has to be quick');
     else add('Groove', 'good', 'The outgoing kick is still playing');
-    if (f.vocalClashBars >= 2) add('Vocals', 'bad', `Both songs sing or lead together for ${f.vocalClashBars} bars`);
+    if (f.vocalHeld) add('Vocals', 'good', 'The next vocal stays out until the 1');
+    else if (f.vocalClashBars >= 2) add('Vocals', 'bad', `Both songs sing or lead together for ${f.vocalClashBars} bars`);
     else if (f.vocalClashBars === 1) add('Vocals', 'care', 'Vocals or lead melodies cross for 1 bar');
     else add('Vocals', 'good', 'No two vocals or lead melodies at once');
   } else if (!f.resetsBeat) {

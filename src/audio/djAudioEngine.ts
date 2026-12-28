@@ -12,6 +12,7 @@ import { loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES } from './transitionEngine';
+import { BLEND_BASS_HZ, rehearseTransition } from './rehearse';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -24,8 +25,12 @@ interface DeckNodes {
   body: BiquadFilterNode;
   /** Lowpass into the bass fader, so a bass swap is a real cut. */
   crossover: BiquadFilterNode;
+  /** Second lowpass. Together with crossover this is a 4th-order bass split. */
+  bassLp: BiquadFilterNode;
   mid: BiquadFilterNode;
   high: BiquadFilterNode;
+  /** Vocal and melody. Held at zero on the incoming deck until the handoff. */
+  vocal: GainNode;
   filter: BiquadFilterNode;
   gain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
@@ -344,6 +349,14 @@ export class DjAudioEngine {
     crossover.frequency.value = BASS_HZ;
     crossover.Q.value = 0.707;
 
+    const bassLp = ctx.createBiquadFilter();
+    bassLp.type = 'lowpass';
+    bassLp.frequency.value = BASS_HZ;
+    bassLp.Q.value = 0.707;
+
+    const vocal = ctx.createGain();
+    vocal.gain.value = 1;
+
     const mid = ctx.createBiquadFilter();
     mid.type = 'peaking';
     mid.frequency.value = 1000;
@@ -371,7 +384,8 @@ export class DjAudioEngine {
     bassMono.channelCountMode = 'explicit';
     bassMono.channelInterpretation = 'speakers';
     const bassMerge = ctx.createChannelMerger(2);
-    crossover.connect(bassMono);
+    crossover.connect(bassLp);
+    bassLp.connect(bassMono);
     bassMono.connect(bassMerge, 0, 0);
     bassMono.connect(bassMerge, 0, 1);
     bassMerge.connect(bass);
@@ -385,7 +399,8 @@ export class DjAudioEngine {
     low.connect(body);
     body.connect(mid);
     mid.connect(high);
-    high.connect(filter);
+    high.connect(vocal);
+    vocal.connect(filter);
     bass.connect(filter);
     filter.connect(gain);
     gain.connect(this.liveFilter!);
@@ -398,7 +413,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, crossover, mid, high, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -461,7 +476,13 @@ export class DjAudioEngine {
   private resetDeckProcessing(deck: ActiveDeckState, targetGain: number): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
+    deck.nodes.vocal.gain.cancelScheduledValues(now);
+    deck.nodes.vocal.gain.setValueAtTime(1, now);
     deck.nodes.low.gain.cancelScheduledValues(now);
+    deck.nodes.crossover.frequency.cancelScheduledValues(now);
+    deck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
+    deck.nodes.bassLp.frequency.cancelScheduledValues(now);
+    deck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, now);
     deck.nodes.bass.gain.cancelScheduledValues(now);
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.mid.gain.cancelScheduledValues(now);
@@ -1497,7 +1518,7 @@ export class DjAudioEngine {
     const room = (outBuffer.duration - startPos) / outRate;
     let bars: number = plan.bars;
     while (bars > 1 && bars * barSec > room + 0.2) bars /= 2;
-    const rawDur = bars * barSec;
+    let rawDur = bars * barSec;
 
     this.transitionStartCtx = now;
     this.transitionDurSec = rawDur;
@@ -1572,6 +1593,30 @@ export class DjAudioEngine {
     }
 
     // The new song lands on a bar line: at the end of the build-up
+    // Hear the mix before playing it. If the vocals or the kicks will fight, cut on the 1 instead.
+    if ((tech === 'bass_swap' || tech === 'filter_blend') && outBuffer && inBuf) {
+      const heard = rehearseTransition({
+        out: outBuffer.getChannelData(0),
+        inn: inBuf.getChannelData(0),
+        sampleRate: outBuffer.sampleRate,
+        outStart: startPos,
+        inStart: entrySec,
+        bars,
+        outBpm: fromTrack.bpm,
+        syncRate,
+        technique: tech,
+        outLevel,
+        inLevel,
+      });
+      if (!heard.pass) {
+        tech = 'phrase_cut';
+        overlaps = false;
+        bars = 1;
+        rawDur = Math.max(0.05, beatSec * 0.25);
+        this.transitionDurSec = rawDur;
+        this.setBanner(heard.reasons[0] ? `Cut instead: ${heard.reasons[0]}` : 'Cut instead');
+      }
+    }
     const hitPoint = rawDur;
     const hitCtx = now + hitPoint;
     /** The bar near `around` that is drums rather than a vocal, so a loop or a roll has something to grab. */
@@ -1878,25 +1923,29 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.min(hitCtx, now + rawDur / 2 + barSec * 2));
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap' || tech === 'filter_blend') {
-      // One phrase of the new kick under the old vocal. The old kick is gone, so the
-      // low end never doubles. The new vocal stays filtered out until the 1, then the
-      // old song is already gone. Two hooks never share the bar.
+      // One phrase. The new kick replaces the old kick. The new vocal stays fully
+      // muted until the 1, and the old song is already gone by then.
       startUnder();
       const hand = hitCtx;
+      const bassCut = BLEND_BASS_HZ;
       inDeck.nodes.gain.gain.cancelScheduledValues(now);
       inDeck.nodes.gain.gain.setValueAtTime(inLevel, now);
       inDeck.nodes.bass.gain.setValueAtTime(1, now);
-      inDeck.nodes.filter.type = 'lowpass';
-      inDeck.nodes.filter.Q.setValueAtTime(0.7, now);
-      inDeck.nodes.filter.frequency.setValueAtTime(160, now);
+      inDeck.nodes.vocal.gain.setValueAtTime(0, now);
+      inDeck.nodes.vocal.gain.setValueAtTime(0, hand);
+      inDeck.nodes.vocal.gain.linearRampToValueAtTime(1, hand + beatSec * 0.2);
+      inDeck.nodes.crossover.frequency.setValueAtTime(bassCut, now);
+      inDeck.nodes.bassLp.frequency.setValueAtTime(bassCut, now);
+      inDeck.nodes.crossover.frequency.setValueAtTime(bassCut, hand);
+      inDeck.nodes.bassLp.frequency.setValueAtTime(bassCut, hand);
+      inDeck.nodes.crossover.frequency.exponentialRampToValueAtTime(BASS_HZ, hand + beatSec * 0.25);
+      inDeck.nodes.bassLp.frequency.exponentialRampToValueAtTime(BASS_HZ, hand + beatSec * 0.25);
       outDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       outDeck.nodes.body.frequency.setValueAtTime(400, now);
-      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 90, 900, now, hand);
+      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 120, 700, now, hand);
       const open = Math.max(now + beatSec, hand - beatSec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, open);
       outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.0001, hand);
-      inDeck.nodes.filter.frequency.setValueAtTime(160, hand - 0.03);
-      inDeck.nodes.filter.frequency.exponentialRampToValueAtTime(16000, hand + beatSec * 0.3);
     } else if (tech === 'harmonic_fade') {
       // Same key: the old melody leads until the phrase, then the new one. Bass swaps on that 1.
       startUnder();
@@ -1988,6 +2037,16 @@ export class DjAudioEngine {
       }
       inDeck.nodes.filter.type = 'allpass';
       inDeck.nodes.filter.frequency.cancelScheduledValues(t);
+      inDeck.nodes.vocal.gain.cancelScheduledValues(t);
+      inDeck.nodes.vocal.gain.setValueAtTime(1, t);
+      inDeck.nodes.crossover.frequency.cancelScheduledValues(t);
+      inDeck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, t);
+      inDeck.nodes.bassLp.frequency.cancelScheduledValues(t);
+      inDeck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, t);
+      inDeck.nodes.body.frequency.cancelScheduledValues(t);
+      inDeck.nodes.body.frequency.setValueAtTime(BASS_HZ, t);
+      inDeck.nodes.bass.gain.cancelScheduledValues(t);
+      inDeck.nodes.bass.gain.setValueAtTime(1, t);
       for (const band of [inDeck.nodes.low, inDeck.nodes.mid, inDeck.nodes.high]) {
         band.gain.cancelScheduledValues(t);
         band.gain.setValueAtTime(0, t);

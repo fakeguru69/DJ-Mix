@@ -630,6 +630,7 @@ export function planTransition(
       keyOk,
       keyLabel: cam.label,
       vocalClashBars: overlaps ? clashingBars(fromTrack, mixOutSec, toTrack, mixInSec, bars, introLoop) : 0,
+      vocalHeld: technique === 'bass_swap' || technique === 'filter_blend',
       outOnPhrase: onPhrase(fromTrack, mixOutSec),
       // a drop landing on the handover counts, as does the song's own first beat
       inOnPhrase:

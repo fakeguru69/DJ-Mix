@@ -104,7 +104,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'A mix is one phrase. The new kick replaces the old kick, and the new vocal stays out until the 1, when the old song is already gone. Two hooks never play together. Tempos have to be within 5% or it is a cut on the 1, not a blend. A filter only thins the outgoing song, and only when the keys are the same. The same recording is not queued twice.',
+    lead: 'Every mix is rehearsed before it plays. A blend is one phrase: the new kick replaces the old kick, and the new vocal is muted until the 1, when the old song is already gone. If that rehearsal fails, the app cuts on the 1 instead of blending. Tempos have to be within 5%. The same recording is not queued twice.',
     notes: [
       {
         id: 'bass_swap',
