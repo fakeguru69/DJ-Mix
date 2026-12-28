@@ -311,9 +311,9 @@ function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBl
     const vocalClear = vocal < 0.18;
     const score =
       (bass >= 0.45 ? 5 : bass < 0.28 ? -4 : 0) +
-      (vocalClear ? 6 : vocal > 0.30 ? -8 : -3) +
+      (vocalClear ? 7 : vocal > 0.25 ? -10 : -4) +
       (energy >= 0.40 ? 1.5 : energy < 0.28 ? -2 : 0) +
-      -((t - start) / phrase) * 0.4;
+      -((t - start) / phrase) * 0.6;
     if (score > bestScore) {
       bestScore = score;
       best = t;
