@@ -108,7 +108,7 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
         }
         const body = {
           message: 'Update mix plan report',
-          content: btoa(unescape(encodeURIComponent(text))),
+          content: btoa(unescape(encodeURIComponent(text))).replace(/\n/g, ''),
           ...(sha ? { sha } : {}),
         };
         const put = await fetch(api, { method: 'PUT', headers, body: JSON.stringify(body) });
@@ -119,18 +119,18 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
         }
         const errText = await put.text();
         setSent(`Failed ${put.status}`);
-        console.warn('GitHub write failed', put.status, errText);
+        console.warn('GitHub write failed', put.status, errText.slice(0, 200));
+        return false;
       } catch (e) {
         setSent('Network error');
         console.warn('GitHub write error', e);
+        return false;
       }
-      return false;
     };
 
     const send = async () => {
       if (stop || sessionStorage.getItem(key) === 'ok') return;
-      const ok = await sendToGitHub();
-      if (!ok) setSent(localStorage.getItem('gh-report-token') ? 'Retrying' : 'Need token');
+      await sendToGitHub();
     };
     send();
     const timer = window.setInterval(send, 10000);
