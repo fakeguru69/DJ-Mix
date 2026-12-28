@@ -19,48 +19,73 @@ const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 
 /** The mix plan: the order, the cues and the effect, scored from the real analysis */
 export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, recentMoves }: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
+  const [copied, setCopied] = useState(false);
   const list = queue.map((id) => tracks[id]).filter(Boolean);
   if (list.length < 2) return null;
   const mode = ORDER_MODES.find((m) => m.id === playlist.orderMode)?.label;
 
-  // Walk through the set in order, so each move is planned knowing the ones before it
+  // Always planned, so the score is the phone's own result on the real analysis
   const current = list.findIndex((t) => t.id === currentId);
   let history: TransitionTechnique[] = [];
-  const plans = open
-    ? list.map((t, i) => {
-        const next = list[i + 1];
-        if (!next) return null;
-        if (i === current) history = recentMoves;
-        const plan =
-          i === current && currentPlan
-            ? currentPlan
-            : planTransition(t, next, playlist, history, null, setStage(queue, next.id, playlist.orderMode));
-        history = [plan.technique, ...history].slice(0, 3);
-        return plan;
-      })
-    : [];
+  const plans = list.map((t, i) => {
+    const next = list[i + 1];
+    if (!next) return null;
+    if (i === current) history = recentMoves;
+    const plan =
+      i === current && currentPlan
+        ? currentPlan
+        : planTransition(t, next, playlist, history, null, setStage(queue, next.id, playlist.orderMode));
+    history = [plan.technique, ...history].slice(0, 3);
+    return plan;
+  });
 
   const scored = plans.filter((p): p is TransitionPlan => Boolean(p));
   const effects = scored.filter((p) => p.technique === 'filter_blend' || p.technique === 'loop_tighten').length;
   const cuts = scored.filter((p) => p.technique === 'phrase_cut' || p.technique === 'drop_swap').length;
   const avg = scored.length
-    ? Math.round(scored.reduce((s, p, i) => s + scorePair(list[i], list[i + 1]), 0) / scored.length)
+    ? Math.round(scored.reduce((s, _p, i) => s + scorePair(list[i], list[i + 1]), 0) / scored.length)
     : 0;
+
+  const report = () => {
+    const lines = [`Mix plan: ${mode}, ${list.length} songs`, `Score ${avg} · ${effects} effects · ${cuts} cuts`, ''];
+    list.forEach((t, i) => {
+      const plan = plans[i];
+      const next = list[i + 1];
+      lines.push(`${i + 1}. ${t.title}  ${Math.round(t.bpm)} BPM  ${t.musicalKey}`);
+      if (plan && next) {
+        const cam = getCamelotDistance(t.musicalKey, next.musicalKey);
+        const delta = (Math.abs(next.bpm - t.bpm) / t.bpm) * 100;
+        lines.push(
+          `   ${TECHNIQUES[plan.technique].label}  out ${time(plan.mixOutSec)} in ${time(plan.mixInSec)}  Δ${delta.toFixed(1)}%  ${cam.label}  ${Math.round(scorePair(t, next))}  ${plan.check.verdict}`
+        );
+      }
+    });
+    return lines.join('\n');
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(report());
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
     <div className="rounded-xl border border-white/[0.08] bg-[#0e1118] p-3">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left text-xs font-semibold text-slate-100">
-        <span>
-          Mix plan: {mode}, {list.length} songs
-        </span>
-        <span className="text-[#38bdf8]">{open ? 'Hide' : 'Show'}</span>
-      </button>
+      <div className="flex min-h-[44px] w-full items-center justify-between gap-2">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-w-0 flex-1 text-left text-xs font-semibold text-slate-100">
+          <span className="block">Mix plan: {mode}, {list.length} songs</span>
+          <span className="block font-mono font-normal text-slate-400">Score {avg} · {effects} effects · {cuts} cuts</span>
+        </button>
+        <button type="button" onClick={copy} className="shrink-0 text-xs font-bold text-[#38bdf8]">{copied ? 'Copied' : 'Copy'}</button>
+        <button type="button" onClick={() => setOpen(!open)} className="shrink-0 text-xs font-bold text-[#38bdf8]">{open ? 'Hide' : 'Show'}</button>
+      </div>
       {open && (
         <>
-          <p className="pb-1 font-mono text-[11px] text-slate-400">
-            Score {avg} · {effects} effects · {cuts} cuts
-          </p>
           <ol className="space-y-1 pt-1">
             {list.map((t, i) => {
               const plan = plans[i];
