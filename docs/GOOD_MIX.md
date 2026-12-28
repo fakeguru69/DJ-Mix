@@ -47,7 +47,7 @@ The lab builds 20 test songs from separate drum, bass, chord and voice parts, wi
 
 ## What the app's report holds
 
-The mix plan report (sent to GitHub from any tab when a token is saved; or Playlists tab, then Copy) has three parts:
+The mix plan report (sent to GitHub from any tab, whenever it changes, when a token is saved; or Playlists tab, then Copy) has three parts:
 
 1. The plan: order, moves, cue points and scores. These are estimates made before anything is heard.
 2. Song measurements: bar by bar energy, bass and singing, so a plan can be replayed away from the phone.

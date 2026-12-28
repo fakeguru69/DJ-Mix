@@ -61,7 +61,6 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const summary = `Score ${avg} · ${count(effects, 'effect')} · ${count(echoes, 'echo out')} · ${count(cuts, 'cut')}${stranded ? ` · ${stranded} cannot blend` : ''}`;
   const scoreText = (a: Track, b: Track) => shownScore(a, b) ?? 'cannot blend';
-  const analysed = list.every((t) => t.analysisVersion === ANALYSIS_VERSION);
 
   const report = () => {
     const lines = [`Mix plan: ${mode}, ${list.length} songs`, summary, ''];
@@ -110,16 +109,14 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
     }
   };
 
-  // changes with the songs, their order, the settings, the measurements and the scoring, so a stale report is replaced
-  const reportKey = `plan2-${ANALYSIS_VERSION}-${mode}-${playlist.lengthMode}-${summary}-${list.map((t) => t.id).join()}-${mixLog[mixLog.length - 1]?.at ?? ''}`;
+  // Sent whenever its content changes: new order or cues, a better planner, new measurements, a mix played.
+  const text = report();
+  // usually wait for every song to be measured; a song that cannot be read must not block the report for good
+  const waiting = list.filter((t) => t.analysisVersion !== ANALYSIS_VERSION).length;
 
   // Send the plan once it is ready. Prefer GitHub (private) when a token is saved.
   useEffect(() => {
-    // wait until every song has been measured by this version of the app
-    if (scored.length < 1 || !analysed) return;
-    const text = report();
-    const key = reportKey;
-    if (sessionStorage.getItem(key) === 'ok') return;
+    if (scored.length < 1 || sessionStorage.getItem('cueflow_report_sent') === text) return;
     let stop = false;
 
     const sendToGitHub = async () => {
@@ -148,7 +145,7 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
         };
         const put = await fetch(api, { method: 'PUT', headers, body: JSON.stringify(body) });
         if (put.ok) {
-          sessionStorage.setItem(key, 'ok');
+          sessionStorage.setItem('cueflow_report_sent', text);
           setSent('Sent to GitHub');
           return true;
         }
@@ -163,17 +160,19 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
       }
     };
 
+    let timer: number;
     const send = async () => {
-      if (stop || sessionStorage.getItem(key) === 'ok') return;
+      if (stop || sessionStorage.getItem('cueflow_report_sent') === text) return;
       await sendToGitHub();
+      if (!stop) timer = window.setTimeout(send, 10000); // tries again if it failed
     };
-    send();
-    const timer = window.setInterval(send, 10000);
+    // a few seconds for things to settle, or two minutes without progress if songs are still unmeasured
+    timer = window.setTimeout(send, waiting ? 120000 : 5000);
     return () => {
       stop = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
-  }, [reportKey, analysed]);
+  }, [text, waiting]);
 
   const saveToken = () => {
     const clean = token.trim();
