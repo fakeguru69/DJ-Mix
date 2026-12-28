@@ -686,7 +686,9 @@ export function planTransition(
     // Auto has two moves and no quota. The vocal meter is mid-band energy, not a singer,
     // so a trick chosen from it (echo, spiral, filter, brake) keeps being wrong.
     // Same key, within 4%: bass swap from the top of the next record. Otherwise cut on the 1.
-    const canBlend = tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
+    // An octave apart is the same groove for ordering, and a cut for playback.
+    // Playing one song at half speed to force the blend drops the vocal an octave.
+    const canBlend = !bpmInfo.isHalfDouble && tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
     ranked = best(canBlend ? ['bass_swap'] : ['phrase_cut']);
     const exit = ranked[0].mixOutSec;
     const kickLeft = barAverage(fromTrack, fromTrack.barBass, exit - 4 * barSecOf(fromTrack), exit);
@@ -696,7 +698,7 @@ export function planTransition(
   const picked = ranked[0];
   const { technique, overlaps, bars, mixInSec, mixOutSec } = picked;
   // Speed matching only matters while both songs play; beyond ±8% it sounds wrong
-  const syncRate = overlaps && tempoOk ? bpmInfo.ratio : 1;
+  const syncRate = overlaps && tempoOk && !bpmInfo.isHalfDouble ? bpmInfo.ratio : 1;
   const half = (bars * barSecOf(fromTrack)) / 2;
   const bothBusy =
     barAverage(fromTrack, fromTrack.barVocal, mixOutSec, mixOutSec + 2 * half) > 0.6 &&

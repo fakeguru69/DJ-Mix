@@ -33,7 +33,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
           'The kicks land on the same 1. Matching the BPM and then starting half a beat late is still two songs, not one.',
           'This player has no key lock. Speeding a song also shifts its pitch, so a blend is refused past 6% (a true half-time or double-time is allowed).',
         ],
-        skip: ['The tempos are further apart than that. Cut on the 1. Do not lay the beats on top of each other, and do not echo a sung line to hide the join.'],
+        skip: ['The tempos are further apart than that, including a reading that is really double-time. Cut on the 1. Playing one song at half speed to force the blend drops the vocal by an octave.'],
       },
       {
         id: 'phrase',

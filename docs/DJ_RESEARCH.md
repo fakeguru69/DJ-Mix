@@ -81,4 +81,17 @@ A later manual states the same craft as formulas: Camelot scores, a bass swap wh
 | Hard-cut into a detected drop | The loudest section of these songs is the chorus, and the detector has called that a drop before |
 | Normalise every file to −8 LUFS | Needs a fresh analysis of the library. Tracks are already gain-trimmed. The master bus is already held back so two songs cannot slam the output |
 
+## The technique catalogue
+
+Three further manuals catalogue every club trick (blends, echo, loop rolls, brakes, scratches, stem mashups, wordplay, half-time bridges) and a formula for choosing among them. The formula's conclusion is already the policy: reject a trick when the grid, the vocal or the bass makes it unsafe, then prefer the simplest move that passes. On this library that is a bass swap or a cut.
+
+| Its instruction | Decision |
+|---|---|
+| Half-time or double-time may be blended by playing one song at twice the speed | Not on a sung record. That is an octave of pitch. Ordering may treat them as the same groove. Playback cuts |
+| Echo, brake, loop roll, filter or drop when the keys or the tempo do not agree | Not chosen automatically. Each one is still in the list when it is picked by hand. A dry cut does not repeat a lyric |
+| Long EQ blend with both songs loud for most of the overlap | The new song stays very quiet until the swap, then the old one leaves within a bar. Two hooks at full level is the failure these manuals also name |
+| Wordplay, acapella mashups, key-shift to force a blend | Need a transcript or a stem, which this player does not have |
+| Scratching, juggling, crab, transform | Performance gestures. The app can play a scratch pattern when that move is chosen. It does not invent one |
+
+
 

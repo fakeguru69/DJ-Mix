@@ -1469,8 +1469,12 @@ export class DjAudioEngine {
     // A close tempo can still be blended on the song's own grid. Only give up when the
     // tempos cannot lock and the downbeat itself is not clear.
     const ratio = toTrack.bpm / fromTrack.bpm;
-    const closeTempo =
-      Math.abs(ratio - 1) < 0.06 || Math.abs(ratio - 0.5) < 0.04 || Math.abs(ratio - 2) < 0.08;
+    // Half-time and double-time are not a blend. Matching them means an octave of pitch.
+    if (overlaps && (ratio < 0.75 || ratio > 1.33)) {
+      tech = 'phrase_cut';
+      overlaps = false;
+    }
+    const closeTempo = Math.abs(ratio - 1) < 0.06;
     if (overlaps && !closeTempo && (!outBeatStart.reliable || !inBeat.reliable)) {
       // An unreliable grid is a cut, not an echo. Echoing a lyric is worse than a join.
       tech = 'phrase_cut';
@@ -1614,7 +1618,7 @@ export class DjAudioEngine {
     };
     /** The new song stays under until a phrase 1, then it takes the channel. One voice, not two. */
     const takeOver = (swap: number) => {
-      const under = inLevel * 0.18;
+      const under = inLevel * 0.08;
       const rise = Math.max(now + beatSec, Math.min(swap - beatSec, now + barSec * 2));
       const hold = Math.max(rise + 0.03, Math.min(swap, hitCtx - beatSec));
       const full = Math.min(hitCtx, Math.max(hold + beatSec * 0.5, swap + beatSec * 0.5));
