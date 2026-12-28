@@ -403,12 +403,6 @@ export function planTransition(
       pick('backspin', 'Rewind into the next drop'),
       pick('dub_brake', 'Brake out, drop in'),
     ];
-  } else if (!keyOk) {
-    // A filter does not fix clashing notes. Cut on the one, or echo a hit. Do not lay the melodies together.
-    candidates = [
-      pick('phrase_cut', `${cam.label}: cut on the one, the keys should not overlap`),
-      pick('echo_out', `${cam.label}: echo a hit, then the next groove`),
-    ];
   } else if (persona === 'open_format' && wild !== 'smooth') {
     candidates = [
       pick('phrase_cut', 'Open format: clean cut on the phrase'),
@@ -478,7 +472,7 @@ export function planTransition(
     if (bpmInfo.isHalfDouble && tech !== 'phrase_cut' && tech !== 'echo_out') return false;
     // A blend needs beats that lock and keys that can share a bar. A cut does not.
     if (tech === 'echo_out' || tech === 'phrase_cut') return true;
-    if (tech === 'bass_swap') return tempoOk && keyOk && bpmInfo.deltaPct <= 6;
+    if (tech === 'bass_swap') return tempoOk && bpmInfo.deltaPct <= 8;
     // Harmonic only when the sounding keys are the same or relative. ±1 is a bass swap, not two melodies.
     if (tech === 'harmonic_fade') return tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
     if (tech === 'filter_blend' || tech === 'loop_bridge') return tempoOk && keyOk && bpmInfo.deltaPct <= 6;
