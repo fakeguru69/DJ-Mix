@@ -685,8 +685,9 @@ export function planTransition(
     // Auto starts from the safe move, then takes a trick when the songs give it an opening.
     // The opening has to be structural. Brightness is not a singer, so a trick is refused
     // unless the bar is clearly drums, or the trick is only a filter on a blend that was already legal.
-    // Neighbours a DJ would actually overlap: same key, relative key, or one step, and within 6%.
-    const canBlend = !bpmInfo.isHalfDouble && cam.isSmooth && bpmInfo.deltaPct <= 6;
+    // A short set blends any neighbour whose tempo can lock. Key decides the order,
+    // not whether the songs may touch. The overlap is a few bars and the new song stays quiet until the swap.
+    const canBlend = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 6;
     const safe: TransitionTechnique = canBlend ? 'bass_swap' : 'phrase_cut';
     const drumBars = (track: Track, sec: number) => {
       if (!track.barBass?.length || !track.barVocal?.length) return false;
@@ -720,7 +721,7 @@ export function planTransition(
       const trial = best(['echo_out'])[0];
       if (drumBars(fromTrack, trial.mixOutSec)) trick = 'echo_out';
     }
-    if (!canBlend || kickLeft < 0.28) {
+    if (!canBlend || kickLeft < 0.15 || exit > fromTrack.duration * 0.75) {
       ranked = trick === 'echo_out' ? best(['echo_out']) : best(['phrase_cut']);
     } else {
       ranked = best([trick ?? safe]);
@@ -761,8 +762,6 @@ export function planTransition(
       : technique === 'phrase_cut'
       ? bpmInfo.deltaPct > 6 || bpmInfo.isHalfDouble
         ? `Cut on the 1. Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so they are not laid together.`
-        : !cam.isSmooth
-        ? `Cut on the 1. ${cam.label}: the keys are too far to share a bar.`
         : 'Cut on the 1. The outgoing kick has already gone, so there is nothing to swap.'
       : technique === 'filter_blend'
       ? `${cam.label}. A legal bass swap, with a filter, because the kick is still there.`

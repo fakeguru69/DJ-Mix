@@ -104,7 +104,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'This is a short listen, not a three-hour night. It starts strong and stays there. Each song is about four phrases, near a minute, so the mix is what you hear. Auto blends neighbours whose keys are the same, relative, or one step apart, and whose tempos are within 6%. The running order is built so those neighbours sit together. A filter follows a bass swap once the groove is going. A loop is only a drum bar into a real drop. A cut is the last resort, when two songs cannot share a bar at all.',
+    lead: 'This is a short listen, not a three-hour night. It starts strong and stays there. Each song is about four phrases, near a minute, so the mix is what you hear. Auto blends any neighbour whose tempos are within 6%. Key is used to put the best songs next to each other, and a clash only shortens the overlap. It does not force a cut. A filter follows a bass swap once the groove is going. A loop is only a drum bar into a real drop. A cut is only when the tempos cannot lock.',
     notes: [
       {
         id: 'bass_swap',
