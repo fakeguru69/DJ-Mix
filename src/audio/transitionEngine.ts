@@ -686,16 +686,48 @@ export function planTransition(
   } else if (persona === 'turntablist') {
     ranked = best(autoOrder);
   } else {
-    // Auto has two moves and no quota. The vocal meter is mid-band energy, not a singer,
-    // so a trick chosen from it (echo, spiral, filter, brake) keeps being wrong.
-    // Same key, within 4%: bass swap from the top of the next record. Otherwise cut on the 1.
-    // An octave apart is the same groove for ordering, and a cut for playback.
-    // Playing one song at half speed to force the blend drops the vocal an octave.
+    // Auto starts from the safe move, then takes a trick when the songs give it an opening.
+    // The opening has to be structural. Brightness is not a singer, so a trick is refused
+    // unless the bar is clearly drums, or the trick is only a filter on a blend that was already legal.
     const canBlend = !bpmInfo.isHalfDouble && tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
-    ranked = best(canBlend ? ['bass_swap'] : ['phrase_cut']);
-    const exit = ranked[0].mixOutSec;
+    const safe: TransitionTechnique = canBlend ? 'bass_swap' : 'phrase_cut';
+    const drumBars = (track: Track, sec: number) => {
+      if (!track.barBass?.length || !track.barVocal?.length) return false;
+      const bar = barSecOf(track);
+      const offset = track.gridOffsetSec ?? 0;
+      const center = Math.round((sec - offset) / bar);
+      for (let k = -4; k < 0; k++) {
+        const i = center + k;
+        if (i < 1 || i >= track.barBass.length || i >= track.barVocal.length) return false;
+        const bass = track.barBass[i];
+        const vocal = track.barVocal[i] ?? 1;
+        if (bass < 0.45 || vocal > 0.22 || Math.abs(bass - track.barBass[i - 1]) > 0.18) return false;
+      }
+      return true;
+    };
+    const lately = recentMoves.slice(0, 3);
+    const flowing = stage === 'build' || stage === 'peak';
+    const playful = wild !== 'smooth' && persona !== 'chill_harmonic';
+    const safePlan = best([safe])[0];
+    const exit = safePlan.mixOutSec;
     const kickLeft = barAverage(fromTrack, fromTrack.barBass, exit - 4 * barSecOf(fromTrack), exit);
-    if (canBlend && kickLeft < 0.28) ranked = best(['phrase_cut']);
+    let trick: TransitionTechnique | null = null;
+    if (canBlend && kickLeft >= 0.28 && flowing && lately[0] === 'bass_swap' && !lately.includes('filter_blend')) {
+      trick = 'filter_blend';
+    }
+    if (playful && flowing && canBlend && realDrop(toTrack) && !lately.includes('loop_tighten')) {
+      const trial = best(['loop_tighten'])[0];
+      if (drumBars(fromTrack, trial.mixOutSec)) trick = 'loop_tighten';
+    }
+    if (playful && flowing && !canBlend && !lately.includes('echo_out')) {
+      const trial = best(['echo_out'])[0];
+      if (drumBars(fromTrack, trial.mixOutSec)) trick = 'echo_out';
+    }
+    if (!canBlend || kickLeft < 0.28) {
+      ranked = trick === 'echo_out' ? best(['echo_out']) : best(['phrase_cut']);
+    } else {
+      ranked = best([trick ?? safe]);
+    }
   }
 
   const picked = ranked[0];
@@ -735,6 +767,12 @@ export function planTransition(
         : cam.steps !== 0
         ? `Cut on the 1. ${cam.label}: the keys should not share a long overlap.`
         : 'Cut on the 1. The outgoing kick has already gone, so there is nothing to swap.'
+      : technique === 'filter_blend'
+      ? `${cam.label}. A legal bass swap, with a filter, because the kick is still there.`
+      : technique === 'loop_tighten'
+      ? 'The bar leaving is drums, and the next song has a real drop. Loop in, land on the 1.'
+      : technique === 'echo_out'
+      ? 'The songs cannot share a blend, and the bar leaving is drums. One echo of that hit, then the next song.'
       : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
     isManualOverride: Boolean(userChose || override || presetBars),
     bpmRatio: bpmInfo.ratio,

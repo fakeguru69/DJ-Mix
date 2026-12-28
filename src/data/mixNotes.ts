@@ -104,7 +104,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'Auto does only two things, because it cannot hear a vocalist, only how bright a bar is. Same key and within 4%: bass swap, starting at the top of the next song. Otherwise a cut on the 1. Echo, filter, drop and brake stay available when you pick them. They are not guessed.',
+    lead: 'Auto starts from a safe move, then takes a trick only when the two songs give it a clean opening. Same key and within 4%: bass swap. Otherwise a cut on the 1. A filter replaces a bass swap once the groove is going. A loop into a drop is used only when the bar being looped is drums and the next song has a real drop. An echo is used only on that same kind of drum bar, and only when the songs cannot share a blend. A brake is never the automatic choice.',
     notes: [
       {
         id: 'bass_swap',

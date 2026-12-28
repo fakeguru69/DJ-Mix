@@ -95,6 +95,9 @@ Three further manuals catalogue every club trick (blends, echo, loop rolls, brak
 
 The manuals themselves are in [docs/references](references/README.md). That folder is the source. This file is the decision.
 
+Auto still starts from a bass swap or a cut. It then looks for one opening: a filter on a blend that was already legal, a loop into a drop when the looped bar is drums, or an echo of a drum hit when the songs cannot blend. A brake, a backspin and a silence are not openings. They stop the beat.
+
+
 
 
 
