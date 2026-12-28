@@ -286,7 +286,26 @@ function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBl
   void mixBarsCount;
   void isBlend;
   void lengthMode;
-  return firstPhrase(track);
+  return grooveStart(track);
+}
+
+/**
+ * The first section where the beat is really playing. A thin intro dropped in
+ * on its own sounds like the music stopped, so skip it, but never past 32 bars.
+ */
+function grooveStart(track: Track): number {
+  const first = firstPhrase(track);
+  if (!track.barEnergy?.length || !track.barBass?.length) return first;
+  const bar = barSecOf(track);
+  const limit = Math.min(first + 32 * bar, track.duration * 0.35);
+  const found = phraseBoundaries(track).find(
+    (t) =>
+      t >= first - 0.05 &&
+      t <= limit &&
+      barAverage(track, track.barEnergy, t, t + 4 * bar) >= 0.4 &&
+      barAverage(track, track.barBass, t, t + 4 * bar) >= 0.3
+  );
+  return found ?? first;
 }
 
 function autoBlendBars(
@@ -683,6 +702,7 @@ export function planTransition(
 
   let ranked: ReturnType<typeof best>;
   const userChose = wanted.length > 0;
+  let autoReason: string | null = null;
   if (userChose) {
     ranked = best(wanted);
   } else if (override) {
@@ -690,14 +710,25 @@ export function planTransition(
   } else if (persona === 'turntablist') {
     ranked = best(autoOrder);
   } else {
-    // Auto has two moves and no quota. The vocal meter is mid-band energy, not a singer,
-    // so a trick chosen from it (echo, spiral, filter, brake) keeps being wrong.
-    // Same key, within 4%: bass swap from the top of the next record. Otherwise cut on the 1.
-    const canBlend = tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
-    ranked = best(canBlend ? ['bass_swap'] : ['phrase_cut']);
+    // Auto has three moves and no quota. The vocal meter is mid-band energy, not a singer,
+    // so effects are never chosen from it.
+    //  - tempos within 5.5%: bass swap. If the keys clash it is short, with the new
+    //    song's melody held down until the swap (autoBlendBars and midCutDb).
+    //  - tempos further apart: echo out, so the speed change is not a bare jump.
+    //  - no kick left to swap from: cut on the 1.
+    const canBlend = bpmInfo.deltaPct <= 5.5;
+    ranked = best(canBlend ? ['bass_swap'] : ['echo_out']);
     const exit = ranked[0].mixOutSec;
     const kickLeft = barAverage(fromTrack, fromTrack.barBass, exit - 4 * barSecOf(fromTrack), exit);
     if (canBlend && kickLeft < 0.28) ranked = best(['phrase_cut']);
+    autoReason =
+      ranked[0].technique === 'bass_swap'
+        ? keyOk
+          ? `${cam.label}: bass swap on the phrase`
+          : `${cam.label}: short bass swap, the new melody waits`
+        : ranked[0].technique === 'echo_out'
+        ? `Tempo ${Math.round(fromTrack.bpm)}→${Math.round(toTrack.bpm)}: echo out`
+        : 'The kick has left: cut on the one';
   }
 
   const picked = ranked[0];
@@ -716,7 +747,8 @@ export function planTransition(
     bars,
     mixOutSec,
     mixInSec,
-    midCutDb: bothBusy ? -10 : -5,
+    // keys that clash: the new song's melody is all but removed until the swap
+    midCutDb: !keyOk ? -24 : bothBusy ? -10 : -6,
     showcase: wild === 'showcase',
     syncRate,
     punch: wild !== 'smooth',
@@ -729,7 +761,7 @@ export function planTransition(
         : 'Your choice for this mix'
       : override
       ? 'Your saved recipe for this pair'
-      : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
+      : autoReason ?? candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
     isManualOverride: Boolean(userChose || override || presetBars),
     bpmRatio: bpmInfo.ratio,
     harmonicLabel: cam.label,

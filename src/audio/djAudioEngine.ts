@@ -155,23 +155,6 @@ function stretchKeepPitch(
 /** Where the kick and bass hand over to the rest of the song. A live filter, not a copied file. */
 const BASS_HZ = 150;
 
-function windowRms(buffer: AudioBuffer, startSec: number, durSec: number): number {
-  const sr = buffer.sampleRate;
-  const ch = buffer.getChannelData(0);
-  const a = Math.max(0, Math.floor(startSec * sr));
-  const b = Math.min(ch.length, Math.floor((startSec + durSec) * sr));
-  if (b - a < 200) return 0.05;
-  const step = Math.max(1, Math.floor((b - a) / 5000));
-  let s = 0;
-  let n = 0;
-  for (let i = a; i < b; i += step) {
-    const v = ch[i];
-    s += v * v;
-    n++;
-  }
-  return Math.sqrt(s / Math.max(1, n));
-}
-
 /** The loudest sample near a cue, which is where a scratch has to grab. */
 function transientAt(buffer: AudioBuffer, aroundSec: number): number {
   const sr = buffer.sampleRate;
@@ -1437,7 +1420,8 @@ export class DjAudioEngine {
     const isBlend = BLEND_TECHNIQUES.includes(tech);
     // both songs are heard together, so speeds are matched
     let overlaps = isBlend || tech === 'loop_tighten';
-    let inLevel = toTrack.gainTrim ?? 1;
+    // One level per song, measured over the whole song, so it never jumps between mixes
+    const inLevel = toTrack.gainTrim ?? 1;
     const outLevel = fromTrack.gainTrim ?? 1;
     const ctxNow = ctx.currentTime;
     const outPos = this.getDeckPosition(outDeck);
@@ -1491,9 +1475,6 @@ export class DjAudioEngine {
     const nominalPeriod = 60 / fromTrack.bpm;
     if (Math.abs(outBeat.periodSec / nominalPeriod - 1) > 0.02) outBeat.periodSec = nominalPeriod;
     const entrySec = Math.max(0, Math.min(inBuf.duration - 1, plan.mixInSec + platter(inBeat.offsetSec, inBeat.reliable)));
-    const leaveR = windowRms(outBuffer, startPos - 8 * outBeat.periodSec * 4, 8 * outBeat.periodSec * 4);
-    const enterR = windowRms(inBuf, entrySec, 8 * inBeat.periodSec * 4);
-    inLevel *= Math.max(0.55, Math.min(1.8, leaveR / Math.max(0.0008, enterR)));
     let releaseSec = entrySec;
     const scratchSourceSec = Math.max(0, Math.min(inBuf.duration - 1, toTrack.dropSec));
     let syncRate = 1;
@@ -1508,8 +1489,10 @@ export class DjAudioEngine {
     const nominalRate = (60 / toTrack.bpm) / ((60 / fromTrack.bpm) / Math.max(0.5, outRate));
     if (!Number.isFinite(syncRate) || syncRate <= 0) syncRate = nominalRate;
     // A wild measured tempo is the beat detector, not the song. Trust the analysed BPM.
-    if (overlaps && plan.syncRate === 1 && Math.abs(syncRate / nominalRate - 1) > 0.012) syncRate = nominalRate;
-    if (overlaps && plan.syncRate === 1 && (syncRate < 0.94 || syncRate > 1.06)) {
+    // (half and double time are left alone: their rate is meant to be far from 1)
+    const sameOctave = Math.abs(Math.log2(nominalRate)) < 0.5;
+    if (overlaps && sameOctave && Math.abs(syncRate / nominalRate - 1) > 0.012) syncRate = nominalRate;
+    if (overlaps && sameOctave && (syncRate < 0.94 || syncRate > 1.06)) {
       tech = 'phrase_cut';
       overlaps = false;
       syncRate = 1;
@@ -1603,15 +1586,16 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(inLevel, when);
     };
     /** The new song stays under until a phrase 1, then it takes the channel. One voice, not two. */
-    const takeOver = (swap: number) => {
-      const under = inLevel * 0.18;
-      const rise = Math.max(now + beatSec, Math.min(swap - beatSec, now + barSec * 2));
+    const takeOver = (swap: number, outBars = 4) => {
+      // high enough to be heard: the new drums ride on the old song, with the bass held back
+      const under = inLevel * 0.7;
+      const rise = Math.max(now + beatSec, Math.min(swap - beatSec, now + barSec));
       const hold = Math.max(rise + 0.03, Math.min(swap, hitCtx - beatSec));
       const full = Math.min(hitCtx, Math.max(hold + beatSec * 0.5, swap + beatSec * 0.5));
       inDeck.nodes.gain.gain.linearRampToValueAtTime(under, rise);
       inDeck.nodes.gain.gain.setValueAtTime(under, hold);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, full);
-      const outEnd = Math.min(hitCtx, Math.max(swap + beatSec, swap + barSec * 4));
+      const outEnd = Math.min(hitCtx, Math.max(swap + beatSec, swap + barSec * outBars));
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, Math.max(now + 0.02, swap));
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.max(swap + beatSec, outEnd));
     };
@@ -1869,7 +1853,15 @@ export class DjAudioEngine {
       const swap = Math.min(hitCtx - beatSec, now + swapBars * barSec);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       cutKick(inDeck, now, now + 0.05);
-      takeOver(swap);
+      // clashing keys: the old song leaves within a beat of the swap, so the melodies never meet
+      const clash = plan.midCutDb <= -20;
+      takeOver(swap, clash ? 0.25 : 4);
+      // one lead at a time: the new mids wait for the swap, then the old mids step back
+      inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, now);
+      inDeck.nodes.mid.gain.setValueAtTime(plan.midCutDb, swap - 0.02);
+      inDeck.nodes.mid.gain.linearRampToValueAtTime(0, swap + beatSec * 0.5);
+      outDeck.nodes.mid.gain.setValueAtTime(0, swap - 0.02);
+      outDeck.nodes.mid.gain.linearRampToValueAtTime(clash ? -24 : -9, swap + beatSec * 0.5);
       outDeck.nodes.bass.gain.setValueAtTime(1, swap - beatSec);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
       cutKick(outDeck, swap - beatSec, swap);

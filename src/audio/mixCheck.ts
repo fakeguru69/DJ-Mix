@@ -58,7 +58,7 @@ export function assessMix(f: MixFacts): MixCheck {
 
   if (!f.isBlend) add('Key', 'good', 'The two songs do not play together');
   else if (f.keyOk) add('Key', 'good', `${f.keyLabel}: melodies agree`);
-  else if (f.bars <= 4) add('Key', 'care', `${f.keyLabel}: keys clash, so the overlap is kept short`);
+  else if (f.bars <= 4) add('Key', 'care', `${f.keyLabel}: keys clash, so the overlap is kept short and one melody is held down`);
   else add('Key', 'bad', `${f.keyLabel}: keys clash over a long overlap`);
 
   if (f.outOnPhrase && f.inOnPhrase) add('Phrasing', 'good', 'Changes land where a musical section starts');

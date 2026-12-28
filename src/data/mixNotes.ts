@@ -68,6 +68,16 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
         ],
         skip: ['The nice breakdown is the only quiet part. Do not start the next record there unless the technique is a build that the drop pays back immediately.'],
       },
+      {
+        id: 'level',
+        title: 'Same loudness, song to song',
+        when: 'Every mix',
+        works: [
+          'Each song gets one level, measured over the whole song, and keeps it from its first beat to its last.',
+          'The mix should be heard as a change of song, not a change of volume.',
+        ],
+        skip: ['Matching loudness from a quiet intro. It turns the intro up, and the chorus then arrives far too loud.'],
+      },
     ],
   },
   {
@@ -103,16 +113,17 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'Auto does only two things, because it cannot hear a vocalist, only how bright a bar is. Same key and within 4%: bass swap, starting at the top of the next song. Otherwise a cut on the 1. Echo, filter, drop and brake stay available when you pick them. They are not guessed.',
+    lead: 'Auto does three things. Tempos within 5.5%: a bass swap, short if the keys clash. Tempos further apart: an echo out. No kick left to swap from: a cut on the 1. Every other move is yours to pick, because the app cannot hear a vocalist, only how bright a bar is.',
     notes: [
       {
         id: 'bass_swap',
         title: 'Bass swap',
-        when: 'Tempos within 6%, keys compatible, both grooves still playing. The default club mix.',
+        when: 'Tempos close enough to lock and the old kick still playing. The default club mix.',
         works: [
-          'New song in with its bass cut, so only hats and mids sit on the old kick.',
+          'New song in with its bass cut and its mids turned down, loud enough that its drums are heard on top of the old kick.',
+          'Keys clash: its melody is almost removed, and the old song leaves within a beat of the swap.',
           'On the phrase 1, old bass out and new bass in, inside one beat. Not a slow crossfade of the low end.',
-          'The new melody does not sit at full level until that same 1. Before it, the old song still leads.',
+          'The new melody comes up on that same 1, as the old one is turned down. Before it, the old song leads.',
         ],
         skip: ['The exit is a sung hook, or the kick has already thinned out. Swap from a groove, or do not swap.'],
       },
@@ -139,7 +150,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
       {
         id: 'echo',
         title: 'Echo handoff',
-        when: 'The tempos or the keys cannot share a bar, or the styles should not sit together.',
+        when: 'The tempos cannot share a bar. Auto uses it beyond a 5.5% gap.',
         works: [
           'It is a cut, not a second song. Dry signal gone inside one beat.',
           'One hit is thrown, in time with the new tempo, and dies in about four beats. The new song is already full on the 1.',
@@ -149,7 +160,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
       {
         id: 'cut',
         title: 'Phrase cut',
-        when: 'Nothing can overlap honestly: tempo, key, or a vocal that will not get out of the way.',
+        when: 'Nothing can overlap honestly: the kick has gone, or a vocal will not get out of the way.',
         works: [
           'Old song ends on its 1. New song starts on its 1. No overlap, no hole.',
           'Both of those 1s are still in the groove, not in a fade and not in a breakdown.',

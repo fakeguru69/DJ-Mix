@@ -2,6 +2,61 @@
 
 A bar is 4 beats. A phrase is a block of 8 bars (32 beats). The drop is where the full beat and bass hit.
 
+## Learning notes: how a good DJ mixes (December 2026)
+
+### Basics, in the order they matter
+
+1. **Choose the song.** A good order does most of the work: close tempo, keys that agree, energy that rises and rests. No effect rescues a bad pair.
+2. **Loudness.** Set each song's level once, so a mix changes the song and not the volume.
+3. **Tempo and downbeat.** Both songs run at one speed and their 1s land together. In 20,765 real transitions, 86.1% of songs were moved by less than 5% (Kim et al. 2020).
+4. **Phrasing.** Change on the first beat of an 8-bar (32-beat) block. Real mix points and lengths cluster there (Kim et al. 2020). Count back from where the new section should land.
+5. **One bass, one lead.** Bring the new song in with its bass cut, swap the bass on a 1, then turn the old song down.
+6. **The groove never stops.** Do not leave from a fade-out, and do not bring in a thin intro on its own.
+
+### How long to blend
+
+- 32 bars or more for long, even dance music; 16 is an everyday default; 8 or fewer for busy, vocal songs (Setflow).
+- Pop and open-format sets often cut on the beat when there is no usable intro (Setflow).
+- Clashing keys or vocals: keep the overlap short (Setflow). Key matters least when what overlaps is percussion (Native Instruments).
+
+### 1990s dance and pop (the hard case)
+
+Radio edits often open on a shout or a stab, run verse, rap, big chorus, and have short intros (DJ Najade on Eurodance). Practical rules: let the chorus finish, mix out over drums, leave before the next vocal starts, and expect short blends. Extended 12-inch versions with 16 to 32 bars of drums mix far better than radio edits.
+
+### Advanced techniques, and what makes each one work
+
+| Technique | Works when | Fails when |
+|---|---|---|
+| Echo out | Tempos cannot lock. The echo is timed to the **new** song, repeats a few times, and the new song has a strong beat from its first bar (Digital DJ Tips) | The echo runs at the old tempo, or the new song starts thin |
+| Filter blend | Keys agree and the middle of the sound is crowded | It is used to hide a key clash |
+| Loop the intro or outro | The loop is drums only and a whole number of bars | A vocal is inside the loop |
+| Loop roll into a drop | The drop that follows is bigger than what was playing | The "drop" is only a chorus |
+| Drop swap | The new drop lands on the 1 as the old bass leaves | The new drop is weaker than the old groove |
+| Double drop | Same key, nearly the same tempo, both drops real | Two choruses on top of each other |
+| Scratch, backspin, brake | Used once, on purpose | Used to "add energy": they stop the music |
+| Key change up 2 steps | Once or twice near the peak | Used on every mix |
+| Acapella over instrumental | The voice is separated from the music | Not possible here: this app cannot separate voices |
+
+## Audit, December 2026
+
+The screen recording of a 20-song 1990s playlist was made on a build older than the newest one, so it shows moves Auto no longer picks. It had near-silent gaps and missing bass around several mixes, and jumps in loudness between songs.
+
+Faults found in the newest code, and what was changed:
+
+1. **Loudness jumped.** The new song's level was matched to its own quiet intro (up to +5 dB), kept for the whole song, then snapped back at the next mix. Now one level per song.
+2. **Almost every mix was a hard cut.** Auto blended only when both songs had the same Camelot number. Now it bass-swaps whenever tempos are within 5.5%, short if the keys clash.
+3. **The new song could not be heard during a blend.** It sat about 15 dB under, then jumped to full. It now rides at about 3 dB under, with bass cut and mids down.
+4. **Big tempo gaps were bare cuts.** They now echo out.
+5. **Thin intros.** The new song now starts at its first section with a real beat (no further than 32 bars in).
+
+Still not good enough, and why:
+
+- **Keys, vocals and drops are estimates.** Nothing lets the listener correct them.
+- **Beat grid:** one tempo per song. Corrections over 30 ms at the mix point are ignored, so a slightly wrong grid can flam.
+- **No key lock.** Changing speed changes pitch.
+- **No voice separation**, so no acapella mixes.
+- Mixes have not been judged by ear.
+
 ## Basics of a good mix
 
 | Finding | Source | In the app |
@@ -91,6 +146,8 @@ Sources:
 
 A move is only chosen when the records can pay for it. The check is on the actual cue, not the song as a whole.
 
+**What Auto chooses:** a bass swap when tempos are within 5.5% (4 bars with the new melody held down if the keys clash), an echo out when they are further apart, a cut on the 1 when the old kick has gone. The rules below apply to moves you pick yourself.
+
 **Basic blend** (bass swap, filter, loop, intro loop):
 
 - Tempos within 6% (or a true half/double). No key-lock, so a bigger nudge changes the key and is refused.
@@ -122,3 +179,11 @@ Added from the same pass:
 - DJcity: bass swap on a structural 1, after the incoming low end has been kept out.
 - Setflow, DJ Learn, Help4Party: echo is the move when tempos should not overlap (dry cut, short throw, new song already full). A drop swap only counts if the drop is the payoff.
 
+
+Added for the December 2026 notes:
+
+- [Kim et al. 2020, analysis of real DJ mixes](https://arxiv.org/abs/2008.10267)
+- [Setflow: when to start a transition](https://www.setflow.app/blog/when-to-start-a-dj-transition)
+- [Digital DJ Tips: echo out at any tempo](https://www.digitaldjtips.com/echo-out-any-bpm/)
+- [Native Instruments: harmonic mixing rules](https://www.native-instruments.com/blogs/blog/harmonic-mixing-rules-and-how-to-break-them)
+- [DJ Najade: what is Eurodance](https://djnajade.com/what-is-eurodance/)

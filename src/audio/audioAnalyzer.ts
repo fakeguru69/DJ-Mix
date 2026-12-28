@@ -9,7 +9,7 @@
  * 5. Key: whole-track chroma matched against Krumhansl key profiles.
  */
 
-export const ANALYSIS_VERSION = 6;
+export const ANALYSIS_VERSION = 7;
 
 const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A']; // C, C#, D...
 const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
@@ -528,7 +528,7 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
   if (!outroBar) outroBar = [...bounds].reverse().find((i) => i <= n - 12) ?? Math.floor(n * 0.8);
 
   const loud = percentile(rawE, 0.75);
-  const gainTrim = Number(Math.max(0.6, Math.min(1.5, 0.2 / (loud || 0.2))).toFixed(2));
+  const gainTrim = Number(Math.max(0.5, Math.min(2.2, 0.2 / (loud || 0.2))).toFixed(2));
   const bassShare = barBass.reduce((s, v) => s + v, 0) / (n || 1);
   const energyScore = Number(
     Math.max(0.1, Math.min(0.99, loud * 1.8 + bassShare * 0.2 + (bpm - 70) / 400)).toFixed(2)
