@@ -864,10 +864,13 @@ export function scorePair(a: Track, b: Track): number {
   // A legal blend starts high. Closer tempos score higher. An effect pair scores highest,
   // so the order locks those first, but a clean bass swap is still a good mix.
   let score = 88 - direct * 1.2;
-  if (cam.steps === 0 && direct <= 6) score += 12;
-  else if (cam.isSmooth && direct <= 6) score += 8;
-  else if (cam.steps === 0 || cam.isSmooth) score += 3;
-  else if (cam.signedShift !== 2) score -= 4;
+  // Prefer keys that can actually share a melody. Same key and smooth ±1
+  // are worth locking in. A +7 or a raw jump is only a fallback.
+  if (cam.steps === 0 && direct <= 6) score += 18;
+  else if (cam.isSmooth && direct <= 6) score += 12;
+  else if (cam.steps === 0 || cam.isSmooth) score += 6;
+  else if (cam.signedShift === 7 || cam.signedShift === -5) score -= 8;
+  else if (cam.signedShift !== 2) score -= 6;
   if (cam.isSmooth && loopExitSec(a) != null && realDrop(b) && direct <= 4) score += 4;
   return Math.round(score - Math.abs(b.energyScore - a.energyScore));
 }
