@@ -161,7 +161,7 @@ Song measurements (analysis 7); one digit 0-9 per bar
    B 4434659989989998997988544445665554544444434676666665566666676786665777757769998644444433565655555556565554433443344422224656565656556656654350
    V 7797678878969987888987456653445543435424424867877978635668454954677642466647675699999645888796888888789786675767687756358977968878969999977699
 
-Mixes actually played (15); level in dB each second, mix from second start to end, - means not measured
+Mixes actually played (16); level in dB each second, mix from second start to end, - means not measured
 2026-12-28T12:04:30.544Z Madonna - Vogue (1990) -> C+C Music Factory - Gonna Make You Sweat (1991): Bass Swap Blend, out 75.1 in 2.2, 8 bars, rate 1.012, start 8 end 26
    all  -14 -13 -14 -14 -14 -14 -14 -14 -15 -14 -14 -14 -14 -14 -14 -14 -13 -13 -14 -15 -15 -15 -16 -14 -14 -13 -16 -14 -15 -14 - - - -
    bass -14 -13 -14 -14 -14 -13 -14 -14 -14 -14 -14 -13 -14 -14 -14 -13 -13 -14 -15 -15 -15 -15 -16 -15 -14 -13 -16 -13 -15 -14 - - - -
@@ -207,3 +207,6 @@ Mixes actually played (15); level in dB each second, mix from second start to en
 2026-12-28T12:09:41.969Z Ce Ce Peniston - Finally (1992) -> Londonbeat - I've Been Thinking About You (1991): Echo Handoff, out 300.8 in 9.5, 2 bars, rate 1, start 8 end 10
    all  -15 -15 -14 -15 -14 -17 -14 -14 -13 -13 -15 -14 -14 -14 -14 -14 -14 -14 -12
    bass -14 -15 -14 -14 -14 -17 -13 -14 -15 -14 -16 -15 -15 -15 -15 -15 -15 -16 -12
+2026-12-28T12:10:07.649Z Londonbeat - I've Been Thinking About You (1991) -> Snap - The Power (1990): Filter Blend, out 87.7 in 20.8, 4 bars, rate 1.043, start 8 end 18
+   all  -16 -15 -14 -14 -14 -13 -14 -14 -17 -15 -15 -15 -14 -17 -14 -13 -14 -15 -15 -17 -16 -15 -15 -16 -16 -15
+   bass -16 -15 -16 -16 -15 -14 -17 -20 -19 -18 -18 -19 -16 -19 -17 -18 -17 -21 -18 -19 -20 -17 -18 -19 -20 -15
