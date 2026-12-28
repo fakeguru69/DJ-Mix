@@ -57,8 +57,10 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
         const cam = getCamelotDistance(t.musicalKey, next.musicalKey);
         const delta = (Math.abs(next.bpm - t.bpm) / t.bpm) * 100;
         lines.push(
-          `   ${TECHNIQUES[plan.technique].label}  out ${time(plan.mixOutSec)} in ${time(plan.mixInSec)}  Δ${delta.toFixed(1)}%  ${cam.label}  ${Math.round(scorePair(t, next))}  ${plan.check.verdict}`
+          `   ${TECHNIQUES[plan.technique].label}  out ${time(plan.mixOutSec)} in ${time(plan.mixInSec)}  ${plan.bars} bars  Δ${delta.toFixed(1)}%  ${cam.label}  ${Math.round(scorePair(t, next))}  ${plan.check.verdict}`
         );
+        lines.push(`   ${plan.reason}`);
+        lines.push(`   ${plan.check.items.map((it) => `${it.label}: ${it.text}`).join(' | ')}`);
       }
     });
     return lines.join('\n');
@@ -107,10 +109,18 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
                     {Math.round(t.bpm)} BPM · {t.musicalKey} · plays {time(from)} to {time(to)}
                   </p>
                   {plan && next && (
-                    <p className="pl-3 text-[11px] text-slate-400">
-                      ↓ {TECHNIQUES[plan.technique].label} · out {time(plan.mixOutSec)} in {time(plan.mixInSec)} · Δ{delta.toFixed(1)}% {cam?.label} · {Math.round(scorePair(t, next))} ·{' '}
-                      <span className={VERDICTS[plan.check.verdict].color}>{VERDICTS[plan.check.verdict].label}</span>
-                    </p>
+                    <div className="mt-0.5 space-y-0.5 border-l border-white/10 pl-3 text-[11px] text-slate-400">
+                      <p>
+                        <b className="text-slate-200">{TECHNIQUES[plan.technique].label}</b>
+                        {' · '}out {time(plan.mixOutSec)} → in {time(plan.mixInSec)}
+                        {' · '}{plan.bars} bars
+                        {' · '}Δ{delta.toFixed(1)}% {cam?.label}
+                        {' · '}{Math.round(scorePair(t, next))}
+                        {' · '}<span className={VERDICTS[plan.check.verdict].color}>{VERDICTS[plan.check.verdict].label}</span>
+                      </p>
+                      <p>{plan.reason}</p>
+                      <p>{plan.check.items.map((it) => `${it.label}: ${it.text}`).join(' · ')}</p>
+                    </div>
                   )}
                 </li>
               );
