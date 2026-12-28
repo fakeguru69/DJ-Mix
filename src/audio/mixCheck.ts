@@ -60,7 +60,8 @@ export function assessMix(f: MixFacts): MixCheck {
 
   if (!f.isBlend) add('Key', 'good', 'The two songs do not play together');
   else if (f.keyOk) add('Key', 'good', `${f.keyLabel}: melodies agree`);
-  else add('Key', 'bad', `${f.keyLabel}: keys clash, so these two should be cut, not blended`);
+  else if (f.bars <= 8) add('Key', 'care', `${f.keyLabel}: keys are not perfect, so the next vocal stays tucked until the 1`);
+  else add('Key', 'bad', `${f.keyLabel}: keys clash over a long overlap`);
 
   if (f.outOnPhrase && f.inOnPhrase) add('Phrasing', 'good', 'Changes land where a musical section starts');
   else add('Phrasing', 'care', `${f.outOnPhrase ? 'Cue-in' : 'Cue-out'} is not at the start of a section`);
@@ -72,9 +73,8 @@ export function assessMix(f: MixFacts): MixCheck {
       add('Groove', 'bad', 'The kick has already left. A blend needs a groove to swap from, not the fade-out');
     } else if (bassLeft < 0.38) add('Groove', 'care', 'The low end is thinning, so the bass swap has to be quick');
     else add('Groove', 'good', 'The outgoing kick is still playing');
-    // Holding the next vocal at zero is not a mix. It is a hole, then the song slamming in.
-    if (f.vocalClashBars >= 2) add('Vocals', 'bad', `Both songs sing together for ${f.vocalClashBars} bars`);
-    else if (f.vocalClashBars === 1) add('Vocals', 'care', 'Vocals cross for 1 bar');
+    // The next vocal is held under the current one until the bass changes over. That is a blend, not two singers at full.
+    if (f.vocalClashBars >= 1) add('Vocals', 'care', 'The next vocal stays tucked until the bass changes over');
     else add('Vocals', 'good', 'One singer. The other record is drums or hats');
   } else if (!f.resetsBeat) {
     const bassLeft = avgBars(f.from, 'barBass', f.mixOutSec - (240 / f.from.bpm) * 2, f.mixOutSec);

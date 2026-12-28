@@ -540,9 +540,9 @@ export function planTransition(
       override?.bars ??
       (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, cam.isSmooth, playlist.lengthMode, stage) : TECHNIQUES[technique].defaultBars);
 
-    // A blend is one phrase. Longer than that and two records are just playing together.
-    if (!presetBars && !override?.bars && !listBars && (technique === 'bass_swap' || technique === 'filter_blend') && bars > 4) {
-      bars = 4;
+    // A blend is one phrase. Longer than that and two hooks are just shouting.
+    if (!presetBars && !override?.bars && !listBars && (technique === 'bass_swap' || technique === 'filter_blend') && bars > 8) {
+      bars = 8;
     }
     while (bars > 1 && (bars * barSecOf(fromTrack) > fromTrack.duration * 0.35 || bars * barSecOf(toTrack) > toTrack.duration * 0.4)) {
       bars = (bars / 2) as MixBars;
@@ -692,11 +692,10 @@ export function planTransition(
   } else if (persona === 'turntablist') {
     ranked = best(autoOrder);
   } else {
-    // Auto blends only when the beats lock, the keys can share a bar, and one
-    // of the two records is not singing. Two hooks is a cut on the 1.
-    // A cut is what remains when nothing in the playlist can sit next to this song.
-    const tempoLock = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 4;
-    const keysShare = cam.isSmooth;
+    // Club default: if the tempos can lock, blend. A cut is only for a tempo
+    // that would gallop, or a song whose kick has already gone.
+    // Two vocals are tucked with the mid EQ. They are not a reason to chop.
+    const tempoLock = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 8;
     const drumBars = (track: Track, sec: number) => {
       if (!track.barBass?.length || !track.barVocal?.length) return false;
       const bar = barSecOf(track);
@@ -716,13 +715,9 @@ export function planTransition(
     const exit = safePlan.mixOutSec;
     const kickLeft = barAverage(fromTrack, fromTrack.barBass, exit - 4 * barSecOf(fromTrack), exit);
     const grooveLeft = kickLeft >= 0.15 && exit <= fromTrack.duration * 0.75;
-    const outVoc = barAverage(fromTrack, fromTrack.barVocal, safePlan.mixOutSec, safePlan.mixOutSec + safePlan.bars * barSecOf(fromTrack));
-    const inVoc = barAverage(toTrack, toTrack.barVocal, safePlan.mixInSec, safePlan.mixInSec + safePlan.bars * barSecOf(toTrack));
-    // One singer. The other side has to be drums, hats or a break.
-    const oneVoice = outVoc < 0.34 || inVoc < 0.34;
-    const canBlend = tempoLock && keysShare && oneVoice && grooveLeft;
+    const canBlend = tempoLock && grooveLeft;
     let trick: TransitionTechnique | null = null;
-    if (canBlend) {
+    if (canBlend && cam.isSmooth) {
       const loopReady = loopExitSec(fromTrack) != null && realDrop(toTrack) && cam.steps === 0 && bpmInfo.deltaPct <= 4;
       if (loopReady && lately[0] !== 'loop_tighten') {
         const trial = best(['loop_tighten'])[0];
@@ -767,13 +762,9 @@ export function planTransition(
       : override
       ? 'Your saved recipe for this pair'
       : technique === 'bass_swap'
-      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. Bass swap from the first phrase, ${bars} bars.`
+      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. The next song comes in under this one, bass swaps on the 1, ${bars} bars.`
       : technique === 'phrase_cut'
-      ? bpmInfo.deltaPct > 4 || bpmInfo.isHalfDouble
-        ? `Cut on the 1. Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so they are not laid together.`
-        : !cam.isSmooth
-        ? `Cut on the 1. ${cam.label}. The melodies are not played together.`
-        : 'Cut on the 1. Both records are singing here, so they are not layered.'
+      ? `Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so this is a short fade on the 1, not a blend.`
       : technique === 'filter_blend'
       ? `${cam.label}. A legal bass swap, with a filter, because the kick is still there.`
       : technique === 'loop_tighten'

@@ -1498,17 +1498,9 @@ export class DjAudioEngine {
       ...outBeatStart,
       periodSec: periods.length ? periods.reduce((s, p) => s + p, 0) / periods.length : outBeatStart.periodSec,
     };
-    // A close tempo can still be blended on the song's own grid. Only give up when the
-    // tempos cannot lock and the downbeat itself is not clear.
-    const ratio = toTrack.bpm / fromTrack.bpm;
     // Half-time and double-time are not a blend. Matching them means an octave of pitch.
+    const ratio = toTrack.bpm / fromTrack.bpm;
     if (overlaps && (ratio < 0.75 || ratio > 1.33)) {
-      tech = 'phrase_cut';
-      overlaps = false;
-    }
-    const closeTempo = Math.abs(ratio - 1) < 0.06;
-    if (overlaps && !closeTempo && (!outBeatStart.reliable || !inBeat.reliable)) {
-      // An unreliable grid is a cut, not an echo. Echoing a lyric is worse than a join.
       tech = 'phrase_cut';
       overlaps = false;
     }
@@ -1556,10 +1548,8 @@ export class DjAudioEngine {
     if (!Number.isFinite(syncRate) || syncRate <= 0) syncRate = nominalRate;
     // A wild measured tempo is the beat detector, not the song. Trust the analysed BPM.
     if (overlaps && plan.syncRate === 1 && Math.abs(syncRate / nominalRate - 1) > 0.012) syncRate = nominalRate;
-    if (overlaps && plan.syncRate === 1 && (syncRate < 0.94 || syncRate > 1.06)) {
-      tech = 'phrase_cut';
-      overlaps = false;
-      syncRate = 1;
+    if (overlaps && (syncRate < 0.92 || syncRate > 1.08)) {
+      syncRate = Math.min(1.08, Math.max(0.92, nominalRate));
     }
     // Beatmatch with the pitch fader. Stretching the vocal made the blend sound broken and froze the phone.
     const lockedBuf = null;
@@ -1604,32 +1594,6 @@ export class DjAudioEngine {
       this.triggerReverseSwell(swell, 0.3, lead + (tech === 'space_drop' ? rawDur / 2 : rawDur) - swell);
     }
 
-    // Two singers cannot share the speakers. Cut on the 1 instead of muting one of them.
-    if (tech === 'bass_swap' || tech === 'filter_blend') {
-      const vocalMean = (track: Track, sec: number, n: number) => {
-        const vals = track.barVocal;
-        if (!vals?.length || !track.bpm) return 0;
-        const barLen = 240 / track.bpm;
-        const off = track.gridOffsetSec ?? 0;
-        const a = Math.max(0, Math.round((sec - off) / barLen));
-        const b = Math.min(vals.length, a + Math.max(1, n));
-        let sum = 0;
-        let count = 0;
-        for (let i = a; i < b; i++) {
-          sum += vals[i] ?? 0;
-          count++;
-        }
-        return count ? sum / count : 0;
-      };
-      if (vocalMean(fromTrack, startPos, bars) > 0.34 && vocalMean(toTrack, entrySec, bars) > 0.34) {
-        tech = 'phrase_cut';
-        overlaps = false;
-        bars = 1;
-        rawDur = barSec;
-        this.transitionDurSec = rawDur;
-        this.setBanner('Cut on the 1. Both records are singing here.');
-      }
-    }
     const hitPoint = rawDur;
     const hitCtx = now + hitPoint;
     /** The bar near `around` that is drums rather than a vocal, so a loop or a roll has something to grab. */
@@ -1864,14 +1828,14 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom && plan.showcase) this.triggerSubBoom(0.7, lead + hitPoint);
     } else if (tech === 'phrase_cut') {
-      // Same loudness, no gap. The old song stays full until the 1, then the new one is already there.
-      const fade = 0.03;
+      // Only used when the tempos cannot lock. Still a fade across a bar, not a chop.
+      const fade = Math.max(beatSec * 4, 1);
       const cut = hitCtx;
       const from = Math.max(now, cut - fade);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, from);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, cut);
       try {
-        outDeck.source?.stop(cut + 0.02);
+        outDeck.source?.stop(cut + 0.05);
       } catch {
         // already stopping
       }
@@ -1957,30 +1921,39 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.min(hitCtx, now + rawDur / 2 + barSec * 2));
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap' || tech === 'filter_blend') {
-      // The new song is already audible: hats, chords, vocal if it has one.
-      // Its kick stays out. The old song stays whole, kick included, until the 1.
-      // On the 1 the lows trade. The old channel leaves only after the new kick is in.
+      // The next song is already in the room, quieter, with its kick out.
+      // The song that is playing stays whole. On the last bar the kicks trade,
+      // the new song comes up to full, and the old one leaves. Nothing chops.
       startUnder();
       const hand = hitCtx;
-      const arm = Math.max(now + beatSec, hand - Math.min(barSec, rawDur));
+      const lastBar = Math.max(now + beatSec * 2, hand - barSec);
+      const under = inLevel * 0.8;
+      const tuck = Math.min(-6, plan.midCutDb);
       inDeck.nodes.gain.gain.cancelScheduledValues(now);
-      inDeck.nodes.gain.gain.setValueAtTime(inLevel, now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(under, now + barSec);
+      inDeck.nodes.gain.gain.setValueAtTime(under, lastBar);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hand);
       inDeck.nodes.vocal.gain.setValueAtTime(1, now);
+      inDeck.nodes.mid.gain.setValueAtTime(tuck, now);
+      inDeck.nodes.mid.gain.setValueAtTime(tuck, lastBar);
+      inDeck.nodes.mid.gain.linearRampToValueAtTime(0, hand);
       inDeck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
       inDeck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, arm);
-      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, hand);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, lastBar);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, lastBar + beatSec);
       outDeck.nodes.body.frequency.setValueAtTime(BASS_HZ, now);
+      outDeck.nodes.vocal.gain.setValueAtTime(1, now);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
-      outDeck.nodes.bass.gain.setValueAtTime(1, arm);
-      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, hand);
+      outDeck.nodes.bass.gain.setValueAtTime(1, lastBar);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, lastBar + beatSec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hand - 0.02);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, lastBar);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hand);
-      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 120, 1600, arm, hand);
+      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 140, 1800, lastBar, hand);
       try {
-        outDeck.source?.stop(hand + 0.03);
+        outDeck.source?.stop(hand + 0.05);
       } catch {
         // already stopping
       }
