@@ -51,7 +51,7 @@ export function assessMix(f: MixFacts): MixCheck {
   const tempos = `${Math.round(f.from.bpm)} to ${Math.round(f.to.bpm)} BPM`;
 
   if (f.isBlend) {
-    if (f.tempoPct <= 4) add('Tempo', 'good', `${tempos}: beats can be matched`);
+    if (f.tempoPct <= 6) add('Tempo', 'good', `${tempos}: beats can be matched`);
     else if (f.tempoPct <= 8) add('Tempo', 'care', `${tempos}: song 2 is sped up or slowed ${f.tempoPct.toFixed(0)}%, which you may hear`);
     else add('Tempo', 'bad', `${tempos}: too far apart to play together`);
   } else if (f.tempoPct <= 8) add('Tempo', 'good', `${tempos}: close enough for a clean change`);
@@ -73,9 +73,10 @@ export function assessMix(f: MixFacts): MixCheck {
       add('Groove', 'bad', 'The kick has already left. A blend needs a groove to swap from, not the fade-out');
     } else if (bassLeft < 0.38) add('Groove', 'care', 'The low end is thinning, so the bass swap has to be quick');
     else add('Groove', 'good', 'The outgoing kick is still playing');
-    // One singer. Two lead vocals at once is not a blend, even with the incoming one tucked.
-    if (f.vocalClashBars >= 2) add('Vocals', 'bad', 'Both songs are singing here. Move the cue so only one vocal plays');
-    else if (f.vocalClashBars === 1) add('Vocals', 'care', 'One bar of overlap. The next vocal stays tucked until the 1');
+    // One audible singer. The incoming vocal is removed until the handover, so a
+    // tucked overlap is legal. Two full vocals, with nothing holding one back, is not.
+    if (f.vocalClashBars >= 2 && !f.vocalHeld) add('Vocals', 'bad', 'Both songs are singing and neither is held back');
+    else if (f.vocalClashBars >= 1) add('Vocals', 'care', 'One singer. The next vocal stays tucked until the 1');
     else add('Vocals', 'good', 'One singer. The other record is drums or hats');
   } else if (!f.resetsBeat) {
     const bassLeft = avgBars(f.from, 'barBass', f.mixOutSec - (240 / f.from.bpm) * 2, f.mixOutSec);

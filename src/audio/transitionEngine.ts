@@ -131,8 +131,10 @@ function inSecAt(to: Track, inSec: number, bars: number, i: number, introLoop: b
   return inSec + bar * barSecOf(to);
 }
 
-/** Bars in which both songs would have busy vocals or lead melody at once */
+/** Bars in which both songs would have busy vocals or lead melody at once.
+ *  No measurement means we do not know, so it is not counted as a clash. */
 function clashingBars(from: Track, outSec: number, to: Track, inSec: number, bars: number, introLoop = false): number {
+  if (!from.barVocal?.length || !to.barVocal?.length) return 0;
   let count = 0;
   for (let i = 0; i < bars; i++) {
     const a = outSec + i * barSecOf(from);
@@ -831,20 +833,18 @@ function loopExitSec(track: Track): number | null {
 export function scorePair(a: Track, b: Track): number {
   const rel = computeBpmRelationship(a.bpm, b.bpm);
   const direct = (Math.abs(b.bpm - a.bpm) / Math.max(1, a.bpm)) * 100;
-  // A pair that cannot share a beat is not a mix. Prefer any blendable pair over it.
+  // A pair that cannot share a beat is not a mix.
   if (rel.isHalfDouble || direct > 8) return -500 - Math.min(direct, 80);
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
-  let score = 100 - direct * 4;
-  // An effect pair is the point of the order: same or relative key, close enough to filter or loop.
-  // Everything else is a plain bass swap and ranks below any effect the playlist can make.
-  if (cam.steps === 0 && direct <= 6) score += 280;
-  else if (cam.isSmooth && direct <= 6) score += 180;
-  else if (cam.steps === 0) score += 120;
-  else if (cam.isSmooth) score += 60;
-  else if (cam.signedShift === 2) score += 10;
-  else score -= 40 + cam.steps * 10;
-  if (cam.isSmooth && loopExitSec(a) != null && realDrop(b) && direct <= 4) score += 60;
-  return score - Math.abs(b.energyScore - a.energyScore);
+  // A legal blend starts high. Closer tempos score higher. An effect pair scores highest,
+  // so the order locks those first, but a clean bass swap is still a good mix.
+  let score = 88 - direct * 1.2;
+  if (cam.steps === 0 && direct <= 6) score += 12;
+  else if (cam.isSmooth && direct <= 6) score += 8;
+  else if (cam.steps === 0 || cam.isSmooth) score += 3;
+  else if (cam.signedShift !== 2) score -= 4;
+  if (cam.isSmooth && loopExitSec(a) != null && realDrop(b) && direct <= 4) score += 4;
+  return Math.round(score - Math.abs(b.energyScore - a.energyScore));
 }
 
 export function buildOrderedQueue(
