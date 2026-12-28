@@ -22,6 +22,8 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
   const [open, setOpen] = useState(true);
   const [copied, setCopied] = useState(false);
   const [sent, setSent] = useState('');
+  const [token, setToken] = useState(() => localStorage.getItem('gh-report-token') || '');
+  const [tokenSaved, setTokenSaved] = useState(false);
   const list = queue.map((id) => tracks[id]).filter(Boolean);
   if (list.length < 2) return null;
   const mode = ORDER_MODES.find((m) => m.id === playlist.orderMode)?.label;
@@ -77,40 +79,72 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
     }
   };
 
-  // Send the plan once it is ready. Retry until it lands, so a failed deploy does not stick.
+  // Send the plan once it is ready. Prefer GitHub (private) when a token is saved.
   useEffect(() => {
     if (scored.length < 1) return;
     const text = report();
     const key = `plan-${avg}-${effects}-${cuts}-${list.length}`;
     if (sessionStorage.getItem(key) === 'ok') return;
     let stop = false;
-    const send = () => {
+
+    const sendToGitHub = async () => {
+      const tok = localStorage.getItem('gh-report-token');
+      if (!tok) return false;
+      const owner = 'fakeguru69';
+      const repo = 'DJ-Mix';
+      const path = 'reports/latest-plan.txt';
+      const api = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+      const headers = {
+        Authorization: `Bearer ${tok}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      };
+      try {
+        // Get current sha if the file exists
+        let sha: string | undefined;
+        const existing = await fetch(api, { headers });
+        if (existing.ok) {
+          const data = await existing.json();
+          sha = data.sha;
+        }
+        const body = {
+          message: 'Update mix plan report',
+          content: btoa(unescape(encodeURIComponent(text))),
+          ...(sha ? { sha } : {}),
+        };
+        const put = await fetch(api, { method: 'PUT', headers, body: JSON.stringify(body) });
+        if (put.ok) {
+          sessionStorage.setItem(key, 'ok');
+          setSent('Sent to GitHub');
+          return true;
+        }
+      } catch {
+        /* fall through */
+      }
+      return false;
+    };
+
+    const send = async () => {
       if (stop || sessionStorage.getItem(key) === 'ok') return;
-      // Direct post to a public paste that allows browser CORS. No server needed.
-      fetch('https://dpaste.com/api/v2/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'content=' + encodeURIComponent(text) + '&title=DJ%20Mix%20Plan',
-      })
-        .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
-        .then((url) => {
-          const clean = (url || '').trim();
-          if (clean.startsWith('http')) {
-            sessionStorage.setItem(key, 'ok');
-            setSent('Sent');
-            // Keep the URL so it can be shown or copied
-            sessionStorage.setItem('last-plan-url', clean);
-          } else setSent('Retrying');
-        })
-        .catch(() => setSent('Retrying'));
+      const ok = await sendToGitHub();
+      if (!ok) setSent(localStorage.getItem('gh-report-token') ? 'Retrying' : 'Need token');
     };
     send();
-    const timer = window.setInterval(send, 8000);
+    const timer = window.setInterval(send, 10000);
     return () => {
       stop = true;
       window.clearInterval(timer);
     };
   }, [avg, effects, cuts, list.length]);
+
+  const saveToken = () => {
+    const clean = token.trim();
+    if (clean) {
+      localStorage.setItem('gh-report-token', clean);
+      setTokenSaved(true);
+      setTimeout(() => setTokenSaved(false), 1500);
+    }
+  };
 
   return (
     <div className="rounded-xl border border-white/[0.08] bg-[#0e1118] p-3">
@@ -121,6 +155,18 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
         </button>
         <button type="button" onClick={copy} className="shrink-0 text-xs font-bold text-[#38bdf8]">{copied ? 'Copied' : 'Copy'}</button>
         <button type="button" onClick={() => setOpen(!open)} className="shrink-0 text-xs font-bold text-[#38bdf8]">{open ? 'Hide' : 'Show'}</button>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          type="password"
+          placeholder="GitHub report token (paste once)"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          className="min-w-0 flex-1 rounded border border-white/10 bg-black/30 px-2 py-1 text-xs text-slate-200 placeholder:text-slate-500"
+        />
+        <button type="button" onClick={saveToken} className="shrink-0 text-xs font-bold text-[#38bdf8]">
+          {tokenSaved ? 'Saved' : 'Save'}
+        </button>
       </div>
       {open && (
         <>
