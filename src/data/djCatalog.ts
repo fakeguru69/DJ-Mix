@@ -251,7 +251,7 @@ export const WILDNESS_LEVELS: { id: WildnessLevel; label: string; desc: string }
 ];
 
 export const ORDER_MODES: { id: OrderMode; label: string; desc: string }[] = [
-  { id: 'arc', label: 'DJ Set', desc: 'Plans a whole set: warm up, build, peak, strong finish' },
+  { id: 'arc', label: 'DJ Set', desc: 'A strong half hour: songs that can blend, played short, no warm-up' },
   { id: 'ordered', label: 'In Order', desc: 'Follows your playlist sequence' },
   { id: 'random', label: 'Random', desc: 'Shuffles upcoming songs cleanly' },
   { id: 'energy_wave', label: 'Energy Wave', desc: 'Warm-up → peak → breather → climax' },

@@ -197,16 +197,14 @@ function chooseMixOut(
       ? Math.min(track.outroStartSec, track.duration * 0.78)
       : track.duration * 0.78;
   const latest = Math.max(track.cueInSec + phrase, Math.min(track.duration - mixSec - 0.3, musicalEnd));
-  // The song is entered at its drop. Leaving four bars later is a cameo, not a play.
-  // Peak: four phrases after the drop. Build: six. Warm-up and closing: eight.
-  const stayPhrases = stage === 'peak' ? 4 : stage === 'warmup' || stage === 'closing' ? 8 : 6;
-  let earliest = Math.min(latest, Math.max(track.cueInSec + phrase, playableDrop(track) + stayPhrases * phrase));
+  // A short listen leaves after a couple of phrases. It does not wait out a warm-up.
+  const stayPhrases = 2;
+  let earliest = Math.min(latest, Math.max(track.cueInSec + phrase, track.cueInSec + stayPhrases * phrase));
   if (earliest > latest - bar) earliest = Math.max(track.cueInSec + phrase, latest - phrase);
   // a set number of seconds after the cue-in, never past the given share of the song
   const after = (seconds: number, share: number) => Math.max(earliest, Math.min(track.duration * share, track.cueInSec + seconds));
-  // Auto counts phrases, not minutes, and keeps plays short so the mix is the point.
-  // Peak: 6 phrases. Build: 8. Warm-up and closing: 10. At 128 BPM that is about 1.5, 2, and 2.5 minutes.
-  const autoPhrases = stage === 'peak' ? 6 : stage === 'warmup' || stage === 'closing' ? 10 : 8;
+  // About four phrases, near a minute. Long enough to know the song, short enough that the mix is the point.
+  const autoPhrases = 4;
   const target =
     lengthMode === 'quick'
       ? earliest
@@ -313,19 +311,17 @@ function autoBlendBars(
 export type SetStage = 'warmup' | 'build' | 'peak' | 'closing';
 
 export const STAGE_LABELS: Record<SetStage, string> = {
-  warmup: 'Warm-up',
-  build: 'Build',
-  peak: 'Peak',
-  closing: 'Closing',
+  warmup: 'Up',
+  build: 'Up',
+  peak: 'Up',
+  closing: 'Up',
 };
 
-/** The stage a song belongs to, by its place in the running order (DJ Set order only) */
+/** The stage a song belongs to. A short listen has no warm-up and no closing stretch. */
 export function setStage(queue: string[], trackId: string, mode: OrderMode): SetStage | undefined {
   const i = queue.indexOf(trackId);
-  // a handful of songs is too short to have stages
-  if (mode !== 'arc' || i < 0 || queue.length < 5) return undefined;
-  const x = i / (queue.length - 1);
-  return x <= 0.25 ? 'warmup' : x < 0.6 ? 'build' : x <= 0.85 ? 'peak' : 'closing';
+  if (mode !== 'arc' || i < 0) return undefined;
+  return 'peak';
 }
 
 export function planTransition(
@@ -689,7 +685,8 @@ export function planTransition(
     // Auto starts from the safe move, then takes a trick when the songs give it an opening.
     // The opening has to be structural. Brightness is not a singer, so a trick is refused
     // unless the bar is clearly drums, or the trick is only a filter on a blend that was already legal.
-    const canBlend = !bpmInfo.isHalfDouble && tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
+    // Neighbours a DJ would actually overlap: same key, relative key, or one step, and within 6%.
+    const canBlend = !bpmInfo.isHalfDouble && cam.isSmooth && bpmInfo.deltaPct <= 6;
     const safe: TransitionTechnique = canBlend ? 'bass_swap' : 'phrase_cut';
     const drumBars = (track: Track, sec: number) => {
       if (!track.barBass?.length || !track.barVocal?.length) return false;
@@ -762,10 +759,10 @@ export function planTransition(
       : technique === 'bass_swap'
       ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. Bass swap from the first phrase, ${bars} bars.`
       : technique === 'phrase_cut'
-      ? bpmInfo.deltaPct > 4
+      ? bpmInfo.deltaPct > 6 || bpmInfo.isHalfDouble
         ? `Cut on the 1. Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so they are not laid together.`
-        : cam.steps !== 0
-        ? `Cut on the 1. ${cam.label}: the keys should not share a long overlap.`
+        : !cam.isSmooth
+        ? `Cut on the 1. ${cam.label}: the keys are too far to share a bar.`
         : 'Cut on the 1. The outgoing kick has already gone, so there is nothing to swap.'
       : technique === 'filter_blend'
       ? `${cam.label}. A legal bass swap, with a filter, because the kick is still there.`
@@ -856,7 +853,7 @@ const ENERGY_SHAPES: Partial<Record<OrderMode, [number, number][]>> = {
   // warm up, peak, breather, climax
   energy_wave: [[0, 0.15], [0.3, 0.75], [0.55, 0.4], [1, 1]],
   // warm up, build, peak about two thirds in, release, strong finish
-  arc: [[0, 0.35], [0.35, 0.6], [0.65, 1], [0.82, 0.45], [1, 0.75]],
+  arc: [[0, 0.75], [0.55, 0.88], [1, 0.95]],
 };
 
 function shapeAt(points: [number, number][], x: number): number {
@@ -902,7 +899,7 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
   const peakAt =
     mode === 'energy_wave' ? n - 1 : mode === 'harmonic' ? Math.round((n - 1) * 0.72) : Math.max(1, Math.round((n - 1) * 0.65));
   const place = (id: string, i: number) =>
-    shape ? (mode === 'arc' ? 55 : 70) * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 25 * level.get(id)! : 0;
+    shape ? (mode === 'arc' ? 12 : 70) * Math.abs(level.get(id)! - shapeAt(shape, i / (n - 1))) : i === 0 ? 25 * level.get(id)! : 0;
   // a fall in energy costs more than a rise, and a style jump only belongs on the peak song
   const step = (a: string, b: string) => {
     const rise = tracks[b].energyScore - tracks[a].energyScore;
@@ -912,24 +909,17 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     const artistB = tracks[b].artist.trim().toLowerCase();
     const sameArtist = artistA.length > 0 && artistA === artistB && artistA !== 'local library' ? 25 : 0;
     const bpmStep = Math.abs(danceBpm(tracks[b].bpm) - danceBpm(tracks[a].bpm));
-    const tempoJump = bpmStep > 5 ? (bpmStep - 5) * 4 : 0;
+    const tempoJump = bpmStep > 6 ? (bpmStep - 6) * 8 : 0;
     return -scorePair(tracks[a], tracks[b]) + 15 * Math.max(0, -rise) + clash + crash + sameArtist + tempoJump;
   };
-  // in a DJ set the dance tempo creeps up until the peak has passed.
-  // Half-time and double-time are the same groove, not a jump of 80 BPM.
-  const tempoTrend = (a: string, b: string, i: number) => {
-    if (mode !== 'arc' || i / (n - 1) > 0.75) return 0;
-    const from = danceBpm(tracks[a].bpm);
-    const to = danceBpm(tracks[b].bpm);
-    const drop = ((from - to) / from) * 100;
-    return drop > 0 ? 3.5 * Math.min(8, drop) : 0;
-  };
+  // A short set does not climb in tempo. Songs that can share a blend sit together.
+  const tempoTrend = (_a: string, _b: string, _i: number) => 0;
   const link = (a: string, b: string, i: number) => {
     const rise = i / (n - 1) < 0.65 && i / (n - 1) > 0.2;
     const up = getCamelotDistance(tracks[a].musicalKey, tracks[b].musicalKey).signedShift === 1;
     return step(a, b) + tempoTrend(a, b, i) - (rise && up ? 12 : 0);
   };
-  const peakCost = (id: string, i: number) => (id === peakSong ? (70 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
+  const peakCost = (id: string, i: number) => (id === peakSong ? (12 * Math.abs(i - peakAt)) / Math.max(1, n - 1) : 0);
   const liftCost = (path: string[]) => {
     let count = 0;
     let near = 0;
@@ -946,7 +936,7 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     let pen = 0;
     for (const id of path) {
       run = (level.get(id) ?? 0) >= 0.8 ? run + 1 : 0;
-      if (run > 3) pen += 18;
+      if (run > 8) pen += 8;
     }
     return pen;
   };

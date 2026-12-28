@@ -95,7 +95,8 @@ Three further manuals catalogue every club trick (blends, echo, loop rolls, brak
 
 The manuals themselves are in [docs/references](references/README.md). That folder is the source. This file is the decision.
 
-Auto still starts from a bass swap or a cut. It then looks for one opening: a filter on a blend that was already legal, a loop into a drop when the looped bar is drums, or an echo of a drum hit when the songs cannot blend. A brake, a backspin and a silence are not openings. They stop the beat.
+A short listen is not a club night. The order keeps songs together when their keys are the same, relative, or one step apart and their tempos are within about 6%, instead of climbing from a warm-up. Each song is about four phrases. The blend is a bass swap. A cut is only for a pair that still cannot share a bar.
+
 
 
 
