@@ -86,8 +86,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
         ctx.fill();
       }
 
-      // Drop marker tick
-      if (track && totalDur > 0 && track.dropSec > 0 && track.hasDrop !== false) {
+      // Drop marker tick. A hit in the first few seconds is the start of a radio edit, not a drop.
+      if (track && totalDur > 0 && track.dropSec > totalDur * 0.15 && track.hasDrop !== false) {
         const dropX = Math.max(4, Math.min(width - 4, (track.dropSec / totalDur) * width));
         ctx.fillStyle = '#f8fafc';
         ctx.globalAlpha = 0.85;

@@ -93,7 +93,7 @@ export function PlayerView(p: Props) {
           label="This song. Tap to jump to a point"
           onSeek={p.onSeek}
           height={32}
-          cue={cues ? { sec: cues.outSec, label: 'CUE OUT' } : undefined}
+          cue={cues ? { sec: cues.outSec, label: `OUT ${formatTime(cues.outSec)}` } : undefined}
         />
         <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-slate-400">
           <span>{formatTime(p.positionSec)}</span>
@@ -116,7 +116,7 @@ export function PlayerView(p: Props) {
               accentColor="#38bdf8"
               label="Next song"
               height={32}
-              cue={cues ? { sec: cues.inSec, label: 'CUE IN' } : undefined}
+              cue={cues ? { sec: cues.inSec, label: `IN ${formatTime(cues.inSec)}` } : undefined}
             />
             <div className="flex items-center justify-between gap-2">
               <p className="min-w-0 truncate text-[13px] text-slate-100">

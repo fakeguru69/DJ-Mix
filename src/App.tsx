@@ -161,6 +161,16 @@ export default function App() {
     )
   );
 
+  // Rebuild the queue when the measured tempo or key of a song in this playlist changes,
+  // not only when every song in the library has finished. A song still waiting used to
+  // freeze the order at the upload sequence.
+  const orderKey = activePlaylist.trackIds
+    .map((id) => {
+      const t = trackMap[id];
+      return t ? `${id}:${Math.round(t.bpm)}:${t.musicalKey}:${t.analysisVersion ?? 0}` : id;
+    })
+    .join('|');
+
   useEffect(() => {
     const map = Object.fromEntries(tracks.map((t) => [t.id, t]));
     const nextQ = buildOrderedQueue(
@@ -173,8 +183,7 @@ export default function App() {
     );
     setQueue(nextQ);
     queueRef.current = nextQ;
-    // Re-order when songs change and once every song has been analysed, not on each measurement
-  }, [activePlaylist.id, activePlaylist.trackIds, activePlaylist.orderMode, tracks.length, allAnalysed]);
+  }, [activePlaylist.id, activePlaylist.orderMode, orderKey]);
 
   useEffect(() => {
     teaseUsedRef.current = false;

@@ -70,10 +70,9 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
     trackMap[t.id] = t;
   });
 
-  // show songs as they will play; In Order shows your own list, which can be moved around
+  // DJ Set shows the order the songs will actually play. In Order shows the list you arranged.
   const inOrder = activePlaylist.orderMode === 'ordered';
-  const samePlaylist = queue.length === activePlaylist.trackIds.length && queue.every((id) => activePlaylist.trackIds.includes(id));
-  const listIds = !inOrder && samePlaylist ? queue : activePlaylist.trackIds;
+  const listIds = inOrder ? activePlaylist.trackIds : queue.length ? queue : activePlaylist.trackIds;
   const playlistTracks = listIds
     .map((id) => trackMap[id])
     .filter((t): t is Track => Boolean(t));
