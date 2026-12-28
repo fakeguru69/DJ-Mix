@@ -44,9 +44,9 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
   const scored = plans.filter((p): p is TransitionPlan => Boolean(p));
   const effects = scored.filter((p) => p.technique === 'filter_blend' || p.technique === 'loop_tighten').length;
   const cuts = scored.filter((p) => p.technique === 'phrase_cut' || p.technique === 'drop_swap').length;
-  const avg = scored.length
-    ? Math.round(scored.reduce((s, _p, i) => s + scorePair(list[i], list[i + 1]), 0) / scored.length)
-    : 0;
+  const blendScores = scored.map((_p, i) => scorePair(list[i], list[i + 1])).filter((s) => s > -100);
+  const avg = blendScores.length ? Math.round(blendScores.reduce((s, n) => s + n, 0) / blendScores.length) : 0;
+  const stranded = scored.length - blendScores.length;
 
   const report = () => {
     const lines = [`Mix plan: ${mode}, ${list.length} songs`, `Score ${avg} · ${effects} effects · ${cuts} cuts`, ''];
@@ -77,17 +77,31 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
     }
   };
 
-  // Send the plan to a public place so it can be read and the mix improved.
+  // Send the plan once it is ready. Retry until it lands, so a failed deploy does not stick.
   useEffect(() => {
     if (scored.length < 1) return;
     const text = report();
     const key = `plan-${avg}-${effects}-${cuts}-${list.length}`;
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, '1');
-    fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text })
-      .then((r) => r.json())
-      .then((d) => setSent(d.url ? 'Sent' : 'Not sent'))
-      .catch(() => setSent('Not sent'));
+    if (sessionStorage.getItem(key) === 'ok') return;
+    let stop = false;
+    const send = () => {
+      if (stop || sessionStorage.getItem(key) === 'ok') return;
+      fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: text })
+        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        .then((d) => {
+          if (d?.url) {
+            sessionStorage.setItem(key, 'ok');
+            setSent('Sent');
+          } else setSent('Retrying');
+        })
+        .catch(() => setSent('Retrying'));
+    };
+    send();
+    const timer = window.setInterval(send, 8000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
   }, [avg, effects, cuts, list.length]);
 
   return (
@@ -95,7 +109,7 @@ export function PlayOrder({ queue, tracks, playlist, currentId, currentPlan, rec
       <div className="flex min-h-[44px] w-full items-center justify-between gap-2">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-w-0 flex-1 text-left text-xs font-semibold text-slate-100">
           <span className="block">Mix plan: {mode}, {list.length} songs</span>
-          <span className="block font-mono font-normal text-slate-400">Score {avg} · {effects} effects · {cuts} cuts{sent ? ` · ${sent}` : ''}</span>
+          <span className="block font-mono font-normal text-slate-400">Score {avg} · {effects} effects · {cuts} cuts{stranded ? ` · ${stranded} cannot blend` : ''}{sent ? ` · ${sent}` : ''}</span>
         </button>
         <button type="button" onClick={copy} className="shrink-0 text-xs font-bold text-[#38bdf8]">{copied ? 'Copied' : 'Copy'}</button>
         <button type="button" onClick={() => setOpen(!open)} className="shrink-0 text-xs font-bold text-[#38bdf8]">{open ? 'Hide' : 'Show'}</button>
