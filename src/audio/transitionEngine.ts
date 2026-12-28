@@ -52,7 +52,9 @@ export function getCamelotDistance(k1: string, k2: string): {
 export function keyAtSpeed(key: string, rate: number): string | null {
   const semis = 12 * Math.log2(rate);
   const whole = Math.round(semis);
-  if (Math.abs(semis - whole) > 0.35) return null;
+  // A tempo nudge is not a key change. Only a shift that lands on a semitone counts,
+  // and a 4% nudge (about two thirds of a semitone) stays in the original key.
+  if (Math.abs(semis - whole) > 0.12 || Math.abs(semis) < 0.5) return null;
   const { num, mode } = parseCamelot(key);
   // one semitone up is 7 steps round the Camelot wheel
   return `${((((num - 1 + whole * 7) % 12) + 12) % 12) + 1}${mode}`;
@@ -237,12 +239,13 @@ function chooseMixOut(
       (before - after) * 0.7 + // leave on a comma, even a phrase early
       before * 0.35 + // leave while the song still has energy
       (bassBefore >= 0.4 ? 1.8 : bassBefore < 0.25 ? -3 : 0) + // a blend needs a kick to leave from
-      (vocalBefore - vocalAfter) * 1.1 + // the vocal should be finishing, not starting
+      (vocalBefore - vocalAfter) * 1.4 + // leave as the vocal finishes, not as it starts
+      (vocalBefore > 0.45 && vocalAfter > 0.4 ? -2.4 : 0) + // do not leave in the middle of a sung line
       (t > track.duration * 0.72 ? -1.8 : 0) +
       // leaving from a near-silent stretch sounds like the music has stopped
       (barAverage(track, track.barEnergy, t, t + 4 * bar) < 0.35 ? -1.5 : 0) +
-      // one overlapping vocal bar is tolerated, two or more count as a clash
-      (next && clashingBars(track, t, next.track, next.inSec, next.bars) >= 2 ? -1.6 : 0);
+      // two singers at once is not a mix. One overlapping bar is the most that is tolerated.
+      (next && clashingBars(track, t, next.track, next.inSec, next.bars) >= 1 ? -3.2 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = t;
@@ -694,7 +697,7 @@ export function planTransition(
   } else {
     // Club default: if the tempos can lock, blend. A cut is only for a tempo
     // that would gallop, or a song whose kick has already gone.
-    // Two vocals are tucked with the mid EQ. They are not a reason to chop.
+    // One singer. The incoming vocal is tucked, and a cue where both sing is avoided.
     const tempoLock = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 8;
     const drumBars = (track: Track, sec: number) => {
       if (!track.barBass?.length || !track.barVocal?.length) return false;
@@ -724,7 +727,8 @@ export function planTransition(
         if (drumBars(fromTrack, trial.mixOutSec)) trick = 'loop_tighten';
       }
       // A filter is the effect that pays on a smooth key. Same key is best; a relative key still works.
-      if (!trick && cam.isSmooth && bpmInfo.deltaPct <= 4 && lately[0] !== 'filter_blend') trick = 'filter_blend';
+      // Same or relative key up to 6% still locks, so a legal effect is not missed for half a percent.
+      if (!trick && cam.isSmooth && bpmInfo.deltaPct <= 6 && lately[0] !== 'filter_blend') trick = 'filter_blend';
     }
     if (!canBlend) {
       ranked = best(['phrase_cut']);
@@ -830,15 +834,17 @@ export function scorePair(a: Track, b: Track): number {
   // A pair that cannot share a beat is not a mix. Prefer any blendable pair over it.
   if (rel.isHalfDouble || direct > 8) return -500 - Math.min(direct, 80);
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
-  let score = 140 - direct * 6;
-  // Same key or relative: a filter or a loop can actually run. That is the point of the order.
-  if (cam.steps === 0) score += 160;
-  else if (cam.isSmooth) score += 90;
-  else if (cam.signedShift === 2) score += 20;
-  else score -= cam.steps * 14;
-  if (cam.steps === 0 && direct <= 4) score += 40;
-  if (cam.isSmooth && loopExitSec(a) != null && realDrop(b) && direct <= 4) score += 80;
-  return score - Math.abs(b.energyScore - a.energyScore) * 2;
+  let score = 100 - direct * 4;
+  // An effect pair is the point of the order: same or relative key, close enough to filter or loop.
+  // Everything else is a plain bass swap and ranks below any effect the playlist can make.
+  if (cam.steps === 0 && direct <= 6) score += 280;
+  else if (cam.isSmooth && direct <= 6) score += 180;
+  else if (cam.steps === 0) score += 120;
+  else if (cam.isSmooth) score += 60;
+  else if (cam.signedShift === 2) score += 10;
+  else score -= 40 + cam.steps * 10;
+  if (cam.isSmooth && loopExitSec(a) != null && realDrop(b) && direct <= 4) score += 60;
+  return score - Math.abs(b.energyScore - a.energyScore);
 }
 
 export function buildOrderedQueue(

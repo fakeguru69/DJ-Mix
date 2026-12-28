@@ -73,8 +73,9 @@ export function assessMix(f: MixFacts): MixCheck {
       add('Groove', 'bad', 'The kick has already left. A blend needs a groove to swap from, not the fade-out');
     } else if (bassLeft < 0.38) add('Groove', 'care', 'The low end is thinning, so the bass swap has to be quick');
     else add('Groove', 'good', 'The outgoing kick is still playing');
-    // The next vocal is held under the current one until the bass changes over. That is a blend, not two singers at full.
-    if (f.vocalClashBars >= 1) add('Vocals', 'care', 'The next vocal stays tucked until the bass changes over');
+    // One singer. Two lead vocals at once is not a blend, even with the incoming one tucked.
+    if (f.vocalClashBars >= 2) add('Vocals', 'bad', 'Both songs are singing here. Move the cue so only one vocal plays');
+    else if (f.vocalClashBars === 1) add('Vocals', 'care', 'One bar of overlap. The next vocal stays tucked until the 1');
     else add('Vocals', 'good', 'One singer. The other record is drums or hats');
   } else if (!f.resetsBeat) {
     const bassLeft = avgBars(f.from, 'barBass', f.mixOutSec - (240 / f.from.bpm) * 2, f.mixOutSec);
