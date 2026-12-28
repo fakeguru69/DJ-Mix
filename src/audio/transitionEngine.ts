@@ -307,12 +307,13 @@ function chooseMixIn(track: Track, mixBarsCount: number, entry: EntryPoint, isBl
     const energy = barAverage(track, track.barEnergy, t, t + 4 * bar);
     // Prefer a clear groove: kick present, vocal clearly absent or very low.
     // Any vocal activity on the entry is heavily penalised so we do not start on a singer.
-    const vocalClear = vocal < 0.22;
+    // Stronger penalty and a preference for the earliest clear groove.
+    const vocalClear = vocal < 0.18;
     const score =
-      (bass >= 0.42 ? 4 : bass < 0.28 ? -3 : 0) +
-      (vocalClear ? 5 : vocal > 0.35 ? -6 : -2.5) +
-      (energy >= 0.38 ? 1.5 : energy < 0.28 ? -2 : 0) +
-      -((t - start) / phrase) * 0.25;
+      (bass >= 0.45 ? 5 : bass < 0.28 ? -4 : 0) +
+      (vocalClear ? 6 : vocal > 0.30 ? -8 : -3) +
+      (energy >= 0.40 ? 1.5 : energy < 0.28 ? -2 : 0) +
+      -((t - start) / phrase) * 0.4;
     if (score > bestScore) {
       bestScore = score;
       best = t;
