@@ -162,9 +162,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-28T12:08:43.064Z La Bouche - Be My Lover (1996) -> Scatman John - Scatman (1995): Bass Swap Blend, out 106.8 in 51.6, 8 bars, rate 0.991, start 8 end 23
-   all  -13 -14 -14 -14 -14 -15 -14 -14 -14 -14 -13 -14 -14 -14 -14 -12 -13 -14 -14 -14 -13 -14 -14 -13 -13 - - - - - - -
-   bass -14 -15 -14 -14 -14 -15 -14 -14 -14 -14 -14 -15 -15 -17 -16 -12 -14 -16 -15 -15 -15 -16 -15 -13 -15 - - - - - - -
 2026-12-28T12:08:53.127Z Scatman John - Scatman (1995) -> Corona - Rhythm Of The Night (1995): Echo Handoff, out 94.9 in 20.7, 2 bars, rate 1, start 8 end 10
    all  -13 -14 -14 -13 -13 -14 -13 -13 -13 -14 -14 -15 - - - - - -
    bass -13 -17 -16 -14 -15 -15 -15 -15 -13 -13 -13 -15 - - - - - -
@@ -282,3 +279,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:28:46.298Z Londonbeat - I've Been Thinking About You (1991) -> Snap - The Power (1990): Filter Blend, out 85.6 in 38.4, 4 bars, rate 1.043, start 8 end 18
    all  -15 -15 -16 -15 -15 -14 -18 -15 -15 -15 -17 -16 -15 -15 -15 -17 -15 -15 -16 -19 - - - - - -
    bass -16 -16 -16 -16 -16 -15 -20 -19 -18 -19 -19 -18 -19 -19 -18 -19 -18 -23 -18 -20 - - - - - -
+2026-12-29T13:29:00.601Z Snap - The Power (1990) -> Marcia Griffiths - Electric Boogie (1990): Echo Handoff, out 188.3 in 14.6, 2 bars, rate 1, start 8 end 12
+   all  -16 -16 -16 -15 -16 -17 -16 -16 -15 -15 -16 -17 -16 -14 -16 - - - - - -
+   bass -17 -20 -19 -18 -19 -21 -19 -20 -21 -20 -18 -18 -19 -18 -18 - - - - - -
