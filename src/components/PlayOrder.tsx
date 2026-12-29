@@ -38,6 +38,7 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
   // Always planned, so the score is the phone's own result on the real analysis
   const current = list.findIndex((t) => t.id === currentId);
   let history: TransitionTechnique[] = [];
+  let entry: number | undefined;
   const plans = list.map((t, i) => {
     const next = list[i + 1];
     if (!next) return null;
@@ -45,8 +46,10 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
     const plan =
       i === current && currentPlan?.toTrackId === next.id
         ? currentPlan
-        : planTransition(t, next, playlist, history, null, setStage(queue, next.id, playlist.orderMode));
+        : planTransition(t, next, playlist, history, null, setStage(queue, next.id, playlist.orderMode), false, entry);
     history = [plan.technique, ...history].slice(0, 3);
+    // the next song has taken over by the end of the mix: its own exit is counted from there
+    entry = plan.mixInSec + (plan.technique === 'echo_out' ? 0 : (plan.bars * 240) / next.bpm);
     return plan;
   });
 
@@ -83,7 +86,7 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
     const digits = (v?: number[]) => (v ?? []).map((x) => Math.round(Math.min(1, Math.max(0, x)) * 9)).join('');
     list.forEach((t, i) => {
       lines.push(
-        `${i + 1}. v${t.analysisVersion ?? '-'} bpm=${t.bpm} key=${t.musicalKey} len=${t.duration.toFixed(2)} grid=${(t.gridOffsetSec ?? 0).toFixed(3)} phrase=${t.phraseBar ?? 0} cue=${t.cueInSec.toFixed(2)} drop=${t.dropSec.toFixed(2)} hasDrop=${t.hasDrop !== false ? 1 : 0} outro=${t.outroStartSec.toFixed(2)} energy=${t.energyScore.toFixed(2)}`
+        `${i + 1}. v${t.analysisVersion ?? '-'} voice=${t.voiceMapped ? 'heard' : 'guess'} bpm=${t.bpm} key=${t.musicalKey} len=${t.duration.toFixed(2)} grid=${(t.gridOffsetSec ?? 0).toFixed(3)} phrase=${t.phraseBar ?? 0} cue=${t.cueInSec.toFixed(2)} drop=${t.dropSec.toFixed(2)} hasDrop=${t.hasDrop !== false ? 1 : 0} outro=${t.outroStartSec.toFixed(2)} energy=${t.energyScore.toFixed(2)}`
       );
       lines.push(`   E ${digits(t.barEnergy)}`, `   B ${digits(t.barBass)}`, `   V ${digits(t.barVocal)}`);
     });

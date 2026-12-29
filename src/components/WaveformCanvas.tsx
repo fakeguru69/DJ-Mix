@@ -1,6 +1,18 @@
 import React, { useEffect, useRef } from 'react';
 import type { Track } from '../types/dj';
 
+export const WAVE_COLOURS = { bass: '#ff4d4d', singing: '#34d399', noBass: '#60a5fa' };
+
+/** What the app heard in the bar at this moment, as a colour. Null when the song has no per-bar measurements. */
+function barColour(track: Track | null, sec: number): string | null {
+  if (!track?.barBass?.length || !track.bpm) return null;
+  const bar = Math.floor((sec - (track.gridOffsetSec ?? 0)) / (240 / track.bpm));
+  const i = Math.max(0, Math.min(track.barBass.length - 1, bar));
+  // green only once the voice model has listened: the first quick guess is too weak to show
+  if (track.voiceMapped && (track.barVocal?.[i] ?? 0) > 0.34) return WAVE_COLOURS.singing;
+  return track.barBass[i] >= 0.25 ? WAVE_COLOURS.bass : WAVE_COLOURS.noBass;
+}
+
 interface WaveformCanvasProps {
   track: Track | null;
   positionSec: number;
@@ -80,10 +92,13 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
         const x = i * (barW + barGap);
         const played = x / width <= progress;
 
-        ctx.fillStyle = played ? accentColor : 'rgba(148, 163, 184, 0.28)';
+        const colour = barColour(track, ((i + 0.5) / barCount) * totalDur);
+        ctx.fillStyle = colour ?? (played ? accentColor : 'rgba(148, 163, 184, 0.28)');
+        ctx.globalAlpha = colour && !played ? 0.6 : 1;
         ctx.beginPath();
         ctx.roundRect(x, midY - barH / 2, barW, barH, 1.5);
         ctx.fill();
+        ctx.globalAlpha = 1;
       }
 
       // Drop marker tick. A hit in the first few seconds is the start of a radio edit, not a drop.

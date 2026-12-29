@@ -36,13 +36,23 @@ The lab builds 20 test songs from separate drum, bass, chord and voice parts, wi
 | Version | Changes passing all checks |
 |---|---|
 | Before (28 December 2026, afternoon) | 0 of 19 |
-| After | see `reports/mixlab-after.md` |
+| With the singing model (29 December 2026) | 13 of 19: 5 volume jumps, 1 pitch change. See `reports/mixlab-listening.md` |
+
+The lab now gives the planner the true voice part, as if the singing model had listened perfectly.
+
+## How the app hears singing
+
+After analysis, each phone song is split into voice and music by Spleeter (two-part model, MIT licence, `public/models/voice/`), running on the phone. On three real songs it agreed with a much larger separation model on 96 to 99% of bars; the threshold was chosen on those same three songs. Until a song has been listened to, singing is only a weak guess, so it does not force an echo out.
+
+## Reading the waveform
+
+Colours per bar, as DJ software does: red has bass, green has singing (only after listening), blue has no bass.
 
 ## What this test cannot tell you
 
-- The test songs are synthetic. Real singers, real drum fills and fade-outs are harder, above all for finding the voice.
-- The voice detector was tuned on these synthetic voices. Its 80 to 86% hit rate is not a promise for real records.
+- The test songs are synthetic. Real singers, real drum fills and fade-outs are harder.
 - Keys are given to the lab, so key detection is not tested.
+- The lab assumes the singing model is perfect, and does not test its speed on a real phone.
 - A pass means no measured fault. Whether a change is exciting still needs an ear.
 
 ## What the app's report holds

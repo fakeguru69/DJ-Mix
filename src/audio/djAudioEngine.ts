@@ -1876,25 +1876,29 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.82, lead + hitPoint);
     } else if (tech === 'echo_out') {
-      // A cut on the 1, plus one hit of the old record repeating on the new tempo.
-      // The dry vocal is gone inside a beat. The new song is already at full level.
+      // The old song's last beat is thrown into the echo, which rings out over two bars
+      // while the next song starts on the 1.
       const newBeat = 60 / toTrack.bpm;
-      const tail = newBeat * 4;
+      const throwAt = Math.max(ctxNow, now - beatSec);
+      const tail = newBeat * 8;
       this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.bass.gain.setValueAtTime(1, now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + 0.04);
+      this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
+      this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
+      this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
+      this.delayFeedback!.gain.linearRampToValueAtTime(0.05, now + tail);
+      outDeck.nodes.delaySend.gain.setValueAtTime(0, throwAt);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(1.3, throwAt + 0.02);
+      outDeck.nodes.delaySend.gain.setValueAtTime(1.3, now);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.5);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.35);
       cutKick(outDeck, now, now + newBeat * 0.35);
-      this.delayNode!.delayTime.setValueAtTime(Math.min(0.5, newBeat * 0.75), now);
-      this.delayFeedback!.gain.setValueAtTime(0.36, now);
-      this.delayFeedback!.gain.linearRampToValueAtTime(0.02, now + tail);
-      outDeck.nodes.delaySend.gain.setValueAtTime(0.85, now);
-      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.45);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.7);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, now + newBeat);
       endAfter = tail;
     } else if (tech === 'double_drop') {
       startUnder();
@@ -2113,6 +2117,12 @@ export class DjAudioEngine {
     }, swapIn * 1000 + 40);
 
     this.emitSnapshot(true);
+  }
+
+  /** Where the song now playing was entered, so its exit can be counted from there */
+  public heardFrom(trackId: string): number | undefined {
+    const deck = this.deckA && this.deckB ? this.getActiveDeck() : null;
+    return deck?.track?.id === trackId ? deck.heardFromSec : undefined;
   }
 
   /** The mix now playing (or about to start), with seconds since its first beat */

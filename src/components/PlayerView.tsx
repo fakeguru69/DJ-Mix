@@ -3,7 +3,7 @@ import { STAGE_LABELS, type SetStage } from '../audio/transitionEngine';
 import { TECHNIQUES } from '../data/djCatalog';
 import type { EngineSnapshot, Track, TransitionPlan } from '../types/dj';
 import { formatTime, VERDICTS } from './common';
-import { WaveformCanvas } from './WaveformCanvas';
+import { WaveformCanvas, WAVE_COLOURS } from './WaveformCanvas';
 
 interface Props {
   snapshot: EngineSnapshot;
@@ -107,6 +107,13 @@ export function PlayerView(p: Props) {
           </button>
           <span>{formatTime(p.durationSec)}</span>
         </div>
+        {Boolean(track.barBass?.length) && (
+          <p className="flex flex-wrap gap-x-3 text-[11px] text-slate-400">
+            <span><b style={{ color: WAVE_COLOURS.bass }}>■</b> Bass</span>
+            {track.voiceMapped && <span><b style={{ color: WAVE_COLOURS.singing }}>■</b> Singing</span>}
+            <span><b style={{ color: WAVE_COLOURS.noBass }}>■</b> No bass</span>
+          </p>
+        )}
         {next && (
           <>
             <WaveformCanvas
