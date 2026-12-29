@@ -573,6 +573,15 @@ export default function App() {
                 style={{ width: `${Math.max(2, analysisProgress)}%` }}
               />
             </div>
+            {waiting[0] && (
+              <button
+                type="button"
+                onClick={() => clearTrackAnalysis(waiting[0].id)}
+                className="mt-2 rounded-lg border border-white/15 px-3 py-1 text-[11px] font-semibold text-slate-200"
+              >
+                Retry this track
+              </button>
+            )}
           </div>
         )}
         {allAnalysed && toHear.length > 0 && (
