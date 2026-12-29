@@ -58,9 +58,9 @@ Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
    The next song opens with singing and the keys clash: echo out on the 1.
    Tempo: 120 to 114 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 15. Londonbeat - I've Been Thinking About You (1991)  114 BPM  10A
-   Filter Blend  out 1:25 in 0:38  4 bars  Δ4.1%  Same key  100  care
+   Filter Blend  out 0:34 in 0:38  4 bars  Δ4.1%  Same key  100  works
    Same key. The next song comes in, then the old one is filtered away from the 1.
-   Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 16. Snap - The Power (1990)  109 BPM  10A
    Echo Handoff  out 3:08 in 0:14  2 bars  Δ0.7%  -5 reset shift  79  works
    The next song opens with singing and the keys clash: echo out on the 1.
@@ -162,9 +162,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-28T12:08:18.570Z The Immortals - Mortal Kombat (1995) -> La Bouche - Be My Lover (1996): Echo Handoff, out 111.6 in 21.3, 2 bars, rate 1, start 8 end 10
-   all  -15 -13 -13 -13 -14 -17 -18 -18 -14 -15 -14 -16 -21 -15 -14 -14 -11 -
-   bass -17 -14 -15 -15 -16 -19 -22 -24 -14 -16 -14 -17 -30 -16 -15 -14 -12 -
 2026-12-28T12:08:43.064Z La Bouche - Be My Lover (1996) -> Scatman John - Scatman (1995): Bass Swap Blend, out 106.8 in 51.6, 8 bars, rate 0.991, start 8 end 23
    all  -13 -14 -14 -14 -14 -15 -14 -14 -14 -14 -13 -14 -14 -14 -14 -12 -13 -14 -14 -14 -13 -14 -14 -13 -13 - - - - - - -
    bass -14 -15 -14 -14 -14 -15 -14 -14 -14 -14 -14 -15 -15 -17 -16 -12 -14 -16 -15 -15 -15 -16 -15 -13 -15 - - - - - - -
@@ -282,3 +279,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:28:24.811Z Ce Ce Peniston - Finally (1992) -> Londonbeat - I've Been Thinking About You (1991): Echo Handoff, out 316.8 in 9.5, 2 bars, rate 1, start 8 end 12
    all  -14 -18 -16 -15 -15 -17 -15 -15 -14 -14 -15 -15 -15 -15 -15 - - - - - -
    bass -15 -18 -16 -15 -14 -17 -15 -14 -17 -16 -16 -16 -16 -15 -15 - - - - - -
+2026-12-29T13:28:46.298Z Londonbeat - I've Been Thinking About You (1991) -> Snap - The Power (1990): Filter Blend, out 85.6 in 38.4, 4 bars, rate 1.043, start 8 end 18
+   all  -15 -15 -16 -15 -15 -14 -18 -15 -15 -15 -17 -16 -15 -15 -15 -17 -15 -15 -16 -19 - - - - - -
+   bass -16 -16 -16 -16 -16 -15 -20 -19 -18 -19 -19 -18 -19 -19 -18 -19 -18 -23 -18 -20 - - - - - -
