@@ -162,9 +162,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-28T12:06:54.227Z Haddaway - What Is Love (1993) -> 2 Unlimited - Get Ready For This (1992): Bass Swap Blend, out 79 in 71.6, 4 bars, rate 0.992, start 8 end 17
-   all  -17 -16 -16 -15 -14 -15 -14 -14 -14 -14 -13 -13 -13 -13 -14 -14 -14 -13 -13 -12 - - - - -
-   bass -19 -18 -18 -17 -16 -17 -16 -15 -15 -15 -16 -15 -16 -15 -16 -15 -16 -14 -14 -13 - - - - -
 2026-12-28T12:07:03.262Z 2 Unlimited - Get Ready For This (1992) -> Real McCoy - Another Night (1994): Echo Handoff, out 117.7 in 23.3, 2 bars, rate 1, start 8 end 10
    all  -14 -13 -13 -14 -14 -14 -15 -17 -13 -13 -13 -13 - - - - - -
    bass -15 -14 -14 -15 -16 -16 -16 -19 -14 -13 -14 -14 - - - - - -
@@ -282,3 +279,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:26:27.333Z The Immortals - Mortal Kombat (1995) -> La Bouche - Be My Lover (1996): Echo Handoff, out 97.3 in 21.3, 2 bars, rate 1, start 8 end 12
    all  -14 -15 -15 -14 -15 -15 -14 -15 -14 -15 -14 -17 -22 -16 - - - - - -
    bass -15 -15 -16 -16 -16 -16 -16 -16 -15 -15 -15 -18 -30 -18 - - - - - -
+2026-12-29T13:26:43.721Z La Bouche - Be My Lover (1996) -> Scatman John - Scatman (1995): Echo Handoff, out 128.1 in 9.3, 2 bars, rate 1, start 8 end 12
+   all  -15 -15 -14 -15 -14 -15 -15 -15 -16 -15 -15 -17 -15 -15 - - - - - -
+   bass -15 -15 -15 -16 -15 -15 -15 -15 -18 -17 -17 -17 -18 -19 - - - - - -
