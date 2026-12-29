@@ -316,20 +316,20 @@ function findBeatGrid(frames: Frames): { bpm: number; phaseSec: number; confiden
   // Compare the winning tempo against half and double.
   // Prefer the candidate whose raw comb score is strongest
   // and that falls in the common dance range (90–150) when scores are close.
-  const half = bestBpm / 2;
+  const halfBpm = bestBpm / 2;
   const dbl = bestBpm * 2;
   const scoreAt = (bpm: number) => {
     if (bpm < 60 || bpm > 200) return -1;
     return combScore(clean, (60 / bpm) * fps).score;
   };
   const sMain = bestScore;
-  const sHalf = scoreAt(half);
+  const sHalf = scoreAt(halfBpm);
   const sDbl = scoreAt(dbl);
   const inRange = (b: number) => b >= 90 && b <= 150;
   let chosen = bestBpm;
-  if (sHalf > sMain * 0.92 && inRange(half) && !inRange(bestBpm)) chosen = half;
+  if (sHalf > sMain * 0.92 && inRange(halfBpm) && !inRange(bestBpm)) chosen = halfBpm;
   else if (sDbl > sMain * 0.92 && inRange(dbl) && !inRange(bestBpm)) chosen = dbl;
-  else if (sHalf > sMain * 1.05) chosen = half;
+  else if (sHalf > sMain * 1.05) chosen = halfBpm;
   else if (sDbl > sMain * 1.05) chosen = dbl;
   if (chosen !== bestBpm) {
     const r = combScore(clean, (60 / chosen) * fps);
