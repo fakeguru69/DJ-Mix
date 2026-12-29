@@ -14,13 +14,13 @@ Score 84 · 4 effects · 2 echo outs · 0 cuts · 1 cannot blend
    Same key. The next song comes in, then the old one is filtered away from the 1.
    Tempo: 121 to 124 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 4. Haddaway - What Is Love (1993)  124 BPM  7B
-   Bass Swap Blend  out 1:18 in 0:40  4 bars  Δ0.9%  -5 reset shift  79  care
-   -5 reset shift. Tempos 0.9% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 124 to 125 BPM: beats can be matched | Key: -5 reset shift: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Bass Swap Blend  out 1:11 in 0:17  8 bars  Δ0.9%  -5 reset shift  79  care
+   -5 reset shift. Tempos 0.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
+   Tempo: 124 to 125 BPM: beats can be matched | Key: -5 reset shift: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 5. 2 Unlimited - Get Ready For This (1992)  125 BPM  12B
-   Bass Swap Blend  out 1:57 in 0:15  4 bars  Δ0.8%  Key jump (12B→9B)  81  care
-   Key jump (12B→9B). Tempos 0.8% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 125 to 126 BPM: beats can be matched | Key: Key jump (12B→9B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+   Bass Swap Blend  out 2:05 in 0:38  8 bars  Δ0.8%  Key jump (12B→9B)  81  care
+   Key jump (12B→9B). Tempos 0.8% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
+   Tempo: 125 to 126 BPM: beats can be matched | Key: Key jump (12B→9B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy falls noticeably
 6. Real McCoy - Another Night (1994)  126 BPM  9B
    Filter Blend  out 1:39 in 0:17  8 bars  Δ2.7%  Relative lift  100  care
    Relative lift. The next song comes in, then the old one is filtered away from the 1.
@@ -96,10 +96,10 @@ Song measurements (analysis 7); one digit 0-9 per bar
    E 544387768778988997789888978798889888899889988788878887888886988898888998899998889888433265568787988898879888988899989999988898899889988720
    B 011186678667988998899888977797889788977897789788978897789783978897889778977897889788011185679898978897769788978897789778978897889788977710
    V 997357720003500220065779599697777770599559960000000067795977977777703995599962575255977200000202595769597775977579956999777597597579675770
-5. v7 voice=guess bpm=124.92 key=12B len=224.44 grid=0.480 phrase=1 cue=0.48 drop=17.77 hasDrop=1 outro=217.58 energy=0.67
+5. v7 voice=heard bpm=124.92 key=12B len=224.44 grid=0.480 phrase=1 cue=0.48 drop=17.77 hasDrop=1 outro=217.58 energy=0.67
    E 344444444988888869888888988888888888698888889989899979898888688988886588888886996365568886989899979898888688888886200
    B 222222223999899959888888988888887989688888889888888858888888588888885398988895996255559895888888858888888588989895200
-   V 999999997786777774332334267666666778722223433855485787886758733331423877787877411779886765956596878896748777778776800
+   V 020202005000000029979999722062222000099799997979797999599777697999999500000000000000000002969797999299979500000000000
 6. v7 voice=heard bpm=125.98 key=9B len=237.66 grid=0.406 phrase=4 cue=0.41 drop=23.27 hasDrop=0 outro=221.39 energy=0.70
    E 22223333777777887777555567677767777777777777777777777778777755557767777777777777777877777778788877779999999944447778765532100
    B 00000001666666656666343356566666667666766676666565655565556533346666777777777676766666666665566666659999999900016565554321000
