@@ -42,11 +42,11 @@ Score 84 · 3 effects · 3 echo outs · 0 cuts · 1 cannot blend
    Key jump (12A→6B). Tempos 0.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 135 to 136 BPM: beats can be matched | Key: Key jump (12A→6B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
 11. Scatman John - Scatman (1995)  136 BPM  6B
-   Bass Swap Blend  out 1:12 in 1:28  4 bars  Δ6.0%  Key jump (6B→12B) after speed change  75  care
-   Key jump (6B→12B) after speed change. Tempos 6.0% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 136 to 128 BPM: beats can be matched | Key: Key jump (6B→12B) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Bass Swap Blend  out 1:19 in 0:20  8 bars  Δ6.0%  Key jump (6B→12B) after speed change  75  care
+   Key jump (6B→12B) after speed change. Tempos 6.0% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
+   Tempo: 136 to 128 BPM: beats can be matched | Key: Key jump (6B→12B) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 12. Corona - Rhythm Of The Night (1995)  128 BPM  5B
-   Bass Swap Blend  out 2:35 in 0:00  8 bars  Δ5.9%  Key jump (5B→3A) after speed change  75  care
+   Bass Swap Blend  out 1:35 in 0:00  8 bars  Δ5.9%  Key jump (5B→3A) after speed change  75  care
    Key jump (5B→3A) after speed change. Tempos 5.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 128 to 120 BPM: beats can be matched | Key: Key jump (5B→3A) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 13. Robin S. - Show Me Love (1993)  120 BPM  8A
@@ -124,10 +124,10 @@ Song measurements (analysis 7); one digit 0-9 per bar
    E 5444777787789999999987778888888966779999999668999988998989898888899994699899899989898999988988788988889889989998632110000
    B 0000777777778889888977789999999977889999898338989888989898988999999992389888889898989887787777799998999888988887532110000
    V 9999797979767979797999929799999935979999999999767959595797976999999997999999767959595979997999399969999797999999967900000
-12. v7 voice=guess bpm=127.88 key=5B len=264.39 grid=0.053 phrase=3 cue=0.05 drop=20.70 hasDrop=1 outro=245.91 energy=0.55
+12. v7 voice=heard bpm=127.88 key=5B len=264.39 grid=0.053 phrase=3 cue=0.05 drop=20.70 hasDrop=1 outro=245.91 energy=0.55
    E 333233332328989898798989987889899859999999996656666648989998898989974889998889999899998986555555465777756789888998884998999989998999899984100
    B 000110001018989898688989897898989839899998995555555527989899899889962889888888889888988884444444156676656768889898882988989889888898889981000
-   V 386675667785455566657964578788845646566566554333354325698658657786544756656576475776556654333343399975998968779598893756655565376765666654700
+   V 999799697990000000092907503907097095556757260000000029260950270909269570797657937559555600535000790999900999500990009552675707776579355709500
 13. v7 voice=heard bpm=120.28 key=8A len=269.48 grid=0.221 phrase=0 cue=0.22 drop=16.18 hasDrop=0 outro=255.62 energy=0.60
    E 333366885998888897888888889888989889889898888888967888889888898898989888989888888896667888989898877787889888889887766667778787876521000
    B 232377893788989897989798989897989898989888989798967899989897989787879897979798879896777888888885566665578897978666666667888798876531000
