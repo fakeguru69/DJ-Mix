@@ -113,6 +113,11 @@ export interface Track {
   barEnergy?: number[];
   barBass?: number[];
   barVocal?: number[];
+  /** Where the voice model hears singing: see audio/voice */
+  voiceMap?: string;
+  voiceVersion?: number;
+  /** barVocal comes from voiceMap (measured), not from the analyser's guess */
+  voiceMapped?: boolean;
   gainTrim?: number;
   /** False when no section jumps in energy enough to count as a drop */
   hasDrop?: boolean;

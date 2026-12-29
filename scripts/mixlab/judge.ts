@@ -2,6 +2,7 @@
 import { analyzeAudioBuffer } from '../../src/audio/audioAnalyzer';
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import { buildOrderedQueue, planTransition, setStage } from '../../src/audio/transitionEngine';
+import { VOICE_STEP, VOICE_VERSION, withVoice } from '../../src/audio/voice/voiceMap';
 import type { Playlist, Track } from '../../src/types/dj';
 import { LIBRARY, SR, STEMS, Stem, synth, sectionAt, boundaries, barsOf, type Spec } from './songs';
 
@@ -12,11 +13,19 @@ const specs = new Map<string, Spec>(LIBRARY.map((s, i) => ['s' + i, s]));
 export function prepare() {
   LIBRARY.forEach((s, i) => {
     const id = 's' + i;
-    const a = analyzeAudioBuffer(buf(synth(s).mix));
-    tracks.set(id, {
+    const parts = synth(s);
+    const a = analyzeAudioBuffer(buf(parts.mix));
+    // as in the app once a song has been listened to: a voice map, here taken from the true voice part
+    const step = VOICE_STEP * SR;
+    const voiceMap = Array.from({ length: Math.ceil(parts.mix.length / step) }, (_, k) => {
+      const at = Math.floor(k * step), v = rms(parts.vocal, at, step);
+      return v > 0.008 && v > 0.25 * rms(parts.mix, at, step) ? '1' : '0';
+    }).join('');
+    tracks.set(id, withVoice({
       id, title: s.title, artist: 'lab', genre: 'Dance', source: 'local', createdAt: 1, ...a,
       musicalKey: s.key, // the key is given: this lab does not test key detection
-    } as Track);
+      voiceMap, voiceVersion: VOICE_VERSION,
+    } as Track));
   });
   return LIBRARY.map((s, i) => {
     const t = tracks.get('s' + i)!;
@@ -32,7 +41,7 @@ function playlist(ids: string[]): Playlist {
 }
 
 /** Plays one handover through the real engine into an offline context */
-async function render(from: Track, to: Track, plan: ReturnType<typeof planTransition>, full: [AudioBuffer, AudioBuffer], use: [AudioBuffer | null, AudioBuffer | null], master: boolean, startSec: number, seconds: number) {
+export async function render(from: Track, to: Track, plan: ReturnType<typeof planTransition>, full: [AudioBuffer, AudioBuffer], use: [AudioBuffer | null, AudioBuffer | null], master: boolean, startSec: number, seconds: number) {
   const ctx = new OfflineAudioContext(1, Math.ceil(seconds * SR), SR);
   const silent = new AudioBuffer({ length: 1, sampleRate: SR });
   const swap = new Map<AudioBuffer, AudioBuffer>([[full[0], use[0] ?? silent], [full[1], use[1] ?? silent]]);
@@ -91,13 +100,16 @@ export async function judge(order?: string[], save?: number[]) {
   const ids = order ?? buildOrderedQueue([...tracks.keys()], map, 'arc');
   const pl = playlist(ids);
   const results = [];
+  let fromEntry: number | undefined;
   const recent: never[] = [];
   const clips: number[][] = [];
   for (let n = 0; n < ids.length - 1; n++) {
     const from = map[ids[n]], to = map[ids[n + 1]], A = specs.get(from.id)!, B = specs.get(to.id)!;
     const sa = synth(A), sb = synth(B);
     const full: [AudioBuffer, AudioBuffer] = [buf(sa.mix), buf(sb.mix)];
-    const plan = planTransition(from, to, pl, recent, null as never, setStage(ids, to.id, 'arc'), false);
+    // as in the app: each song's exit is counted from where it was entered
+    const plan = planTransition(from, to, pl, recent, null as never, setStage(ids, to.id, 'arc'), false, fromEntry);
+    fromEntry = plan.mixInSec + (plan.technique === 'echo_out' ? 0 : (plan.bars * 240) / to.bpm);
     const lead = (6 * 240) / A.bpm;
     const startSec = Math.max(0, plan.mixOutSec - lead);
     const mixGuess = (plan.bars * 240) / A.bpm;

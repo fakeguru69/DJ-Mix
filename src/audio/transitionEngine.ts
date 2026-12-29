@@ -361,13 +361,17 @@ export interface Handover {
  * Both songs reach the first beat of one of their 8-bar phrases together: the old one
  * leaves there, and the new one can start singing there. Up to that point only one of them sings.
  */
-export function chooseHandover(from: Track, to: Track, wantBars: MixBars, lengthMode: LengthMode): Handover | null {
+export function chooseHandover(from: Track, to: Track, wantBars: MixBars, lengthMode: LengthMode, entrySec?: number): Handover | null {
   const barF = barSecOf(from);
   const barT = barSecOf(to);
   const at = (track: Track, values: number[] | undefined, t: number) => barAverage(track, values, t, t + barSecOf(track));
-  const startF = firstPhrase(from);
+  // where this song came in: the set length is counted from there, not from the top of the file
+  const startF = Math.max(firstPhrase(from), entrySec ?? 0);
   const startT = firstPhrase(to);
-  const exits = phraseBoundaries(from).filter((e) => e >= startF + 16 * barF - 0.05 && e <= Math.min(from.duration - barF, from.duration * 0.82));
+  const after = (bars: number, end: number) => phraseBoundaries(from).filter((e) => e >= startF + bars * barF - 0.05 && e <= end);
+  let exits = after(16, Math.min(from.duration - barF, from.duration * 0.82));
+  // entered late in the song: leave on whatever phrase is still left
+  if (!exits.length) exits = after(8, from.duration - barF);
   if (!exits.length) return null;
   const target =
     lengthMode === 'quick' ? startF + 16 * barF
@@ -399,7 +403,7 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
         const last = at(from, from.barVocal, exit - barF);
         const next = at(from, from.barVocal, exit);
         const score =
-          -8 * overlap +
+          (from.voiceMapped && to.voiceMapped ? -8 : -0.6) * overlap +
           5 * (drums / bars) + // the new song has to be heard coming
           3 * (beatOut / bars) +
           // leaving from something far thinner than what arrives sounds like a slam
@@ -466,7 +470,9 @@ export function planTransition(
   recentMoves: TransitionTechnique[] = [],
   preset?: NextMixPreset | null,
   stage?: SetStage,
-  teaseUsed = false
+  teaseUsed = false,
+  /** Where the outgoing song was entered, in its own seconds */
+  entrySec?: number
 ): TransitionPlan {
   // saved recipes are set, and shown, only for the In Order list; in other orders the app plans every mix
   const override =
@@ -695,7 +701,7 @@ export function planTransition(
     // A blend is planned as one handover: where the old song leaves and where the new one enters
     const handover =
       (technique === 'bass_swap' || technique === 'filter_blend') && entry === 'auto' && !hitsDrop && !override?.bars
-        ? chooseHandover(fromTrack, toTrack, presetBars ?? listBars ?? 8, playlist.lengthMode)
+        ? chooseHandover(fromTrack, toTrack, presetBars ?? listBars ?? 8, playlist.lengthMode, entrySec)
         : null;
     if (handover) {
       bars = handover.bars;
@@ -720,7 +726,7 @@ export function planTransition(
       fromTrack,
       handover?.outSec ?? chooseMixOut(fromTrack, mixSec, playlist.lengthMode, { track: toTrack, inSec: mixInSec, bars: overlaps ? bars : 0 }, stage),
       preset?.cueShift ?? 0,
-      fromTrack.cueInSec + 8 * barSecOf(fromTrack),
+      Math.max(fromTrack.cueInSec, entrySec ?? 0) + 8 * barSecOf(fromTrack),
       fromTrack.duration - mixSec - 0.25
     );
     let mixOutSec = mixOut.sec;
@@ -738,7 +744,7 @@ export function planTransition(
 
     // An echo out happens at the change itself: leave on a phrase, arrive on a phrase with a beat
     if (technique === 'echo_out' && entry === 'auto' && !cueIn.applied && !mixOut.applied) {
-      const swap = chooseHandover(fromTrack, toTrack, 8, playlist.lengthMode);
+      const swap = chooseHandover(fromTrack, toTrack, 8, playlist.lengthMode, entrySec);
       if (swap) mixOutSec = swap.outSec + swap.bars * barSecOf(fromTrack);
       const groove = phraseBoundaries(toTrack).find(
         (t) => t >= toTrack.cueInSec - barSecOf(toTrack) / 2 && barAverage(toTrack, toTrack.barBass, t, t + 2 * barSecOf(toTrack)) >= 0.35
@@ -840,9 +846,10 @@ export function planTransition(
     const plain = best([tempoLock ? 'bass_swap' : 'echo_out'])[0];
     const window = plain.bars * barSecOf(fromTrack);
     const kickLeft = barAverage(fromTrack, fromTrack.barBass, plain.mixOutSec, plain.mixOutSec + window);
-    const bothSing = clashingBars(fromTrack, plain.mixOutSec, toTrack, plain.mixInSec, plain.bars) > 1;
+    const heard = Boolean(fromTrack.voiceMapped && toTrack.voiceMapped);
+    const bothSing = heard && clashingBars(fromTrack, plain.mixOutSec, toTrack, plain.mixInSec, plain.bars) > 1;
     // a song that opens singing cannot be laid under notes it does not agree with
-    const opensSinging = barAverage(toTrack, toTrack.barVocal, plain.mixInSec, plain.mixInSec + (plain.bars / 2) * barSecOf(toTrack)) > SUNG;
+    const opensSinging = heard && barAverage(toTrack, toTrack.barVocal, plain.mixInSec, plain.mixInSec + (plain.bars / 2) * barSecOf(toTrack)) > SUNG;
     const clash = !cam.isSmooth || Math.abs(12 * Math.log2(bpmInfo.ratio || 1)) > 0.5;
     echoWhy = kickLeft < 0.15
       ? 'The song leaving has no drums left to mix over'
@@ -858,7 +865,8 @@ export function planTransition(
   const picked = ranked[0];
   const { technique, overlaps, bars, mixInSec, mixOutSec } = picked;
   // Speed matching only matters while both songs play; beyond ±8% it sounds wrong
-  const syncRate = overlaps && tempoOk && !bpmInfo.isHalfDouble ? bpmInfo.ratio : 1;
+  // the next song's playback speed: a faster song is slowed to the speed of the one playing
+  const syncRate = overlaps && tempoOk && !bpmInfo.isHalfDouble ? 1 / bpmInfo.ratio : 1;
   const half = (bars * barSecOf(fromTrack)) / 2;
   const bothBusy =
     barAverage(fromTrack, fromTrack.barVocal, mixOutSec, mixOutSec + 2 * half) > 0.6 &&

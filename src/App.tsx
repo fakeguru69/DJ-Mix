@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, NotebookText, Pause, Play, Sliders } from 'lucide-react';
 import { deleteAudioBlob, loadPersistedState, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { DjAudioEngine } from './audio/djAudioEngine';
+import { listenForVoice } from './audio/voice/listen';
+import { VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
 import { buildOrderedQueue, makePairKey, planTransition, scorePair, setStage } from './audio/transitionEngine';
 import { MixNotesView } from './components/MixNotesView';
 import { MixSettingsBar } from './components/MixSettingsBar';
@@ -145,7 +147,7 @@ export default function App() {
   const trackMap = useMemo(() => {
     const map: Record<string, Track> = {};
     tracks.forEach((t) => {
-      map[t.id] = t;
+      map[t.id] = withVoice(t);
     });
     return map;
   }, [tracks]);
@@ -156,6 +158,13 @@ export default function App() {
   const analysisFailedRef = useRef(new Set<string>());
   const waiting = tracks.filter((t) => t.analysisVersion !== ANALYSIS_VERSION && !analysisFailedRef.current.has(t.id));
   const allAnalysed = waiting.length === 0;
+
+  // Then listen to each song for singing, also one at a time. It runs off the main thread, so music can play.
+  const [listenTick, setListenTick] = useState(0);
+  const listenBusyRef = useRef(false);
+  const listenFailedRef = useRef(new Set<string>());
+  const toHear = tracks.filter((t) => t.source === 'local' && t.voiceVersion !== VOICE_VERSION && !listenFailedRef.current.has(t.id));
+  const songCount = tracks.filter((t) => t.source === 'local').length;
 
   // Keep queue in sync when active playlist, tracks, or order mode changes
   const [queue, setQueue] = useState<string[]>(() =>
@@ -223,7 +232,7 @@ export default function App() {
         if (!pl) return null;
         const map: Record<string, Track> = {};
         tracksRef.current.forEach((t) => {
-          map[t.id] = t;
+          map[t.id] = withVoice(t);
         });
         const q = queueRef.current.filter((id) => Boolean(map[id]));
         const nextTrack = nextDifferent(q, map, map[curTrack.id] ?? curTrack);
@@ -233,7 +242,7 @@ export default function App() {
           : nextPresetRef.current;
         // Use the latest measurements even if the screen has not redrawn yet
         const stage = setStage(q, nextTrack.id, pl.orderMode);
-        const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset, stage, teaseUsedRef.current);
+        const plan = planTransition(map[curTrack.id] ?? curTrack, nextTrack, pl, recentMovesRef.current, preset, stage, teaseUsedRef.current, engine.heardFrom(curTrack.id));
         return { nextTrack, plan };
       },
     });
@@ -254,7 +263,7 @@ export default function App() {
     const nextTrack = nextDifferent(queue, trackMap, activeTrack);
     if (!nextTrack) return null;
     const stage = setStage(queue, nextTrack.id, activePlaylist.orderMode);
-    const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset, stage, teaseUsedRef.current);
+    const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset, stage, teaseUsedRef.current, engineRef.current?.heardFrom(activeTrack.id));
     return { nextTrack, plan };
   }, [activeTrack, queue, trackMap, activePlaylist, nextPreset]);
 
@@ -277,6 +286,22 @@ export default function App() {
       setAnalysisTick((n) => n + 1);
     }, 150);
   }, [waiting[0]?.id, analysisTick, snapshot.isTransitioning]);
+  useEffect(() => {
+    const track = toHear[0];
+    if (!track || !allAnalysed || listenBusyRef.current || snapshot.isTransitioning) return;
+    listenBusyRef.current = true;
+    listenForVoice(track.id).then((voiceMap) => {
+      listenBusyRef.current = false;
+      if (voiceMap === null) listenFailedRef.current.add(track.id);
+      else {
+        const patch = { voiceMap, voiceVersion: VOICE_VERSION };
+        tracksRef.current = tracksRef.current.map((t) => (t.id === track.id ? { ...t, ...patch } : t));
+        setTracks((prev) => prev.map((t) => (t.id === track.id ? { ...t, ...patch } : t)));
+      }
+      setListenTick((n) => n + 1);
+    });
+  }, [toHear[0]?.id, allAnalysed, listenTick, snapshot.isTransitioning]);
+
   const incomingDeckSnap = snapshot.activeDeck === 'A' ? snapshot.deckB : snapshot.deckA;
   const incomingTrack =
     (incomingDeckSnap.trackId && snapshot.isTransitioning
@@ -516,6 +541,11 @@ export default function App() {
         {!allAnalysed && (
           <p className="mb-2 rounded-xl bg-[#171b24] px-3 py-1.5 text-xs text-slate-200">
             Analysing your songs: {tracks.length - waiting.length} of {tracks.length} done
+          </p>
+        )}
+        {allAnalysed && toHear.length > 0 && (
+          <p className="mb-2 rounded-xl bg-[#171b24] px-3 py-1.5 text-xs text-slate-200">
+            Listening for singing: {songCount - toHear.length} of {songCount} done
           </p>
         )}
         {uploadError && tab !== 'playlists' && <p className="mb-2 text-xs text-red-300">{uploadError}</p>}
