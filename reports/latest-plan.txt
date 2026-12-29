@@ -161,7 +161,7 @@ Song measurements (analysis 11); one digit 0-9 per bar
    B 4434659989989998997988544445665554544444434676666665566666676786665777757769998644444433565655555556565554433443344422224656565656556656654350
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
-Mixes actually played (34); level in dB each second, mix from second start to end, - means not measured
+Mixes actually played (35); level in dB each second, mix from second start to end, - means not measured
 2026-12-28T12:04:30.544Z Madonna - Vogue (1990) -> C+C Music Factory - Gonna Make You Sweat (1991): Bass Swap Blend, out 75.1 in 2.2, 8 bars, rate 1.012, start 8 end 26
    all  -14 -13 -14 -14 -14 -14 -14 -14 -15 -14 -14 -14 -14 -14 -14 -14 -13 -13 -14 -15 -15 -15 -16 -14 -14 -13 -16 -14 -15 -14 - - - -
    bass -14 -13 -14 -14 -14 -13 -14 -14 -14 -14 -14 -13 -14 -14 -14 -13 -13 -14 -15 -15 -15 -15 -16 -15 -14 -13 -16 -13 -15 -14 - - - -
@@ -264,3 +264,6 @@ Mixes actually played (34); level in dB each second, mix from second start to en
 2026-12-29T13:11:15.467Z Marcia Griffiths - Electric Boogie (1990) -> Four Seasons - Oh What A Night! (1994): Bass Swap Blend, out 156.6 in 28.7, 8 bars, rate 1.023, start 8 end 27
    all  -14 -16 -16 -17 -16 -16 -17 -16 -16 -16 -17 -17 -18 -15 -16 -18 -17 -16 -15 -18 -18 -16 -16 -17 -17 -15 -16 -14 -15 -15 - - - - -
    bass -19 -19 -18 -20 -22 -17 -19 -24 -17 -17 -19 -26 -21 -17 -18 -26 -21 -18 -16 -21 -26 -20 -18 -19 -24 -20 -17 -17 -16 -18 - - - - -
+2026-12-29T13:11:54.693Z Madonna - Vogue (1990) -> C+C Music Factory - Gonna Make You Sweat (1991): Bass Swap Blend, out 66.8 in 27.3, 4 bars, rate 1.012, start 8 end 17
+   all  -30 -15 -15 -15 -15 -14 -15 -15 -14 -14 -15 -14 -14 -14 -15 -14 -15 -14 -16 -15 -15 -15 -15 -14 - -
+   bass -33 -15 -15 -15 -15 -14 -15 -15 -15 -14 -15 -14 -14 -15 -15 -15 -16 -14 -16 -15 -16 -15 -16 -15 - -
