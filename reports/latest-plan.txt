@@ -162,9 +162,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-29T12:53:30.384Z Madonna - Vogue (1990) -> C+C Music Factory - Gonna Make You Sweat (1991): Bass Swap Blend, out 66.8 in 27.3, 4 bars, rate 1.012, start 8 end 17
-   all  -15 -15 -15 -15 -15 -16 -15 -15 -14 -14 -15 -14 -14 -15 -15 -14 -15 -14 -15 -14 -15 -15 -15 -14 -15 -16
-   bass -15 -15 -15 -15 -15 -15 -15 -15 -14 -14 -15 -14 -14 -15 -15 -15 -15 -14 -16 -14 -16 -15 -16 -15 -15 -16
 2026-12-29T12:55:47.243Z C+C Music Factory - Gonna Make You Sweat (1991) -> Technotronic - Move This (1992): Echo Handoff, out 169.7 in 8.4, 2 bars, rate 1, start 8 end 12
    all  -14 -16 -15 -15 -15 -15 -14 -15 -15 -13 -16 -14 -15 -14 -14 -15 -15 -13 -16 -15
    bass -15 -15 -15 -15 -15 -15 -14 -16 -14 -12 -15 -14 -15 -15 -15 -16 -16 -15 -16 -16
@@ -282,3 +279,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:32:05.492Z Four Seasons - Oh What A Night! (1994) -> Soul II Soul - Back To Life (1990): Bass Swap Blend, out 101.7 in 49.2, 8 bars, rate 1.042, start 8 end 27
    all  -15 -16 -16 -15 -15 -15 -16 -14 -14 -15 -15 -16 -14 -15 -15 -15 -16 -15 -15 -16 -15 -14 -14 -15 -15 -14 -14 -18 -15 -17 - - - - - -
    bass -18 -17 -18 -18 -17 -20 -18 -17 -16 -16 -16 -17 -17 -19 -16 -15 -18 -17 -16 -19 -18 -18 -17 -18 -18 -16 -16 -20 -15 -18 - - - - - -
+2026-12-29T13:32:37.324Z Soul II Soul - Back To Life (1990) -> Four Seasons - Oh What A Night! (1994): Bass Swap Blend, out 144.5 in 10.5, 8 bars, rate 0.954, start 8 end 28
+   all  -14 -14 -17 -15 -14 -18 -15 -16 -15 -15 -14 -15 -15 -15 -14 -15 -16 -14 -15 -14 -14 -15 -14 -16 -15 -15 -16 -15 -20 -20 -19 -21 -25 -18 -20 -20 -21
+   bass -16 -16 -19 -16 -16 -23 -15 -18 -16 -17 -15 -16 -16 -16 -15 -16 -19 -16 -16 -17 -15 -17 -14 -17 -16 -16 -17 -15 -21 -20 -20 -28 -31 -19 -20 -19 -30
