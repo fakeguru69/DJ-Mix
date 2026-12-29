@@ -54,7 +54,7 @@ Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
    +2 energy boost. Tempos 0.0% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 120 to 120 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 14. Ce Ce Peniston - Finally (1992)  120 BPM  10A
-   Echo Handoff  out 1:33 in 0:09  2 bars  Δ5.6%  +7 gear shift after speed change  73  works
+   Echo Handoff  out 5:16 in 0:09  2 bars  Δ5.6%  +7 gear shift after speed change  73  works
    The next song opens with singing and the keys clash: echo out on the 1.
    Tempo: 120 to 114 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 15. Londonbeat - I've Been Thinking About You (1991)  114 BPM  10A
@@ -162,9 +162,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-28T12:07:48.048Z Tag Team - Whoomp! There It Is (1993) -> MC Hammer - U Can't Touch This (1990): Bass Swap Blend, out 136.9 in 52.2, 4 bars, rate 0.97, start 8 end 16
-   all  -16 -15 -16 -15 -14 -14 -17 -14 -15 -17 -15 -14 -15 -17 -15 -14 -15 -15 -15 - - - - - -
-   bass -18 -18 -18 -15 -15 -16 -19 -14 -15 -18 -16 -14 -16 -18 -16 -14 -16 -15 -14 - - - - - -
 2026-12-28T12:08:06.058Z MC Hammer - U Can't Touch This (1990) -> The Immortals - Mortal Kombat (1995): Filter Blend, out 109.8 in 47.1, 4 bars, rate 0.996, start 8 end 16
    all  -15 -13 -13 -14 -15 -15 -17 -19 -17 -16 -16 -18 -15 -17 -22 -14 -13 -13 -13 - - - - - -
    bass -16 -13 -12 -14 -15 -15 -18 -20 -18 -17 -17 -19 -16 -18 -32 -15 -14 -14 -14 - - - - - -
@@ -282,3 +279,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:27:35.459Z Corona - Rhythm Of The Night (1995) -> Robin S. - Show Me Love (1993): Bass Swap Blend, out 95.8 in 0.2, 8 bars, rate 1.065, start 8 end 24
    all  -15 -14 -14 -15 -16 -17 -16 -16 -15 -15 -20 -17 -14 -15 -14 -13 -14 -14 -14 -14 -14 -14 -14 -21 -15 -14 -15 - - - - -
    bass -14 -14 -14 -15 -16 -17 -16 -18 -15 -15 -23 -19 -15 -15 -14 -14 -14 -15 -14 -15 -15 -14 -16 -26 -20 -18 -18 - - - - -
+2026-12-29T13:28:03.872Z Robin S. - Show Me Love (1993) -> Ce Ce Peniston - Finally (1992): Bass Swap Blend, out 80 in 45.3, 8 bars, rate 1, start 8 end 25
+   all  -15 -14 -15 -15 -15 -15 -15 -14 -14 -13 -15 -15 -15 -14 -15 -14 -14 -14 -14 -16 -14 -14 -14 -15 -15 -16 -15 - - - - - -
+   bass -15 -14 -17 -16 -16 -16 -16 -15 -16 -15 -17 -16 -16 -14 -16 -15 -15 -15 -17 -17 -16 -14 -16 -16 -14 -15 -14 - - - - - -
