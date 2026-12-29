@@ -161,7 +161,7 @@ export default function App() {
 
   // Then listen to each song for singing, also one at a time. It runs off the main thread, so music can play.
   const [listenTick, setListenTick] = useState(0);
-  const [voiceProgress, setVoiceProgress] = useState(0);
+  const [analysisProgress, setAnalysisProgress] = useState(0);
   const listenBusyRef = useRef(false);
   const listenFailedRef = useRef(new Set<string>());
   const toHear = tracks.filter((t) => t.source === 'local' && t.voiceVersion !== VOICE_VERSION && !listenFailedRef.current.has(t.id));
@@ -280,9 +280,15 @@ export default function App() {
     const engine = engineRef.current;
     if (!track || !engine || analysisBusyRef.current || snapshot.isTransitioning) return;
     analysisBusyRef.current = true;
+    setAnalysisProgress(8);
+    const timer = window.setInterval(() => {
+      setAnalysisProgress((p) => (p < 92 ? p + 6 : p));
+    }, 180);
     // a short pause lets the screen redraw between songs
     window.setTimeout(async () => {
       if (!(await engine.analyzeTrack(track))) analysisFailedRef.current.add(track.id);
+      clearInterval(timer);
+      setAnalysisProgress(100);
       analysisBusyRef.current = false;
       setAnalysisTick((n) => n + 1);
     }, 150);
@@ -541,9 +547,18 @@ export default function App() {
           </p>
         )}
         {!allAnalysed && (
-          <p className="mb-2 rounded-xl bg-[#171b24] px-3 py-1.5 text-xs text-slate-200">
-            Analysing your songs: {tracks.length - waiting.length} of {tracks.length} done
-          </p>
+          <div className="mb-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-slate-200">
+            <div className="mb-1 flex justify-between">
+              <span>Analysing music</span>
+              <span>{tracks.length - waiting.length} of {tracks.length} · {analysisProgress}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full bg-[#38bdf8] transition-all"
+                style={{ width: `${Math.max(2, analysisProgress)}%` }}
+              />
+            </div>
+          </div>
         )}
         {allAnalysed && toHear.length > 0 && (
           <div className="mb-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-slate-200">
