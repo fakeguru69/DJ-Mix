@@ -1,5 +1,5 @@
 Mix plan: DJ Set, 20 songs
-Score 84 · 3 effects · 5 echo outs · 0 cuts · 1 cannot blend
+Score 84 · 4 effects · 5 echo outs · 0 cuts · 1 cannot blend
 
 1. Madonna - Vogue (1990)  116 BPM  3A
    Bass Swap Blend  out 1:06 in 0:27  4 bars  Δ1.2%  Key jump (3A→6B)  80  care
@@ -50,17 +50,17 @@ Score 84 · 3 effects · 5 echo outs · 0 cuts · 1 cannot blend
    Key jump (5B→3A) after speed change. Tempos 5.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 128 to 120 BPM: beats can be matched | Key: Key jump (5B→3A) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 13. Robin S. - Show Me Love (1993)  120 BPM  8A
-   Bass Swap Blend  out 1:20 in 0:45  8 bars  Δ0.0%  +2 energy boost  88  care
+   Bass Swap Blend  out 1:20 in 0:45  8 bars  Δ0.0%  +2 energy boost  88  works
    +2 energy boost. Tempos 0.0% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 120 to 120 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 120 to 120 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 14. Ce Ce Peniston - Finally (1992)  120 BPM  10A
-   Bass Swap Blend  out 2:13 in 1:08  4 bars  Δ5.6%  +7 gear shift after speed change  73  care
-   +7 gear shift after speed change. Tempos 5.6% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 120 to 114 BPM: beats can be matched | Key: +7 gear shift after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
-15. Londonbeat - I've Been Thinking About You (1991)  114 BPM  10A
-   Echo Handoff  out 2:41 in 0:11  2 bars  Δ4.1%  Same key  100  works
+   Echo Handoff  out 1:33 in 0:09  2 bars  Δ5.6%  +7 gear shift after speed change  73  works
    The next song opens with singing and the keys clash: echo out on the 1.
-   Tempo: 114 to 109 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 120 to 114 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
+15. Londonbeat - I've Been Thinking About You (1991)  114 BPM  10A
+   Filter Blend  out 0:34 in 0:38  4 bars  Δ4.1%  Same key  100  works
+   Same key. The next song comes in, then the old one is filtered away from the 1.
+   Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 16. Snap - The Power (1990)  109 BPM  10A
    Bass Swap Blend  out 2:06 in 0:23  4 bars  Δ0.7%  -5 reset shift  79  care
    -5 reset shift. Tempos 0.7% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
@@ -132,10 +132,10 @@ Song measurements (analysis 11); one digit 0-9 per bar
    E 333366885998888897888888889888989889889898888888967888889888898898989888989888888896667888989898877787889888889887766667778787876521000
    B 232377893788989897989798989897989898989888989798967899989897989787879897979798879896777888888885566665578897978666666667888798876531000
    V 000000002999725207720955257709597555057799252979200972097709792799997229799925597920000055929599959599999709599999920000000000000000000
-14. v11 voice=guess bpm=120.26 key=10A len=404.61 grid=1.439 phrase=6 cue=29.38 drop=61.31 hasDrop=1 outro=380.62 energy=0.56
+14. v11 voice=heard bpm=120.26 key=10A len=404.61 grid=1.439 phrase=6 cue=29.38 drop=61.31 hasDrop=1 outro=380.62 energy=0.56
    E 0001111111111166666666666666668777778877788878888888777878788889888989898989898989898999898988898889888989898989898989898989998989887878786666666578787878787878788988898889898998899999897666666655557878
    B 0000000000000087777777777786779899989999799989999988888878788989898989898989897989798989898989898989898989898989898989898989898989888989895555555589898989898989898989898989898989898989895545454545558989
-   V 4499999999999999999999999999999899978565537676556654565465958677895887765777897868669868878597869867999856678878786787688679956667777633324332324324344344344311115349665657877699578998778989797999998999
+   V 0000000000000000000000000000000000000002200000579779977997999997979999999999979997999799979999999799979979999799979997999777997995525552555777575500000000000000007999799799999997999999999999999900220000
 15. v11 voice=heard bpm=113.58 key=10A len=319.27 grid=1.057 phrase=4 cue=1.06 drop=94.03 hasDrop=0 outro=296.88 energy=0.67
    E 8787978886878787987788788788888887888788979799888989879898888888999988898889998899788788988989889887333465546667876777787776878787878888888886532110000
    B 9898889887888788888888799798879898988888878888888878979787978797878789999999888888789797879797988797111112214343444477777775979897989798879886632110000
