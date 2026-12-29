@@ -7,7 +7,8 @@ import type {
   TransitionPlan,
   TransitionTechnique,
 } from '../types/dj';
-import { ANALYSIS_VERSION, analyzeAudioBuffer } from './audioAnalyzer';
+import { ANALYSIS_VERSION } from './audioAnalyzer';
+import { decodeSong, measureSong } from './analyze';
 import { MixRecorder } from './mixRecorder';
 import { loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
@@ -514,9 +515,9 @@ export class DjAudioEngine {
   }
 
   /** Adds beat, bar and level measurements to songs that do not have them yet */
-  private analyzeIfNeeded(track: Track, buffer: AudioBuffer): void {
+  private async analyzeIfNeeded(track: Track, buffer: AudioBuffer): Promise<void> {
     if (track.analysisVersion === ANALYSIS_VERSION) return;
-    const a = analyzeAudioBuffer(buffer);
+    const a = await measureSong(buffer);
     const patch: Partial<Track> =
       track.source === 'demo'
         ? {
@@ -539,7 +540,7 @@ export class DjAudioEngine {
     const ctx = this.ensureContext();
     const cached = this.bufferCache.get(track.id);
     if (cached) {
-      this.analyzeIfNeeded(track, cached);
+      await this.analyzeIfNeeded(track, cached).catch(() => undefined);
       return cached;
     }
 
@@ -549,7 +550,7 @@ export class DjAudioEngine {
       await new Promise((r) => setTimeout(r, 12));
       const rendered = renderDemoTrack(ctx, track.demoKey);
       this.cacheBuffer(track.id, rendered.buffer);
-      this.analyzeIfNeeded(track, rendered.buffer);
+      await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
       this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
       this.loadingLabel = null;
       return rendered.buffer;
@@ -562,7 +563,8 @@ export class DjAudioEngine {
     try {
       const decoded = await ctx.decodeAudioData(stored);
       this.cacheBuffer(track.id, decoded);
-      this.analyzeIfNeeded(track, decoded);
+      // a song that cannot be measured can still be played
+      await this.analyzeIfNeeded(track, decoded).catch(() => undefined);
       this.loadingLabel = null;
       return decoded;
     } catch {
@@ -572,8 +574,8 @@ export class DjAudioEngine {
   }
 
   /** Measures one song in the background without keeping it in memory */
-  public async analyzeTrack(track: Track): Promise<boolean> {
-    if (track.analysisVersion === ANALYSIS_VERSION) return true;
+  public async analyzeTrack(track: Track): Promise<string | null> {
+    if (track.analysisVersion === ANALYSIS_VERSION) return null;
     try {
       // an offline context decodes without starting the phone's audio
       const offline = new OfflineAudioContext(2, 1, 44100) as unknown as AudioContext;
@@ -585,13 +587,13 @@ export class DjAudioEngine {
       }
       if (!buffer) {
         const stored = await loadAudioBlob(track.id);
-        if (!stored) return false;
-        buffer = await offline.decodeAudioData(stored);
+        if (!stored) return 'the saved file is missing, so add it again';
+        buffer = await decodeSong(offline, stored);
       }
-      this.analyzeIfNeeded(track, buffer);
-      return true;
-    } catch {
-      return false;
+      await this.analyzeIfNeeded(track, buffer);
+      return null;
+    } catch (error) {
+      return error instanceof Error && error.message ? error.message : 'the file could not be read';
     }
   }
 
@@ -611,8 +613,8 @@ export class DjAudioEngine {
       try {
         const rawBuf = await file.arrayBuffer();
         const copyForDb = rawBuf.slice(0);
-        const decoded = await ctx.decodeAudioData(rawBuf);
-        const analysis = analyzeAudioBuffer(decoded);
+        const decoded = await decodeSong(ctx, rawBuf);
+        const analysis = await measureSong(decoded);
         const trackId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
         const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/_+/g, ' ').trim();

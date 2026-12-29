@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, NotebookText, Pause, Play, Sliders } from 'lucide-react';
 import { deleteAudioBlob, loadPersistedState, loadTracksFromIdb, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
+import { cancelAnalysis } from './audio/analyze';
 import { DjAudioEngine } from './audio/djAudioEngine';
 import { listenForVoice } from './audio/voice/listen';
 import { VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
@@ -161,13 +162,16 @@ export default function App() {
   // Analyse every song one at a time, so ordering and cue points are ready before they are needed
   const [analysisTick, setAnalysisTick] = useState(0);
   const analysisBusyRef = useRef(false);
-  const analysisFailedRef = useRef(new Set<string>());
+  // songs that could not be measured, with the reason
+  const analysisFailedRef = useRef(new Map<string, string>());
+  const analysisRunRef = useRef(0);
   const waiting = tracks.filter((t) => t.analysisVersion !== ANALYSIS_VERSION && !analysisFailedRef.current.has(t.id));
   const allAnalysed = waiting.length === 0;
 
   // Then listen to each song for singing, also one at a time. It runs off the main thread, so music can play.
   const [listenTick, setListenTick] = useState(0);
-  const [analysisProgress, setAnalysisProgress] = useState(0);
+  const [analysisSeconds, setAnalysisSeconds] = useState(0);
+  const [voiceProgress, setVoiceProgress] = useState(0);
   const listenBusyRef = useRef(false);
   const listenFailedRef = useRef(new Set<string>());
   const toHear = tracks.filter((t) => t.source === 'local' && t.voiceVersion !== VOICE_VERSION && !listenFailedRef.current.has(t.id));
@@ -286,25 +290,30 @@ export default function App() {
     const engine = engineRef.current;
     if (!track || !engine || analysisBusyRef.current || snapshot.isTransitioning) return;
     analysisBusyRef.current = true;
-    setAnalysisProgress(8);
-    const timer = window.setInterval(() => {
-      setAnalysisProgress((p) => (p < 92 ? p + 6 : p));
-    }, 180);
-    // a short pause lets the screen redraw between songs
-    window.setTimeout(async () => {
-      if (!(await engine.analyzeTrack(track))) analysisFailedRef.current.add(track.id);
+    const run = ++analysisRunRef.current;
+    setAnalysisSeconds(0);
+    const started = Date.now();
+    const timer = window.setInterval(() => setAnalysisSeconds(Math.round((Date.now() - started) / 1000)), 1000);
+    void engine.analyzeTrack(track).then((problem) => {
       clearInterval(timer);
-      setAnalysisProgress(100);
+      // a skipped song has already handed over to the next one
+      if (run !== analysisRunRef.current) return;
+      if (problem) analysisFailedRef.current.set(track.id, problem);
       analysisBusyRef.current = false;
       setAnalysisTick((n) => n + 1);
-    }, 150);
+    });
   }, [waiting[0]?.id, analysisTick, snapshot.isTransitioning]);
 
-  const clearTrackAnalysis = useCallback((trackId: string) => {
-    analysisFailedRef.current.delete(trackId);
-    const patch = { analysisVersion: 0 };
-    tracksRef.current = tracksRef.current.map((t) => (t.id === trackId ? { ...t, ...patch } : t));
-    setTracks((prev) => prev.map((t) => (t.id === trackId ? { ...t, ...patch } : t)));
+  const skipAnalysis = useCallback((trackId: string) => {
+    analysisFailedRef.current.set(trackId, 'skipped');
+    analysisRunRef.current++;
+    cancelAnalysis();
+    analysisBusyRef.current = false;
+    setAnalysisTick((n) => n + 1);
+  }, []);
+
+  const retryAnalysis = useCallback(() => {
+    analysisFailedRef.current.clear();
     setAnalysisTick((n) => n + 1);
   }, []);
 
@@ -437,7 +446,7 @@ export default function App() {
       );
     }
     if (failed.length > 0) {
-      setUploadError(`Could not decode: ${failed.join(', ')}. Use MP3, WAV, M4A, OGG, or FLAC.`);
+      setUploadError(`Could not add: ${failed.join(', ')}. Use MP3, WAV, M4A, OGG, or FLAC, no longer than 15 minutes.`);
     }
     setUploading(false);
   };
@@ -565,23 +574,42 @@ export default function App() {
           <div className="mb-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-slate-200">
             <div className="mb-1 flex justify-between">
               <span>Analysing music</span>
-              <span>{tracks.length - waiting.length} of {tracks.length} · {analysisProgress}%</span>
+              <span>{tracks.length - waiting.length} of {tracks.length} done</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full bg-[#38bdf8] transition-all"
-                style={{ width: `${Math.max(2, analysisProgress)}%` }}
+                style={{ width: `${Math.max(2, ((tracks.length - waiting.length) / tracks.length) * 100)}%` }}
               />
             </div>
-            {waiting[0] && (
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="truncate text-slate-400">{waiting[0].title} · {analysisSeconds}s</span>
               <button
                 type="button"
-                onClick={() => clearTrackAnalysis(waiting[0].id)}
-                className="mt-2 rounded-lg border border-white/15 px-3 py-1 text-[11px] font-semibold text-slate-200"
+                onClick={() => skipAnalysis(waiting[0].id)}
+                className="shrink-0 rounded-lg border border-white/15 px-3 py-1 text-[11px] font-semibold text-slate-200"
               >
-                Retry this track
+                Skip song
               </button>
-            )}
+            </div>
+          </div>
+        )}
+        {allAnalysed && analysisFailedRef.current.size > 0 && tracks.some((t) => analysisFailedRef.current.has(t.id)) && (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-amber-200">
+            <span className="min-w-0">
+              Not analysed:{' '}
+              {tracks
+                .filter((t) => analysisFailedRef.current.has(t.id))
+                .map((t) => `${t.title} (${analysisFailedRef.current.get(t.id)})`)
+                .join(', ')}
+            </span>
+            <button
+              type="button"
+              onClick={retryAnalysis}
+              className="shrink-0 rounded-lg border border-white/15 px-3 py-1 text-[11px] font-semibold text-slate-200"
+            >
+              Try again
+            </button>
           </div>
         )}
         {allAnalysed && toHear.length > 0 && (
