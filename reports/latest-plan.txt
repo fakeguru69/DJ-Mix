@@ -74,7 +74,7 @@ Score 84 · 4 effects · 1 echo out · 0 cuts · 1 cannot blend
    -5 reset shift. Tempos 4.4% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 105 to 101 BPM: beats can be matched | Key: -5 reset shift: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 19. Soul II Soul - Back To Life (1990)  101 BPM  7B
-   Echo Handoff  out 2:24 in 0:13  2 bars  Δ8.0%  Key jump (7B→1A)  cannot blend  works
+   Echo Handoff  out 1:46 in 0:13  2 bars  Δ8.0%  Key jump (7B→1A)  cannot blend  works
    Tempos are 8% apart, too far to beatmatch: echo out on the 1.
    Tempo: 101 to 93 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 20. Jive Bunny & The Mastermixers - Swing The Mood (1990)  93 BPM  1A
@@ -152,10 +152,10 @@ Song measurements (analysis 7); one digit 0-9 per bar
    E 433365556666544465678776878887879689967886777776778898889787878796999777878787878555743344435687877786768677863100
    B 423376658998633443338677966687799666577986768777877886668899989798978868988677777566942233335667776666566566753100
    V 000000000000000075999750779997709599999975979590000029799000000055999999979797999000000000000000297997999799999200
-19. v7 voice=guess bpm=100.72 key=7B len=230.37 grid=1.497 phrase=4 cue=1.50 drop=11.03 hasDrop=1 outro=220.72 energy=0.40
+19. v7 voice=heard bpm=100.72 key=7B len=230.37 grid=1.497 phrase=4 cue=1.50 drop=11.03 hasDrop=1 outro=220.72 energy=0.40
    E 332477767777989788988788888887889899899888888888898988889798988898888788888889888899989753210000
    B 000266666666889898889999888897978788888898989898856566666498989888899898989898989888988653210000
-   V 979897844335785657571125945752449877676788787777965555469886679597967787468458845774846556765000
+   V 999999979979977575952000799799999799999504250425299999999999755999200299799999775799999999990000
 20. v7 voice=guess bpm=92.7 key=1A len=366.84 grid=0.463 phrase=5 cue=0.46 drop=13.41 hasDrop=1 outro=261.95 energy=0.42
    E 6666768888888898887877677777877766666666677778777877787678888998888888989989999766776655666666666766666654444444455533335666666666667777756690
    B 4434659989989998997988544445665554544444434676666665566666676786665777757769998644444433565655555556565554433443344422224656565656556656654350
