@@ -1,14 +1,14 @@
 Mix plan: DJ Set, 20 songs
-Score 84 · 4 effects · 1 echo out · 0 cuts · 1 cannot blend
+Score 84 · 4 effects · 2 echo outs · 0 cuts · 1 cannot blend
 
 1. Madonna - Vogue (1990)  116 BPM  3A
    Bass Swap Blend  out 1:06 in 0:27  4 bars  Δ1.2%  Key jump (3A→6B)  80  care
    Key jump (3A→6B). Tempos 1.2% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 116 to 115 BPM: beats can be matched | Key: Key jump (3A→6B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 2. C+C Music Factory - Gonna Make You Sweat (1991)  115 BPM  6B
-   Bass Swap Blend  out 1:42 in 0:08  8 bars  Δ5.3%  Key jump (6B→12B) after speed change  76  care
-   Key jump (6B→12B) after speed change. Tempos 5.3% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 115 to 121 BPM: beats can be matched | Key: Key jump (6B→12B) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Echo Handoff  out 2:49 in 0:08  2 bars  Δ5.3%  Key jump (6B→12B) after speed change  76  works
+   The next song opens with singing and the keys clash: echo out on the 1.
+   Tempo: 115 to 121 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 3. Technotronic - Move This (1992)  121 BPM  7B
    Filter Blend  out 1:51 in 0:16  4 bars  Δ2.6%  Same key  100  works
    Same key. The next song comes in, then the old one is filtered away from the 1.
@@ -88,10 +88,10 @@ Song measurements (analysis 7); one digit 0-9 per bar
    E 3334577778789887998888888998889899899998899989989995458888888888788998965775788889998888889888986353545358899898862200
    B 0244478888889888888888888999989999999999889888888885456788888888888888943663378899999999899899882122222227888888850000
    V 7700750027075200775577245799979799779997775959977570007525794597559999999979720005799979999757957275757477579275779920
-3. v7 voice=guess bpm=120.7 key=7B len=297.22 grid=0.497 phrase=4 cue=0.50 drop=167.52 hasDrop=0 outro=278.87 energy=0.64
+3. v7 voice=heard bpm=120.7 key=7B len=297.22 grid=0.497 phrase=4 cue=0.50 drop=167.52 hasDrop=0 outro=278.87 energy=0.64
    E 57499788878888989988887788998888888888988888888989888988989868688898787888893457677988889999898989888889888888887867988888898878989967768888787654100
    B 69599777767768999977777768977887787888977787877788867878877866657786666666674568688987677889898978876787776677775735978877788767879878857687787554100
-   V 94746341999796974434533467869898734364437785779687595333423395969788978778978664856287877795887688879797989963435253454224428787765777968896969975600
+   V 00000027707070729997969797779777799797979779799909099999999707079799977777972000000055757775757277777759777979999999999797990707799900029779777777700
 4. v7 voice=heard bpm=123.86 key=7B len=268.96 grid=1.491 phrase=4 cue=1.49 drop=9.24 hasDrop=1 outro=257.26 energy=0.61
    E 544387768778988997789888978798889888899889988788878887888886988898888998899998889888433265568787988898879888988899989999988898899889988720
    B 011186678667988998899888977797889788977897789788978897789783978897889778977897889788011185679898978897769788978897789778978897889788977710
