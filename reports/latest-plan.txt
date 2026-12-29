@@ -10,11 +10,11 @@ Score 84 · 4 effects · 1 echo out · 0 cuts · 1 cannot blend
    Key jump (6B→12B) after speed change. Tempos 5.3% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 115 to 121 BPM: beats can be matched | Key: Key jump (6B→12B) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
 3. Technotronic - Move This (1992)  121 BPM  7B
-   Filter Blend  out 1:51 in 0:16  4 bars  Δ2.6%  Same key  100  care
+   Filter Blend  out 1:51 in 0:16  4 bars  Δ2.6%  Same key  100  works
    Same key. The next song comes in, then the old one is filtered away from the 1.
-   Tempo: 121 to 124 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 121 to 124 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 4. Haddaway - What Is Love (1993)  124 BPM  7B
-   Bass Swap Blend  out 1:34 in 0:40  4 bars  Δ0.9%  -5 reset shift  79  care
+   Bass Swap Blend  out 1:18 in 0:40  4 bars  Δ0.9%  -5 reset shift  79  care
    -5 reset shift. Tempos 0.9% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 124 to 125 BPM: beats can be matched | Key: -5 reset shift: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
 5. 2 Unlimited - Get Ready For This (1992)  125 BPM  12B
@@ -92,10 +92,10 @@ Song measurements (analysis 7); one digit 0-9 per bar
    E 57499788878888989988887788998888888888988888888989888988989868688898787888893457677988889999898989888889888888887867988888898878989967768888787654100
    B 69599777767768999977777768977887787888977787877788867878877866657786666666674568688987677889898978876787776677775735978877788767879878857687787554100
    V 94746341999796974434533467869898734364437785779687595333423395969788978778978664856287877795887688879797989963435253454224428787765777968896969975600
-4. v7 voice=guess bpm=123.86 key=7B len=268.96 grid=1.491 phrase=4 cue=1.49 drop=9.24 hasDrop=1 outro=257.26 energy=0.61
+4. v7 voice=heard bpm=123.86 key=7B len=268.96 grid=1.491 phrase=4 cue=1.49 drop=9.24 hasDrop=1 outro=257.26 energy=0.61
    E 544387768778988997789888978798889888899889988788878887888886988898888998899998889888433265568787988898879888988899989999988898899889988720
    B 011186678667988998899888977797889788977897789788978897789783978897889778977897889788011185679898978897769788978897789778978897889788977710
-   V 968965569697968764655665545575567455955486548678867685577685757574548655855597879787977995898393646364677555745486547554755674445575657599
+   V 997357720003500220065779599697777770599559960000000067795977977777703995599962575255977200000202595769597775977579956999777597597579675770
 5. v7 voice=guess bpm=124.92 key=12B len=224.44 grid=0.480 phrase=1 cue=0.48 drop=17.77 hasDrop=1 outro=217.58 energy=0.67
    E 344444444988888869888888988888888888698888889989899979898888688988886588888886996365568886989899979898888688888886200
    B 222222223999899959888888988888887989688888889888888858888888588888885398988895996255559895888888858888888588989895200
