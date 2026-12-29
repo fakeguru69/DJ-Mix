@@ -1,0 +1,25 @@
+<script type="module">
+  import { DjAudioEngine } from '/src/audio/djAudioEngine.ts';
+  // Plays a quiet tone on one deck of the real engine, every knob in the middle. The level should not depend on the pitch.
+  window.flat = async () => {
+    const sr = 44100, out = {}, real = window.AudioContext;
+    for (const hz of [40, 80, 110, 150, 200, 300, 600, 2000, 8000]) {
+      const ctx = new OfflineAudioContext(1, sr * 3, sr);
+      ctx.resume = async () => {};
+      ctx.createDynamicsCompressor = () => { const g = ctx.createGain(); for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) Object.defineProperty(g, k, { value: { value: 0, setValueAtTime() {} } }); return g; };
+      window.AudioContext = function () { return ctx; };
+      const buf = ctx.createBuffer(2, sr * 8, sr);
+      for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = 0.1 * Math.sin((2 * Math.PI * hz * i) / sr); }
+      const engine = new DjAudioEngine({ onSnapshot() {}, onTrackAdvanced() {}, onTrackWaveformReady() {}, onTrackAnalyzed() {}, getNextTransitionPlan: () => null });
+      const track = { id: 't', title: 't', bpm: 120, duration: 8, source: 'local', gainTrim: 1, analysisVersion: 7, cueInSec: 0 };
+      engine.cacheBuffer('t', buf);
+      await engine.playTrack(track, 0);
+      const d = (await ctx.startRendering()).getChannelData(0).slice(sr, sr * 2);
+      engine.dispose();
+      out[hz] = Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length);
+    }
+    window.AudioContext = real;
+    const ref = out[2000];
+    return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, +(20 * Math.log10(v / ref)).toFixed(1)]));
+  };
+</script>

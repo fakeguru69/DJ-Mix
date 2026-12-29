@@ -24,6 +24,9 @@ interface DeckNodes {
   low: BiquadFilterNode;
   /** Highpass at the bass split. Opens further when the kick is cut. */
   body: BiquadFilterNode;
+  body2: BiquadFilterNode;
+  /** One control for the frequency of both highpass stages */
+  lowCut: ConstantSourceNode;
   /** Lowpass into the bass fader, so a bass swap is a real cut. */
   crossover: BiquadFilterNode;
   /** Second lowpass. Together with crossover this is a 4th-order bass split. */
@@ -121,6 +124,8 @@ function createForwardSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: nu
 
 /** Where the kick and bass hand over to the rest of the song. A live filter, not a copied file. */
 const BASS_HZ = 150;
+/** Web Audio reads Q of a lowpass or highpass in decibels. This is a plain (Butterworth) filter: no boost at the corner. */
+const FLAT_Q = 20 * Math.log10(Math.SQRT1_2);
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
 function transientAt(buffer: AudioBuffer, aroundSec: number): number {
@@ -288,18 +293,28 @@ export class DjAudioEngine {
 
     const body = ctx.createBiquadFilter();
     body.type = 'highpass';
-    body.frequency.value = BASS_HZ;
-    body.Q.value = 0.707;
+    body.frequency.value = 0;
+    body.Q.value = FLAT_Q;
+    // two stages each side of the split (Linkwitz-Riley), so the two halves add back to the original
+    const body2 = ctx.createBiquadFilter();
+    body2.type = 'highpass';
+    body2.frequency.value = 0;
+    body2.Q.value = FLAT_Q;
+    const lowCut = ctx.createConstantSource();
+    lowCut.offset.value = BASS_HZ;
+    lowCut.connect(body.frequency);
+    lowCut.connect(body2.frequency);
+    lowCut.start();
 
     const crossover = ctx.createBiquadFilter();
     crossover.type = 'lowpass';
     crossover.frequency.value = BASS_HZ;
-    crossover.Q.value = 0.707;
+    crossover.Q.value = FLAT_Q;
 
     const bassLp = ctx.createBiquadFilter();
     bassLp.type = 'lowpass';
     bassLp.frequency.value = BASS_HZ;
-    bassLp.Q.value = 0.707;
+    bassLp.Q.value = FLAT_Q;
 
     const vocal = ctx.createGain();
     vocal.gain.value = 1;
@@ -344,7 +359,8 @@ export class DjAudioEngine {
     reverbSend.gain.value = 0;
 
     low.connect(body);
-    body.connect(mid);
+    body.connect(body2);
+    body2.connect(mid);
     mid.connect(high);
     high.connect(vocal);
     vocal.connect(filter);
@@ -360,7 +376,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -439,8 +455,8 @@ export class DjAudioEngine {
     deck.nodes.filter.frequency.cancelScheduledValues(now);
     deck.nodes.filter.Q.value = 0.9;
     deck.nodes.bass.gain.setValueAtTime(1, now);
-    deck.nodes.body.frequency.cancelScheduledValues(now);
-    deck.nodes.body.frequency.setValueAtTime(BASS_HZ, now);
+    deck.nodes.lowCut.offset.cancelScheduledValues(now);
+    deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
     deck.nodes.mid.gain.setValueAtTime(0, now);
     deck.nodes.high.gain.setValueAtTime(0, now);
     deck.nodes.delaySend.gain.cancelScheduledValues(now);
@@ -1595,11 +1611,11 @@ export class DjAudioEngine {
     const cutKick = (deck: ActiveDeckState, t0: number, t1: number) => {
       const a = Math.min(t0, t1);
       const b = Math.max(a + 0.05, t1);
-      deck.nodes.body.frequency.setValueAtTime(BASS_HZ, a);
-      deck.nodes.body.frequency.exponentialRampToValueAtTime(240, b);
+      deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, a);
+      deck.nodes.lowCut.offset.exponentialRampToValueAtTime(240, b);
     };
     const kickBack = (deck: ActiveDeckState, t: number) => {
-      deck.nodes.body.frequency.setValueAtTime(BASS_HZ, t);
+      deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, t);
     };
     // Total length of the move; blends end at rawDur
     let endAfter = rawDur;
@@ -1609,11 +1625,11 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.cancelScheduledValues(ctxNow);
       outDeck.nodes.bass.gain.cancelScheduledValues(ctxNow);
       outDeck.nodes.vocal.gain.cancelScheduledValues(ctxNow);
-      outDeck.nodes.body.frequency.cancelScheduledValues(ctxNow);
+      outDeck.nodes.lowCut.offset.cancelScheduledValues(ctxNow);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
       outDeck.nodes.vocal.gain.setValueAtTime(1, now);
-      outDeck.nodes.body.frequency.setValueAtTime(BASS_HZ, now);
+      outDeck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
     };
     /** Brings the new song in at full level on a given moment */
     const landAt = (when: number) => {
@@ -1921,12 +1937,12 @@ export class DjAudioEngine {
       inDeck.nodes.vocal.gain.setValueAtTime(voice, flip);
       inDeck.nodes.vocal.gain.linearRampToValueAtTime(1, hand);
       // only the kick is held back, so the hats and snare are clearly heard
-      inDeck.nodes.body.frequency.cancelScheduledValues(now);
+      inDeck.nodes.lowCut.offset.cancelScheduledValues(now);
       // Keys that clash: only hats and snare come through until the 1, so no two sets of notes meet
       const held = clash ? 900 : 200;
-      inDeck.nodes.body.frequency.setValueAtTime(held, now);
-      inDeck.nodes.body.frequency.setValueAtTime(held, flip);
-      inDeck.nodes.body.frequency.exponentialRampToValueAtTime(BASS_HZ, hand);
+      inDeck.nodes.lowCut.offset.setValueAtTime(held, now);
+      inDeck.nodes.lowCut.offset.setValueAtTime(held, flip);
+      inDeck.nodes.lowCut.offset.exponentialRampToValueAtTime(BASS_HZ, hand);
       // lift the hats so the new beat is heard over the old song
       const air = clash ? 8 : 4;
       inDeck.nodes.high.gain.setValueAtTime(air, now);
@@ -1941,7 +1957,7 @@ export class DjAudioEngine {
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, flip);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, hand);
-      outDeck.nodes.body.frequency.setValueAtTime(BASS_HZ, now);
+      outDeck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
       outDeck.nodes.vocal.gain.setValueAtTime(1, now);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
       outDeck.nodes.bass.gain.setValueAtTime(1, flip);
@@ -2058,8 +2074,8 @@ export class DjAudioEngine {
       inDeck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, t);
       inDeck.nodes.bassLp.frequency.cancelScheduledValues(t);
       inDeck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, t);
-      inDeck.nodes.body.frequency.cancelScheduledValues(t);
-      inDeck.nodes.body.frequency.setValueAtTime(BASS_HZ, t);
+      inDeck.nodes.lowCut.offset.cancelScheduledValues(t);
+      inDeck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, t);
       inDeck.nodes.bass.gain.cancelScheduledValues(t);
       inDeck.nodes.bass.gain.setValueAtTime(1, t);
       for (const band of [inDeck.nodes.low, inDeck.nodes.mid, inDeck.nodes.high]) {
