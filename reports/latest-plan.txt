@@ -22,9 +22,9 @@ Score 84 · 4 effects · 2 echo outs · 0 cuts · 1 cannot blend
    Key jump (12B→9B). Tempos 0.8% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 125 to 126 BPM: beats can be matched | Key: Key jump (12B→9B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy falls noticeably
 6. Real McCoy - Another Night (1994)  126 BPM  9B
-   Filter Blend  out 1:39 in 0:17  8 bars  Δ2.7%  Relative lift  100  care
+   Filter Blend  out 2:02 in 0:09  4 bars  Δ2.7%  Relative lift  100  works
    Relative lift. The next song comes in, then the old one is filtered away from the 1.
-   Tempo: 126 to 129 BPM: beats can be matched | Key: Relative lift: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 126 to 129 BPM: beats can be matched | Key: Relative lift: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 7. Tag Team - Whoomp! There It Is (1993)  129 BPM  9A
    Bass Swap Blend  out 2:01 in 0:01  8 bars  Δ3.1%  Smooth ±1  96  care
    Smooth ±1. Tempos 3.1% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
@@ -104,10 +104,10 @@ Song measurements (analysis 7); one digit 0-9 per bar
    E 22223333777777887777555567677767777777777777777777777778777755557767777777777777777877777778788877779999999944447778765532100
    B 00000001666666656666343356566666667666766676666565655565556533346666777777777676766666666665566666659999999900016565554321000
    V 00005532000597999695000000002025535729352506999999779997999600000000023522035252320799979996979997750622050599999999999799600
-7. v7 voice=guess bpm=129.4 key=9A len=237.51 grid=0.557 phrase=1 cue=0.56 drop=2.41 hasDrop=1 outro=224.98 energy=0.64
+7. v7 voice=heard bpm=129.4 key=9A len=237.51 grid=0.557 phrase=1 cue=0.56 drop=2.41 hasDrop=1 outro=224.98 energy=0.64
    E 39797979797979797979797979797979797979797979797979797979797979797989798979797979798989898979797979797979796979796322232222322110
    B 09596969695959695959595959596959595959595959595959596969695959595959595969696959695959595969595959595969596969695100000000000000
-   V 99974566322234533333555754332114645557855434353331122142456686785999999971335235236353636423242323547636795936533564234124130700
+   V 95929092999597799796779599979699999999997999979795999397999799979999999992659995969999999996999697959379739292929999999999997930
 8. v7 voice=heard bpm=133.38 key=8A len=257.07 grid=0.015 phrase=1 cue=0.01 drop=1.81 hasDrop=1 outro=246.53 energy=0.68
    E 28786877777767776868687767776777775767586777776768685857697979895777776778586858698999985666676668675757699999995777676767887868698989897621000
    B 28775777566646564757577756564646474767575656564647574747587969784666565657585757598998983666465647675757598999993666565646765857587878786621000
