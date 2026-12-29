@@ -162,9 +162,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-28T12:07:30.166Z Real McCoy - Another Night (1994) -> Tag Team - Whoomp! There It Is (1993): Filter Blend, out 55.7 in 91.4, 8 bars, rate 0.974, start 8 end 24
-   all  -14 -14 -15 -14 -14 -14 -15 -14 -14 -14 -15 -14 -14 -14 -14 -14 -15 -14 -14 -14 -14 -15 -14 -14 -14 -16 -16 - - - - - -
-   bass -14 -14 -15 -14 -14 -16 -16 -14 -15 -15 -16 -15 -15 -15 -15 -15 -16 -17 -15 -16 -16 -17 -16 -14 -15 -17 -21 - - - - - -
 2026-12-28T12:07:48.048Z Tag Team - Whoomp! There It Is (1993) -> MC Hammer - U Can't Touch This (1990): Bass Swap Blend, out 136.9 in 52.2, 4 bars, rate 0.97, start 8 end 16
    all  -16 -15 -16 -15 -14 -14 -17 -14 -15 -17 -15 -14 -15 -17 -15 -14 -15 -15 -15 - - - - - -
    bass -18 -18 -18 -15 -15 -16 -19 -14 -15 -18 -16 -14 -16 -18 -16 -14 -16 -15 -14 - - - - - -
@@ -282,3 +279,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:27:09.517Z Scatman John - Scatman (1995) -> Corona - Rhythm Of The Night (1995): Bass Swap Blend, out 72.8 in 20.7, 8 bars, rate 1.064, start 8 end 23
    all  -14 -14 -13 -14 -14 -14 -14 -13 -14 -13 -13 -16 -16 -17 -17 -14 -14 -14 -14 -14 -15 -14 -14 -15 -14 -19 - - - - -
    bass -16 -15 -14 -16 -15 -16 -15 -16 -15 -15 -15 -18 -21 -24 -25 -16 -16 -17 -15 -16 -16 -17 -15 -15 -14 -20 - - - - -
+2026-12-29T13:27:35.459Z Corona - Rhythm Of The Night (1995) -> Robin S. - Show Me Love (1993): Bass Swap Blend, out 95.8 in 0.2, 8 bars, rate 1.065, start 8 end 24
+   all  -15 -14 -14 -15 -16 -17 -16 -16 -15 -15 -20 -17 -14 -15 -14 -13 -14 -14 -14 -14 -14 -14 -14 -21 -15 -14 -15 - - - - -
+   bass -14 -14 -14 -15 -16 -17 -16 -18 -15 -15 -23 -19 -15 -15 -14 -14 -14 -15 -14 -15 -15 -14 -16 -26 -20 -18 -18 - - - - -
