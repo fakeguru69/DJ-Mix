@@ -545,18 +545,27 @@ export function planTransition(
       pick('bass_swap', `${cam.label}: bass swap on the phrase`),
       pick('harmonic_fade', `${cam.label}: gentle melodic blend`),
       pick('filter_blend', `${cam.label}: filter handover`),
+      pick('long_eq_blend', `${cam.label}: extended EQ blend`),
+      pick('phrase_fade', `${cam.label}: soft phrase fade`),
       pick('loop_bridge', `${cam.label}: loop the groove while the next song comes in`),
     ];
     const introLoop = pick('intro_loop', `${cam.label}: loop the next song's opening, then let it run`);
-    // a short intro is exactly what the intro loop is for
     if (shortIntro) blends.unshift(introLoop);
     else blends.push(introLoop);
+    // Prefer creative moves when the pair supports them
+    if (cam.isSmooth && bpmInfo.deltaPct <= 5) {
+      blends.unshift(pick('long_eq_blend', `${cam.label}: long EQ blend`));
+    }
+    if (toTrack.breakdownSec && toTrack.breakdownSec > 10) {
+      blends.unshift(pick('breakdown_swap', 'Breakdown present: swap during the quiet section'));
+    }
     // Big moves only pay off when the next track has a real drop and the drops line up.
     const aligned = dropsAlign(fromTrack, toTrack);
     const impacts: Pick[] = calm || !realDrop(toTrack) || !aligned
       ? []
       : [
           pick('loop_tighten', 'Loop tighter while the next song builds into its drop'),
+          pick('loop_roll', 'Shorten the loop to build tension'),
           pick('drop_swap', `${cam.label}: drop swap on the one`),
           pick('loop_build', `${cam.label}: loop build into the drop`),
         ];

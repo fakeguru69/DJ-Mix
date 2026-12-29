@@ -20,7 +20,11 @@ export type TransitionTechnique =
   | 'phrase_cut'
   | 'loop_build'
   | 'loop_tighten'
-  | 'intro_loop';
+  | 'intro_loop'
+  | 'breakdown_swap'
+  | 'loop_roll'
+  | 'long_eq_blend'
+  | 'phrase_fade';
 
 export type ScratchPattern = 'baby' | 'chirp' | 'flare' | 'crab' | 'stab';
 

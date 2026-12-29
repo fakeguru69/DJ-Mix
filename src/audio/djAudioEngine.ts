@@ -1960,7 +1960,7 @@ export class DjAudioEngine {
       } catch {
         // already stopping
       }
-    } else if (tech === 'harmonic_fade') {
+    } else if (tech === 'harmonic_fade' || tech === 'long_eq_blend') {
       // Same key: the old melody leads until the phrase, then the new one. Bass swaps on that 1.
       startUnder();
       const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
@@ -1970,7 +1970,6 @@ export class DjAudioEngine {
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, swap + beatSec);
       outDeck.nodes.mid.gain.setValueAtTime(0, swap - beatSec);
       outDeck.nodes.mid.gain.linearRampToValueAtTime(-16, swap + beatSec);
-      // Stronger one-kick on harmonic fade as well
       const bassCut = swap - beatSec * 0.25;
       inDeck.nodes.bass.gain.setValueAtTime(0.005, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.005, bassCut);
@@ -1979,6 +1978,54 @@ export class DjAudioEngine {
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.005, bassCut);
       cutKick(outDeck, bassCut - beatSec * 0.15, swap);
       kickBack(inDeck, swap);
+    } else if (tech === 'phrase_fade') {
+      // Soft volume crossfade on the phrase. Bass still swaps on the 1.
+      startUnder();
+      const swap = hitCtx;
+      inDeck.nodes.gain.gain.cancelScheduledValues(now);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec * 4);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec * 0.5);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
+      outDeck.nodes.bass.gain.setValueAtTime(1, now);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
+    } else if (tech === 'breakdown_swap') {
+      // Enter during a quieter section. Bass still hands over cleanly.
+      startUnder();
+      const swap = hitCtx;
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
+      outDeck.nodes.bass.gain.setValueAtTime(1, now);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
+      inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec * 4);
+    } else if (tech === 'loop_roll') {
+      // Shorten the loop to build, then release on the 1.
+      if (outDeck.source) {
+        const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
+        const loopLen = 4 * outBeat.periodSec;
+        outDeck.source.loopStart = loopFrom;
+        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
+        const source = outDeck.source;
+        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
+        // Halve the loop halfway through
+        this.pendingTimers.push(
+          window.setTimeout(() => {
+            source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen / 2);
+          }, Math.max(0, lead + rawDur / 2) * 1000),
+        );
+      }
+      startUnder();
+      const swap = hitCtx;
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec);
     } else {
       // harmonic_fade / loop_bridge
       if (tech === 'loop_bridge' && outDeck.source) {

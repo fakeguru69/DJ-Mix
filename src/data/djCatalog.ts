@@ -203,6 +203,42 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     summary: 'Clean hard cut on the first beat of a new phrase. No effects.',
     wildnessMin: 'smooth',
   },
+  breakdown_swap: {
+    id: 'breakdown_swap',
+    label: 'Breakdown Swap',
+    shortLabel: 'Breakdown',
+    category: 'Club',
+    defaultBars: 8,
+    summary: 'Bring the next track in during a quiet breakdown so the kicks do not clash.',
+    wildnessMin: 'smooth',
+  },
+  loop_roll: {
+    id: 'loop_roll',
+    label: 'Loop Roll',
+    shortLabel: 'Roll',
+    category: 'Bridge',
+    defaultBars: 4,
+    summary: 'Shorten a clean loop to build tension, then release on the 1.',
+    wildnessMin: 'smooth',
+  },
+  long_eq_blend: {
+    id: 'long_eq_blend',
+    label: 'Long EQ Blend',
+    shortLabel: 'Long EQ',
+    category: 'Club',
+    defaultBars: 16,
+    summary: 'Extended bass swap that also hands over mids and highs gradually.',
+    wildnessMin: 'smooth',
+  },
+  phrase_fade: {
+    id: 'phrase_fade',
+    label: 'Phrase Fade',
+    shortLabel: 'Fade',
+    category: 'Bridge',
+    defaultBars: 8,
+    summary: 'Soft volume crossfade aligned to a phrase boundary.',
+    wildnessMin: 'smooth',
+  },
 };
 
 export const TECHNIQUE_LIST: TechniqueMeta[] = ([
@@ -226,6 +262,10 @@ export const TECHNIQUE_LIST: TechniqueMeta[] = ([
   'vinyl_brake',
   'dub_brake',
   'backspin',
+  'breakdown_swap',
+  'loop_roll',
+  'long_eq_blend',
+  'phrase_fade',
 ] as TransitionTechnique[]).map((id) => TECHNIQUES[id]);
 
 export const SCRATCH_PATTERNS: { id: ScratchPattern; label: string; desc: string }[] = [
@@ -269,8 +309,8 @@ export const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
 
 /** Families of moves the user can allow for the next mix */
 export const MIX_STYLES: { id: string; label: string; moves: TransitionTechnique[] }[] = [
-  { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'filter_blend', 'harmonic_fade', 'intro_loop', 'loop_bridge'] },
-  { id: 'build', label: 'Build and drop', moves: ['drop_swap', 'loop_tighten', 'loop_build', 'drop_tease', 'double_drop', 'spiral_riser', 'slip_roll', 'fakeout_drop'] },
+  { id: 'blend', label: 'Smooth blend', moves: ['bass_swap', 'filter_blend', 'harmonic_fade', 'long_eq_blend', 'phrase_fade', 'intro_loop', 'loop_bridge'] },
+  { id: 'build', label: 'Build and drop', moves: ['drop_swap', 'loop_tighten', 'loop_build', 'loop_roll', 'breakdown_swap', 'drop_tease', 'double_drop'] },
   { id: 'cut', label: 'Clean exit', moves: ['phrase_cut', 'echo_out'] },
   { id: 'tricks', label: 'Resets', moves: ['scratch_cut', 'space_drop', 'vinyl_brake', 'dub_brake', 'backspin'] },
 ];
