@@ -39,8 +39,10 @@ export interface AnalyzedAudio {
   barVocal: number[];
   /** Level correction so songs play at a similar loudness */
   gainTrim: number;
-  /** A real drop: a clear jump into a loud section */
-  hasDrop: boolean;
+  /** How sure the tempo detection is (0–1). Higher means half/double alternatives were weaker. */
+  tempoConfidence: number;
+  /** Established intelligent cue points (seconds) */
+  intelligentCues: { label: string; sec: number }[];
 }
 
 export function extractWaveformPeaks(buffer: AudioBuffer, buckets = 240): number[] {
@@ -264,9 +266,9 @@ function combScore(onset: Float32Array, period: number): { score: number; phase:
   return { score: best, phase };
 }
 
-function findBeatGrid(frames: Frames): { bpm: number; phaseSec: number } {
+function findBeatGrid(frames: Frames): { bpm: number; phaseSec: number; confidence: number } {
   const { fps, onset } = frames;
-  if (onset.length < fps * 8) return { bpm: 120, phaseSec: 0 };
+  if (onset.length < fps * 8) return { bpm: 120, phaseSec: 0, confidence: 0.3 };
 
   // Remove the slow-moving floor so only real hits remain
   const clean = new Float32Array(onset.length);
@@ -310,15 +312,37 @@ function findBeatGrid(frames: Frames): { bpm: number; phaseSec: number } {
       bestPhase = phase;
     }
   }
-  // Produced music is nearly always a whole-number tempo
-  const whole = Math.round(bestBpm);
-  if (Math.abs(bestBpm - whole) < 0.08) {
-    const r = combScore(clean, (60 / whole) * fps);
-    if (r.score >= bestScore * 0.97) {
-      bestBpm = whole;
-      bestPhase = r.phase;
-    }
+  // Half / double-time correction (established method)
+  // Compare the winning tempo against half and double.
+  // Prefer the candidate whose raw comb score is strongest
+  // and that falls in the common dance range (90–150) when scores are close.
+  const half = bestBpm / 2;
+  const dbl = bestBpm * 2;
+  const scoreAt = (bpm: number) => {
+    if (bpm < 60 || bpm > 200) return -1;
+    return combScore(clean, (60 / bpm) * fps).score;
+  };
+  const sMain = bestScore;
+  const sHalf = scoreAt(half);
+  const sDbl = scoreAt(dbl);
+  const inRange = (b: number) => b >= 90 && b <= 150;
+  let chosen = bestBpm;
+  if (sHalf > sMain * 0.92 && inRange(half) && !inRange(bestBpm)) chosen = half;
+  else if (sDbl > sMain * 0.92 && inRange(dbl) && !inRange(bestBpm)) chosen = dbl;
+  else if (sHalf > sMain * 1.05) chosen = half;
+  else if (sDbl > sMain * 1.05) chosen = dbl;
+  if (chosen !== bestBpm) {
+    const r = combScore(clean, (60 / chosen) * fps);
+    bestBpm = chosen;
+    bestPhase = r.phase;
+    bestScore = r.score;
   }
+
+  // Confidence: how dominant the chosen tempo is versus its nearest rivals
+  const rivals = [sMain, sHalf, sDbl].filter((s) => s > 0);
+  const top = Math.max(...rivals);
+  const second = rivals.sort((a, b) => b - a)[1] || 0;
+  const confidence = Math.max(0.1, Math.min(0.99, (top - second) / (top || 1) * 1.4 + 0.3));
 
   const beat = 60 / bestBpm;
   // Off-beat hats and bass can out-shout the beat; the kick (a sudden jump in
@@ -339,7 +363,7 @@ function findBeatGrid(frames: Frames): { bpm: number; phaseSec: number } {
   let phaseSec = bestPhase / fps + frames.lag;
   phaseSec = ((phaseSec % beat) + beat) % beat;
   if (beat - phaseSec < 0.05) phaseSec = 0;
-  return { bpm: Number(bestBpm.toFixed(2)), phaseSec };
+  return { bpm: Number(bestBpm.toFixed(2)), phaseSec, confidence: Number(confidence.toFixed(2)) };
 }
 
 function meanBetween(arr: Float32Array, fps: number, from: number, to: number): number {
@@ -459,7 +483,7 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
   const duration = buffer.duration;
   const { data, rate } = toMono(buffer);
   const frames = computeFrames(data, rate);
-  const { bpm, phaseSec } = findBeatGrid(frames);
+  const { bpm, phaseSec, confidence } = findBeatGrid(frames);
   const beat = 60 / bpm;
   const bar = beat * 4;
   const gridOffsetSec = findDownbeat(frames, phaseSec, beat, duration) % bar;
@@ -589,5 +613,12 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
     barVocal,
     gainTrim,
     hasDrop,
+    tempoConfidence: confidence,
+    intelligentCues: [
+      { label: 'First phrase', sec: barTime(cueBar) },
+      { label: 'Drop', sec: barTime(dropBar) },
+      { label: 'Breakdown', sec: barTime(breakBar) },
+      { label: 'Outro', sec: barTime(outroBar) },
+    ],
   };
 }
