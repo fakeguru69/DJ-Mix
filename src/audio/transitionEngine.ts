@@ -1,3 +1,4 @@
+import { sectionMap, isSectionEdge, edgesInside, sectionAt } from './sections';
 import { PAUSE_MOVES, TECHNIQUES, TECHNIQUE_LIST } from '../data/djCatalog';
 import { assessMix } from './mixCheck';
 import type {
@@ -361,7 +362,7 @@ export interface Handover {
  * Both songs reach the first beat of one of their 8-bar phrases together: the old one
  * leaves there, and the new one can start singing there. Up to that point only one of them sings.
  */
-export function chooseHandover(from: Track, to: Track, wantBars: MixBars, lengthMode: LengthMode, entrySec?: number): Handover | null {
+export function chooseHandover(from: Track, to: Track, wantBars: MixBars, lengthMode: LengthMode, entrySec?: number, fitSections = false): Handover | null {
   const barF = barSecOf(from);
   const barT = barSecOf(to);
   const at = (track: Track, values: number[] | undefined, t: number) => barAverage(track, values, t, t + barSecOf(track));
@@ -380,7 +381,12 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
     : Math.min(from.duration * 0.6, startF + 40 * barF);
 
   let best: Handover | null = null;
-  const sizes = [...new Set([wantBars, 8, 4].filter((b) => b <= Math.max(wantBars, 4)))] as MixBars[];
+  // As Mixxx and djay do, the sections set the length: up to 16 bars when both songs have room
+  const sizes = fitSections
+    ? ([16, 8, 4] as MixBars[])
+    : ([...new Set([wantBars, 8, 4].filter((b) => b <= Math.max(wantBars, 4)))] as MixBars[]);
+  const mapF = sectionMap(from);
+  const mapT = sectionMap(to);
   for (const bars of sizes) {
     const entries = phraseBoundaries(to)
       .map((b) => b - bars * barT)
@@ -418,7 +424,12 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
           14 * Math.min(0, barAverage(to, to.barEnergy, inSec + bars * barT, inSec + (bars + 4) * barT) - barAverage(from, from.barEnergy, exit - 4 * barF, exit) + 0.1) +
           -Math.abs(exit - target) / (8 * barF) * 0.8 +
           -((inSec - startT) / (8 * barT)) * 0.6 +
-          (bars >= wantBars ? 0 : -1.5);
+          // change over where a section ends in the old song and one begins in the new
+          (isSectionEdge(mapF, exit, barF) ? 3 : 0) +
+          (isSectionEdge(mapT, inSec + bars * barT, barT) ? 3 : 0) +
+          // and keep the mix inside one section of each
+          -2 * (edgesInside(mapF, outSec, exit, barF) + edgesInside(mapT, inSec, inSec + bars * barT, barT)) +
+          (fitSections ? (bars === 16 ? 1 : bars === 4 ? -1.5 : 0) : bars >= wantBars ? 0 : -1.5);
         if (!best || score > best.score) best = { outSec, inSec, bars, overlap, score };
       }
     }
@@ -435,7 +446,7 @@ function autoBlendBars(
   lengthMode: LengthMode,
   stage?: SetStage
 ): MixBars {
-  // Short overlaps: this player has no key-lock, so a long blend drifts in pitch.
+  // Used where no handover is planned; chooseHandover sets the length of an ordinary blend from the sections.
   let bars: MixBars = wild === 'smooth' ? 16 : 8;
   if (!keyOk) bars = 4;
   if (tempoPct > 3 && bars > 8) bars = 8;
@@ -701,7 +712,7 @@ export function planTransition(
     // A blend is planned as one handover: where the old song leaves and where the new one enters
     const handover =
       (technique === 'bass_swap' || technique === 'filter_blend') && entry === 'auto' && !hitsDrop && !override?.bars
-        ? chooseHandover(fromTrack, toTrack, presetBars ?? listBars ?? 8, playlist.lengthMode, entrySec)
+        ? chooseHandover(fromTrack, toTrack, presetBars ?? listBars ?? 8, playlist.lengthMode, entrySec, !presetBars && !listBars && bpmInfo.deltaPct <= 5)
         : null;
     if (handover) {
       bars = handover.bars;
@@ -872,6 +883,14 @@ export function planTransition(
     barAverage(fromTrack, fromTrack.barVocal, mixOutSec, mixOutSec + 2 * half) > 0.6 &&
     barAverage(toTrack, toTrack.barVocal, mixInSec, mixInSec + 2 * half) > 0.6;
 
+  // says which parts of the two songs meet, so it can be checked by ear
+  const sectionNote = () => {
+    if (!overlaps) return '';
+    const leaving = sectionAt(sectionMap(fromTrack), mixOutSec + bars * barSecOf(fromTrack) - barSecOf(fromTrack));
+    const coming = sectionAt(sectionMap(toTrack), mixInSec + barSecOf(toTrack) / 2);
+    return leaving && coming ? ` ${bars} bars: the next song's ${coming} over this song's ${leaving}.` : '';
+  };
+
   return {
     fromTrackId: fromTrack.id,
     toTrackId: toTrack.id,
@@ -889,7 +908,7 @@ export function planTransition(
     scratchPattern: override?.scratchPattern ?? (wild === 'showcase' ? 'flare' : persona === 'turntablist' ? 'chirp' : 'baby'),
     entryPoint: entry,
     fx: override?.fx ?? playlist.fxLayers,
-    reason: userChose
+    reason: (userChose
       ? wanted.length > 1
         ? 'Best of the moves you picked'
         : 'Your choice for this mix'
@@ -907,7 +926,8 @@ export function planTransition(
       ? bpmInfo.deltaPct > 6 || bpmInfo.isHalfDouble
         ? `Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, too far to beatmatch: echo out on the 1.`
         : `${echoWhy || 'No clean blend here'}: echo out on the 1.`
-      : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
+      : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label)
+      + sectionNote(),
     isManualOverride: Boolean(userChose || override || presetBars),
     bpmRatio: bpmInfo.ratio,
     harmonicLabel: cam.label,
