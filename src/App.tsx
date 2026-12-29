@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, NotebookText, Pause, Play, Sliders } from 'lucide-react';
-import { deleteAudioBlob, loadPersistedState, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
+import { deleteAudioBlob, loadPersistedState, loadTracksFromIdb, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { DjAudioEngine } from './audio/djAudioEngine';
 import { listenForVoice } from './audio/voice/listen';
 import { VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
@@ -95,6 +95,12 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
 export default function App() {
   const initial = useMemo(() => loadPersistedState(), []);
   const [tracks, setTracks] = useState<Track[]>(initial.tracks);
+  // Prefer IndexedDB track list when it exists (survives localStorage clear)
+  useEffect(() => {
+    void loadTracksFromIdb().then((idbTracks) => {
+      if (idbTracks && idbTracks.length > 0) setTracks(idbTracks);
+    });
+  }, []);
   const [playlists, setPlaylists] = useState<Playlist[]>(initial.playlists);
   const [activePlaylistId, setActivePlaylistId] = useState<string>(initial.activePlaylistId);
   const [tab, setTab] = useState<TabKey>('player');
@@ -293,6 +299,15 @@ export default function App() {
       setAnalysisTick((n) => n + 1);
     }, 150);
   }, [waiting[0]?.id, analysisTick, snapshot.isTransitioning]);
+
+  const clearTrackAnalysis = useCallback((trackId: string) => {
+    analysisFailedRef.current.delete(trackId);
+    const patch = { analysisVersion: 0 };
+    tracksRef.current = tracksRef.current.map((t) => (t.id === trackId ? { ...t, ...patch } : t));
+    setTracks((prev) => prev.map((t) => (t.id === trackId ? { ...t, ...patch } : t)));
+    setAnalysisTick((n) => n + 1);
+  }, []);
+
   useEffect(() => {
     const track = toHear[0];
     if (!track || !allAnalysed || listenBusyRef.current || snapshot.isTransitioning) return;

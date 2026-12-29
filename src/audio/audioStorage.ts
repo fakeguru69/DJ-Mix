@@ -7,19 +7,54 @@ const STORAGE_ACTIVE_PLAYLIST_KEY = 'cueflow_active_playlist_v1';
 
 const DB_NAME = 'cueflow_audio_db';
 const STORE_NAME = 'blobs';
+const META_STORE = 'meta';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
+      if (!db.objectStoreNames.contains(META_STORE)) {
+        db.createObjectStore(META_STORE);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+async function idbGet<T>(store: string, key: string): Promise<T | null> {
+  try {
+    const db = await openDb();
+    const res = await new Promise<T | undefined>((resolve, reject) => {
+      const tx = db.transaction(store, 'readonly');
+      const req = tx.objectStore(store).get(key);
+      req.onsuccess = () => resolve(req.result as T | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return res ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function idbPut(store: string, key: string, value: unknown): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // ignore
+  }
 }
 
 export async function saveAudioBlob(trackId: string, arrayBuffer: ArrayBuffer, mimeType: string): Promise<void> {
@@ -192,6 +227,12 @@ export function persistTracks(tracks: Track[]): void {
   } catch {
     // ignore quota errors
   }
+  // also write to IndexedDB so a single track can be updated without wiping the library
+  void idbPut(META_STORE, 'tracks', tracks);
+}
+
+export async function loadTracksFromIdb(): Promise<Track[] | null> {
+  return idbGet<Track[]>(META_STORE, 'tracks');
 }
 
 export function persistPlaylists(playlists: Playlist[]): void {
