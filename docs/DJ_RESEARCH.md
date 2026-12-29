@@ -104,3 +104,25 @@ A short listen is not a club night. The order keeps songs together when their ke
 
 
 
+
+## How other DJ apps and research systems mix automatically (29 December 2026)
+
+| Source | What it does |
+|---|---|
+| djay Pro 6, Automix 2.0 ([Dubspot](https://blog.dubspot.com/djay-pro-6-2026), [user tutorial](https://community.algoriddim.com/t/tutorial-automix-2-0-and-song-structure-editor/44264)) | Labels each song's sections (intro, verse, drop, outro and others) and shows where the singing is. Mixes across section boundaries. According to the user tutorial, a mix lasts no longer than the shorter of the two sections involved, and sections and mix points can be edited by hand and are kept. |
+| Mixxx 2.3 Auto DJ, open source ([notes](https://mixxx.org/news/2020-07-09-intro-outro-sections)) | Each song has an intro and an outro. The mix length is the shorter of the outgoing outro and the incoming intro. |
+| VirtualDJ Automix ([manual](https://virtualdj.com/manuals/virtualdj/interface/browser/sideview/automix.html)) | "Smart" picks the mix point from the outro of one song and the intro of the next. |
+| Zehren and others, cue point study ([paper](https://arxiv.org/pdf/2007.08411)) | A change point is where rhythm, loudness, sound or harmony changes clearly, on the first beat of a 4-bar group, and what follows can stand on its own. |
+| Vande Veire and De Bie, automatic drum and bass DJ ([paper](https://asmp-eurasipjournals.springeropen.com/track/pdf/10.1186/s13636-018-0134-8)) | Finds sections, marks each as high or low energy, and picks one of three moves from that. Checks for clashing singers. |
+
+What they share, compared with this app:
+
+| Method | This app today |
+|---|---|
+| Find sections first, mix at their edges | Only 8-bar groups and one "drop" point |
+| Mix length follows the intro and outro | Almost always 8 bars |
+| User can correct a mix point and it is kept | Not possible |
+| Do not overlap two singers | Done (Spleeter) |
+| Fade with echo when two songs suit each other badly | Done |
+
+Next step: a section map for each song (intro, build-up, drop, breakdown, outro) made from the measurements the app already has, then mix points and mix length taken from it.
