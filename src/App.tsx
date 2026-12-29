@@ -549,7 +549,7 @@ export default function App() {
           <div className="mb-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-slate-200">
             <div className="mb-1 flex justify-between">
               <span>Listening for singing</span>
-              <span>{toHear[0]?.name ?? 'Song'} · {voiceProgress}%</span>
+              <span>{songCount - toHear.length} of {songCount} · {voiceProgress}%</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
               <div
