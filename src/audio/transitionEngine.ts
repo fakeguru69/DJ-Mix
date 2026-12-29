@@ -865,7 +865,8 @@ export function planTransition(
   const picked = ranked[0];
   const { technique, overlaps, bars, mixInSec, mixOutSec } = picked;
   // Speed matching only matters while both songs play; beyond ±8% it sounds wrong
-  const syncRate = overlaps && tempoOk && !bpmInfo.isHalfDouble ? bpmInfo.ratio : 1;
+  // the next song's playback speed: a faster song is slowed to the speed of the one playing
+  const syncRate = overlaps && tempoOk && !bpmInfo.isHalfDouble ? 1 / bpmInfo.ratio : 1;
   const half = (bars * barSecOf(fromTrack)) / 2;
   const bothBusy =
     barAverage(fromTrack, fromTrack.barVocal, mixOutSec, mixOutSec + 2 * half) > 0.6 &&

@@ -13,6 +13,7 @@ import { loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES } from './transitionEngine';
+import { keyLockedCopy } from './keyLock';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -118,47 +119,6 @@ function createForwardSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: nu
   return out;
 }
 
-/** Play `outSec` of `buffer` from `startSec`. Tempo may glide from `rate` to `endRate`; pitch stays. */
-function stretchKeepPitch(
-  ctx: AudioContext,
-  buffer: AudioBuffer,
-  startSec: number,
-  outSec: number,
-  rate: number,
-  endRate = rate,
-  glideSec = 0
-): AudioBuffer {
-  const sr = buffer.sampleRate;
-  const outLen = Math.max(1, Math.floor(outSec * sr));
-  const out = ctx.createBuffer(buffer.numberOfChannels, outLen, sr);
-  const grain = 2048;
-  const hop = 512;
-  const scale = (2 * hop) / grain;
-  const inStart = Math.floor(startSec * sr);
-  const gDur = Math.max(glideSec, 0.0001);
-  const at = (sample: number) => {
-    const t = sample / sr;
-    const steady = Math.min(t, Math.max(0, outSec - glideSec));
-    const g = Math.max(0, t - steady);
-    const consumed = steady * rate + rate * g + ((endRate - rate) * g * g) / (2 * gDur);
-    return inStart + Math.floor(consumed * sr);
-  };
-  for (let c = 0; c < buffer.numberOfChannels; c++) {
-    const src = buffer.getChannelData(c);
-    const dst = out.getChannelData(c);
-    for (let pos = 0; pos < outLen; pos += hop) {
-      const base = at(pos);
-      for (let i = 0; i < grain && pos + i < outLen; i++) {
-        const s = base + i;
-        if (s < 0 || s >= src.length) continue;
-        const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (grain - 1));
-        dst[pos + i] += src[s] * w * scale;
-      }
-    }
-  }
-  return out;
-}
-
 /** Where the kick and bass hand over to the rest of the song. A live filter, not a copied file. */
 const BASS_HZ = 150;
 
@@ -199,6 +159,8 @@ export class DjAudioEngine {
   private activeDeckId: 'A' | 'B' = 'A';
 
   private bufferCache = new Map<string, AudioBuffer>();
+  /** The next song with its pitch corrected for the speed it will be mixed at (see keyLock.ts) */
+  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null } | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -218,8 +180,6 @@ export class DjAudioEngine {
   private activePad: string | null = null;
   private preparing = false;
   private warmingId: string | null = null;
-  /** Incoming audio was time-stretched so the blend matches tempo without shifting pitch */
-  private pitchLock: { songAtEnd: number; glide: number } | null = null;
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
@@ -680,6 +640,28 @@ export class DjAudioEngine {
     this.loadingLabel = null;
     this.emitSnapshot(true);
     return { tracks: created, failed };
+  }
+
+  /** Makes the pitch-corrected copy ahead of time. Without it the mix still plays, only off key. */
+  private prepareKeyLock(active: ActiveDeckState, track: Track, plan: TransitionPlan, buffer: AudioBuffer): void {
+    const rate = plan.syncRate;
+    // under about a third of a semitone nobody hears it, so the song is left untouched
+    if (!BLEND_TECHNIQUES.includes(plan.technique) || Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
+    const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
+    if (this.keyLocked?.key === key) return;
+    const job = { key, rate, buffer: null as AudioBuffer | null };
+    this.keyLocked = job;
+    keyLockedCopy(this.ensureContext(), buffer, {
+      entrySec: plan.mixInSec,
+      rate,
+      holdSec: (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1,
+      glideSec: (8 * 240) / track.bpm,
+    }).then(
+      (copy) => {
+        job.buffer = copy;
+      },
+      (err) => console.warn('Key lock unavailable', err)
+    );
   }
 
   public removeTrackCache(trackId: string): void {
@@ -1408,6 +1390,7 @@ export class DjAudioEngine {
       return;
     }
     if (this.loadingLabel?.startsWith('Preparing ')) this.loadingLabel = null;
+    this.prepareKeyLock(active, next.nextTrack, next.plan, cached);
     if (pos >= this.fireAtSec(active, next.plan.mixOutSec) - LOOKAHEAD_SEC) {
       void this.executeTransition(next.nextTrack, next.plan, this.fireAtSec(active, next.plan.mixOutSec));
     }
@@ -1541,12 +1524,13 @@ export class DjAudioEngine {
     if (overlaps && (syncRate < 0.92 || syncRate > 1.08)) {
       syncRate = Math.min(1.08, Math.max(0.92, nominalRate));
     }
-    // Beatmatch with the pitch fader. Stretching the vocal made the blend sound broken and froze the phone.
-    const lockedBuf = null;
-    this.pitchLock = null;
+    // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
+    const job = this.keyLocked;
+    const lockedBuf =
+      isBlend && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
-    const inPlayAt = lockedBuf ? 0 : entrySec;
-    const inPlayRate = lockedBuf ? 1 : syncRate;
+    const inPlayAt = entrySec;
+    const inPlayRate = syncRate;
 
     // The preparation above can take longer than the mix. Land on the next bar, with time to spare.
     const heard = this.getDeckPosition(outDeck);
@@ -2049,18 +2033,7 @@ export class DjAudioEngine {
       outDeck.isLooping = false;
 
       const t = ctx.currentTime;
-      // The blend was time-stretched. Hand back to the original file at the matching point, still at its own pitch.
-      if (this.pitchLock && inDeck.source) {
-        const lock = this.pitchLock;
-        const handBack = () => {
-          if (this.pitchLock !== lock || !this.ctx) return;
-          this.pitchLock = null;
-          const t2 = this.ctx.currentTime;
-          this.startDeckPlayback(inDeck, inBuf, toTrack, lock.songAtEnd, 1, false, 4, t2);
-        };
-        if (lock.glide > 0.25) this.pendingTimers.push(window.setTimeout(handBack, lock.glide * 1000));
-        else handBack();
-      } else if (inDeck.source && syncRate !== 1) {
+      if (inDeck.source && syncRate !== 1) {
         const glide = 8 * (240 / toTrack.bpm);
         const played = this.playedSeconds(inDeck, t);
         inDeck.startOffset += played;

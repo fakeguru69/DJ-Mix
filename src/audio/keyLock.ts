@@ -1,0 +1,65 @@
+/**
+ * Key lock: a song that is sped up or slowed down to match the beat keeps its own notes.
+ * Before the mix, a copy of the next song is made with the pitch shifted the opposite way
+ * (Signalsmith Stretch, MIT licence). Played at the matching speed, the copy sounds in the
+ * original key. Positions in the copy are the same as in the song, so no timing changes.
+ */
+import SignalsmithStretch from 'signalsmith-stretch';
+
+export interface KeyLockSpan {
+  /** where the song is entered, in song seconds */
+  entrySec: number;
+  /** speed during the mix */
+  rate: number;
+  /** real seconds at that speed, then real seconds gliding back to normal speed */
+  holdSec: number;
+  glideSec: number;
+}
+
+const FADE = 0.05;
+const STEPS = 8;
+
+export async function keyLockedCopy(ctx: BaseAudioContext, buffer: AudioBuffer, span: KeyLockSpan): Promise<AudioBuffer> {
+  const { entrySec, rate, holdSec, glideSec } = span;
+  const sr = buffer.sampleRate;
+  const channels = buffer.numberOfChannels;
+  const from = Math.max(0, entrySec - 0.5);
+  const holdEnd = entrySec + holdSec * rate;
+  const to = Math.min(buffer.duration, holdEnd + (glideSec * (rate + 1)) / 2);
+  const length = Math.ceil((to - from) * sr);
+  if (length <= sr) return buffer;
+
+  const offline = new OfflineAudioContext(channels, length, sr);
+  const stretch = await SignalsmithStretch(offline, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [channels] });
+  // a second of extra input, so the last block has something to read
+  const first = Math.floor(from * sr);
+  const last = Math.min(buffer.length, first + length + sr);
+  await stretch.addBuffers(Array.from({ length: channels }, (_, c) => buffer.getChannelData(c).slice(first, last)));
+  const semitones = (r: number) => -12 * Math.log2(r);
+  // the shift follows the speed: steady through the mix, then in small steps back to nothing
+  stretch.schedule({ output: 0, active: true, input: 0, rate: 1, semitones: semitones(rate) });
+  const step = (to - holdEnd) / STEPS;
+  for (let i = 0; i < STEPS && step > 0; i++) {
+    const at = holdEnd - from + i * step;
+    stretch.schedule({ output: at, active: true, input: at, rate: 1, semitones: semitones(rate + (1 - rate) * ((i + 0.5) / STEPS)) });
+  }
+  stretch.connect(offline.destination);
+  const shifted = await offline.startRendering();
+
+  const out = ctx.createBuffer(channels, buffer.length, sr);
+  const fade = Math.floor(FADE * sr);
+  for (let c = 0; c < channels; c++) {
+    const data = out.getChannelData(c);
+    data.set(buffer.getChannelData(c));
+    const wet = shifted.getChannelData(c);
+    const count = Math.min(wet.length, buffer.length - first);
+    // cross-fade in and out of the shifted part; no fade at the very start or end of the file
+    for (let i = 0; i < count; i++) {
+      const rise = first === 0 ? 1 : Math.min(1, i / fade);
+      const fall = first + count >= buffer.length ? 1 : Math.min(1, (count - 1 - i) / fade);
+      const mix = Math.min(rise, fall);
+      data[first + i] = data[first + i] * (1 - mix) + wet[i] * mix;
+    }
+  }
+  return out;
+}

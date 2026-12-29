@@ -44,6 +44,10 @@ The lab now gives the planner the true voice part, as if the singing model had l
 
 After analysis, each phone song is split into voice and music by Spleeter (two-part model, MIT licence, `public/models/voice/`), running on the phone. On three real songs it agreed with a much larger separation model on 96 to 99% of bars; the threshold was chosen on those same three songs. Until a song has been listened to, singing is only a weak guess, so it does not force an echo out.
 
+## Key lock
+
+When the next song has to be sped up or slowed down by more than about 2% to match the beat, the app makes a pitch-corrected copy of it before the mix (Signalsmith Stretch, MIT licence, `src/audio/keyLock.ts`), so it keeps its own notes. Measured with a test tone at 5% faster and slower: the note stayed within 1 Hz of 440, timing within about 2 thousandths of a second (`scripts/mixlab/keylock.html`). If the copy is not ready in time, the mix plays as before. The mix lab does not use key lock yet.
+
 ## Reading the waveform
 
 Colours per bar, as DJ software does: red has bass, green has singing (only after listening), blue has no bass.
