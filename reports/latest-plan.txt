@@ -2,9 +2,9 @@ Mix plan: DJ Set, 20 songs
 Score 84 · 4 effects · 1 echo out · 0 cuts · 1 cannot blend
 
 1. Madonna - Vogue (1990)  116 BPM  3A
-   Bass Swap Blend  out 1:23 in 0:27  4 bars  Δ1.2%  Key jump (3A→6B)  80  care
+   Bass Swap Blend  out 1:06 in 0:27  4 bars  Δ1.2%  Key jump (3A→6B)  80  care
    Key jump (3A→6B). Tempos 1.2% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 116 to 115 BPM: beats can be matched | Key: Key jump (3A→6B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 116 to 115 BPM: beats can be matched | Key: Key jump (3A→6B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 2. C+C Music Factory - Gonna Make You Sweat (1991)  115 BPM  6B
    Bass Swap Blend  out 1:42 in 0:08  8 bars  Δ5.3%  Key jump (6B→12B) after speed change  76  care
    Key jump (6B→12B) after speed change. Tempos 5.3% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
@@ -80,10 +80,10 @@ Score 84 · 4 effects · 1 echo out · 0 cuts · 1 cannot blend
 20. Jive Bunny & The Mastermixers - Swing The Mood (1990)  93 BPM  1A
 
 Song measurements (analysis 7); one digit 0-9 per bar
-1. v7 voice=guess bpm=116.02 key=3A len=317.26 grid=0.565 phrase=4 cue=2.63 drop=41.94 hasDrop=1 outro=306.72 energy=0.52
+1. v7 voice=heard bpm=116.02 key=3A len=317.26 grid=0.565 phrase=4 cue=2.63 drop=41.94 hasDrop=1 outro=306.72 energy=0.52
    E 111111111212221225555555688888889888888887778777988777888888988898878777988888889888988898889888999998898889777877787778777877787778322344468889888988720
    B 011111111111111116666666799999999999999997878787878888888888888887878787888888888888888888878787888788888888888888888888888878888888200054457878887888710
-   V 299899999997799768888997658758556999998994566356575556454568746866556465756868545457756865956867435464876686926695885333543554454446444634479796967897821
+   V 700000000000000000000000000000000000000005979999995727995759957799997799997759999779977799797999979977994999025907557795577799799999225950799799777975092
 2. v7 voice=heard bpm=114.62 key=6B len=246.57 grid=0.052 phrase=1 cue=0.05 drop=2.15 hasDrop=0 outro=236.66 energy=0.59
    E 3334577778789887998888888998889899899998899989989995458888888888788998965775788889998888889888986353545358899898862200
    B 0244478888889888888888888999989999999999889888888885456788888888888888943663378899999999899899882122222227888888850000
