@@ -395,7 +395,7 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
   // where this song came in: the set length is counted from there, not from the top of the file
   const startF = Math.max(firstPhrase(from), entrySec ?? 0);
   const startT = firstPhrase(to);
-  const after = (bars: number, end: number) => phraseBoundaries(from).filter((e) => e >= startF + bars * barF - 0.05 && e <= end);
+  const after = (bars: number, end: number) => phraseBoundaries(from).filter((e) => e >= startF + (bars - 1) * barF && e <= end);
   let exits = after(16, Math.min(from.duration - barF, from.duration * 0.82));
   // entered late in the song: leave on whatever phrase is still left
   if (!exits.length) exits = after(8, from.duration - barF);
@@ -433,13 +433,15 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
           (from.voiceMapped && to.voiceMapped ? -8 : -0.6) * overlap +
           5 * (drums / bars) + // the new song has to be heard coming
           3 * (beatOut / bars) +
+          (beatOut === 0 ? -6 : 0) + // no drums left to mix over: that ends in an echo out instead of a blend
           // leaving from something far thinner than what arrives sounds like a slam
           -16 * Math.max(0, barAverage(to, to.barEnergy, inSec + bars * barT, inSec + (bars + 4) * barT) - barAverage(from, from.barEnergy, outSec - 2 * barF, outSec + 4 * barF) - 0.2) +
           // coming out of a quiet stretch would make the arrival slam
           (barAverage(from, from.barEnergy, outSec - 4 * barF, outSec + 2 * barF) < 0.45 ? -5 : 0) +
           (at(to, to.barVocal, inSec) > SUNG ? -2 : 0) +
-          (last > SUNG && next <= SUNG ? 2 : 0) + // the old line has just finished
-          (last > SUNG && next > SUNG ? -1 : 0) +
+          // the old voice must have finished when the song is taken away, or it is heard cut off
+          (from.voiceMapped ? -8 : -1) * last +
+          (last > SUNG && next > SUNG ? -3 : 0) + // the line runs straight on over the change
           // it must land on a beat as big as the one being left, or the floor drops
           (at(to, to.barBass, inSec + bars * barT) < 0.25 ? -6 : 0) +
           14 * Math.min(0, barAverage(to, to.barEnergy, inSec + bars * barT, inSec + (bars + 4) * barT) - barAverage(from, from.barEnergy, exit - 4 * barF, exit) + 0.1) +
@@ -451,6 +453,34 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
     }
   }
   return best;
+}
+
+/**
+ * Where to echo out. Nothing overlaps, so only the old song matters: leave on a phrase
+ * at which its singer has finished, and while it is still going strong.
+ */
+export function chooseEchoExit(from: Track, lengthMode: LengthMode, entrySec?: number): number | null {
+  const bar = barSecOf(from);
+  const start = Math.max(firstPhrase(from), entrySec ?? 0);
+  const after = (bars: number, end: number) => phraseBoundaries(from).filter((e) => e >= start + (bars - 1) * bar && e <= end);
+  let exits = after(16, Math.min(from.duration - bar, from.duration * 0.82));
+  if (!exits.length) exits = after(8, from.duration - bar);
+  const target =
+    lengthMode === 'quick' ? start + 16 * bar
+    : lengthMode === 'long' ? start + 240
+    : lengthMode === 'full' ? from.duration
+    : Math.min(from.duration * 0.6, start + 40 * bar);
+  const score = (exit: number) => {
+    const last = barAverage(from, from.barVocal, exit - bar, exit);
+    const next = barAverage(from, from.barVocal, exit, exit + bar);
+    return (
+      -8 * last +
+      (last > SUNG && next > SUNG ? -3 : 0) +
+      (barAverage(from, from.barEnergy, exit - 4 * bar, exit) < 0.45 ? -5 : 0) -
+      (Math.abs(exit - target) / (8 * bar)) * 0.8
+    );
+  };
+  return exits.length ? exits.reduce((a, b) => (score(b) > score(a) ? b : a)) : null;
 }
 
 function autoBlendBars(
@@ -789,8 +819,8 @@ export function planTransition(
 
     // An echo out happens at the change itself: leave on a phrase, arrive on a phrase with a beat
     if (technique === 'echo_out' && entry === 'auto' && !cueIn.applied && !mixOut.applied) {
-      const swap = chooseHandover(fromTrack, toTrack, 8, playlist.lengthMode, entrySec);
-      if (swap) mixOutSec = swap.outSec + swap.bars * barSecOf(fromTrack);
+      const exit = chooseEchoExit(fromTrack, playlist.lengthMode, entrySec);
+      if (exit !== null) mixOutSec = exit;
       const groove = phraseBoundaries(toTrack).find(
         (t) => t >= toTrack.cueInSec - barSecOf(toTrack) / 2 && barAverage(toTrack, toTrack.barBass, t, t + 2 * barSecOf(toTrack)) >= 0.35
       );
