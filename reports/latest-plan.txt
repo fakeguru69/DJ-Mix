@@ -162,9 +162,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-28T12:06:26.246Z C+C Music Factory - Gonna Make You Sweat (1991) -> Technotronic - Move This (1992): Echo Handoff, out 186.4 in 8.4, 2 bars, rate 1, start 8 end 10
-   all  -13 -15 -13 -14 -14 -14 -14 -15 -14 -12 -15 -13 -13 - - - - -
-   bass -13 -15 -13 -14 -14 -15 -14 -16 -14 -11 -16 -13 -13 - - - - -
 2026-12-28T12:06:37.939Z Technotronic - Move This (1992) -> Haddaway - What Is Love (1993): Echo Handoff, out 119.8 in 9.2, 2 bars, rate 1, start 8 end 10
    all  -14 -13 -14 -14 -14 -13 -13 -14 -14 -14 -17 -15 -16 - - - - -
    bass -14 -13 -15 -15 -16 -14 -14 -15 -15 -16 -18 -18 -18 - - - - -
@@ -282,3 +279,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:25:57.345Z Tag Team - Whoomp! There It Is (1993) -> MC Hammer - U Can't Touch This (1990): Bass Swap Blend, out 128.5 in 1.8, 8 bars, rate 0.971, start 8 end 24
    all  -15 -15 -16 -16 -15 -15 -16 -17 -15 -16 -16 -16 -15 -17 -16 -15 -15 -17 -17 -15 -16 -17 -16 -16 -16 -15 - - - - - -
    bass -16 -15 -17 -18 -16 -16 -19 -19 -15 -17 -19 -17 -15 -18 -18 -15 -15 -19 -18 -15 -16 -18 -17 -16 -17 -16 - - - - - -
+2026-12-29T13:26:12.949Z MC Hammer - U Can't Touch This (1990) -> The Immortals - Mortal Kombat (1995): Filter Blend, out 124.2 in 18.4, 4 bars, rate 0.996, start 8 end 16
+   all  -16 -16 -15 -16 -14 -19 -13 -17 -17 -16 -16 -16 -15 -16 -15 -15 -14 -15 -14 - - - - - -
+   bass -17 -17 -16 -17 -14 -20 -14 -20 -18 -20 -19 -18 -19 -21 -20 -16 -16 -16 -16 - - - - - -
