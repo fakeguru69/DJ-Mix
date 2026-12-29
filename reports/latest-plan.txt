@@ -162,9 +162,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-28T12:09:14.699Z Robin S. - Show Me Love (1993) -> Ce Ce Peniston - Finally (1992): Echo Handoff, out 175.8 in 29.4, 2 bars, rate 1, start 8 end 10
-   all  -13 -14 -13 -13 -14 -15 -14 -14 -15 -16 -17 -17 -17 - - - - -
-   bass -17 -16 -15 -14 -16 -16 -16 -15 -15 -16 -16 -17 -17 - - - - -
 2026-12-28T12:09:41.969Z Ce Ce Peniston - Finally (1992) -> Londonbeat - I've Been Thinking About You (1991): Echo Handoff, out 300.8 in 9.5, 2 bars, rate 1, start 8 end 10
    all  -15 -15 -14 -15 -14 -17 -14 -14 -13 -13 -15 -14 -14 -14 -14 -14 -14 -14 -12
    bass -14 -15 -14 -14 -14 -17 -13 -14 -15 -14 -16 -15 -15 -15 -15 -15 -15 -16 -12
@@ -282,3 +279,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:30:01.083Z Four Seasons - Oh What A Night! (1994) -> Soul II Soul - Back To Life (1990): Bass Swap Blend, out 101.7 in 49.2, 8 bars, rate 1.042, start 8 end 27
    all  -15 -17 -16 -15 -15 -16 -16 -14 -14 -15 -15 -15 -14 -15 -15 -15 -16 -15 -15 -16 -15 -14 -14 -15 -15 -14 -15 -17 -15 - - - - - - -
    bass -18 -17 -18 -18 -17 -19 -18 -16 -16 -16 -16 -17 -17 -19 -16 -15 -18 -15 -16 -19 -18 -18 -17 -18 -18 -16 -16 -19 -15 - - - - - - -
+2026-12-29T13:30:27.017Z Soul II Soul - Back To Life (1990) -> Four Seasons - Oh What A Night! (1994): Bass Swap Blend, out 144.5 in 10.5, 8 bars, rate 0.954, start 8 end 28
+   all  -14 -15 -16 -16 -17 -15 -16 -16 -15 -16 -15 -16 -15 -15 -14 -15 -16 -14 -14 -15 -15 -15 -14 -16 -15 -16 -16 -15 -18 -20 -19 - - - - - -
+   bass -16 -17 -17 -17 -18 -16 -16 -17 -14 -17 -16 -17 -17 -15 -15 -15 -18 -16 -16 -18 -16 -18 -15 -17 -15 -17 -19 -15 -21 -20 -28 - - - - - -
