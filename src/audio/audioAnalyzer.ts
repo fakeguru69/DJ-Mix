@@ -9,7 +9,7 @@
  * 5. Key: whole-track chroma matched against Krumhansl key profiles.
  */
 
-export const ANALYSIS_VERSION = 10;
+export const ANALYSIS_VERSION = 11;
 
 const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A']; // C, C#, D...
 const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
@@ -24,6 +24,8 @@ export interface AnalyzedAudio {
   cueInSec: number;
   dropSec: number;
   breakdownSec: number;
+  /** Whether the song has a real drop */
+  hasDrop: boolean;
   outroStartSec: number;
   waveformPeaks: number[];
   analysisVersion: number;
@@ -314,8 +316,8 @@ function findBeatGrid(frames: Frames): { bpm: number; phaseSec: number; confiden
   }
   // Half / double-time correction (established method)
   // Compare the winning tempo against half and double.
-  // Prefer the candidate whose raw comb score is strongest
-  // and that falls in the common dance range (90–150) when scores are close.
+  // Only a tempo outside the common dance range (90–150) is halved or doubled into it.
+  // Half speed always lines up with half the hits, so its score alone proves nothing.
   const halfBpm = bestBpm / 2;
   const dbl = bestBpm * 2;
   const scoreAt = (bpm: number) => {
@@ -329,8 +331,6 @@ function findBeatGrid(frames: Frames): { bpm: number; phaseSec: number; confiden
   let chosen = bestBpm;
   if (sHalf > sMain * 0.92 && inRange(halfBpm) && !inRange(bestBpm)) chosen = halfBpm;
   else if (sDbl > sMain * 0.92 && inRange(dbl) && !inRange(bestBpm)) chosen = dbl;
-  else if (sHalf > sMain * 1.05) chosen = halfBpm;
-  else if (sDbl > sMain * 1.05) chosen = dbl;
   if (chosen !== bestBpm) {
     const r = combScore(clean, (60 / chosen) * fps);
     bestBpm = chosen;

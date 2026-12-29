@@ -1,3 +1,4 @@
+import { decodeSong } from '../analyze';
 import { loadAudioBlob } from '../audioStorage';
 
 let worker: Worker | null = null;
@@ -8,14 +9,30 @@ export async function listenForVoice(trackId: string, onProgress?: (pct: number)
     const stored = await loadAudioBlob(trackId);
     if (!stored) return null;
     // the model was trained on 44.1 kHz; decoding in such a context resamples to it
-    const audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(stored);
+    const audio = await decodeSong(new OfflineAudioContext(2, 1, 44100), stored);
     const left = audio.getChannelData(0).slice();
     const right = audio.getChannelData(Math.min(1, audio.numberOfChannels - 1)).slice();
     worker ??= new Worker(new URL('./voiceWorker.ts', import.meta.url), { type: 'module' });
     const running = worker;
-    return await new Promise<string | null>((resolve) => {
+    return await new Promise<string | null>((done) => {
+      let quiet: ReturnType<typeof setTimeout>;
+      const resolve = (map: string | null) => {
+        clearTimeout(quiet);
+        done(map);
+      };
+      // five minutes without a word means it is stuck: give up on this song
+      const stillThere = () => {
+        clearTimeout(quiet);
+        quiet = setTimeout(() => {
+          running.terminate();
+          worker = null;
+          resolve(null);
+        }, 300_000);
+      };
+      stillThere();
       running.onmessage = (e: MessageEvent<{ map?: string; error?: string; progress?: number }>) => {
         if (typeof e.data.progress === 'number') {
+          stillThere();
           onProgress?.(e.data.progress);
           return;
         }
