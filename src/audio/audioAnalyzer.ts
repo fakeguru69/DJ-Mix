@@ -561,8 +561,11 @@ export function analyzeAudioBuffer(buffer: AudioBuffer): AnalyzedAudio {
   }
   if (!outroBar) outroBar = [...bounds].reverse().find((i) => i <= n - 12) ?? Math.floor(n * 0.8);
 
-  const loud = percentile(rawE, 0.75);
-  const gainTrim = Number(Math.max(0.5, Math.min(2.4, 0.2 / (loud || 0.2))).toFixed(2));
+  // Target a consistent perceived loudness across tracks.
+  // Use a higher percentile so peaks do not dominate, and clamp more tightly.
+  const loud = percentile(rawE, 0.82);
+  const target = 0.18;
+  const gainTrim = Number(Math.max(0.45, Math.min(2.2, target / (loud || target))).toFixed(2));
   const bassShare = barBass.reduce((s, v) => s + v, 0) / (n || 1);
   const energyScore = Number(
     Math.max(0.1, Math.min(0.99, loud * 1.8 + bassShare * 0.2 + (bpm - 70) / 400)).toFixed(2)

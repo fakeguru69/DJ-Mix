@@ -1939,15 +1939,16 @@ export class DjAudioEngine {
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, hand);
       inDeck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
       inDeck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, now);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, flip);
+      // Stronger one-kick: outgoing bass is cut cleanly before the 1,
+      // incoming bass arrives exactly on the downbeat with almost no overlap.
+      const bassCut = hand - beatSec * 0.35;
+      inDeck.nodes.bass.gain.setValueAtTime(0.005, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.005, bassCut);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, hand);
-      outDeck.nodes.body.frequency.setValueAtTime(BASS_HZ, now);
-      outDeck.nodes.vocal.gain.setValueAtTime(1, now);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
-      outDeck.nodes.bass.gain.setValueAtTime(1, flip);
-      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, hand);
-      cutKick(outDeck, flip, hand);
+      outDeck.nodes.bass.gain.setValueAtTime(1, bassCut - beatSec * 0.15);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.005, bassCut);
+      cutKick(outDeck, bassCut - beatSec * 0.2, hand);
       outDeck.nodes.mid.gain.setValueAtTime(0, flip);
       outDeck.nodes.mid.gain.linearRampToValueAtTime(-14, hand);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, hand - 0.02);
@@ -1969,12 +1970,14 @@ export class DjAudioEngine {
       inDeck.nodes.mid.gain.linearRampToValueAtTime(0, swap + beatSec);
       outDeck.nodes.mid.gain.setValueAtTime(0, swap - beatSec);
       outDeck.nodes.mid.gain.linearRampToValueAtTime(-16, swap + beatSec);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
-      inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
+      // Stronger one-kick on harmonic fade as well
+      const bassCut = swap - beatSec * 0.25;
+      inDeck.nodes.bass.gain.setValueAtTime(0.005, now);
+      inDeck.nodes.bass.gain.setValueAtTime(0.005, bassCut);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
-      outDeck.nodes.bass.gain.setValueAtTime(1, swap - beatSec);
-      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
-      cutKick(outDeck, swap - beatSec, swap);
+      outDeck.nodes.bass.gain.setValueAtTime(1, now);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.005, bassCut);
+      cutKick(outDeck, bassCut - beatSec * 0.15, swap);
       kickBack(inDeck, swap);
     } else {
       // harmonic_fade / loop_bridge
