@@ -276,27 +276,7 @@ export class DjAudioEngine {
 
     this.deckA = this.createDeckState('A');
     this.deckB = this.createDeckState('B');
-    void this.initKeyLock();
     return ctx;
-  }
-
-  /** Load SoundTouch AudioWorklet and attach a key-lock node to each deck. */
-  private async initKeyLock(): Promise<void> {
-    if (!this.ctx || !this.deckA || !this.deckB) return;
-    try {
-      // The package ships the worklet; Vite will resolve the URL at build time.
-      const workletUrl = new URL(
-        '@soundtouchjs/audio-worklet/dist/soundtouch-processor.js',
-        import.meta.url
-      ).href;
-      await this.ctx.audioWorklet.addModule(workletUrl);
-      for (const deck of [this.deckA, this.deckB]) {
-        const node = new SoundTouchNode({ context: this.ctx });
-        deck.nodes.keyLock = node;
-      }
-    } catch (err) {
-      console.warn('Key lock (SoundTouch) unavailable', err);
-    }
   }
 
   private createDeckState(id: 'A' | 'B'): ActiveDeckState {
@@ -715,21 +695,8 @@ export class DjAudioEngine {
       src.loopEnd = loopEnd;
     }
     // One playhead. The filters, not a second copy of the file, split the bass.
-    // When key lock is ready, route through SoundTouch so tempo changes keep pitch.
-    const kl = deck.nodes.keyLock;
-    if (kl) {
-      src.connect(kl);
-      kl.connect(deck.nodes.low);
-      kl.connect(deck.nodes.crossover);
-      // Match source rate and hold pitch at 1.0 (key lock)
-      try {
-        kl.playbackRate.setValueAtTime(rate, startAt);
-        kl.pitch.setValueAtTime(1, startAt);
-      } catch { /* node not yet ready */ }
-    } else {
-      src.connect(deck.nodes.low);
-      src.connect(deck.nodes.crossover);
-    }
+    src.connect(deck.nodes.low);
+    src.connect(deck.nodes.crossover);
     src.start(startAt, safeOffset);
 
     deck.source = src;
