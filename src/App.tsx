@@ -161,6 +161,7 @@ export default function App() {
 
   // Then listen to each song for singing, also one at a time. It runs off the main thread, so music can play.
   const [listenTick, setListenTick] = useState(0);
+  const [voiceProgress, setVoiceProgress] = useState(0);
   const listenBusyRef = useRef(false);
   const listenFailedRef = useRef(new Set<string>());
   const toHear = tracks.filter((t) => t.source === 'local' && t.voiceVersion !== VOICE_VERSION && !listenFailedRef.current.has(t.id));
@@ -290,7 +291,8 @@ export default function App() {
     const track = toHear[0];
     if (!track || !allAnalysed || listenBusyRef.current || snapshot.isTransitioning) return;
     listenBusyRef.current = true;
-    listenForVoice(track.id).then((voiceMap) => {
+    setVoiceProgress(0);
+    listenForVoice(track.id, setVoiceProgress).then((voiceMap) => {
       listenBusyRef.current = false;
       if (voiceMap === null) listenFailedRef.current.add(track.id);
       else {
@@ -544,9 +546,18 @@ export default function App() {
           </p>
         )}
         {allAnalysed && toHear.length > 0 && (
-          <p className="mb-2 rounded-xl bg-[#171b24] px-3 py-1.5 text-xs text-slate-200">
-            Listening for singing: {songCount - toHear.length} of {songCount} done
-          </p>
+          <div className="mb-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-slate-200">
+            <div className="mb-1 flex justify-between">
+              <span>Listening for singing</span>
+              <span>{songCount - toHear.length} of {songCount} · {voiceProgress}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full bg-[#38bdf8] transition-all"
+                style={{ width: `${Math.max(2, ((songCount - toHear.length) / songCount) * 100 + voiceProgress / songCount)}%` }}
+              />
+            </div>
+          </div>
         )}
         {uploadError && tab !== 'playlists' && <p className="mb-2 text-xs text-red-300">{uploadError}</p>}
 

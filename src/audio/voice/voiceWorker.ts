@@ -71,6 +71,10 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
   const sung = new Float64Array(steps);
   const all = new Float64Array(steps);
   for (let first = 0; first < frames; first += FRAMES) {
+    // report rough progress so the UI is not stuck at 0
+    if (first % (FRAMES * 4) === 0) {
+      self.postMessage({ progress: Math.round((first / frames) * 100) });
+    }
     const mag = new Float32Array(2 * FRAMES * BINS);
     const count = Math.min(FRAMES, frames - first);
     [left, right].forEach((x, c) => {
