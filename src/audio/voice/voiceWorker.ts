@@ -71,9 +71,9 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
   const sung = new Float64Array(steps);
   const all = new Float64Array(steps);
   for (let first = 0; first < frames; first += FRAMES) {
-    // report rough progress so the UI is not stuck at 0
-    if (first % (FRAMES * 4) === 0) {
-      self.postMessage({ progress: Math.round((first / frames) * 100) });
+    // report progress through this song (windows done / total windows)
+    if (first % FRAMES === 0 || first + FRAMES >= frames) {
+      self.postMessage({ progress: Math.min(99, Math.round((first / frames) * 100)) });
     }
     const mag = new Float32Array(2 * FRAMES * BINS);
     const count = Math.min(FRAMES, frames - first);
@@ -98,6 +98,7 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
   }
   // near silence has no voice, whatever its share
   const loud = [...all].sort((a, b) => a - b)[Math.floor(steps * 0.95)] || 1;
+  self.postMessage({ progress: 100 });
   return Array.from({ length: steps }, (_, i) => (all[i] > loud * 0.005 && Math.sqrt(sung[i] / all[i]) > SHARE ? '1' : '0')).join('');
 }
 

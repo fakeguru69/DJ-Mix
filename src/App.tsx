@@ -549,12 +549,12 @@ export default function App() {
           <div className="mb-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-slate-200">
             <div className="mb-1 flex justify-between">
               <span>Listening for singing</span>
-              <span>{songCount - toHear.length} of {songCount} · {voiceProgress}%</span>
+              <span>{toHear[0]?.name ?? 'Song'} · {voiceProgress}%</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full bg-[#38bdf8] transition-all"
-                style={{ width: `${Math.max(2, ((songCount - toHear.length) / songCount) * 100 + voiceProgress / songCount)}%` }}
+                style={{ width: `${Math.max(2, voiceProgress)}%` }}
               />
             </div>
           </div>
