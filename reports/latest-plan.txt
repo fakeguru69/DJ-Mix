@@ -54,13 +54,13 @@ Score 84 · 4 effects · 1 echo out · 0 cuts · 1 cannot blend
    +2 energy boost. Tempos 0.0% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 120 to 120 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
 14. Ce Ce Peniston - Finally (1992)  120 BPM  10A
-   Bass Swap Blend  out 2:13 in 0:17  4 bars  Δ5.6%  +7 gear shift after speed change  73  care
+   Bass Swap Blend  out 2:13 in 1:08  4 bars  Δ5.6%  +7 gear shift after speed change  73  care
    +7 gear shift after speed change. Tempos 5.6% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 120 to 114 BPM: beats can be matched | Key: +7 gear shift after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
 15. Londonbeat - I've Been Thinking About You (1991)  114 BPM  10A
-   Filter Blend  out 1:42 in 0:20  4 bars  Δ4.1%  Same key  100  care
+   Filter Blend  out 2:24 in 0:11  8 bars  Δ4.1%  Same key  100  works
    Same key. The next song comes in, then the old one is filtered away from the 1.
-   Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 16. Snap - The Power (1990)  109 BPM  10A
    Bass Swap Blend  out 1:48 in 0:23  4 bars  Δ0.7%  -5 reset shift  79  care
    -5 reset shift. Tempos 0.7% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
@@ -136,10 +136,10 @@ Song measurements (analysis 7); one digit 0-9 per bar
    E 0001111111111166666666666666668777778877788878888888777878788889888989898989898989898999898988898889888989898989898989898989998989887878786666666578787878787878788988898889898998899999897666666655557878
    B 0000000000000087777777777786779899989999799989999988888878788989898989898989897989798989898989898989898989898989898989898989898989888989895555555589898989898989898989898989898989898989895545454545558989
    V 4499999999999999999999999999999899978565537676556654565465958677895887765777897868669868878597869867999856678878786787688679956667777633324332324324344344344311115349665657877699578998778989797999998999
-15. v7 voice=guess bpm=113.58 key=10A len=319.27 grid=1.057 phrase=4 cue=1.06 drop=94.03 hasDrop=0 outro=296.88 energy=0.66
+15. v7 voice=heard bpm=113.58 key=10A len=319.27 grid=1.057 phrase=4 cue=1.06 drop=94.03 hasDrop=0 outro=296.88 energy=0.66
    E 8787978886878787987788788788888887888788979799888989879898888888999988898889998899788788988989889887333465546667876777787776878787878888888886532110000
    B 9898889887888788888888799798879898988888878888888878979787978797878789999999888888789797879797988797111112214343444477777775979897989798879886632110000
-   V 8798979862526334769576947797767797975566347477967695779666767776958477888987659686857786779577767797647676659786759796859698968898989798979997999692000
+   V 0000922292759292992097297555777700079595959279579759725797797275997920022005792799779457975979479774727997749979997909290200000000000000000000000000000
 16. v7 voice=guess bpm=108.9 key=10A len=230.66 grid=0.954 phrase=5 cue=0.95 drop=11.97 hasDrop=1 outro=188.28 energy=0.48
    E 22235859686878786669995998576763597888788978887867676879787873597888788988887867676888787894597888797400
    B 00022969796869796978697879696972287968796879687968697869687912287968796879687979697878687972287968796000
