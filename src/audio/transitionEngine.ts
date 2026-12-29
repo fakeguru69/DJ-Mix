@@ -194,14 +194,41 @@ function realDrop(track: Track): boolean {
   const bar = barSecOf(track);
   const phrase = 8 * bar;
   // The first section of a radio edit is the intro, even when it is loud. Hammer at 0:02 is not a drop.
-  if (track.dropSec < track.duration * 0.15) return false;
-  if (track.dropSec > track.duration * 0.5) return false;
+  if (track.dropSec < track.duration * 0.18) return false;
+  if (track.dropSec > track.duration * 0.48) return false;
   if (track.duration - track.dropSec < phrase * 4) return false;
   const before = barAverage(track, track.barEnergy, track.dropSec - phrase, track.dropSec);
   const after = barAverage(track, track.barEnergy, track.dropSec, track.dropSec + phrase);
   const bassBefore = barAverage(track, track.barBass, track.dropSec - 4 * bar, track.dropSec);
   const bassAfter = barAverage(track, track.barBass, track.dropSec, track.dropSec + 4 * bar);
-  return after >= 0.5 && bassAfter >= 0.4 && after - before >= 0.12 && bassAfter - bassBefore >= 0.12;
+  // Stricter: clearer energy and bass jump, and the drop must stay loud
+  return (
+    after >= 0.55 &&
+    bassAfter >= 0.48 &&
+    after - before >= 0.16 &&
+    bassAfter - bassBefore >= 0.15 &&
+    after >= before * 1.25
+  );
+}
+
+/** True when both drops land close enough on the same downbeat for a drop swap or double drop. */
+export function dropsAlign(a: Track, b: Track, maxMs = 150): boolean {
+  if (!realDrop(a) || !realDrop(b)) return false;
+  const barA = barSecOf(a);
+  const barB = barSecOf(b);
+  // How far each drop sits from a downbeat of its own grid
+  const offA = ((a.dropSec - (a.gridOffsetSec ?? 0)) % barA + barA) % barA;
+  const offB = ((b.dropSec - (b.gridOffsetSec ?? 0)) % barB + barB) % barB;
+  const diff = Math.min(Math.abs(offA - offB), barA - Math.abs(offA - offB));
+  return diff * 1000 <= maxMs;
+}
+
+/** Clean entry: strong kick, low vocal — safe to start a blend or loop from. */
+export function cleanEntry(track: Track, atSec: number): boolean {
+  const bar = barSecOf(track);
+  const bass = barAverage(track, track.barBass, atSec, atSec + 4 * bar);
+  const vocal = barAverage(track, track.barVocal, atSec, atSec + 4 * bar);
+  return bass >= 0.42 && vocal < 0.2;
 }
 
 /** Cue out: the phrase boundary that best suits the chosen play length */
@@ -524,15 +551,24 @@ export function planTransition(
     // a short intro is exactly what the intro loop is for
     if (shortIntro) blends.unshift(introLoop);
     else blends.push(introLoop);
-    // Big moves only pay off when the next track has a real drop. No synth riser or fake slip in Auto.
-    const impacts: Pick[] = calm || !realDrop(toTrack)
+    // Big moves only pay off when the next track has a real drop and the drops line up.
+    const aligned = dropsAlign(fromTrack, toTrack);
+    const impacts: Pick[] = calm || !realDrop(toTrack) || !aligned
       ? []
       : [
           pick('loop_tighten', 'Loop tighter while the next song builds into its drop'),
           pick('drop_swap', `${cam.label}: drop swap on the one`),
           pick('loop_build', `${cam.label}: loop build into the drop`),
         ];
-    if (!calm && realDrop(toTrack) && wild === 'showcase' && cam.steps === 0 && bpmInfo.deltaPct <= 3) {
+    if (
+      !calm &&
+      aligned &&
+      realDrop(toTrack) &&
+      wild === 'showcase' &&
+      cam.steps === 0 &&
+      bpmInfo.deltaPct <= 3 &&
+      cleanEntry(toTrack, toTrack.dropSec)
+    ) {
       impacts.splice(1, 0, pick('double_drop', 'Key and tempo match: two drops at once'));
     }
     candidates = [...blends, ...impacts];
