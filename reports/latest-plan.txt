@@ -1,5 +1,5 @@
 Mix plan: DJ Set, 20 songs
-Score 84 · 4 effects · 5 echo outs · 0 cuts · 1 cannot blend
+Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
 
 1. Madonna - Vogue (1990)  116 BPM  3A
    Bass Swap Blend  out 1:06 in 0:27  4 bars  Δ1.2%  Key jump (3A→6B)  80  care
@@ -62,13 +62,13 @@ Score 84 · 4 effects · 5 echo outs · 0 cuts · 1 cannot blend
    Same key. The next song comes in, then the old one is filtered away from the 1.
    Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 16. Snap - The Power (1990)  109 BPM  10A
-   Bass Swap Blend  out 2:06 in 0:23  4 bars  Δ0.7%  -5 reset shift  79  care
-   -5 reset shift. Tempos 0.7% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 109 to 108 BPM: beats can be matched | Key: -5 reset shift: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Echo Handoff  out 3:08 in 0:14  2 bars  Δ0.7%  -5 reset shift  79  works
+   The next song opens with singing and the keys clash: echo out on the 1.
+   Tempo: 109 to 108 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 17. Marcia Griffiths - Electric Boogie (1990)  108 BPM  3A
-   Bass Swap Blend  out 1:43 in 0:28  8 bars  Δ2.6%  Key jump (3A→2B)  79  care
+   Bass Swap Blend  out 2:36 in 0:28  8 bars  Δ2.6%  Key jump (3A→2B)  79  care
    Key jump (3A→2B). Tempos 2.6% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 108 to 105 BPM: beats can be matched | Key: Key jump (3A→2B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 108 to 105 BPM: beats can be matched | Key: Key jump (3A→2B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 18. Four Seasons - Oh What A Night! (1994)  105 BPM  2B
    Bass Swap Blend  out 1:41 in 0:49  8 bars  Δ4.4%  -5 reset shift  75  care
    -5 reset shift. Tempos 4.4% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
@@ -144,10 +144,10 @@ Song measurements (analysis 11); one digit 0-9 per bar
    E 22235859686878786669995998576763597888788978887867676879787873597888788988887867676888787894597888797400
    B 00022969796869796978697879696972287968796879687968697869687912287968796879687979697878687972287968796000
    V 99925509499799999009995799099990295555597957557949999999999792495755797979557950000999999992497955597900
-17. v11 voice=guess bpm=108.14 key=3A len=243.38 grid=1.284 phrase=6 cue=1.28 drop=14.60 hasDrop=0 outro=227.66 energy=0.43
+17. v11 voice=heard bpm=108.14 key=3A len=243.38 grid=1.284 phrase=6 cue=1.28 drop=14.60 hasDrop=0 outro=227.66 energy=0.43
    E 4576668687867888787897987797787877888777778778878888967767676898788887767675768778877888888896348797633110000
    B 4487755878786958686968797958596869796969786878687869687878796968796868939393946968787878686968124667432100000
-   V 2487868895467563743765677655569765468785639354744335766565667597954587424343356392234454454786989686869492400
+   V 0000009295959999999597995299957955999255979999999995920000000499759790050000029999979999999592029999999940000
 18. v11 voice=heard bpm=105.32 key=2B len=261.62 grid=1.395 phrase=4 cue=1.39 drop=10.51 hasDrop=1 outro=247.50 energy=0.56
    E 433365556666544465678776878887879689967886777776778898889787878796999777878787878555743344435687877786768677863100
    B 423376658998633443338677966687799666577986768777877886668899989798978868988677777566942233335667776666566566753100
