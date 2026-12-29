@@ -48,10 +48,10 @@ Score 84 · 4 effects · 2 echo outs · 0 cuts · 1 cannot blend
 12. Corona - Rhythm Of The Night (1995)  128 BPM  5B
    Bass Swap Blend  out 2:35 in 0:00  8 bars  Δ5.9%  Key jump (5B→3A) after speed change  75  care
    Key jump (5B→3A) after speed change. Tempos 5.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 128 to 120 BPM: beats can be matched | Key: Key jump (5B→3A) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 128 to 120 BPM: beats can be matched | Key: Key jump (5B→3A) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 13. Robin S. - Show Me Love (1993)  120 BPM  8A
-   Bass Swap Blend  out 1:28 in 0:53  4 bars  Δ0.0%  +2 energy boost  88  care
-   +2 energy boost. Tempos 0.0% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
+   Bass Swap Blend  out 1:20 in 0:45  8 bars  Δ0.0%  +2 energy boost  88  care
+   +2 energy boost. Tempos 0.0% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 120 to 120 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy holds or lifts
 14. Ce Ce Peniston - Finally (1992)  120 BPM  10A
    Bass Swap Blend  out 2:13 in 1:08  4 bars  Δ5.6%  +7 gear shift after speed change  73  care
@@ -128,10 +128,10 @@ Song measurements (analysis 7); one digit 0-9 per bar
    E 333233332328989898798989987889899859999999996656666648989998898989974889998889999899998986555555465777756789888998884998999989998999899984100
    B 000110001018989898688989897898989839899998995555555527989899899889962889888888889888988884444444156676656768889898882988989889888898889981000
    V 386675667785455566657964578788845646566566554333354325698658657786544756656576475776556654333343399975998968779598893756655565376765666654700
-13. v7 voice=guess bpm=120.28 key=8A len=269.48 grid=0.221 phrase=0 cue=0.22 drop=16.18 hasDrop=0 outro=255.62 energy=0.60
+13. v7 voice=heard bpm=120.28 key=8A len=269.48 grid=0.221 phrase=0 cue=0.22 drop=16.18 hasDrop=0 outro=255.62 energy=0.60
    E 333366885998888897888888889888989889889898888888967888889888898898989888989888888896667888989898877787889888889887766667778787876521000
    B 232377893788989897989798989897989898989888989798967899989897989787879897979798879896777888888885566665578897978666666667888798876531000
-   V 222131689995446454554666467864858758569589677466432674768476955478997766686978865643141567777998756447995756577899423217796786577766100
+   V 000000002999725207720955257709597555057799252979200972097709792799997229799925597920000055929599959599999709599999920000000000000000000
 14. v7 voice=guess bpm=120.26 key=10A len=404.61 grid=1.439 phrase=6 cue=29.38 drop=61.31 hasDrop=1 outro=380.62 energy=0.56
    E 0001111111111166666666666666668777778877788878888888777878788889888989898989898989898999898988898889888989898989898989898989998989887878786666666578787878787878788988898889898998899999897666666655557878
    B 0000000000000087777777777786779899989999799989999988888878788989898989898989897989798989898989898989898989898989898989898989898989888989895555555589898989898989898989898989898989898989895545454545558989
