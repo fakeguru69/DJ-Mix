@@ -1,22 +1,22 @@
 Mix plan: DJ Set, 20 songs
-Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
+Score 85 · 3 effects · 6 echo outs · 0 cuts · 1 cannot blend
 
-1. Madonna - Vogue (1990)  116 BPM  3A
-   Bass Swap Blend  out 1:06 in 0:27  4 bars  Δ1.2%  Key jump (3A→6B)  80  care
-   Key jump (3A→6B). Tempos 1.2% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 116 to 115 BPM: beats can be matched | Key: Key jump (3A→6B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
-2. C+C Music Factory - Gonna Make You Sweat (1991)  115 BPM  6B
-   Echo Handoff  out 1:59 in 0:08  2 bars  Δ5.3%  Key jump (6B→12B) after speed change  76  works
+1. Snap - The Power (1990)  109 BPM  10A
+   Echo Handoff  out 1:40 in 0:09  2 bars  Δ4.3%  Same key  100  works
    The next song opens with singing and the keys clash: echo out on the 1.
-   Tempo: 115 to 121 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
-3. Technotronic - Move This (1992)  121 BPM  7B
-   Filter Blend  out 2:39 in 0:16  4 bars  Δ2.6%  Same key  100  works
-   Same key. The next song comes in, then the old one is filtered away from the 1.
-   Tempo: 121 to 124 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
-4. Haddaway - What Is Love (1993)  124 BPM  7B
-   Bass Swap Blend  out 1:26 in 0:17  8 bars  Δ0.9%  -5 reset shift  79  care
-   -5 reset shift. Tempos 0.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 124 to 125 BPM: beats can be matched | Key: -5 reset shift: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 109 to 114 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
+2. Londonbeat - I've Been Thinking About You (1991)  114 BPM  10A
+   Bass Swap Blend  out 1:17 in 0:45  8 bars  Δ5.9%  -5 reset shift after speed change  73  care
+   -5 reset shift after speed change. Tempos 5.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
+   Tempo: 114 to 120 BPM: beats can be matched | Key: -5 reset shift after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+3. Ce Ce Peniston - Finally (1992)  120 BPM  10A
+   Echo Handoff  out 1:33 in 0:16  2 bars  Δ0.0%  Key jump (10A→8A)  82  works
+   The next song opens with singing and the keys clash: echo out on the 1.
+   Tempo: 120 to 120 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
+4. Robin S. - Show Me Love (1993)  120 BPM  8A
+   Bass Swap Blend  out 2:39 in 0:17  8 bars  Δ3.9%  Key jump (8A→12B)  77  care
+   Key jump (8A→12B). Tempos 3.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
+   Tempo: 120 to 125 BPM: beats can be matched | Key: Key jump (8A→12B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 5. 2 Unlimited - Get Ready For This (1992)  125 BPM  12B
    Bass Swap Blend  out 2:05 in 0:38  8 bars  Δ0.8%  Key jump (12B→9B)  81  care
    Key jump (12B→9B). Tempos 0.8% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
@@ -46,25 +46,25 @@ Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
    Key jump (6B→12B) after speed change. Tempos 6.0% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 136 to 128 BPM: beats can be matched | Key: Key jump (6B→12B) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 12. Corona - Rhythm Of The Night (1995)  128 BPM  5B
-   Echo Handoff  out 1:35 in 0:16  2 bars  Δ5.9%  Key jump (5B→3A) after speed change  75  works
-   The next song opens with singing and the keys clash: echo out on the 1.
-   Tempo: 128 to 120 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
-13. Robin S. - Show Me Love (1993)  120 BPM  8A
-   Bass Swap Blend  out 2:39 in 0:29  8 bars  Δ0.0%  +2 energy boost  88  care
-   +2 energy boost. Tempos 0.0% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 120 to 120 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy falls noticeably
-14. Ce Ce Peniston - Finally (1992)  120 BPM  10A
-   Echo Handoff  out 1:33 in 0:09  2 bars  Δ5.6%  +7 gear shift after speed change  73  works
-   The next song opens with singing and the keys clash: echo out on the 1.
-   Tempo: 120 to 114 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
-15. Londonbeat - I've Been Thinking About You (1991)  114 BPM  10A
-   Filter Blend  out 0:34 in 0:38  4 bars  Δ4.1%  Same key  100  works
+   Bass Swap Blend  out 1:20 in 1:26  8 bars  Δ3.1%  +2 energy boost  84  works
+   +2 energy boost. Tempos 3.1% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
+   Tempo: 128 to 124 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+13. Haddaway - What Is Love (1993)  124 BPM  7B
+   Filter Blend  out 2:44 in 0:08  8 bars  Δ2.6%  Same key  100  works
    Same key. The next song comes in, then the old one is filtered away from the 1.
-   Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
-16. Snap - The Power (1990)  109 BPM  10A
-   Echo Handoff  out 2:15 in 0:14  2 bars  Δ0.7%  -5 reset shift  79  works
+   Tempo: 124 to 121 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+14. Technotronic - Move This (1992)  121 BPM  7B
+   Bass Swap Blend  out 2:31 in 0:41  8 bars  Δ3.9%  Key jump (7B→3A)  77  care
+   Key jump (7B→3A). Tempos 3.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
+   Tempo: 121 to 116 BPM: beats can be matched | Key: Key jump (7B→3A): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+15. Madonna - Vogue (1990)  116 BPM  3A
+   Echo Handoff  out 1:48 in 0:18  2 bars  Δ1.2%  Key not certain  86  works
    The next song opens with singing and the keys clash: echo out on the 1.
-   Tempo: 109 to 108 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 116 to 115 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
+16. C+C Music Factory - Gonna Make You Sweat (1991)  115 BPM  6B?
+   Echo Handoff  out 1:59 in 0:14  2 bars  Δ5.7%  Key not certain  81  works
+   The next song opens with singing and the keys clash: echo out on the 1.
+   Tempo: 115 to 108 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 17. Marcia Griffiths - Electric Boogie (1990)  108 BPM  3A
    Bass Swap Blend  out 2:36 in 0:28  8 bars  Δ2.6%  Key jump (3A→2B)  79  care
    Key jump (3A→2B). Tempos 2.6% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
@@ -80,22 +80,22 @@ Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
 20. Jive Bunny & The Mastermixers - Swing The Mood (1990)  93 BPM  1A
 
 Song measurements (analysis 11); one digit 0-9 per bar
-1. v11 voice=heard bpm=116.02 key=3A key2=- len=317.26 grid=0.569 phrase=4 cue=2.64 drop=41.94 hasDrop=0 outro=306.72 energy=0.53
-   E 111111111212221225555555688888889888888887778777988877888888988898878777988888889888988898889888999998898889777877787778777877787778322344468889888988720
-   B 010001000111111116666666799999999999999997878787878888888888888887878787888888888888888888878787787788888888888888888888888878888888200054457878887888610
-   V 700000000000000000000000000000000000000005979999995727995759957799997799997759999779977799797999979977994999025707557795577799799999225950799799777975092
-2. v11 voice=heard bpm=114.62 key=6B key2=- len=246.57 grid=0.052 phrase=1 cue=0.05 drop=2.15 hasDrop=0 outro=236.66 energy=0.60
-   E 3334577778789887998888888998889899899998899989989995458888888888788998965775788889998888889888986353545358899898862200
-   B 0244478888889888888888888999989999999999889888888885456788888888888888943663378899999999899899882122222227888888850000
-   V 7700750027075200775577245799979799779997775959977570007525794597559999999979720005799979999757957275757477579275779920
-3. v11 voice=heard bpm=120.7 key=7B key2=- len=297.22 grid=0.497 phrase=4 cue=0.50 drop=167.52 hasDrop=0 outro=278.87 energy=0.65
-   E 57499788878888989988887788998888888888988888888989888988989868688898787888893457677988889999898989888889888888887867988888898878989967768888787654100
-   B 69599777767768999977777768977887787888977787877788867878877866657786666666674568688987677889898978876787776677775735978877788767879878857687787554100
-   V 00000027707070729997969797779777799797979779799909099999999707079799977777972000000055757775757277777759777979999999999797990707799900029779777777700
-4. v11 voice=heard bpm=123.86 key=7B key2=- len=268.96 grid=1.491 phrase=4 cue=1.49 drop=9.24 hasDrop=1 outro=257.26 energy=0.61
-   E 544387768778988997789888978798889888899889988788878887888886988898888998899998889888433265568787988898879888988899989999988898899889988720
-   B 011186678667988998899888977797889788977897789788978897789783978897889778977897889788011185679898978897769788978897789778978897889788977710
-   V 997357720003500220065779599697777770599559960000000067795977977777703995599962575255977200000202595769597775977579956999777597597579675770
+1. v11 voice=heard bpm=108.9 key=10A key2=- len=230.66 grid=0.954 phrase=5 cue=0.95 drop=11.97 hasDrop=1 outro=188.28 energy=0.48
+   E 22235859686878786669995998576763597888788978887867676879787873597888788988887867676888787894597888797400
+   B 00022969796869796978697879696972287968796879687968697869687912287968796879687979697878687972287968796000
+   V 99925509499799999009995799099990295555597957557949999999999792495755797979557950000999999992497955597900
+2. v11 voice=heard bpm=113.58 key=10A key2=- len=319.27 grid=1.057 phrase=4 cue=1.06 drop=94.03 hasDrop=0 outro=296.88 energy=0.67
+   E 8787978886878787987788788788888887888788979799888989879898888888999988898889998899788788988989889887333465546667876777787776878787878888888886532110000
+   B 9898889887888788888888799798879898988888878888888878979787978797878789999999888888789797879797988797111112214343444477777775979897989798879886632110000
+   V 0000922292759292992097297555777700079595959279579759725797797275997920022005792799779457975979479774727997749979997909290200000000000000000000000000000
+3. v11 voice=heard bpm=120.26 key=10A key2=- len=404.61 grid=1.439 phrase=6 cue=29.38 drop=61.31 hasDrop=1 outro=380.62 energy=0.56
+   E 0001111111111166666666666666668777778877788878888888777878788889888989898989898989898999898988898889888989898989898989898989998989887878786666666578787878787878788988898889898998899999897666666655557878
+   B 0000000000000087777777777786779899989999799989999988888878788989898989898989897989798989898989898989898989898989898989898989898989888989895555555589898989898989898989898989898989898989895545454545558989
+   V 0000000000000000000000000000000000000002200000579779977997999997979999999999979997999799979999999799979979999799979997999777997995525552555777575500000000000000007999799799999997999999999999999900220000
+4. v11 voice=heard bpm=120.28 key=8A key2=- len=269.48 grid=0.221 phrase=0 cue=0.22 drop=16.18 hasDrop=0 outro=255.62 energy=0.60
+   E 333366885998888897888888889888989889889898888888967888889888898898989888989888888896667888989898877787889888889887766667778787876521000
+   B 232377893788989897989798989897989898989888989798967899989897989787879897979798879896777888888885566665578897978666666667888798876531000
+   V 000000002999725207720955257709597555057799252979200972097709792799997229799925597920000055929599959599999709599999920000000000000000000
 5. v11 voice=heard bpm=124.92 key=12B key2=- len=224.44 grid=0.480 phrase=1 cue=0.48 drop=17.77 hasDrop=1 outro=217.58 energy=0.67
    E 344444444988888869888888988888888888698888889989899979898888688988886588888886996365568886989899979898888688888886200
    B 222222223999899959888888988888887989688888889888888858888888588888885398988895996255559895888888858888888588989895200
@@ -128,22 +128,22 @@ Song measurements (analysis 11); one digit 0-9 per bar
    E 333233332328989898798989987889899859999999996656666648989998898989974889998889999899998986555555465777756789888998884998999989998999899984100
    B 000110001018989898688989897898989839899998995555555527989899899889962889888888889888988884444444156676656768889898882988989889888898889981000
    V 999799697990000000092907503907097095556757260000000029260950270909269570797657937559555600535000790999900999500990009552675707776579355709500
-13. v11 voice=heard bpm=120.28 key=8A key2=- len=269.48 grid=0.221 phrase=0 cue=0.22 drop=16.18 hasDrop=0 outro=255.62 energy=0.60
-   E 333366885998888897888888889888989889889898888888967888889888898898989888989888888896667888989898877787889888889887766667778787876521000
-   B 232377893788989897989798989897989898989888989798967899989897989787879897979798879896777888888885566665578897978666666667888798876531000
-   V 000000002999725207720955257709597555057799252979200972097709792799997229799925597920000055929599959599999709599999920000000000000000000
-14. v11 voice=heard bpm=120.26 key=10A key2=- len=404.61 grid=1.439 phrase=6 cue=29.38 drop=61.31 hasDrop=1 outro=380.62 energy=0.56
-   E 0001111111111166666666666666668777778877788878888888777878788889888989898989898989898999898988898889888989898989898989898989998989887878786666666578787878787878788988898889898998899999897666666655557878
-   B 0000000000000087777777777786779899989999799989999988888878788989898989898989897989798989898989898989898989898989898989898989898989888989895555555589898989898989898989898989898989898989895545454545558989
-   V 0000000000000000000000000000000000000002200000579779977997999997979999999999979997999799979999999799979979999799979997999777997995525552555777575500000000000000007999799799999997999999999999999900220000
-15. v11 voice=heard bpm=113.58 key=10A key2=- len=319.27 grid=1.057 phrase=4 cue=1.06 drop=94.03 hasDrop=0 outro=296.88 energy=0.67
-   E 8787978886878787987788788788888887888788979799888989879898888888999988898889998899788788988989889887333465546667876777787776878787878888888886532110000
-   B 9898889887888788888888799798879898988888878888888878979787978797878789999999888888789797879797988797111112214343444477777775979897989798879886632110000
-   V 0000922292759292992097297555777700079595959279579759725797797275997920022005792799779457975979479774727997749979997909290200000000000000000000000000000
-16. v11 voice=heard bpm=108.9 key=10A key2=- len=230.66 grid=0.954 phrase=5 cue=0.95 drop=11.97 hasDrop=1 outro=188.28 energy=0.48
-   E 22235859686878786669995998576763597888788978887867676879787873597888788988887867676888787894597888797400
-   B 00022969796869796978697879696972287968796879687968697869687912287968796879687979697878687972287968796000
-   V 99925509499799999009995799099990295555597957557949999999999792495755797979557950000999999992497955597900
+13. v11 voice=heard bpm=123.86 key=7B key2=- len=268.96 grid=1.491 phrase=4 cue=1.49 drop=9.24 hasDrop=1 outro=257.26 energy=0.61
+   E 544387768778988997789888978798889888899889988788878887888886988898888998899998889888433265568787988898879888988899989999988898899889988720
+   B 011186678667988998899888977797889788977897789788978897789783978897889778977897889788011185679898978897769788978897789778978897889788977710
+   V 997357720003500220065779599697777770599559960000000067795977977777703995599962575255977200000202595769597775977579956999777597597579675770
+14. v11 voice=heard bpm=120.7 key=7B key2=- len=297.22 grid=0.497 phrase=4 cue=0.50 drop=167.52 hasDrop=0 outro=278.87 energy=0.65
+   E 57499788878888989988887788998888888888988888888989888988989868688898787888893457677988889999898989888889888888887867988888898878989967768888787654100
+   B 69599777767768999977777768977887787888977787877788867878877866657786666666674568688987677889898978876787776677775735978877788767879878857687787554100
+   V 00000027707070729997969797779777799797979779799909099999999707079799977777972000000055757775757277777759777979999999999797990707799900029779777777700
+15. v11 voice=heard bpm=116.02 key=3A key2=- len=317.26 grid=0.569 phrase=4 cue=2.64 drop=41.94 hasDrop=0 outro=306.72 energy=0.53
+   E 111111111212221225555555688888889888888887778777988877888888988898878777988888889888988898889888999998898889777877787778777877787778322344468889888988720
+   B 010001000111111116666666799999999999999997878787878888888888888887878787888888888888888888878787787788888888888888888888888878888888200054457878887888610
+   V 700000000000000000000000000000000000000005979999995727995759957799997799997759999779977799797999979977994999025707557795577799799999225950799799777975092
+16. v11 voice=heard bpm=114.62 key=6B key2=3A len=246.57 grid=0.052 phrase=1 cue=0.05 drop=2.15 hasDrop=0 outro=236.66 energy=0.60
+   E 3334577778789887998888888998889899899998899989989995458888888888788998965775788889998888889888986353545358899898862200
+   B 0244478888889888888888888999989999999999889888888885456788888888888888943663378899999999899899882122222227888888850000
+   V 7700750027075200775577245799979799779997775959977570007525794597559999999979720005799979999757957275757477579275779920
 17. v11 voice=heard bpm=108.14 key=3A key2=- len=243.38 grid=1.284 phrase=6 cue=1.28 drop=14.60 hasDrop=0 outro=227.66 energy=0.43
    E 4576668687867888787897987797787877888777778778878888967767676898788887767675768778877888888896348797633110000
    B 4487755878786958686968797958596869796969786878687869687878796968796868939393946968787878686968124667432100000
