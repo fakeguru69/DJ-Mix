@@ -45,6 +45,19 @@ export function getCamelotDistance(k1: string, k2: string): {
   return { steps, signedShift: cw, sameMode, label: `Key jump (${k1}→${k2})`, isSmooth: false };
 }
 
+/** False when the two key detectors disagree about a song, so its key cannot be relied on */
+export const keySure = (t: Track): boolean => !t.key2 || t.key2 === t.musicalKey;
+
+/** The key as shown: with a question mark when it is not certain */
+export const keyText = (t: Track): string => (keySure(t) ? t.musicalKey : `${t.musicalKey}?`);
+
+/** A pair with an unsure key counts as neither matching nor clashing: no long melodic overlap */
+function keyDistance(a: Track, b: Track, heardB = b.musicalKey): ReturnType<typeof getCamelotDistance> & { unsure?: boolean } {
+  const cam = getCamelotDistance(a.musicalKey, heardB);
+  if (keySure(a) && keySure(b)) return cam;
+  return { ...cam, steps: Math.max(1, cam.steps), signedShift: 0, isSmooth: false, label: 'Key not certain', unsure: true };
+}
+
 /**
  * Matching tempo by speeding a song up or down also moves its pitch.
  * Returns the key it actually sounds in, or null if it lands between two keys.
@@ -85,11 +98,12 @@ export function computeBpmRelationship(bpmA: number, bpmB: number): {
  * How song b's key sits against song a once b is played at a's tempo: the one answer
  * the planner, the scores and the screen all use.
  */
-export function pairKey(a: Track, b: Track): ReturnType<typeof getCamelotDistance> {
+export function pairKey(a: Track, b: Track): ReturnType<typeof keyDistance> {
   const rel = computeBpmRelationship(a.bpm, b.bpm);
   const rate = rel.isHalfDouble ? rel.ratio : Math.min(1.08, Math.max(0.92, a.bpm / b.bpm));
   const heard = (rel.deltaPct <= 8 ? keyAtSpeed(b.musicalKey, rate) : null) ?? b.musicalKey;
-  const cam = getCamelotDistance(a.musicalKey, heard);
+  const cam = keyDistance(a, b, heard);
+  if (cam.unsure) return cam;
   // say so when the speed change is why the key differs from the one listed for the song
   return heard === b.musicalKey ? cam : { ...cam, label: `${cam.label} after speed change` };
 }
@@ -1102,7 +1116,7 @@ export function scorePair(a: Track, b: Track, cam = pairKey(a, b)): number {
   else if (cam.isSmooth && direct <= 6) score += 12;
   else if (cam.steps === 0 || cam.isSmooth) score += 6;
   else if (cam.signedShift === 7 || cam.signedShift === -5) score -= 8;
-  else if (cam.signedShift !== 2) score -= 6;
+  else if (cam.signedShift !== 2 && !cam.unsure) score -= 6;
   if (cam.isSmooth && loopExitSec(a) != null && realDrop(b) && direct <= 4) score += 4;
   return Math.round(score - Math.abs(b.energyScore - a.energyScore));
 }
@@ -1145,8 +1159,8 @@ export function buildOrderedQueue(
     pool.sort((a, b) => tracksMap[a].bpm - tracksMap[b].bpm);
     const ids = pinned ? [pinned, ...pool] : pool;
     const clash = (a: string, b: string) => {
-      const cam = getCamelotDistance(tracksMap[a].musicalKey, tracksMap[b].musicalKey);
-      return !cam.isSmooth && cam.signedShift !== 2;
+      const cam = keyDistance(tracksMap[a], tracksMap[b]);
+      return !cam.unsure && !cam.isSmooth && cam.signedShift !== 2;
     };
     const near = (a: string, b: string) => Math.abs(tracksMap[a].bpm - tracksMap[b].bpm) / tracksMap[a].bpm <= 0.04;
     for (let pass = 0; pass < 4; pass++) {
@@ -1183,7 +1197,7 @@ function shapeAt(points: [number, number][], x: number): number {
  * The order is built on the songs' listed keys. Using the keys as they sound after a speed
  * change was tried and gave a worse set in the mix lab (12 changes passing instead of 14).
  */
-const orderScore = (a: Track, b: Track) => scorePair(a, b, getCamelotDistance(a.musicalKey, b.musicalKey));
+const orderScore = (a: Track, b: Track) => scorePair(a, b, keyDistance(a, b));
 
 /**
  * Best Blend, Energy Wave and DJ Set: judge the whole running order, not only the next song.
@@ -1233,7 +1247,7 @@ function smartOrder(tracks: Record<string, Track>, pool: string[], mode: OrderMo
     let near = 0;
     const window = Math.max(1, Math.round(n * 0.15));
     for (let i = 1; i < path.length; i++) {
-      if (getCamelotDistance(tracks[path[i - 1]].musicalKey, tracks[path[i]].musicalKey).signedShift !== 2) continue;
+      if (keyDistance(tracks[path[i - 1]], tracks[path[i]]).signedShift !== 2) continue;
       count++;
       if (Math.abs(i - peakAt) <= window) near++;
     }

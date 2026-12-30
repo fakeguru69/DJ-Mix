@@ -78,3 +78,10 @@ The 8-bar count restarts at every section change, mix points prefer a change, an
 clearly disagrees with the analyser's bar lines (Soul II Soul: half a beat) the model's are used.
 Tested on 8 songs; section times have not been checked against a person's ears.
 Not done yet: looping a short intro, and drum fills before the first beat.
+
+## Beats and key (2026-12-30)
+
+- Beats and downbeats (the first beat of each bar) come from the small "Beat This!" model (`public/models/beats/`). Its downbeats correct the analyser's bar lines when most bars agree on a shift of more than 0.04 s. Speed (BPM) still comes from the analyser.
+- On 8 songs, against the large "Beat This!" model: small model 99 (beats) and 97 (downbeats), analyser 96 and 95, BeatNet 93 and 72.
+- A second key detector, S-KEY (`public/models/keys/`), checks the analyser's key. When the two disagree the key is shown with a question mark, counts as neither matching nor clashing, and no long melodic overlap is allowed.
+- Songs already listened to are listened to once more for beats and key only.

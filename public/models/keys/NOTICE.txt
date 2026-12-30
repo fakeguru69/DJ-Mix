@@ -1,0 +1,5 @@
+skey.onnx: S-KEY, musical key detection (Deezer research, "S-KEY: Self-supervised Learning of Major and Minor
+Keys from Audio", ICASSP 2025). https://github.com/deezer/skey
+ONNX conversion: https://huggingface.co/aaatmy/skey-onnx
+The upstream code is MIT licensed; the pretrained weights carry no separate licence. Used here for a
+non-commercial app.

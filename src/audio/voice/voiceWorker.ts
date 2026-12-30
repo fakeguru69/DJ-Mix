@@ -1,10 +1,13 @@
 /**
- * Listens to one song for singing, rapping and section changes, off the main thread so the music never waits.
+ * Listens to one song for singing, rapping, beats, key and section changes, off the main thread so the music never waits.
  * Spleeter splits each stretch of the song into voice and backing; where the voice is a large
  * enough share of the sound, someone is singing.
  */
 import * as ort from 'onnxruntime-web/wasm';
+import { findBeats, halve, type Beats } from './beatModel';
+import { findKey } from './keyModel';
 import { findStructure, type Structure } from './sectionModel';
+import type { Wanted } from './listen';
 import { VOICE_STEP } from './voiceMap';
 
 const SIZE = 4096;
@@ -65,7 +68,34 @@ function spectrum(x: Float32Array, start: number, out: Float32Array, at: number)
   for (let k = 0; k < BINS; k++) out[at + k] = Math.hypot(re[k], im[k]);
 }
 
-async function listen(left: Float32Array, right: Float32Array, rate: number, base: string, withSections: boolean): Promise<{ map: string; structure: Structure | null }> {
+type Result = { map: string | null; beats: Beats | null; key: string | null; structure: Structure | null };
+
+async function listen(left: Float32Array, right: Float32Array, rate: number, base: string, want: Wanted): Promise<Result> {
+  // mix down in place rather than hold a third copy of the song
+  const mixDown = () => {
+    for (let i = 0; i < left.length; i++) left[i] = (left[i] + right[i]) / 2;
+    return left;
+  };
+  // beats and key both listen at half the sample rate
+  const beatsAndKey = async (mono: Float32Array, from: number, to: number) => {
+    const half = halve(mono);
+    let beats: Beats | null = null;
+    let key: string | null = null;
+    try {
+      beats = await findBeats(half, base, (done) => self.postMessage({ progress: Math.round(from + done * (to - from)) }));
+    } catch (error) {
+      console.warn('Beat finding failed:', error);
+    }
+    try {
+      key = await findKey(half, base);
+    } catch (error) {
+      console.warn('Key finding failed:', error);
+    }
+    return { beats, key };
+  };
+  // a song already listened to for singing only needs its beats and key
+  if (!want.voice) return { map: null, ...(await beatsAndKey(mixDown(), 0, 100)), structure: null };
+
   const [voice, backing] = await (models ??= load(base));
   const frames = Math.max(1, Math.ceil(left.length / HOP));
   const steps = Math.ceil(left.length / (rate * VOICE_STEP));
@@ -76,7 +106,7 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
   for (let first = 0; first < frames; first += FRAMES) {
     // report progress through this song (windows done / total windows)
     if (first % FRAMES === 0 || first + FRAMES >= frames) {
-      self.postMessage({ progress: Math.min(99, Math.round((first / frames) * 50)) });
+      self.postMessage({ progress: Math.min(99, Math.round((first / frames) * 45)) });
     }
     const mag = new Float32Array(2 * FRAMES * BINS);
     const count = Math.min(FRAMES, frames - first);
@@ -104,36 +134,36 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
   const loud = [...all].sort((a, b) => a - b)[Math.floor(steps * 0.95)] || 1;
   const map = Array.from({ length: steps }, (_, i) => (all[i] > loud * 0.005 && Math.sqrt(sung[i] / all[i]) > SHARE ? '1' : '0')).join('');
 
-  if (!withSections) return { map, structure: null };
-  // keep the singing even if the next step runs out of memory or never finishes
-  self.postMessage({ voiceOnly: map });
+  // keep the singing even if a later step runs out of memory or never finishes
+  self.postMessage({ partial: { map, beats: null, key: null, structure: null } });
   // the voice models are done with: free them before the section model is loaded
   await Promise.all([voice.release(), backing.release()]);
   models = null;
 
+  const mono = mixDown();
+  const found = await beatsAndKey(mono, 45, want.sections ? 60 : 99);
+  self.postMessage({ partial: { map, ...found, structure: null } });
+
   let structure: Structure | null = null;
-  try {
-    // mix down in place rather than hold a third copy of the song
-    for (let i = 0; i < left.length; i++) left[i] = (left[i] + right[i]) / 2;
-    const mono = left;
+  if (want.sections) try {
     const binHz = (2 * rate) / SIZE;
     const voiceShare = (sec: number, hz: number) => {
       const f = Math.min(frames - 1, Math.max(0, Math.round((sec * rate - SIZE / 2) / HOP)));
       const bin = Math.round(hz / binHz);
       return bin < BINS / 2 ? share[f * (BINS / 2) + bin] / 252 : 0;
     };
-    structure = await findStructure(mono, voiceShare, base, (done) => self.postMessage({ progress: 50 + Math.round(done * 49) }));
+    structure = await findStructure(mono, voiceShare, base, (done) => self.postMessage({ progress: 60 + Math.round(done * 39) }));
   } catch (error) {
     console.warn('Section finding failed:', error); // the voice map is still good
   }
   self.postMessage({ progress: 100 });
-  return { map, structure };
+  return { map, ...found, structure };
 }
 
-self.onmessage = async (e: MessageEvent<{ left: Float32Array; right: Float32Array; rate: number; base: string; withSections: boolean }>) => {
+self.onmessage = async (e: MessageEvent<{ left: Float32Array; right: Float32Array; rate: number; base: string; want: Wanted }>) => {
   try {
-    const { left, right, rate, base, withSections } = e.data;
-    self.postMessage(await listen(left, right, rate, base, withSections));
+    const { left, right, rate, base, want } = e.data;
+    self.postMessage({ result: await listen(left, right, rate, base, want) });
   } catch (error) {
     self.postMessage({ error: String(error) });
   }
