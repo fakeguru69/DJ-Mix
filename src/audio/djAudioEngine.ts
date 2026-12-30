@@ -1577,7 +1577,9 @@ export class DjAudioEngine {
 
     // Tempo-synced delay
     this.delayNode!.delayTime.cancelScheduledValues(ctxNow);
-    this.delayNode!.delayTime.setValueAtTime(Math.min(1.5, beatSec * 0.75), now);
+    // Echo out: one beat of the NEXT song, so the repeats land on its beats even across a tempo jump.
+    // Other effects stay on three quarters of a beat of the song being left.
+    this.delayNode!.delayTime.setValueAtTime(Math.min(1.5, plan.technique === 'echo_out' ? 60 / toTrack.bpm : beatSec * 0.75), now);
     this.delayFeedback!.gain.cancelScheduledValues(ctxNow);
     this.delayFeedback!.gain.setValueAtTime(0.2, now);
     outDeck.nodes.delaySend.gain.cancelScheduledValues(ctxNow);
