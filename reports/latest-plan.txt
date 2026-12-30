@@ -163,9 +163,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-29T12:55:47.243Z C+C Music Factory - Gonna Make You Sweat (1991) -> Technotronic - Move This (1992): Echo Handoff, out 169.7 in 8.4, 2 bars, rate 1, start 8 end 12
-   all  -14 -16 -15 -15 -15 -15 -14 -15 -15 -13 -16 -14 -15 -14 -14 -15 -15 -13 -16 -15
-   bass -15 -15 -15 -15 -15 -15 -14 -16 -14 -12 -15 -14 -15 -15 -15 -16 -16 -15 -16 -16
 2026-12-29T12:57:35.664Z Technotronic - Move This (1992) -> Haddaway - What Is Love (1993): Filter Blend, out 111.8 in 17, 4 bars, rate 0.974, start 8 end 17
    all  -14 -15 -14 -14 -14 -16 -16 -15 -14 -15 -16 -13 -14 -14 -14 -13 -14 -15 -15 -14 -15 -14 -15 -14 -14
    bass -15 -16 -14 -15 -14 -21 -18 -16 -15 -16 -19 -15 -16 -17 -16 -17 -15 -16 -16 -14 -16 -15 -15 -16 -15
@@ -283,3 +280,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-29T13:32:37.324Z Soul II Soul - Back To Life (1990) -> Four Seasons - Oh What A Night! (1994): Bass Swap Blend, out 144.5 in 10.5, 8 bars, rate 0.954, start 8 end 28
    all  -14 -14 -17 -15 -14 -18 -15 -16 -15 -15 -14 -15 -15 -15 -14 -15 -16 -14 -15 -14 -14 -15 -14 -16 -15 -15 -16 -15 -20 -20 -19 -21 -25 -18 -20 -20 -21
    bass -16 -16 -19 -16 -16 -23 -15 -18 -16 -17 -15 -16 -16 -16 -15 -16 -19 -16 -16 -17 -15 -17 -14 -17 -16 -16 -17 -15 -21 -20 -20 -28 -31 -19 -20 -19 -30
+2026-12-30T11:22:38.293Z Snap - The Power (1990) -> Londonbeat - I've Been Thinking About You (1991): Echo Handoff, out 100.1 in 9.5, 2 bars, rate 1, start 8 end 12
+   all  -17 -16 -17 -15 -17 -18 -17 -14 -13 -15 -17 -17 -15 -16 -18 -16 -16 -15 -18 -18 -15
+   bass -20 -19 -21 -17 -19 -24 -20 -22 -19 -17 -18 -18 -16 -17 -19 -17 -18 -17 -18 -17 -16
