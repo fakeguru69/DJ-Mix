@@ -1,20 +1,20 @@
 Mix plan: DJ Set, 20 songs
-Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
+Score 84 · 4 effects · 7 echo outs · 0 cuts · 1 cannot blend
 
 1. Madonna - Vogue (1990)  116 BPM  3A
    Bass Swap Blend  out 1:06 in 0:27  4 bars  Δ1.2%  Key jump (3A→6B)  80  care
    Key jump (3A→6B). Tempos 1.2% apart. 4 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 116 to 115 BPM: beats can be matched | Key: Key jump (3A→6B): keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 2. C+C Music Factory - Gonna Make You Sweat (1991)  115 BPM  6B
-   Echo Handoff  out 2:49 in 0:08  2 bars  Δ5.3%  Key jump (6B→12B) after speed change  76  works
+   Echo Handoff  out 1:59 in 0:08  2 bars  Δ5.3%  Key jump (6B→12B) after speed change  76  works
    The next song opens with singing and the keys clash: echo out on the 1.
    Tempo: 115 to 121 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 3. Technotronic - Move This (1992)  121 BPM  7B
-   Filter Blend  out 1:51 in 0:16  4 bars  Δ2.6%  Same key  100  works
+   Filter Blend  out 2:39 in 0:16  4 bars  Δ2.6%  Same key  100  works
    Same key. The next song comes in, then the old one is filtered away from the 1.
    Tempo: 121 to 124 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 4. Haddaway - What Is Love (1993)  124 BPM  7B
-   Bass Swap Blend  out 1:11 in 0:17  8 bars  Δ0.9%  -5 reset shift  79  care
+   Bass Swap Blend  out 1:26 in 0:17  8 bars  Δ0.9%  -5 reset shift  79  care
    -5 reset shift. Tempos 0.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 124 to 125 BPM: beats can be matched | Key: -5 reset shift: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 5. 2 Unlimited - Get Ready For This (1992)  125 BPM  12B
@@ -26,33 +26,33 @@ Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
    Relative lift. The next song comes in, then the old one is filtered away from the 1.
    Tempo: 126 to 129 BPM: beats can be matched | Key: Relative lift: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 7. Tag Team - Whoomp! There It Is (1993)  129 BPM  9A
-   Bass Swap Blend  out 2:01 in 0:01  8 bars  Δ3.1%  Smooth ±1  96  care
+   Bass Swap Blend  out 1:01 in 0:01  8 bars  Δ3.1%  Smooth ±1  96  care
    Smooth ±1. Tempos 3.1% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 129 to 133 BPM: beats can be matched | Key: Smooth ±1: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal stays fully tucked until the last bar | Flow: The music keeps going | Energy: Energy falls noticeably
 8. MC Hammer - U Can't Touch This (1990)  133 BPM  8A
-   Filter Blend  out 2:04 in 0:18  4 bars  Δ0.4%  Same key  100  works
+   Filter Blend  out 2:40 in 0:54  8 bars  Δ0.4%  Same key  100  works
    Same key. The next song comes in, then the old one is filtered away from the 1.
    Tempo: 133 to 134 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 9. The Immortals - Mortal Kombat (1995)  134 BPM  8A
-   Echo Handoff  out 1:37 in 0:21  2 bars  Δ0.7%  Key jump (8A→12A)  81  works
+   Echo Handoff  out 1:51 in 0:21  2 bars  Δ0.7%  Key jump (8A→12A)  81  works
    The next song opens with singing and the keys clash: echo out on the 1.
    Tempo: 134 to 135 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 10. La Bouche - Be My Lover (1996)  135 BPM  12A
-   Echo Handoff  out 2:00 in 0:09  2 bars  Δ0.9%  Key jump (12A→6B)  81  works
+   Echo Handoff  out 2:43 in 0:09  2 bars  Δ0.9%  Key jump (12A→6B)  81  works
    Both songs would be singing at once: echo out on the 1.
    Tempo: 135 to 136 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 11. Scatman John - Scatman (1995)  136 BPM  6B
-   Bass Swap Blend  out 1:05 in 0:20  8 bars  Δ6.0%  Key jump (6B→12B) after speed change  75  care
+   Bass Swap Blend  out 1:19 in 0:20  8 bars  Δ6.0%  Key jump (6B→12B) after speed change  75  care
    Key jump (6B→12B) after speed change. Tempos 6.0% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 136 to 128 BPM: beats can be matched | Key: Key jump (6B→12B) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 12. Corona - Rhythm Of The Night (1995)  128 BPM  5B
-   Bass Swap Blend  out 1:35 in 0:00  8 bars  Δ5.9%  Key jump (5B→3A) after speed change  75  care
-   Key jump (5B→3A) after speed change. Tempos 5.9% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 128 to 120 BPM: beats can be matched | Key: Key jump (5B→3A) after speed change: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+   Echo Handoff  out 1:35 in 0:16  2 bars  Δ5.9%  Key jump (5B→3A) after speed change  75  works
+   The next song opens with singing and the keys clash: echo out on the 1.
+   Tempo: 128 to 120 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 13. Robin S. - Show Me Love (1993)  120 BPM  8A
-   Bass Swap Blend  out 1:20 in 0:45  8 bars  Δ0.0%  +2 energy boost  88  works
+   Bass Swap Blend  out 2:39 in 0:29  8 bars  Δ0.0%  +2 energy boost  88  care
    +2 energy boost. Tempos 0.0% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
-   Tempo: 120 to 120 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+   Tempo: 120 to 120 BPM: beats can be matched | Key: +2 energy boost: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy falls noticeably
 14. Ce Ce Peniston - Finally (1992)  120 BPM  10A
    Echo Handoff  out 1:33 in 0:09  2 bars  Δ5.6%  +7 gear shift after speed change  73  works
    The next song opens with singing and the keys clash: echo out on the 1.
@@ -62,7 +62,7 @@ Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
    Same key. The next song comes in, then the old one is filtered away from the 1.
    Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 16. Snap - The Power (1990)  109 BPM  10A
-   Echo Handoff  out 3:08 in 0:14  2 bars  Δ0.7%  -5 reset shift  79  works
+   Echo Handoff  out 2:15 in 0:14  2 bars  Δ0.7%  -5 reset shift  79  works
    The next song opens with singing and the keys clash: echo out on the 1.
    Tempo: 109 to 108 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 17. Marcia Griffiths - Electric Boogie (1990)  108 BPM  3A
@@ -74,7 +74,7 @@ Score 84 · 4 effects · 6 echo outs · 0 cuts · 1 cannot blend
    -5 reset shift. Tempos 4.4% apart. 8 bars of the next song coming in, then bass and lead change on the 1.
    Tempo: 105 to 101 BPM: beats can be matched | Key: -5 reset shift: keys are not perfect, so the next vocal stays tucked until the 1 | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 19. Soul II Soul - Back To Life (1990)  101 BPM  7B
-   Echo Handoff  out 1:46 in 0:13  2 bars  Δ8.0%  Key jump (7B→1A)  cannot blend  works
+   Echo Handoff  out 2:43 in 0:13  2 bars  Δ8.0%  Key jump (7B→1A)  cannot blend  works
    Tempos are 8% apart, too far to beatmatch: echo out on the 1.
    Tempo: 101 to 93 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 20. Jive Bunny & The Mastermixers - Swing The Mood (1990)  93 BPM  1A
