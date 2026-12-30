@@ -165,9 +165,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-30T11:24:36.192Z Ce Ce Peniston - Finally (1992) -> Robin S. - Show Me Love (1993): Echo Handoff, out 94.3 in 16.2, 2 bars, rate 1, start 8 end 12
-   all  -15 -15 -17 -16 -17 -17 -15 -15 -18 -17 -14 -16 -15 -15 -15 -15 -16 -16 -15 -17
-   bass -15 -15 -16 -16 -17 -17 -14 -15 -20 -27 -18 -18 -18 -16 -18 -17 -17 -16 -17 -16
 2026-12-30T11:27:12.912Z Robin S. - Show Me Love (1993) -> 2 Unlimited - Get Ready For This (1992): Bass Swap Blend, out 159.8 in 17.8, 8 bars, rate 0.963, start 8 end 25
    all  -16 -15 -16 -15 -15 -15 -15 -16 -15 -15 -15 -15 -14 -14 -16 -16 -16 -16 -16 -16 -15 -15 -15 -15 -15 -16 -16 -16 -16 -16 -16 -15 -15
    bass -17 -15 -17 -17 -17 -16 -18 -17 -17 -16 -17 -17 -17 -16 -18 -18 -17 -18 -18 -18 -17 -17 -17 -18 -16 -18 -17 -17 -17 -16 -17 -16 -16
@@ -285,3 +282,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-30T12:28:53.141Z Marcia Griffiths - Electric Boogie (1990) -> Four Seasons - Oh What A Night! (1994): Bass Swap Blend, out 138.9 in 1.4, 8 bars, rate 1.026, start 8 end 27
    all  -17 -18 -18 -17 -19 -23 -15 -16 -14 -15 -16 -15 -16 -16 -17 -17 -14 -15 -15 -16 -15 -16 -16 -15 -16 -16 -19 -18 -18 -19 -17 -17 -18 -18 -17
    bass -20 -20 -20 -20 -24 -35 -18 -21 -21 -21 -20 -20 -21 -20 -20 -19 -18 -22 -21 -20 -20 -21 -20 -19 -20 -20 -20 -18 -17 -19 -16 -16 -18 -17 -17
+2026-12-30T12:32:05.724Z Four Seasons - Oh What A Night! (1994) -> Soul II Soul - Back To Life (1990): Bass Swap Blend, out 195.1 in 49.2, 8 bars, rate 1.047, start 8 end 27
+   all  -19 -18 -17 -21 -19 -26 -16 -16 -21 -18 -20 -23 -20 -20 -20 -19 -19 -18 -19 -19 -20 -20 -20 -18 -18 -17 -16 -18 -17 -16 -17 -16 -16 -15 -17 -16
+   bass -21 -20 -18 -23 -20 -30 -16 -17 -21 -18 -21 -37 -21 -21 -22 -21 -21 -19 -21 -22 -26 -21 -22 -21 -21 -19 -17 -20 -18 -16 -18 -16 -16 -16 -19 -17
