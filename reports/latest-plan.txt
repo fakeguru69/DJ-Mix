@@ -163,9 +163,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-29T12:58:37.884Z Haddaway - What Is Love (1993) -> 2 Unlimited - Get Ready For This (1992): Bass Swap Blend, out 71.2 in 17.8, 8 bars, rate 0.992, start 8 end 24
-   all  -14 -15 -15 -15 -15 -15 -16 -15 -15 -14 -14 -14 -14 -14 -15 -15 -15 -14 -14 -14 -13 -14 -15 -14 -15 -13 -13 -14 -15 -16 -15 -15 -14
-   bass -16 -16 -17 -16 -17 -18 -17 -15 -16 -15 -17 -16 -17 -16 -17 -16 -16 -16 -17 -17 -16 -16 -16 -16 -16 -14 -14 -16 -16 -16 -15 -16 -15
 2026-12-29T13:00:25.704Z 2 Unlimited - Get Ready For This (1992) -> Real McCoy - Another Night (1994): Bass Swap Blend, out 125.4 in 38.5, 8 bars, rate 0.992, start 8 end 24
    all  -14 -14 -14 -14 -14 -17 -14 -14 -13 -14 -14 -14 -14 -14 -17 -14 -19 -16 -14 -14 -14 -15 -14 -15 -14 -15 -14 -15 -15 -15 -14 -14 -13
    bass -15 -15 -15 -15 -15 -18 -15 -15 -14 -15 -15 -16 -15 -15 -20 -15 -31 -18 -15 -15 -15 -16 -16 -16 -14 -15 -14 -15 -15 -15 -14 -14 -13
@@ -283,3 +280,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-30T11:23:59.772Z Londonbeat - I've Been Thinking About You (1991) -> Ce Ce Peniston - Finally (1992): Bass Swap Blend, out 77.1 in 45.3, 8 bars, rate 0.944, start 8 end 26
    all  -16 -16 -17 -16 -16 -15 -17 -15 -15 -15 -18 -16 -15 -16 -17 -16 -14 -15 -16 -17 -16 -15 -15 -17 -17 -17 -16 -15 -17 -17 -17 -17 -16 -17
    bass -17 -17 -18 -17 -17 -15 -19 -18 -17 -18 -18 -17 -16 -17 -18 -18 -17 -17 -18 -17 -18 -17 -18 -18 -18 -16 -15 -15 -17 -17 -16 -16 -15 -16
+2026-12-30T11:24:36.192Z Ce Ce Peniston - Finally (1992) -> Robin S. - Show Me Love (1993): Echo Handoff, out 94.3 in 16.2, 2 bars, rate 1, start 8 end 12
+   all  -15 -15 -17 -16 -17 -17 -15 -15 -18 -17 -14 -16 -15 -15 -15 -15 -16 -16 -15 -17
+   bass -15 -15 -16 -16 -17 -17 -14 -15 -20 -27 -18 -18 -18 -16 -18 -17 -17 -16 -17 -16
