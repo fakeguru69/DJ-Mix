@@ -164,9 +164,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-29T13:11:15.467Z Marcia Griffiths - Electric Boogie (1990) -> Four Seasons - Oh What A Night! (1994): Bass Swap Blend, out 156.6 in 28.7, 8 bars, rate 1.023, start 8 end 27
-   all  -14 -16 -16 -17 -16 -16 -17 -16 -16 -16 -17 -17 -18 -15 -16 -18 -17 -16 -15 -18 -18 -16 -16 -17 -17 -15 -16 -14 -15 -15 - - - - -
-   bass -19 -19 -18 -20 -22 -17 -19 -24 -17 -17 -19 -26 -21 -17 -18 -26 -21 -18 -16 -21 -26 -20 -18 -19 -24 -20 -17 -17 -16 -18 - - - - -
 2026-12-29T13:11:54.693Z Madonna - Vogue (1990) -> C+C Music Factory - Gonna Make You Sweat (1991): Bass Swap Blend, out 66.8 in 27.3, 4 bars, rate 1.012, start 8 end 17
    all  -30 -15 -15 -15 -15 -14 -15 -15 -14 -14 -15 -14 -14 -14 -15 -14 -15 -14 -16 -15 -15 -15 -15 -14 - -
    bass -33 -15 -15 -15 -15 -14 -15 -15 -15 -14 -15 -14 -14 -15 -15 -15 -16 -14 -16 -15 -16 -15 -16 -15 - -
@@ -284,3 +281,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-30T11:46:46.295Z Snap - The Power (1990) -> Londonbeat - I've Been Thinking About You (1991): Echo Handoff, out 100.1 in 9.5, 2 bars, rate 1, start 8 end 12
    all  -17 -16 -17 -16 -16 -17 -17 -14 -13 -14 -17 -17 -17 -17 -16 -16 -16 -15 -17 -17 -15
    bass -20 -19 -21 -19 -17 -18 -20 -22 -19 -16 -18 -18 -18 -17 -16 -17 -17 -17 -17 -17 -15
+2026-12-30T11:48:07.655Z Londonbeat - I've Been Thinking About You (1991) -> Ce Ce Peniston - Finally (1992): Bass Swap Blend, out 77.1 in 45.3, 8 bars, rate 0.944, start 8 end 26
+   all  -16 -16 -17 -17 -16 -16 -16 -15 -15 -15 -17 -17 -16 -16 -17 -16 -14 -14 -16 -17 -15 -15 -15 -17 -17 -18 -16 -16 -16 -16 -17 -17 -16 -17
+   bass -17 -17 -18 -17 -17 -17 -19 -18 -17 -17 -17 -18 -17 -17 -18 -18 -17 -16 -18 -18 -17 -17 -18 -18 -17 -17 -16 -15 -15 -16 -16 -17 -15 -16
