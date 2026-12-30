@@ -3,6 +3,7 @@ import { TECHNIQUES } from '../data/djCatalog';
 import type { MixBars, NextMixPreset, Track, TransitionPlan } from '../types/dj';
 import { formatTime, VERDICTS } from './common';
 import { MixView } from './MixView';
+import { keyText } from '../audio/transitionEngine';
 
 interface Props {
   engine: DjAudioEngine;
@@ -60,10 +61,10 @@ export function DecksView({ engine, from, to, plan, preset, onChange, positionSe
         <div className="flex-1 space-y-2.5 overflow-y-auto px-4 pb-3">
           <div className="space-y-0.5 text-sm">
             <p className="truncate text-slate-100">
-              <b className="text-[#ff7a5c]">NOW</b> {from.title} <span className="text-xs text-slate-400">{Math.round(from.bpm)} BPM · {from.musicalKey}</span>
+              <b className="text-[#ff7a5c]">NOW</b> {from.title} <span className="text-xs text-slate-400">{Math.round(from.bpm)} BPM · {keyText(from)}</span>
             </p>
             <p className="truncate text-slate-100">
-              <b className="text-[#38bdf8]">NEXT</b> {to.title} <span className="text-xs text-slate-400">{Math.round(to.bpm)} BPM · {to.musicalKey}</span>
+              <b className="text-[#38bdf8]">NEXT</b> {to.title} <span className="text-xs text-slate-400">{Math.round(to.bpm)} BPM · {keyText(to)}</span>
             </p>
           </div>
           <MixView engine={engine} from={from} to={to} plan={plan} />

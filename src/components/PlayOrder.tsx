@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react';
 import { ANALYSIS_VERSION } from '../audio/audioAnalyzer';
 import { onMixLogged, readMixLog } from '../audio/mixRecorder';
-import { pairKey, planTransition, setStage, shownScore, STAGE_LABELS } from '../audio/transitionEngine';
+import { pairKey, planTransition, setStage, shownScore, STAGE_LABELS, keyText } from '../audio/transitionEngine';
 import { ORDER_MODES, TECHNIQUES } from '../data/djCatalog';
 import type { Playlist, Track, TransitionPlan, TransitionTechnique } from '../types/dj';
 import { VERDICTS } from './common';
@@ -70,7 +70,7 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
     list.forEach((t, i) => {
       const plan = plans[i];
       const next = list[i + 1];
-      lines.push(`${i + 1}. ${t.title}  ${Math.round(t.bpm)} BPM  ${t.musicalKey}`);
+      lines.push(`${i + 1}. ${t.title}  ${Math.round(t.bpm)} BPM  ${keyText(t)}`);
       if (plan && next) {
         const cam = pairKey(t, next);
         const delta = (Math.abs(next.bpm - t.bpm) / t.bpm) * 100;
@@ -86,7 +86,7 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
     const digits = (v?: number[]) => (v ?? []).map((x) => Math.round(Math.min(1, Math.max(0, x)) * 9)).join('');
     list.forEach((t, i) => {
       lines.push(
-        `${i + 1}. v${t.analysisVersion ?? '-'} voice=${t.voiceMapped ? 'heard' : 'guess'} bpm=${t.bpm} key=${t.musicalKey} len=${t.duration.toFixed(2)} grid=${(t.gridOffsetSec ?? 0).toFixed(3)} phrase=${t.phraseBar ?? 0} cue=${t.cueInSec.toFixed(2)} drop=${t.dropSec.toFixed(2)} hasDrop=${t.hasDrop !== false ? 1 : 0} outro=${t.outroStartSec.toFixed(2)} energy=${t.energyScore.toFixed(2)}`
+        `${i + 1}. v${t.analysisVersion ?? '-'} voice=${t.voiceMapped ? 'heard' : 'guess'} bpm=${t.bpm} key=${t.musicalKey} key2=${t.key2 ?? '-'} len=${t.duration.toFixed(2)} grid=${(t.gridOffsetSec ?? 0).toFixed(3)} phrase=${t.phraseBar ?? 0} cue=${t.cueInSec.toFixed(2)} drop=${t.dropSec.toFixed(2)} hasDrop=${t.hasDrop !== false ? 1 : 0} outro=${t.outroStartSec.toFixed(2)} energy=${t.energyScore.toFixed(2)}`
       );
       lines.push(`   E ${digits(t.barEnergy)}`, `   B ${digits(t.barBass)}`, `   V ${digits(t.barVocal)}`);
       if (t.sections?.length) lines.push(`   S ${t.sections.map((x) => x.toFixed(1)).join(' ')}`);
@@ -232,7 +232,7 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
                     {i + 1}. {t.title}
                   </p>
                   <p className="font-mono text-[11px] text-slate-400">
-                    {Math.round(t.bpm)} BPM · {t.musicalKey} · plays {time(from)} to {time(to)}
+                    {Math.round(t.bpm)} BPM · {keyText(t)} · plays {time(from)} to {time(to)}
                   </p>
                   {plan && next && (
                     <div className="mt-0.5 space-y-0.5 border-l border-white/10 pl-3 text-[11px] text-slate-400">

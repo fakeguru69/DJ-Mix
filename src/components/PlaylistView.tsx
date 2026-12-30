@@ -1,6 +1,6 @@
 import React, { useState, type ReactNode } from 'react';
 import { MoreHorizontal, Music, Play, Plus, Sliders, Trash2, Upload } from 'lucide-react';
-import { makePairKey, planTransition, setStage, STAGE_LABELS } from '../audio/transitionEngine';
+import { makePairKey, planTransition, setStage, STAGE_LABELS, keyText } from '../audio/transitionEngine';
 import { ORDER_MODES, TECHNIQUES } from '../data/djCatalog';
 import type { Playlist, Track, TransitionRecipe } from '../types/dj';
 import { formatTime, Sheet } from './common';
@@ -277,7 +277,7 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-slate-100">{t.title}</p>
                       <p className="font-mono text-[11px] tabular-nums text-slate-500">
-                        {t.artist} · {Math.round(t.bpm)} BPM · {t.musicalKey}
+                        {t.artist} · {Math.round(t.bpm)} BPM · {keyText(t)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -378,7 +378,7 @@ export const PlaylistView: React.FC<PlaylistViewProps> = ({
                       </p>
                       <p className="font-mono text-[11px] tabular-nums text-slate-400">
                         {stage ? `${STAGE_LABELS[stage]} · ` : ''}
-                        {Math.round(track.bpm)} BPM · {track.musicalKey} · {formatTime(track.duration)}
+                        {Math.round(track.bpm)} BPM · {keyText(track)} · {formatTime(track.duration)}
                       </p>
                     </button>
 

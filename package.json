@@ -19,6 +19,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
+    "fft.js": "^4.0.4",
     "lucide-react": "^0.546.0",
     "onnxruntime-web": "^1.23.2",
     "react": "^19.0.1",

@@ -5,8 +5,8 @@ import { cancelAnalysis } from './audio/analyze';
 import { DjAudioEngine } from './audio/djAudioEngine';
 import { listenForVoice } from './audio/voice/listen';
 import { startListening, stopListening, timesDied } from './audio/voice/listenGuard';
-import { VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
-import { buildOrderedQueue, makePairKey, planTransition, scorePair, setStage } from './audio/transitionEngine';
+import { BEAT_VERSION, VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
+import { buildOrderedQueue, makePairKey, planTransition, scorePair, setStage, keyText } from './audio/transitionEngine';
 import { MixNotesView } from './components/MixNotesView';
 import { MixSettingsBar } from './components/MixSettingsBar';
 import { PerformancePanel } from './components/PerformancePanel';
@@ -178,13 +178,13 @@ export default function App() {
   const waiting = tracks.filter((t) => t.analysisVersion !== ANALYSIS_VERSION && !analysisFailedRef.current.has(t.id));
   const allAnalysed = waiting.length === 0;
 
-  // Then listen to each song for singing, also one at a time. It runs off the main thread, so music can play.
+  // Then listen to each song for singing, beats, key and sections, also one at a time. It runs off the main thread, so music can play.
   const [listenTick, setListenTick] = useState(0);
   const [analysisSeconds, setAnalysisSeconds] = useState(0);
   const [voiceProgress, setVoiceProgress] = useState(0);
   const listenBusyRef = useRef(false);
   const listenFailedRef = useRef(new Set<string>());
-  const toHear = tracks.filter((t) => t.source === 'local' && t.voiceVersion !== VOICE_VERSION && !listenFailedRef.current.has(t.id));
+  const toHear = tracks.filter((t) => t.source === 'local' && (t.voiceVersion !== VOICE_VERSION || t.beatVersion !== BEAT_VERSION) && !listenFailedRef.current.has(t.id));
   const songCount = tracks.filter((t) => t.source === 'local').length;
 
   // Keep queue in sync when active playlist, tracks, or order mode changes
@@ -202,7 +202,7 @@ export default function App() {
   const orderKey = activePlaylist.trackIds
     .map((id) => {
       const t = trackMap[id];
-      return t ? `${id}:${Math.round(t.bpm)}:${t.musicalKey}:${t.analysisVersion ?? 0}` : id;
+      return t ? `${id}:${Math.round(t.bpm)}:${t.musicalKey}:${t.key2 ?? ''}:${t.analysisVersion ?? 0}` : id;
     })
     .join('|');
 
@@ -339,12 +339,20 @@ export default function App() {
     listenBusyRef.current = true;
     setVoiceProgress(0);
     startListening(track.id);
-    listenForVoice(track.id, setVoiceProgress, died === 0).then((heard) => {
+    const voice = track.voiceVersion !== VOICE_VERSION;
+    listenForVoice(track.id, setVoiceProgress, { voice, sections: voice && died === 0 }).then((heard) => {
       stopListening();
       listenBusyRef.current = false;
-      if (heard === null) listenFailedRef.current.add(track.id);
-      else {
-        const patch = { voiceMap: heard.map, voiceVersion: VOICE_VERSION, ...heard.structure };
+      // not tried again until the app is reopened
+      if (!heard?.beats) listenFailedRef.current.add(track.id);
+      if (heard) {
+        // the beat model's bar lines are better than the section model's, so they go last
+        const patch: Partial<Track> = {
+          ...heard.structure,
+          ...(heard.map === null ? null : { voiceMap: heard.map, voiceVersion: VOICE_VERSION }),
+          ...(heard.beats && { downbeats: heard.beats.downbeats, beatVersion: BEAT_VERSION }),
+          ...(heard.key && { key2: heard.key }),
+        };
         tracksRef.current = tracksRef.current.map((t) => (t.id === track.id ? { ...t, ...patch } : t));
         setTracks((prev) => prev.map((t) => (t.id === track.id ? { ...t, ...patch } : t)));
       }
@@ -633,7 +641,7 @@ export default function App() {
         {allAnalysed && toHear.length > 0 && (
           <div className="mb-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-slate-200">
             <div className="mb-1 flex justify-between">
-              <span>Listening for singing and sections</span>
+              <span>Listening for singing, beats, key and sections</span>
               <span>{songCount - toHear.length} of {songCount} · {voiceProgress}%</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
@@ -742,7 +750,7 @@ export default function App() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-slate-100">{activeTrack?.title ?? 'No song loaded'}</p>
                 <p className="font-mono text-[11px] tabular-nums text-slate-400">
-                  {activeTrack ? `${Math.round(activeTrack.bpm)} BPM · ${activeTrack.musicalKey}` : '—'}
+                  {activeTrack ? `${Math.round(activeTrack.bpm)} BPM · ${keyText(activeTrack)}` : '—'}
                 </p>
               </div>
               <button

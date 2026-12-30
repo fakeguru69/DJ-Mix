@@ -10,6 +10,7 @@ import type {
   TransitionRecipe,
   TransitionTechnique,
 } from '../types/dj';
+import { keyText } from '../audio/transitionEngine';
 
 interface RecipeModalProps {
   fromTrack: Track;
@@ -70,7 +71,7 @@ export const RecipeModal: React.FC<RecipeModalProps> = ({
               {fromTrack.title} → {toTrack.title}
             </p>
             <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">
-              {Math.round(fromTrack.bpm)} BPM ({fromTrack.musicalKey}) · {Math.round(toTrack.bpm)} BPM ({toTrack.musicalKey})
+              {Math.round(fromTrack.bpm)} BPM ({keyText(fromTrack)}) · {Math.round(toTrack.bpm)} BPM ({keyText(toTrack)})
             </p>
           </div>
           <button

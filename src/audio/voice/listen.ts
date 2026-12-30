@@ -1,16 +1,26 @@
 import { decodeSong } from '../analyze';
 import { loadAudioBlob } from '../audioStorage';
+import type { Beats } from './beatModel';
 import type { Structure } from './sectionModel';
 
 export interface Heard {
-  map: string;
+  /** null when only the beats were asked for */
+  map: string | null;
+  beats: Beats | null;
+  /** the second opinion on the key, as a Camelot code */
+  key: string | null;
   structure: Structure | null;
+}
+
+export interface Wanted {
+  voice: boolean;
+  sections: boolean;
 }
 
 let worker: Worker | null = null;
 
-/** The voice map and sections of a stored song, or null if the song or the model cannot be read */
-export async function listenForVoice(trackId: string, onProgress?: (pct: number) => void, withSections = true): Promise<Heard | null> {
+/** The voice map, beats, key and sections of a stored song, or null if the song or the model cannot be read */
+export async function listenForVoice(trackId: string, onProgress?: (pct: number) => void, want: Wanted = { voice: true, sections: true }): Promise<Heard | null> {
   try {
     const stored = await loadAudioBlob(trackId);
     if (!stored) return null;
@@ -22,14 +32,14 @@ export async function listenForVoice(trackId: string, onProgress?: (pct: number)
     const running = worker;
     return await new Promise<Heard | null>((done) => {
       let quiet: ReturnType<typeof setTimeout>;
-      let voiceOnly: Heard | null = null;
+      let partial: Heard | null = null;
       // A finished worker keeps its memory, so each song gets a new one and it is closed afterwards.
-      // If it fails after the singing was found, that much is kept.
+      // If it fails part way, what it had already found is kept.
       const resolve = (heard: Heard | null) => {
         clearTimeout(quiet);
         running.terminate();
         worker = null;
-        done(heard ?? voiceOnly);
+        done(heard ?? partial);
       };
       // five minutes without a word means it is stuck: give up on this song
       const stillThere = () => {
@@ -37,25 +47,25 @@ export async function listenForVoice(trackId: string, onProgress?: (pct: number)
         quiet = setTimeout(() => resolve(null), 300_000);
       };
       stillThere();
-      running.onmessage = (e: MessageEvent<{ map?: string; voiceOnly?: string; structure?: Structure | null; error?: string; progress?: number }>) => {
+      running.onmessage = (e: MessageEvent<{ progress?: number; partial?: Heard; result?: Heard; error?: string }>) => {
         if (typeof e.data.progress === 'number') {
           stillThere();
           onProgress?.(e.data.progress);
           return;
         }
-        if (e.data.voiceOnly !== undefined) {
+        if (e.data.partial) {
           stillThere();
-          voiceOnly = { map: e.data.voiceOnly, structure: null };
+          partial = e.data.partial;
           return;
         }
         if (e.data.error) console.warn('Listening failed:', e.data.error);
-        resolve(e.data.map === undefined ? null : { map: e.data.map, structure: e.data.structure ?? null });
+        resolve(e.data.result ?? null);
       };
       running.onerror = (e) => {
         console.warn('Listening failed:', e.message);
         resolve(null);
       };
-      running.postMessage({ left, right, rate: audio.sampleRate, withSections, base: new URL(import.meta.env.BASE_URL, window.location.href).href }, [left.buffer, right.buffer]);
+      running.postMessage({ left, right, rate: audio.sampleRate, want, base: new URL(import.meta.env.BASE_URL, window.location.href).href }, [left.buffer, right.buffer]);
     });
   } catch (error) {
     console.warn('Listening failed:', error);

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import type { Track } from '../types/dj';
+import { keyText } from '../audio/transitionEngine';
 
 interface ScratchPlatterProps {
   track: Track | null;
@@ -110,7 +111,7 @@ export const ScratchPlatter: React.FC<ScratchPlatterProps> = ({
             : 'Press Play, then drag the platter anytime for manual baby & tear scratches.'}
         </p>
         <p className="font-mono text-[11px] tabular-nums text-slate-500">
-          {track ? `${Math.round(track.bpm)} BPM · ${track.musicalKey}` : 'No song loaded'}
+          {track ? `${Math.round(track.bpm)} BPM · ${keyText(track)}` : 'No song loaded'}
         </p>
       </div>
     </div>

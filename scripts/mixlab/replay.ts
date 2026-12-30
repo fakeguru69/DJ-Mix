@@ -10,9 +10,9 @@ import type { Playlist, Track, TransitionTechnique } from '../../src/types/dj';
 const text = readFileSync(process.argv[2] ?? 'reports/latest-plan.txt', 'utf8');
 const names = new Map([...text.matchAll(/^(\d+)\. (.+?)  \d+ BPM/gm)].map((m) => [m[1], m[2]]));
 const digits = (d: string) => [...d].map((c) => Number(c) / 9);
-const tracks: Track[] = [...text.matchAll(/^(\d+)\. v\d+(?: voice=\w+)? bpm=(\S+) key=(\S+) len=(\S+) grid=(\S+) phrase=(\d+) cue=(\S+) drop=(\S+) hasDrop=(\d) outro=(\S+) energy=(\S+)\n {3}E (\d+)\n {3}B (\d+)\n {3}V (\d+)(?:\n {3}S (.+))?/gm)].map((m) => ({
+const tracks: Track[] = [...text.matchAll(/^(\d+)\. v\d+(?: voice=\w+)? bpm=(\S+) key=(\S+)(?: key2=\S+)? len=(\S+) grid=(\S+) phrase=(\d+) cue=(\S+) drop=(\S+) hasDrop=(\d) outro=(\S+) energy=(\S+)\n {3}E (\d+)\n {3}B (\d+)\n {3}V (\d+)(?:\n {3}S (.+))?/gm)].map((m) => ({
   id: m[1], title: names.get(m[1]) ?? m[1], artist: '', genre: '', source: 'local', createdAt: 1, waveformPeaks: [], breakdownSec: 0, voiceMapped: true, sections: m[15]?.split(' ').map(Number),
-  bpm: +m[2], musicalKey: m[3], duration: +m[4], gridOffsetSec: +m[5], phraseBar: +m[6], cueInSec: +m[7], dropSec: +m[8],
+  bpm: +m[2], musicalKey: m[3], key2: m[0].match(/key2=(\d+[AB])/)?.[1], duration: +m[4], gridOffsetSec: +m[5], phraseBar: +m[6], cueInSec: +m[7], dropSec: +m[8],
   hasDrop: m[9] === '1', outroStartSec: +m[10], energyScore: +m[11], barEnergy: digits(m[12]), barBass: digits(m[13]), barVocal: digits(m[14]),
 }));
 const playlist = {

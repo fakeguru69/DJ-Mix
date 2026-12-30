@@ -1,5 +1,5 @@
 import { Music, Pause, Play, SkipBack } from 'lucide-react';
-import { STAGE_LABELS, type SetStage } from '../audio/transitionEngine';
+import { STAGE_LABELS, type SetStage, keyText } from '../audio/transitionEngine';
 import { TECHNIQUES } from '../data/djCatalog';
 import type { EngineSnapshot, Track, TransitionPlan } from '../types/dj';
 import { formatTime, VERDICTS } from './common';
@@ -75,7 +75,7 @@ export function PlayerView(p: Props) {
           <h1 className="line-clamp-2 font-display text-lg font-bold leading-tight text-slate-100">{track.title}</h1>
           <p className="truncate text-[13px] text-slate-400">{track.artist}</p>
           <p className="font-mono text-xs tabular-nums text-slate-400">
-            {Math.round(track.bpm)} BPM · key {track.musicalKey}
+            {Math.round(track.bpm)} BPM · key {keyText(track)}
           </p>
         </div>
       </div>

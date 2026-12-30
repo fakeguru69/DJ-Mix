@@ -4,10 +4,13 @@ import type { Track } from '../../types/dj';
 export const VOICE_STEP = 0.5;
 /** Raise to make every song be listened to again. 2 added section changes. */
 export const VOICE_VERSION = 2;
+/** Raise to make every song's beats and key be found again. Separate, so that singing is not listened to twice. */
+export const BEAT_VERSION = 1;
 
 /**
- * How far the analyser's bar lines are from the ones the section model hears, in seconds.
- * 0 unless they clearly disagree (by more than 0.1 s, with most bars agreeing on the correction).
+ * How far the analyser's bar lines are from the ones the beat model hears, in seconds.
+ * 0 unless they disagree (by more than 0.04 s, or 0.1 s for the older, rougher bar lines of the
+ * section model), with most bars agreeing on the correction.
  */
 function gridError(track: Track, downbeats: number[]): number {
   const bar = 240 / track.bpm;
@@ -25,7 +28,7 @@ function gridError(track: Track, downbeats: number[]): number {
   }
   if (off.length < 16 || agree < off.length * 0.7) return 0;
   const signed = best > bar / 2 ? best - bar : best;
-  return Math.abs(signed) > 0.1 ? signed : 0;
+  return Math.abs(signed) > (track.beatVersion ? 0.04 : 0.1) ? signed : 0;
 }
 
 /** Where a song has been listened to, its measured voice, sections and bar lines replace the analyser's guesses */

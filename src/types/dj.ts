@@ -123,6 +123,10 @@ export interface Track {
   /** Seconds at which a new section (verse, chorus, break …) starts, and the first beat of each bar */
   sections?: number[];
   downbeats?: number[];
+  /** set once `downbeats` come from the beat model */
+  beatVersion?: number;
+  /** a second key detector's answer: see keySure */
+  key2?: string;
   /** barVocal comes from voiceMap (measured), not from the analyser's guess */
   voiceMapped?: boolean;
   gainTrim?: number;
