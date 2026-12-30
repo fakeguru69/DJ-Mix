@@ -18,7 +18,12 @@ function load(base: string) {
   return (model ??= (async () => {
     const res = await fetch(`${base}models/sections/allin1.onnx`);
     if (!res.ok) throw new Error(`section model: ${res.status}`);
-    return ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), { executionProviders: ['wasm'] });
+    return ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), {
+      executionProviders: ['wasm'],
+      // give memory back between pieces instead of hoarding it
+      enableCpuMemArena: false,
+      enableMemPattern: false,
+    });
   })());
 }
 

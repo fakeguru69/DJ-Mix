@@ -4,6 +4,7 @@ import { deleteAudioBlob, loadPersistedState, loadTracksFromIdb, persistActivePl
 import { cancelAnalysis } from './audio/analyze';
 import { DjAudioEngine } from './audio/djAudioEngine';
 import { listenForVoice } from './audio/voice/listen';
+import { startListening, stopListening, timesDied } from './audio/voice/listenGuard';
 import { VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
 import { buildOrderedQueue, makePairKey, planTransition, scorePair, setStage } from './audio/transitionEngine';
 import { MixNotesView } from './components/MixNotesView';
@@ -320,9 +321,17 @@ export default function App() {
   useEffect(() => {
     const track = toHear[0];
     if (!track || !allAnalysed || listenBusyRef.current || snapshot.isTransitioning) return;
+    const died = timesDied(track.id);
+    if (died >= 2) {
+      listenFailedRef.current.add(track.id);
+      setListenTick((n) => n + 1);
+      return;
+    }
     listenBusyRef.current = true;
     setVoiceProgress(0);
-    listenForVoice(track.id, setVoiceProgress).then((heard) => {
+    startListening(track.id);
+    listenForVoice(track.id, setVoiceProgress, died === 0).then((heard) => {
+      stopListening();
       listenBusyRef.current = false;
       if (heard === null) listenFailedRef.current.add(track.id);
       else {
@@ -615,7 +624,7 @@ export default function App() {
         {allAnalysed && toHear.length > 0 && (
           <div className="mb-2 rounded-xl bg-[#171b24] px-3 py-2 text-xs text-slate-200">
             <div className="mb-1 flex justify-between">
-              <span>Listening for singing</span>
+              <span>Listening for singing and sections</span>
               <span>{songCount - toHear.length} of {songCount} · {voiceProgress}%</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-white/10">

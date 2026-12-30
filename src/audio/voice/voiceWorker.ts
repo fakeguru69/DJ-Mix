@@ -65,7 +65,7 @@ function spectrum(x: Float32Array, start: number, out: Float32Array, at: number)
   for (let k = 0; k < BINS; k++) out[at + k] = Math.hypot(re[k], im[k]);
 }
 
-async function listen(left: Float32Array, right: Float32Array, rate: number, base: string): Promise<{ map: string; structure: Structure | null }> {
+async function listen(left: Float32Array, right: Float32Array, rate: number, base: string, withSections: boolean): Promise<{ map: string; structure: Structure | null }> {
   const [voice, backing] = await (models ??= load(base));
   const frames = Math.max(1, Math.ceil(left.length / HOP));
   const steps = Math.ceil(left.length / (rate * VOICE_STEP));
@@ -104,9 +104,18 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
   const loud = [...all].sort((a, b) => a - b)[Math.floor(steps * 0.95)] || 1;
   const map = Array.from({ length: steps }, (_, i) => (all[i] > loud * 0.005 && Math.sqrt(sung[i] / all[i]) > SHARE ? '1' : '0')).join('');
 
+  if (!withSections) return { map, structure: null };
+  // keep the singing even if the next step runs out of memory or never finishes
+  self.postMessage({ voiceOnly: map });
+  // the voice models are done with: free them before the section model is loaded
+  await Promise.all([voice.release(), backing.release()]);
+  models = null;
+
   let structure: Structure | null = null;
   try {
-    const mono = left.map((v, i) => (v + right[i]) / 2);
+    // mix down in place rather than hold a third copy of the song
+    for (let i = 0; i < left.length; i++) left[i] = (left[i] + right[i]) / 2;
+    const mono = left;
     const binHz = (2 * rate) / SIZE;
     const voiceShare = (sec: number, hz: number) => {
       const f = Math.min(frames - 1, Math.max(0, Math.round((sec * rate - SIZE / 2) / HOP)));
@@ -121,10 +130,10 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
   return { map, structure };
 }
 
-self.onmessage = async (e: MessageEvent<{ left: Float32Array; right: Float32Array; rate: number; base: string }>) => {
+self.onmessage = async (e: MessageEvent<{ left: Float32Array; right: Float32Array; rate: number; base: string; withSections: boolean }>) => {
   try {
-    const { left, right, rate, base } = e.data;
-    self.postMessage(await listen(left, right, rate, base));
+    const { left, right, rate, base, withSections } = e.data;
+    self.postMessage(await listen(left, right, rate, base, withSections));
   } catch (error) {
     self.postMessage({ error: String(error) });
   }
