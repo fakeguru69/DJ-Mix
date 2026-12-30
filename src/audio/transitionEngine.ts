@@ -123,12 +123,42 @@ export function snapToBar(track: Track, sec: number): number {
   return Math.max(offset, offset + Math.round((sec - offset) / bar) * bar);
 }
 
-function phraseBoundaries(track: Track): number[] {
+/** Bar numbers at which the song's sections start, from the section model; empty if not listened to yet */
+function sectionBars(track: Track): number[] {
   const bar = barSecOf(track);
   const offset = track.gridOffsetSec ?? 0;
+  const bars = (track.sections ?? []).map((s) => Math.max(0, Math.round((s - offset) / bar)));
+  return [...new Set(bars)].sort((a, b) => a - b);
+}
+
+/**
+ * Where a phrase starts: at each section change, and every 8 bars after it until the next one, so an
+ * extra or missing bar in a pop song does not throw off the rest. Without sections, every 8 bars.
+ */
+export function phraseBoundaries(track: Track): number[] {
+  const bar = barSecOf(track);
+  const offset = track.gridOffsetSec ?? 0;
+  const total = Math.ceil((track.duration - offset) / bar);
+  const changes = sectionBars(track);
   const out: number[] = [];
-  for (let b = track.phraseBar ?? 0; offset + b * bar < track.duration; b += 8) out.push(offset + b * bar);
-  return out;
+  if (!changes.length) {
+    for (let b = track.phraseBar ?? 0; b < total; b += 8) out.push(b);
+  } else {
+    const starts = changes[0] === 0 ? changes : [0, ...changes];
+    starts.forEach((a, i) => {
+      const next = starts[i + 1] ?? total;
+      // a phrase of under 4 bars before the next change is not worth counting
+      for (let b = a; b < next && (b === a || next - b >= 4); b += 8) out.push(b);
+    });
+  }
+  return out.map((b) => offset + b * bar).filter((t) => t < track.duration);
+}
+
+/** True where the song itself changes section, which is where a listener expects something to happen */
+function isSectionChange(track: Track, sec: number): boolean {
+  const bar = barSecOf(track);
+  const offset = track.gridOffsetSec ?? 0;
+  return sectionBars(track).some((b) => Math.abs(offset + b * bar - sec) < bar / 2);
 }
 
 /** Average of a per-bar measurement between two times */
@@ -442,6 +472,7 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
           // the old voice must have finished when the song is taken away, or it is heard cut off
           (from.voiceMapped ? -8 : -1) * last +
           (last > SUNG && next > SUNG ? -3 : 0) + // the line runs straight on over the change
+          (isSectionChange(from, exit) ? 3 : 0) +
           // it must land on a beat as big as the one being left, or the floor drops
           (at(to, to.barBass, inSec + bars * barT) < 0.25 ? -6 : 0) +
           14 * Math.min(0, barAverage(to, to.barEnergy, inSec + bars * barT, inSec + (bars + 4) * barT) - barAverage(from, from.barEnergy, exit - 4 * barF, exit) + 0.1) +
@@ -475,6 +506,7 @@ export function chooseEchoExit(from: Track, lengthMode: LengthMode, entrySec?: n
     const next = barAverage(from, from.barVocal, exit, exit + bar);
     return (
       -8 * last +
+      (isSectionChange(from, exit) ? 3 : 0) +
       (last > SUNG && next > SUNG ? -3 : 0) +
       (barAverage(from, from.barEnergy, exit - 4 * bar, exit) < 0.45 ? -5 : 0) -
       (Math.abs(exit - target) / (8 * bar)) * 0.8

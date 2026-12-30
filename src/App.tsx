@@ -322,11 +322,11 @@ export default function App() {
     if (!track || !allAnalysed || listenBusyRef.current || snapshot.isTransitioning) return;
     listenBusyRef.current = true;
     setVoiceProgress(0);
-    listenForVoice(track.id, setVoiceProgress).then((voiceMap) => {
+    listenForVoice(track.id, setVoiceProgress).then((heard) => {
       listenBusyRef.current = false;
-      if (voiceMap === null) listenFailedRef.current.add(track.id);
+      if (heard === null) listenFailedRef.current.add(track.id);
       else {
-        const patch = { voiceMap, voiceVersion: VOICE_VERSION };
+        const patch = { voiceMap: heard.map, voiceVersion: VOICE_VERSION, ...heard.structure };
         tracksRef.current = tracksRef.current.map((t) => (t.id === track.id ? { ...t, ...patch } : t));
         setTracks((prev) => prev.map((t) => (t.id === track.id ? { ...t, ...patch } : t)));
       }

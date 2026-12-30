@@ -89,6 +89,7 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
         `${i + 1}. v${t.analysisVersion ?? '-'} voice=${t.voiceMapped ? 'heard' : 'guess'} bpm=${t.bpm} key=${t.musicalKey} len=${t.duration.toFixed(2)} grid=${(t.gridOffsetSec ?? 0).toFixed(3)} phrase=${t.phraseBar ?? 0} cue=${t.cueInSec.toFixed(2)} drop=${t.dropSec.toFixed(2)} hasDrop=${t.hasDrop !== false ? 1 : 0} outro=${t.outroStartSec.toFixed(2)} energy=${t.energyScore.toFixed(2)}`
       );
       lines.push(`   E ${digits(t.barEnergy)}`, `   B ${digits(t.barBass)}`, `   V ${digits(t.barVocal)}`);
+      if (t.sections?.length) lines.push(`   S ${t.sections.map((x) => x.toFixed(1)).join(' ')}`);
     });
     lines.push('', `Mixes actually played (${mixLog.length}); level in dB each second, mix from second start to end, - means not measured`);
     const levels = (v: (number | null)[]) => v.map((x) => x ?? '-').join(' ');

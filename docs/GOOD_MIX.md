@@ -68,3 +68,13 @@ The mix plan report (sent to GitHub from any tab, whenever it changes, when a to
 3. Mixes actually played: the level of the whole mix and of the bass for each second around every change. This shows gaps and jumps in the real music. It does not show whether two singers overlapped.
 
 The last 40 changes are kept on the phone. Nothing records the sound itself.
+
+## Phrases follow the song's own sections (2026-12-30)
+
+Pop songs often have a verse or chorus of 6, 9, 11 or 13 bars, so counting fixed 8-bar blocks from the
+start drifts off the song. While the app listens to a song it now also runs the All-In-One model
+(`src/audio/voice/sectionModel.ts`), which gives the section changes and the first beat of each bar.
+The 8-bar count restarts at every section change, mix points prefer a change, and where the model
+clearly disagrees with the analyser's bar lines (Soul II Soul: half a beat) the model's are used.
+Tested on 8 songs; section times have not been checked against a person's ears.
+Not done yet: looping a short intro, and drum fills before the first beat.

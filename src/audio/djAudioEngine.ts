@@ -13,7 +13,7 @@ import { MixRecorder } from './mixRecorder';
 import { loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
-import { BLEND_TECHNIQUES } from './transitionEngine';
+import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
@@ -1380,12 +1380,15 @@ export class DjAudioEngine {
   private nextBlockSec(deck: ActiveDeckState, minAhead: number, bars: 4 | 8): number {
     const track = deck.track!;
     const bar = 240 / track.bpm;
-    const offset = (track.gridOffsetSec ?? 0) + ((track.phraseBar ?? 0) % bars) * bar;
     const pos = this.getDeckPosition(deck) + minAhead;
-    const next = offset + Math.ceil((pos - offset) / (bars * bar)) * bars * bar;
-    // no whole phrase left before the song ends: take the next half phrase
     const end = deck.buffer?.duration ?? track.duration;
-    return bars === 8 && next > end - 8 ? next - 4 * bar : next;
+    if (bars === 8) {
+      const phrase = phraseBoundaries(track).find((t) => t >= pos && t <= end - 8);
+      if (phrase !== undefined) return phrase;
+    }
+    // Mix now, or no whole phrase left before the song ends
+    const offset = (track.gridOffsetSec ?? 0) + ((track.phraseBar ?? 0) % 4) * bar;
+    return offset + Math.ceil((pos - offset) / (4 * bar)) * 4 * bar;
   }
 
   private checkAutoTransition(): void {
