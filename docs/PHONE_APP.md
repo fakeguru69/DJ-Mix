@@ -8,7 +8,7 @@ The player can be wrapped as a local phone app with Capacitor. Each phone keeps 
 - Clearing the app's data on one phone does not affect another.
 
 ## Missing songs
-On launch the app checks every local track. If the audio file is gone (deleted from the phone or storage was cleared), that track is removed from the library and from every playlist. The rest of the library stays. The app does not crash.
+On launch the app checks every local track. If the audio file is gone (deleted from the phone or storage was cleared), that track is removed from the library and from every playlist. The rest of the library stays. If storage cannot be read, nothing is removed.
 
 ## Build steps
 1. `npm install`

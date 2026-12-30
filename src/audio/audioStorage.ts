@@ -104,15 +104,27 @@ export async function deleteAudioBlob(trackId: string): Promise<void> {
 }
 
 
-/** Returns local track ids whose audio blob is no longer in storage. */
+/**
+ * Returns local track ids whose audio is no longer in storage. It only looks the
+ * ids up, without loading the audio. If storage cannot be read, nothing counts as
+ * missing: a passing storage error must never remove songs from the library.
+ */
 export async function findMissingLocalTracks(tracks: { id: string; source: string }[]): Promise<string[]> {
-  const missing: string[] = [];
-  for (const t of tracks) {
-    if (t.source !== 'local') continue;
-    const blob = await loadAudioBlob(t.id);
-    if (!blob) missing.push(t.id);
+  const local = tracks.filter((t) => t.source === 'local').map((t) => t.id);
+  if (local.length === 0) return [];
+  try {
+    const db = await openDb();
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAllKeys();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    const stored = new Set(keys);
+    return local.filter((id) => !stored.has(id));
+  } catch {
+    return [];
   }
-  return missing;
 }
 
 export const DEFAULT_PLAYLISTS: Playlist[] = [
