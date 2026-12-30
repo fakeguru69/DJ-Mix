@@ -164,9 +164,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-29T13:11:54.693Z Madonna - Vogue (1990) -> C+C Music Factory - Gonna Make You Sweat (1991): Bass Swap Blend, out 66.8 in 27.3, 4 bars, rate 1.012, start 8 end 17
-   all  -30 -15 -15 -15 -15 -14 -15 -15 -14 -14 -15 -14 -14 -14 -15 -14 -15 -14 -16 -15 -15 -15 -15 -14 - -
-   bass -33 -15 -15 -15 -15 -14 -15 -15 -15 -14 -15 -14 -14 -15 -15 -15 -16 -14 -16 -15 -16 -15 -16 -15 - -
 2026-12-29T13:23:47.802Z Madonna - Vogue (1990) -> C+C Music Factory - Gonna Make You Sweat (1991): Bass Swap Blend, out 66.8 in 27.3, 4 bars, rate 1.012, start 8 end 17
    all  -30 -34 -30 -17 -15 -13 -15 -15 -14 -14 -15 -15 -14 -15 -15 -14 -15 -14 -15 -14 - - - - - -
    bass -34 -38 -34 -16 -15 -13 -16 -15 -14 -14 -15 -15 -14 -15 -15 -15 -15 -14 -16 -14 - - - - - -
@@ -284,3 +281,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-30T11:48:07.655Z Londonbeat - I've Been Thinking About You (1991) -> Ce Ce Peniston - Finally (1992): Bass Swap Blend, out 77.1 in 45.3, 8 bars, rate 0.944, start 8 end 26
    all  -16 -16 -17 -17 -16 -16 -16 -15 -15 -15 -17 -17 -16 -16 -17 -16 -14 -14 -16 -17 -15 -15 -15 -17 -17 -18 -16 -16 -16 -16 -17 -17 -16 -17
    bass -17 -17 -18 -17 -17 -17 -19 -18 -17 -17 -17 -18 -17 -17 -18 -18 -17 -16 -18 -18 -17 -17 -18 -18 -17 -17 -16 -15 -15 -16 -16 -17 -15 -16
+2026-12-30T11:48:49.056Z Ce Ce Peniston - Finally (1992) -> Haddaway - What Is Love (1993): Bass Swap Blend, out 94.3 in 17, 4 bars, rate 0.971, start 8 end 17
+   all  -15 -16 -15 -17 -16 -14 -17 -15 -15 -16 -16 -15 -16 -16 -15 -17 -15 -16 -17 -16 -16 -16 -16 -15 -16
+   bass -15 -16 -15 -16 -16 -14 -16 -15 -15 -17 -16 -15 -16 -16 -15 -19 -17 -18 -18 -17 -18 -17 -17 -17 -16
