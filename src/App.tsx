@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, NotebookText, Pause, Play, Sliders } from 'lucide-react';
-import { deleteAudioBlob, loadPersistedState, loadTracksFromIdb, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
+import { deleteAudioBlob, findMissingLocalTracks, loadPersistedState, loadTracksFromIdb, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { cancelAnalysis } from './audio/analyze';
 import { DjAudioEngine } from './audio/djAudioEngine';
 import { listenForVoice } from './audio/voice/listen';
@@ -99,8 +99,17 @@ export default function App() {
   const [tracks, setTracks] = useState<Track[]>(initial.tracks);
   // Prefer IndexedDB track list when it exists (survives localStorage clear)
   useEffect(() => {
-    void loadTracksFromIdb().then((idbTracks) => {
+    void loadTracksFromIdb().then(async (idbTracks) => {
+      const base = idbTracks && idbTracks.length > 0 ? idbTracks : tracksRef.current;
       if (idbTracks && idbTracks.length > 0) setTracks(idbTracks);
+      // Drop local tracks whose audio file is gone (deleted from this phone)
+      const missing = await findMissingLocalTracks(base);
+      if (missing.length === 0) return;
+      const drop = new Set(missing);
+      setTracks((prev) => prev.filter((t) => !drop.has(t.id)));
+      setPlaylists((prev) =>
+        prev.map((pl) => ({ ...pl, trackIds: pl.trackIds.filter((id) => !drop.has(id)) }))
+      );
     });
   }, []);
   const [playlists, setPlaylists] = useState<Playlist[]>(initial.playlists);

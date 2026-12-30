@@ -103,6 +103,18 @@ export async function deleteAudioBlob(trackId: string): Promise<void> {
   }
 }
 
+
+/** Returns local track ids whose audio blob is no longer in storage. */
+export async function findMissingLocalTracks(tracks: { id: string; source: string }[]): Promise<string[]> {
+  const missing: string[] = [];
+  for (const t of tracks) {
+    if (t.source !== 'local') continue;
+    const blob = await loadAudioBlob(t.id);
+    if (!blob) missing.push(t.id);
+  }
+  return missing;
+}
+
 export const DEFAULT_PLAYLISTS: Playlist[] = [
   {
     id: 'pl-club-showcase',
