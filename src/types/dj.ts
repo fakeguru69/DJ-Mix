@@ -120,6 +120,9 @@ export interface Track {
   /** Where the voice model hears singing: see audio/voice */
   voiceMap?: string;
   voiceVersion?: number;
+  /** Seconds at which a new section (verse, chorus, break …) starts, and the first beat of each bar */
+  sections?: number[];
+  downbeats?: number[];
   /** barVocal comes from voiceMap (measured), not from the analyser's guess */
   voiceMapped?: boolean;
   gainTrim?: number;

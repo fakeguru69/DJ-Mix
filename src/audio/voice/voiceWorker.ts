@@ -1,9 +1,10 @@
 /**
- * Listens to one song for singing and rapping, off the main thread so the music never waits.
+ * Listens to one song for singing, rapping and section changes, off the main thread so the music never waits.
  * Spleeter splits each stretch of the song into voice and backing; where the voice is a large
  * enough share of the sound, someone is singing.
  */
 import * as ort from 'onnxruntime-web/wasm';
+import { findStructure, type Structure } from './sectionModel';
 import { VOICE_STEP } from './voiceMap';
 
 const SIZE = 4096;
@@ -64,16 +65,18 @@ function spectrum(x: Float32Array, start: number, out: Float32Array, at: number)
   for (let k = 0; k < BINS; k++) out[at + k] = Math.hypot(re[k], im[k]);
 }
 
-async function listen(left: Float32Array, right: Float32Array, rate: number, base: string): Promise<string> {
+async function listen(left: Float32Array, right: Float32Array, rate: number, base: string, withSections: boolean): Promise<{ map: string; structure: Structure | null }> {
   const [voice, backing] = await (models ??= load(base));
   const frames = Math.max(1, Math.ceil(left.length / HOP));
   const steps = Math.ceil(left.length / (rate * VOICE_STEP));
   const sung = new Float64Array(steps);
   const all = new Float64Array(steps);
+  // share of the power that is voice, per frame and pair of frequency bins, for the section finder
+  const share = new Uint8Array(frames * (BINS / 2));
   for (let first = 0; first < frames; first += FRAMES) {
     // report progress through this song (windows done / total windows)
     if (first % FRAMES === 0 || first + FRAMES >= frames) {
-      self.postMessage({ progress: Math.min(99, Math.round((first / frames) * 100)) });
+      self.postMessage({ progress: Math.min(99, Math.round((first / frames) * 50)) });
     }
     const mag = new Float32Array(2 * FRAMES * BINS);
     const count = Math.min(FRAMES, frames - first);
@@ -92,20 +95,45 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
           const power = mag[i] * mag[i];
           all[step] += power;
           sung[step] += power * mask * mask;
+          share[(first + f) * (BINS / 2) + (k >> 1)] += Math.round(mask * mask * 63); // 2 channels × 2 bins
         }
       }
     }
   }
   // near silence has no voice, whatever its share
   const loud = [...all].sort((a, b) => a - b)[Math.floor(steps * 0.95)] || 1;
+  const map = Array.from({ length: steps }, (_, i) => (all[i] > loud * 0.005 && Math.sqrt(sung[i] / all[i]) > SHARE ? '1' : '0')).join('');
+
+  if (!withSections) return { map, structure: null };
+  // keep the singing even if the next step runs out of memory or never finishes
+  self.postMessage({ voiceOnly: map });
+  // the voice models are done with: free them before the section model is loaded
+  await Promise.all([voice.release(), backing.release()]);
+  models = null;
+
+  let structure: Structure | null = null;
+  try {
+    // mix down in place rather than hold a third copy of the song
+    for (let i = 0; i < left.length; i++) left[i] = (left[i] + right[i]) / 2;
+    const mono = left;
+    const binHz = (2 * rate) / SIZE;
+    const voiceShare = (sec: number, hz: number) => {
+      const f = Math.min(frames - 1, Math.max(0, Math.round((sec * rate - SIZE / 2) / HOP)));
+      const bin = Math.round(hz / binHz);
+      return bin < BINS / 2 ? share[f * (BINS / 2) + bin] / 252 : 0;
+    };
+    structure = await findStructure(mono, voiceShare, base, (done) => self.postMessage({ progress: 50 + Math.round(done * 49) }));
+  } catch (error) {
+    console.warn('Section finding failed:', error); // the voice map is still good
+  }
   self.postMessage({ progress: 100 });
-  return Array.from({ length: steps }, (_, i) => (all[i] > loud * 0.005 && Math.sqrt(sung[i] / all[i]) > SHARE ? '1' : '0')).join('');
+  return { map, structure };
 }
 
-self.onmessage = async (e: MessageEvent<{ left: Float32Array; right: Float32Array; rate: number; base: string }>) => {
+self.onmessage = async (e: MessageEvent<{ left: Float32Array; right: Float32Array; rate: number; base: string; withSections: boolean }>) => {
   try {
-    const { left, right, rate, base } = e.data;
-    self.postMessage({ map: await listen(left, right, rate, base) });
+    const { left, right, rate, base, withSections } = e.data;
+    self.postMessage(await listen(left, right, rate, base, withSections));
   } catch (error) {
     self.postMessage({ error: String(error) });
   }

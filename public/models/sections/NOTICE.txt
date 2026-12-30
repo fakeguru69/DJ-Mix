@@ -1,0 +1,5 @@
+allin1.onnx: the "All-In-One" music structure model by Taejun Kim and Juhan Nam (2023),
+https://github.com/mir-aidj/all-in-one (code MIT; weights tagged MIT at
+https://huggingface.co/taejunkim/allinone). ONNX conversion from the release
+"models-allin1-v1" of https://github.com/miskibin/synkopa.
+Used here for a non-commercial app.

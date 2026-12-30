@@ -2,18 +2,43 @@ import type { Track } from '../../types/dj';
 
 /** A voice map has one character per this many seconds of a song: '1' where someone sings or raps */
 export const VOICE_STEP = 0.5;
-/** Raise to make every song be listened to again */
-export const VOICE_VERSION = 1;
+/** Raise to make every song be listened to again. 2 added section changes. */
+export const VOICE_VERSION = 2;
 
-/** Where a song has been listened to, its measured voice replaces the analyser's guess */
+/**
+ * How far the analyser's bar lines are from the ones the section model hears, in seconds.
+ * 0 unless they clearly disagree (by more than 0.1 s, with most bars agreeing on the correction).
+ */
+function gridError(track: Track, downbeats: number[]): number {
+  const bar = 240 / track.bpm;
+  const beat = bar / 4;
+  const grid = track.gridOffsetSec ?? 0;
+  const off = downbeats.map((d) => ((((d - grid) % bar) + bar) % bar));
+  let best = 0;
+  let agree = 0;
+  for (const guess of off) {
+    const close = off.filter((o) => Math.abs(((o - guess + bar * 1.5) % bar) - bar / 2) < beat / 4).length;
+    if (close > agree) {
+      agree = close;
+      best = guess;
+    }
+  }
+  if (off.length < 16 || agree < off.length * 0.7) return 0;
+  const signed = best > bar / 2 ? best - bar : best;
+  return Math.abs(signed) > 0.1 ? signed : 0;
+}
+
+/** Where a song has been listened to, its measured voice, sections and bar lines replace the analyser's guesses */
 export function withVoice(track: Track): Track {
-  const map = track.voiceVersion === VOICE_VERSION ? track.voiceMap : undefined;
+  // an older map is still better than the guess, until the song has been listened to again
+  const map = track.voiceMap;
   if (!map || !track.barVocal?.length || !track.bpm) return track;
   const bar = 240 / track.bpm;
-  const grid = track.gridOffsetSec ?? 0;
+  const shift = gridError(track, track.downbeats ?? []);
+  const grid = ((((track.gridOffsetSec ?? 0) + shift) % bar) + bar) % bar;
   const barVocal = track.barVocal.map((_, i) => {
     const part = map.slice(Math.max(0, Math.round((grid + i * bar) / VOICE_STEP)), Math.round((grid + (i + 1) * bar) / VOICE_STEP));
     return part ? Number(([...part].filter((c) => c === '1').length / part.length).toFixed(2)) : 0;
   });
-  return { ...track, barVocal, voiceMapped: true };
+  return { ...track, gridOffsetSec: grid, barVocal, voiceMapped: true };
 }
