@@ -164,9 +164,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-29T13:28:24.811Z Ce Ce Peniston - Finally (1992) -> Londonbeat - I've Been Thinking About You (1991): Echo Handoff, out 316.8 in 9.5, 2 bars, rate 1, start 8 end 12
-   all  -14 -18 -16 -15 -15 -17 -15 -15 -14 -14 -15 -15 -15 -15 -15 - - - - - -
-   bass -15 -18 -16 -15 -14 -17 -15 -14 -17 -16 -16 -16 -16 -15 -15 - - - - - -
 2026-12-29T13:28:46.298Z Londonbeat - I've Been Thinking About You (1991) -> Snap - The Power (1990): Filter Blend, out 85.6 in 38.4, 4 bars, rate 1.043, start 8 end 18
    all  -15 -15 -16 -15 -15 -14 -18 -15 -15 -15 -17 -16 -15 -15 -15 -17 -15 -15 -16 -19 - - - - - -
    bass -16 -16 -16 -16 -16 -15 -20 -19 -18 -19 -19 -18 -19 -19 -18 -19 -18 -23 -18 -20 - - - - - -
@@ -284,3 +281,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-30T12:08:31.944Z 2 Unlimited - Get Ready For This (1992) -> Real McCoy - Another Night (1994): Bass Swap Blend, out 125.4 in 38.5, 8 bars, rate 0.992, start 8 end 24
    all  -15 -15 -15 -15 -15 -17 -15 -15 -14 -15 -15 -15 -15 -15 -18 -15 -19 -16 -15 -15 -15 -15 -15 -17 -16 -16 -16 -17 -17 -16 -16 -16 -15
    bass -16 -16 -16 -15 -16 -17 -16 -16 -15 -16 -16 -17 -16 -16 -22 -16 -31 -19 -16 -16 -15 -17 -16 -18 -16 -16 -16 -17 -17 -16 -16 -16 -15
+2026-12-30T12:09:48.271Z Real McCoy - Another Night (1994) -> Tag Team - Whoomp! There It Is (1993): Filter Blend, out 122.3 in 9.8, 4 bars, rate 0.974, start 8 end 17
+   all  -18 -19 -19 -18 -18 -29 -19 -19 -18 -17 -17 -16 -17 -17 -16 -17 -16 -18 -17 -16 -16 -18 -18 -15 -15
+   bass -18 -19 -19 -19 -19 -37 -21 -21 -20 -18 -20 -19 -20 -19 -19 -18 -16 -19 -20 -16 -16 -20 -19 -15 -16
