@@ -31,7 +31,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
         works: [
           'The two songs run at one speed. A working rule of thumb is about 4% either way. In studied mixes, 86% of songs were nudged less than 5%.',
           'The kicks land on the same 1. Matching the BPM and then starting half a beat late is still two songs, not one.',
-          'This player has no key lock. Speeding a song also shifts its pitch, so a blend is refused past 6% (a true half-time or double-time is allowed).',
+          'Key lock holds the pitch while the speed changes, and a blend is refused past 8%.',
         ],
         skip: ['The tempos are further apart than that, including a reading that is really double-time. Cut on the 1. Playing one song at half speed to force the blend drops the vocal by an octave.'],
       },
@@ -104,12 +104,12 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'Auto plans each change backwards from the first beat where the new song takes over. Tempos within 6%: up to 8 bars of the new song come in underneath, then bass and lead change on that beat. Tempos further apart, or no place where the two can be layered cleanly: an echo out on the beat. The same recording is not queued twice.',
+    lead: 'Auto plans each change backwards from the first beat where the new song takes over. Tempos within 8%: up to 8 bars of the new song come in underneath, then bass and lead change on that beat. If 8 bars would put two singers together, 4 or 2 bars are tried. Tempos further apart, or no clean place even then: an echo out on the beat. The same recording is not queued twice.',
     notes: [
       {
         id: 'bass_swap',
         title: 'Bass swap',
-        when: 'Tempos within 6% and the old kick still playing. The default.',
+        when: 'Tempos within 8% and the old kick still playing. The default.',
         works: [
           'New song in with its kick held back and its hats lifted, so it is heard coming.',
           'Clashing or detuned keys: only its hats and drum hits come through until the change.',

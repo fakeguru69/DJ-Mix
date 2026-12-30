@@ -765,9 +765,10 @@ export function planTransition(
       : null;
 
   /** Works out cue points and checks for one move */
-  const build = (technique: TransitionTechnique) => {
+  const build = (technique: TransitionTechnique, shortBars?: MixBars) => {
     const isBlend = BLEND_TECHNIQUES.includes(technique);
     let bars: MixBars =
+      shortBars ??
       presetBars ??
       override?.bars ??
       (isBlend ? listBars ?? autoBlendBars(fromTrack, toTrack, wild, bpmInfo.deltaPct, cam.isSmooth, playlist.lengthMode, stage) : TECHNIQUES[technique].defaultBars);
@@ -909,7 +910,7 @@ export function planTransition(
   // lower is better: problems first, then not repeating a move, then the usual preference
   const best = (list: TransitionTechnique[]) =>
     list
-      .map(build)
+      .map((t) => build(t))
       .map((b) => ({
         ...b,
         score:
@@ -946,10 +947,12 @@ export function planTransition(
     ranked = best(autoOrder);
   } else {
     // Auto, in the order a DJ would ask:
-    //  1. Can the beats lock within 6% (about one semitone on the pitch fader)? If not, echo out.
-    //  2. Is there a place where the two singers never meet? If not, echo out on the 1.
+    //  1. Can the beats lock within 8% (the most the player will stretch; key lock holds the pitch)?
+    //     If not, echo out.
+    //  2. Is there a place where the two singers never meet? If not, try a short blend of 4 or 2
+    //     bars, and echo out on the 1 only when even that has two voices.
     //  3. Blend. Same or neighbouring key may add a filter sweep; a clash is handled by the mids.
-    const tempoLock = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 6;
+    const tempoLock = !bpmInfo.isHalfDouble && bpmInfo.deltaPct <= 8;
     const plain = best([tempoLock ? 'bass_swap' : 'echo_out'])[0];
     const window = plain.bars * barSecOf(fromTrack);
     const kickLeft = barAverage(fromTrack, fromTrack.barBass, plain.mixOutSec, plain.mixOutSec + window);
@@ -965,7 +968,26 @@ export function planTransition(
       : opensSinging && clash
       ? 'The next song opens with singing and the keys clash'
       : '';
-    if (!tempoLock || echoWhy) ranked = best(['echo_out']);
+    // A short blend keeps the music going where a long one would put two voices together
+    let short: ReturnType<typeof build> | undefined;
+    if (tempoLock && (bothSing || (opensSinging && clash)) && kickLeft >= 0.15 && !presetBars) {
+      for (const n of [4, 2] as MixBars[]) {
+        const b = build('bass_swap', n);
+        const half = (b.bars / 2) * barSecOf(toTrack);
+        if (
+          clashingBars(fromTrack, b.mixOutSec, toTrack, b.mixInSec, b.bars) === 0 &&
+          !(clash && barAverage(toTrack, toTrack.barVocal, b.mixInSec, b.mixInSec + half) > SUNG) &&
+          barAverage(fromTrack, fromTrack.barBass, b.mixOutSec, b.mixOutSec + b.bars * barSecOf(fromTrack)) >= 0.15
+        ) {
+          short = b;
+          break;
+        }
+      }
+    }
+    if (short) {
+      echoWhy = '';
+      ranked = [{ ...short, score: 0 }];
+    } else if (!tempoLock || echoWhy) ranked = best(['echo_out']);
     else ranked = best([cam.isSmooth && recentMoves[0] !== 'filter_blend' ? 'filter_blend' : 'bass_swap']);
   }
 
@@ -1011,7 +1033,7 @@ export function planTransition(
       : technique === 'loop_tighten'
       ? 'The bar leaving is drums, and the next song has a real drop. Loop in, land on the 1.'
       : technique === 'echo_out'
-      ? bpmInfo.deltaPct > 6 || bpmInfo.isHalfDouble
+      ? bpmInfo.deltaPct > 8 || bpmInfo.isHalfDouble
         ? `Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, too far to beatmatch: echo out on the 1.`
         : `${echoWhy || 'No clean blend here'}: echo out on the 1.`
       : candidates.find((c) => c.tech === technique)?.reason ?? TECHNIQUES[technique].label,
