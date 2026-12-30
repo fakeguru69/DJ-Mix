@@ -52,25 +52,10 @@ export const keySure = (t: Track): boolean => !t.key2 || t.key2 === t.musicalKey
 export const keyText = (t: Track): string => (keySure(t) ? t.musicalKey : `${t.musicalKey}?`);
 
 /** A pair with an unsure key counts as neither matching nor clashing: no long melodic overlap */
-function keyDistance(a: Track, b: Track, heardB = b.musicalKey): ReturnType<typeof getCamelotDistance> & { unsure?: boolean } {
-  const cam = getCamelotDistance(a.musicalKey, heardB);
+function keyDistance(a: Track, b: Track): ReturnType<typeof getCamelotDistance> & { unsure?: boolean } {
+  const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
   if (keySure(a) && keySure(b)) return cam;
   return { ...cam, steps: Math.max(1, cam.steps), signedShift: 0, isSmooth: false, label: 'Key not certain', unsure: true };
-}
-
-/**
- * Matching tempo by speeding a song up or down also moves its pitch.
- * Returns the key it actually sounds in, or null if it lands between two keys.
- */
-export function keyAtSpeed(key: string, rate: number): string | null {
-  const semis = 12 * Math.log2(rate);
-  const whole = Math.round(semis);
-  // A tempo nudge is not a key change. Only a shift that lands on a semitone counts,
-  // and a 4% nudge (about two thirds of a semitone) stays in the original key.
-  if (Math.abs(semis - whole) > 0.12 || Math.abs(semis) < 0.5) return null;
-  const { num, mode } = parseCamelot(key);
-  // one semitone up is 7 steps round the Camelot wheel
-  return `${((((num - 1 + whole * 7) % 12) + 12) % 12) + 1}${mode}`;
 }
 
 export function computeBpmRelationship(bpmA: number, bpmB: number): {
@@ -95,17 +80,11 @@ export function computeBpmRelationship(bpmA: number, bpmB: number): {
 }
 
 /**
- * How song b's key sits against song a once b is played at a's tempo: the one answer
- * the planner, the scores and the screen all use.
+ * How song b's key sits against song a: the one answer the planner, the scores and the screen all use.
+ * Key lock holds b's pitch while it is sped up or slowed down to match, so the speed change does not count.
  */
 export function pairKey(a: Track, b: Track): ReturnType<typeof keyDistance> {
-  const rel = computeBpmRelationship(a.bpm, b.bpm);
-  const rate = rel.isHalfDouble ? rel.ratio : Math.min(1.08, Math.max(0.92, a.bpm / b.bpm));
-  const heard = (rel.deltaPct <= 8 ? keyAtSpeed(b.musicalKey, rate) : null) ?? b.musicalKey;
-  const cam = keyDistance(a, b, heard);
-  if (cam.unsure) return cam;
-  // say so when the speed change is why the key differs from the one listed for the song
-  return heard === b.musicalKey ? cam : { ...cam, label: `${cam.label} after speed change` };
+  return keyDistance(a, b);
 }
 
 /** The score as shown: 0 to 100, or null for a pair whose beats cannot be matched */
@@ -538,7 +517,7 @@ function autoBlendBars(
   lengthMode: LengthMode,
   stage?: SetStage
 ): MixBars {
-  // Short overlaps: this player has no key-lock, so a long blend drifts in pitch.
+  // Short overlaps: a long blend leaves more time for the two songs to get in each other's way.
   let bars: MixBars = wild === 'smooth' ? 16 : 8;
   if (!keyOk) bars = 4;
   if (tempoPct > 3 && bars > 8) bars = 8;
@@ -974,7 +953,7 @@ export function planTransition(
     const bothSing = heard && clashingBars(fromTrack, plain.mixOutSec, toTrack, plain.mixInSec, plain.bars) > 1;
     // a song that opens singing cannot be laid under notes it does not agree with
     const opensSinging = heard && barAverage(toTrack, toTrack.barVocal, plain.mixInSec, plain.mixInSec + (plain.bars / 2) * barSecOf(toTrack)) > SUNG;
-    const clash = !cam.isSmooth || Math.abs(12 * Math.log2(bpmInfo.ratio || 1)) > 0.5;
+    const clash = !cam.isSmooth;
     echoWhy = kickLeft < 0.15
       ? 'The song leaving has no drums left to mix over'
       : bothSing
@@ -1024,8 +1003,7 @@ export function planTransition(
     mixInSec,
     vocalClashBars: overlaps ? clashingBars(fromTrack, mixOutSec, toTrack, mixInSec, bars) : 0,
     // keys that clash: the new song's notes are all but removed until the 1
-    // Without key lock a speed change detunes the song: beyond half a semitone its notes no longer agree
-    midCutDb: !cam.isSmooth || Math.abs(12 * Math.log2(syncRate || 1)) > 0.5 ? -24 : bothBusy ? -10 : -5,
+    midCutDb: !cam.isSmooth ? -24 : bothBusy ? -10 : -5,
     showcase: wild === 'showcase',
     syncRate,
     punch: wild !== 'smooth',

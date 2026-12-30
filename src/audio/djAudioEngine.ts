@@ -661,11 +661,12 @@ export class DjAudioEngine {
     return { tracks: created, failed };
   }
 
-  /** Makes the pitch-corrected copy ahead of time. Without it the mix still plays, only off key. */
+  /** Makes the pitch-corrected copy ahead of time. Without it the mix still plays, only off key. Only mixes where
+   * both songs are heard change the speed, so every one of those gets the copy. */
   private prepareKeyLock(active: ActiveDeckState, track: Track, plan: TransitionPlan, buffer: AudioBuffer): void {
     const rate = plan.syncRate;
     // under about a third of a semitone nobody hears it, so the song is left untouched
-    if (!BLEND_TECHNIQUES.includes(plan.technique) || Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
+    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
     const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
     if (this.keyLocked?.key === key) return;
     const job = { key, rate, buffer: null as AudioBuffer | null };

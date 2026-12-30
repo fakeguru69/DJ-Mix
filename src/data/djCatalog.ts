@@ -568,7 +568,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'bass_swap',
     realCraft:
       'Same/±1 keys blend smoothly; +2 whole-step lifts feel bright and euphoric (8A → 10A); +7 shifts (8A → 3A) deliver edgy peak gear-changes over drum-only windows.',
-    autoBehavior: 'Auto lets the next song’s notes through early only when keys agree and the speed change is under half a semitone.',
+    autoBehavior: 'Auto lets the next song’s notes through early only when keys agree. Key lock holds the pitch while the speed is matched.',
     semiAutoControl: 'Set Order to Best Blend or Energy Wave.',
     bestFor: 'Seamless hour-long sets that actually build emotion',
   },
