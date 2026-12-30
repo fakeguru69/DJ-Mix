@@ -164,9 +164,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-29T13:27:35.459Z Corona - Rhythm Of The Night (1995) -> Robin S. - Show Me Love (1993): Bass Swap Blend, out 95.8 in 0.2, 8 bars, rate 1.065, start 8 end 24
-   all  -15 -14 -14 -15 -16 -17 -16 -16 -15 -15 -20 -17 -14 -15 -14 -13 -14 -14 -14 -14 -14 -14 -14 -21 -15 -14 -15 - - - - -
-   bass -14 -14 -14 -15 -16 -17 -16 -18 -15 -15 -23 -19 -15 -15 -14 -14 -14 -15 -14 -15 -15 -14 -16 -26 -20 -18 -18 - - - - -
 2026-12-29T13:28:03.872Z Robin S. - Show Me Love (1993) -> Ce Ce Peniston - Finally (1992): Bass Swap Blend, out 80 in 45.3, 8 bars, rate 1, start 8 end 25
    all  -15 -14 -15 -15 -15 -15 -15 -14 -14 -13 -15 -15 -15 -14 -15 -14 -14 -14 -14 -16 -14 -14 -14 -15 -15 -16 -15 - - - - - -
    bass -15 -14 -17 -16 -16 -16 -16 -15 -16 -15 -17 -16 -16 -14 -16 -15 -15 -15 -17 -17 -16 -14 -16 -16 -14 -15 -14 - - - - - -
@@ -284,3 +281,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-30T12:05:26.243Z Ce Ce Peniston - Finally (1992) -> Haddaway - What Is Love (1993): Bass Swap Blend, out 94.3 in 17, 4 bars, rate 0.971, start 8 end 17
    all  -16 -16 -16 -16 -18 -16 -15 -16 -15 -17 -16 -15 -15 -16 -15 -17 -15 -16 -17 -15 -17 -15 -17 -15 -15
    bass -15 -15 -15 -16 -17 -15 -15 -16 -15 -17 -17 -16 -15 -16 -15 -19 -16 -17 -17 -15 -20 -16 -18 -17 -16
+2026-12-30T12:06:44.303Z Haddaway - What Is Love (1993) -> 2 Unlimited - Get Ready For This (1992): Bass Swap Blend, out 86.7 in 17.8, 8 bars, rate 0.992, start 8 end 24
+   all  -16 -16 -16 -16 -15 -18 -16 -17 -16 -15 -16 -15 -16 -15 -16 -15 -15 -15 -15 -15 -15 -16 -15 -15 -15 -15 -14 -15 -16 -17 -15 -15 -15
+   bass -16 -17 -19 -18 -18 -21 -18 -17 -17 -17 -19 -17 -17 -18 -17 -17 -17 -17 -18 -18 -17 -18 -17 -17 -16 -16 -15 -16 -17 -17 -16 -16 -15
