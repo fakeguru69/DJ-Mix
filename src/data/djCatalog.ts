@@ -557,7 +557,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'echo_out',
     realCraft:
       'The open-format lifeline: echoes the last beat of Track A while Track B starts straight away, so the tempo can change with no pause.',
-    autoBehavior: 'Auto uses it when tempos are more than 6% apart, or the two songs cannot be layered cleanly.',
+    autoBehavior: 'Auto uses it when tempos are more than 8% apart, or the two songs cannot be layered cleanly even for 2 bars.',
     semiAutoControl: 'In FX Deck, tap the Echo Freeze pad or Echo-Out under Mix now with.',
     bestFor: '92 BPM Hip-Hop → 128 BPM House jumps',
   },

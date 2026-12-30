@@ -51,7 +51,7 @@ export function assessMix(f: MixFacts): MixCheck {
   const tempos = `${Math.round(f.from.bpm)} to ${Math.round(f.to.bpm)} BPM`;
 
   if (f.isBlend) {
-    if (f.tempoPct <= 6) add('Tempo', 'good', `${tempos}: beats can be matched`);
+    if (f.tempoPct <= 8) add('Tempo', 'good', `${tempos}: beats can be matched`);
     else if (f.tempoPct <= 8) add('Tempo', 'care', `${tempos}: song 2 is sped up or slowed ${f.tempoPct.toFixed(0)}%, which you may hear`);
     else add('Tempo', 'bad', `${tempos}: too far apart to play together`);
   } else if (f.tempoPct <= 8) add('Tempo', 'good', `${tempos}: close enough for a clean change`);

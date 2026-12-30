@@ -17,11 +17,11 @@ For a 30 to 60 minute set of 20 to 40 pop and dance songs. A set is judged by it
 | No chopped line | The old singer is not cut off in the middle of a section |
 | A blend starts on a groove | The new song has drums and no singer where a blend begins. A cut may land on a first word, because nothing else is playing |
 | The new song is heard coming | In a blend, audible for at least 4 beats before it takes over |
-| Voices sound natural | Speed changed by no more than about one semitone (6%) |
+| Voices sound natural | Speed changed by no more than 8%, with key lock holding the pitch |
 
 ## Points where a DJ differs from "score 90 and never cut"
 
-- A cut or an echo out is correct when tempos are more than 6% apart, or when a song opens on a singer over notes that clash. Forcing a blend there is the fault.
+- A cut or an echo out is correct when tempos are more than 8% apart, or when even a 2 bar blend would put a second voice over notes that clash. Forcing a blend there is the fault.
 - A score worked out from the app's own plan proves nothing: the plan always agrees with itself. The score has to come from the sound.
 - Matching keys on paper stop matching when the speed changes by more than about 3%.
 
