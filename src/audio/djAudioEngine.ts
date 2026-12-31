@@ -1193,9 +1193,12 @@ export class DjAudioEngine {
     const value = Math.max(-12, Math.min(12, Number.isFinite(db) ? db : 0));
     this.manualControls[deckId][band] = value;
     const deck = deckId === 'A' ? this.deckA : this.deckB;
-    if (!this.ctx || !deck) return;
-    const node = band === 'low' ? deck.nodes.manualLow : band === 'mid' ? deck.nodes.manualMid : deck.nodes.manualHigh;
-    node.gain.setTargetAtTime(value, this.ctx.currentTime, 0.015);
+    if (this.ctx && deck) {
+      const node = band === 'low' ? deck.nodes.manualLow : band === 'mid' ? deck.nodes.manualMid : deck.nodes.manualHigh;
+      node.gain.setTargetAtTime(value, this.ctx.currentTime, 0.015);
+    }
+    // The UI must reflect the saved control value even before the AudioContext
+    // and deck graph have been created (for example, opening the FX panel first).
     this.emitSnapshot(false);
   }
 
@@ -1204,8 +1207,10 @@ export class DjAudioEngine {
     const value = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
     this.manualControls[deckId].volume = value;
     const deck = deckId === 'A' ? this.deckA : this.deckB;
-    if (!this.ctx || !deck) return;
-    deck.nodes.channelGain.gain.setTargetAtTime(value, this.ctx.currentTime, 0.015);
+    if (this.ctx && deck) {
+      deck.nodes.channelGain.gain.setTargetAtTime(value, this.ctx.currentTime, 0.015);
+    }
+    // Keep the controlled slider/snapshot in sync even before audio initialization.
     this.emitSnapshot(false);
   }
 
@@ -2509,7 +2514,7 @@ export class DjAudioEngine {
 
   public getSnapshot(): EngineSnapshot {
     const active = this.deckA && this.deckB ? this.getActiveDeck() : null;
-    const toSnap = (d: ActiveDeckState | null): DeckSnapshot => ({
+    const toSnap = (d: ActiveDeckState | null, id: 'A' | 'B'): DeckSnapshot => ({
       trackId: d?.track?.id ?? null,
       positionSec: this.getDeckPosition(d),
       durationSec: d?.buffer?.duration ?? d?.track?.duration ?? 0,
@@ -2518,10 +2523,11 @@ export class DjAudioEngine {
       loopBars: d?.loopBars ?? 4,
       playbackRate: d?.playbackRate ?? 1,
       gain: d?.gainValue ?? 0,
-      eqLowDb: d ? this.manualControls[d.id].low : 0,
-      eqMidDb: d ? this.manualControls[d.id].mid : 0,
-      eqHighDb: d ? this.manualControls[d.id].high : 0,
-      channelVolume: d ? this.manualControls[d.id].volume : 1,
+      // Manual settings exist independently of the AudioContext/deck graph.
+      eqLowDb: this.manualControls[id].low,
+      eqMidDb: this.manualControls[id].mid,
+      eqHighDb: this.manualControls[id].high,
+      channelVolume: this.manualControls[id].volume,
       role: d?.role ?? 'idle',
     });
 
@@ -2563,8 +2569,8 @@ export class DjAudioEngine {
       activeDeck: this.activeDeckId,
       crossfader: this.crossfader,
       filterValue: this.filterValue,
-      deckA: toSnap(this.deckA),
-      deckB: toSnap(this.deckB),
+      deckA: toSnap(this.deckA, 'A'),
+      deckB: toSnap(this.deckB, 'B'),
       lastMoveBanner: this.lastMoveBanner,
       activePad: this.activePad,
       audioReady: Boolean(this.ctx),
