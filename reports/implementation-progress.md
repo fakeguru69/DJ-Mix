@@ -572,3 +572,20 @@ GitHub Actions run #318 at commit `387295f7cae502a6ac59eda10826a05cdb8f2359` pas
 
 ### Validation boundary
 This uses the actual engine with its asynchronous demo-track preparation path. It does not yet simulate unmount during a long user-file decode or a real Signalsmith stretch operation.
+
+
+## Stage 27 — prevent late screen wake-lock leaks (2026-12-31)
+
+### Confirmed lifecycle race
+- `startLoopTicker()` requests the Screen Wake Lock asynchronously. If the user pauses or disposes the player before `navigator.wakeLock.request('screen')` resolves, the previous implementation could assign the newly granted lock after playback had already stopped.
+- That stale lock could keep the display awake unnecessarily and was not owned by the stopped playback session.
+
+### Repair
+- Added a monotonically increasing wake-lock request ID. Stopping the ticker invalidates any in-flight request before releasing the current lock.
+- A request that resolves after stop/disposal checks the request ID, engine disposal and playback state; if stale, it releases the returned lock immediately instead of retaining it.
+- Release failures are contained so browser wake-lock API errors do not escape cleanup.
+- No audio-thread work or runtime dependencies added.
+
+### Regression test
+- Added a Chromium lifecycle test with a deliberately delayed fake Screen Wake Lock promise. It pauses the engine before resolving the promise and verifies the granted lock is released exactly once and never retained by the engine.
+- Browser suite assertion count increased from 41 to 42. Await CI.
