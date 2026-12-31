@@ -824,3 +824,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53052319158` on head `9404693015a6fb69d499986fd7965a6ca0f7d463` completed **success**: locked dependency install, TypeScript, unit tests, production build, browser runner, Chromium install and production crossover render all passed.
 - Scope limitation: the new stop-boundary tests use a deterministic fake source. They validate the call contract and ordering, not the browser's real AudioBufferSourceNode rescheduling semantics or the complete production abort lifecycle on a physical device. Those remain Stage 1 P0 validation items.
 - Stage 1 remains active. Do not begin Stage 2 or Stage 3 until the remaining audio-engine P0 gates are evidenced.
+
+
+### Canonical key-lock cache identity (2027-01-01; commits `1d763d7`, `b3a1c50`, `7cb560b`, `f88efe2`)
+- Centralised key-lock cache identity construction in `buildKeyLockCacheKey()` and changed both prewarm and transition execution to call the same helper. This removes duplicated key serialization logic that could drift and cause a prepared render to miss or, worse, be reused for a different transition.
+- The identity includes incoming and outgoing track IDs, rate, entry position, bars, outgoing BPM, derived hold/glide timing, sample rate and decoded-buffer length. Numeric timing inputs are finite/positive as appropriate; invalid identities return `null`.
+- Transition execution now explicitly discloses pitch-shifted fallback if key-lock is required but a valid cache identity cannot be constructed; it does not create a null-key job.
+- Added deterministic tests proving identical prewarm/execution inputs produce the same identity and changes to outgoing track, outgoing BPM, entry position or sample rate invalidate it. Invalid rate and non-finite buffer length are rejected.
+- CI run `53052490255` on head `f88efe2e05044ff40a5bfd8625b8e61a3640f949` completed **success**: dependency install, TypeScript, unit tests, production build and Chromium production crossover render all passed.
+- Scope limitation: this verifies cache-key consistency and source wiring, not actual key-lock audio quality, cancellation under device interruption, render latency, or memory pressure. Those remain Stage 1 P0 items.
+- Stage 1 remains active; Stage 2 and Stage 3 are still gated on audio-engine P0 evidence.
