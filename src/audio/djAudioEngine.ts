@@ -15,7 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
-import { buildLoopRollSchedule } from './loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from './loopRollSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -1991,55 +1991,31 @@ export class DjAudioEngine {
       if (!Number.isFinite(rate) || rate <= 0 || loopLength <= 0 || t1 <= t0) return;
       const cycleDuration = loopLength / rate;
       if (!Number.isFinite(cycleDuration) || cycleDuration <= 0) return;
-      const fadeInCurve = Float32Array.from({ length: 17 }, (_, i) =>
-        Math.sin((i / 16) * Math.PI * 0.5)
-      );
-      const fadeOutCurve = Float32Array.from({ length: 17 }, (_, i) =>
-        Math.cos((i / 16) * Math.PI * 0.5)
-      );
-      // Pre-roll each new cue so it reaches the loop start exactly at the
-      // nominal boundary. The previous source fades out over the same interval,
-      // hiding non-periodic endpoint transients without changing cycle timing.
+      // Pre-roll each cue and derive every gain/source timing value from the
+      // shared pure helper. The browser regression imports this same helper.
       let cycleStart = t0;
       while (cycleStart < t1 - 1e-6) {
         const cycleEnd = Math.min(t1, cycleStart + cycleDuration);
-        const cycleCtxDuration = cycleEnd - cycleStart;
-        if (cycleCtxDuration <= 0) break;
-        const hasPreviousCycle = cycleStart > t0 + 1e-6 || allowHandoffOverlap;
-        const hasFollowingCycle = cycleEnd < t1 - 1e-6 || allowHandoffOverlap;
-        const fadeSec = Math.min(0.008, cycleDuration * 0.2, cycleCtxDuration * 0.2);
-        const crossfadeSec = Math.min(fadeSec, fromSec / rate);
-        const postRollSec = Math.min(0.004, cycleDuration * 0.1, cycleCtxDuration * 0.1);
-        const fadeInDuration = hasPreviousCycle && crossfadeSec > 0
-          ? crossfadeSec + postRollSec
-          : fadeSec;
-        const fadeOutDuration = hasFollowingCycle && crossfadeSec > 0 ? crossfadeSec : fadeSec;
-        const sourceStart = hasPreviousCycle && crossfadeSec > 0 ? cycleStart - crossfadeSec : cycleStart;
-        const sourceOffset = hasPreviousCycle && crossfadeSec > 0
-          ? fromSec - crossfadeSec * rate
-          : fromSec;
-        const bufferDurationSec = (cycleEnd - sourceStart) * rate;
-        if (bufferDurationSec <= 0 || fadeInDuration <= 0 || fadeOutDuration <= 0) break;
-        const fadeOutStart = cycleEnd - fadeOutDuration;
-        const handoffFadeInCurve = Float32Array.from({ length: 33 }, (_, i) => {
-          const elapsed = (i / 32) * fadeInDuration;
-          if (crossfadeSec > 0 && elapsed <= crossfadeSec) {
-            return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5);
-          }
-          const progress = postRollSec > 0 ? Math.min(1, (elapsed - crossfadeSec) / postRollSec) : 1;
-          return 0.35 + 0.65 * Math.sin(progress * Math.PI * 0.5);
+        const envelope = buildLoopRollCycleEnvelope({
+          fromSec, rate, cycleStart, cycleEnd, t0, t1, allowHandoffOverlap,
         });
+        if (!envelope) break;
+        const {
+          sourceStart, sourceOffset, sourceDurationSec, fadeOutStart,
+          fadeInDuration, fadeOutDuration, hasPreviousCycle,
+          fadeInCurve, fadeOutCurve, handoffFadeInCurve,
+        } = envelope;
         const src = ctx.createBufferSource();
         src.buffer = buffer;
         src.playbackRate.value = rate;
         const gainNode = ctx.createGain();
         gainNode.gain.setValueAtTime(0, sourceStart);
         gainNode.gain.setValueCurveAtTime(
-          hasPreviousCycle && crossfadeSec > 0 ? handoffFadeInCurve : fadeInCurve,
+          hasPreviousCycle ? Float32Array.from(handoffFadeInCurve) : Float32Array.from(fadeInCurve),
           sourceStart,
           fadeInDuration
         );
-        gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration);
+        gainNode.gain.setValueCurveAtTime(Float32Array.from(fadeOutCurve), fadeOutStart, fadeOutDuration);
         // Match normal deck playback: feed both the full-band EQ path and the
         // dedicated low-frequency crossover path, otherwise loop effects lose bass.
         src.connect(gainNode);
@@ -2062,7 +2038,7 @@ export class DjAudioEngine {
           const index = this.loopSources.indexOf(managed);
           if (index >= 0) this.loopSources.splice(index, 1);
         };
-        src.start(sourceStart, sourceOffset, bufferDurationSec);
+        src.start(sourceStart, sourceOffset, sourceDurationSec);
         src.stop(cycleEnd);
         this.loopSources.push(managed);
         cycleStart = cycleEnd;
