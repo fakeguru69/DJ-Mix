@@ -61,3 +61,13 @@ jobs:
           done
           curl --fail http://127.0.0.1:3200/scripts/mixlab/index.html >/dev/null
           /tmp/mixlab-venv/bin/python scripts/mixlab/run.py stage34
+      - name: Retain Mix Lab reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mixlab-stage34-${{ github.run_id }}
+          path: |
+            reports/mixlab-stage34.md
+            reports/mixlab-stage34.json
+          if-no-files-found: warn
+          retention-days: 30
