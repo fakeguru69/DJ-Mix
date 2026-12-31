@@ -452,3 +452,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commits: `c45e038` (scheduler), `540e852` (production integration), `ca5538b` (regression tests).
 - This is a timing correction, not proof of click-free audio. Each new source still starts at the same selected drum cue, so waveform-phase discontinuity at a stage boundary remains possible. Browser OfflineAudioContext render tests, abort tests and production graph validation are still required. CI for this new change has not yet completed; do not treat the scheduler as accepted until it passes.
 - Stage order is unchanged: Stage 1 audio remains active; Stage 2 detection and Stage 3 DJ technique work remain blocked.
+
+### Follow-up loop-roll bounds and regression alignment — 1 January 2027
+
+- Corrected the static source assertion after the scheduler integration: it now verifies the production helper calls `buildLoopRollSchedule(to - from, beat / outRate)`, rather than looking for the old inline hard-coded array.
+- Added a decoded-buffer boundary guard: the selected drum cue is clamped so the longest 4-beat loop range remains inside `outBuffer`. Without this, a cue near the end of a track could cause `loopEnd` to be truncated while the schedule still allocates a full 4-beat cycle.
+- Added a regression assertion for that bound.
+- Commits: `8e9fb84` (align assertion), `af9b4e0` (buffer-bound guard), `00f1623` (regression assertion).
+- CI runs for recent commits have remained queued/pending with no jobs exposed by the GitHub Actions API; several earlier runs were cancelled by concurrency. This is an infrastructure/verification blocker, not a passing test result. Do not merge or advance stages based on these unverified changes.
+- Remaining Stage 1 risks include rendered loop-boundary discontinuity, source-phase continuity, abort behaviour, production graph crossover, master true-peak safety, FX tail interactions and phone-class performance.
