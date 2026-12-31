@@ -662,3 +662,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commit: `76d3662`. CI is required before treating the new assertions as validated; the preceding run `53049374901` was still installing Chromium when last polled and does not include this commit.
 - Next: bind the render to the exact production loop-roll gain-envelope helper or extract that envelope into a shared testable function, then test the real abort ownership path. Do not loosen thresholds to make a failing render green; diagnose and fix the underlying source handoff.
 - Stage order unchanged: Stage 1 audio robustness first; Stage 2 detection and Stage 3 DJ technique remain gated.
+
+### Correction — initial handoff harness scope and measured baseline
+
+- Correction to the preceding handoff-gap note: source inspection of the committed Chromium harness confirms that its initial-handoff render **does include both** the original source and the first replacement loop source in the same OfflineAudioContext. The original source is scheduled to stop at the handoff while the replacement source pre-rolls with its gain envelope. The earlier statement that the render omitted the original source was incorrect.
+- The completed run `53049374901` logged baseline initial-handoff metrics: adjacent-sample jump **0.1134**, 8 ms boundary-window RMS **0.1904**, and pre/post RMS **0.1670 / 0.1670**. That run predates the new explicit finite/peak/no-near-silence assertions in commit `76d3662`; these figures are observations, not evidence that the new assertions passed.
+- The harness is still a synthetic one-channel handoff model. It does not execute the production engine's abort ownership state machine or prove arbitrary real-track phase relationships. The next validation should reuse the production envelope logic rather than maintaining a separately coded approximation.
+- The latest commits `76d3662` and `b9e69e6` require a fresh CI result. Stage 1 remains active; detection and technique work remain gated.
