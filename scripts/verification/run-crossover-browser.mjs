@@ -24,7 +24,7 @@ try {
     // Render each branch in its own mono context. Estimate its complex gain
     // with sine/cosine projection rather than RMS of a short low-frequency
     // window, then add the complex gains to preserve relative phase.
-    async function renderBranch(type, frequency, stages = 2) {
+    async function renderBranch(type, frequency, stages = 2, qValue = q) {
       // Render the filtered oscillator directly to a mono destination. The
       // oscillator amplitude is exactly 1, so a sine/cosine least-squares fit
       // of the steady-state output gives the complex transfer directly.
@@ -39,7 +39,7 @@ try {
         const filter = context.createBiquadFilter();
         filter.type = type;
         filter.frequency.value = crossoverHz;
-        filter.Q.value = q;
+        filter.Q.value = qValue;
         tail.connect(filter);
         tail = filter;
       }
@@ -71,7 +71,7 @@ try {
       return { re: sinCoefficient, im: cosCoefficient };
     }
     const magnitude = (z) => Math.hypot(z.re, z.im);
-    function coefficientBranch(type, frequency) {
+    function coefficientBranch(type, frequency, qValue = q) {
       const context = new OfflineAudioContext(1, 128, sampleRate);
       const frequencies = new Float32Array([frequency]);
       let result = { re: 1, im: 0 };
@@ -80,7 +80,7 @@ try {
         const filter = context.createBiquadFilter();
         filter.type = type;
         filter.frequency.value = crossoverHz;
-        filter.Q.value = q;
+        filter.Q.value = qValue;
         // Web Audio's magResponse is a LINEAR magnitude, not dB.
         // Treating it as dB fabricates +0.707 dB for a correct 0.707
         // (-3.01 dB) Butterworth section at fc.
@@ -109,7 +109,7 @@ try {
       }
       return { ...result, firstStage };
     }
-    async function renderImpulseBranch(type, frequency, stages = 2) {
+    async function renderImpulseBranch(type, frequency, stages = 2, qValue = q) {
       // Independent frequency-response estimate: DFT of a rendered impulse
       // response. This does not use oscillator phase projection or
       // getFrequencyResponse(), so it can arbitrate between those methods.
@@ -124,7 +124,7 @@ try {
         const filter = context.createBiquadFilter();
         filter.type = type;
         filter.frequency.value = crossoverHz;
-        filter.Q.value = q;
+        filter.Q.value = qValue;
         tail.connect(filter);
         tail = filter;
       }
@@ -175,10 +175,21 @@ try {
         rawHighStageQ: coefficientHigh.firstStage?.q,
       });
     }
+    // Sweep Q at the crossover to establish the browser's actual transfer
+    // curve instead of assuming the Web Audio Q mapping. This is diagnostic;
+    // production values and the ±0.35 dB gate remain unchanged.
+    const qSweep = [];
+    for (const qValue of [0.25, 0.353553, 0.5, 0.57735, 0.70710678, 0.840896, 1, 1.414214, 2]) {
+      const lp = await renderBranch('lowpass', crossoverHz, 1, qValue);
+      const hp = await renderBranch('highpass', crossoverHz, 1, qValue);
+      const clp = coefficientBranch('lowpass', crossoverHz, qValue);
+      const chp = coefficientBranch('highpass', crossoverHz, qValue);
+      qSweep.push({ q: qValue, lpDb: 20 * Math.log10(Math.max(1e-12, magnitude(lp))), hpDb: 20 * Math.log10(Math.max(1e-12, magnitude(hp))), rawLp: clp.firstStage?.magnitude, rawHp: chp.firstStage?.magnitude, coefficientLpDb: 20 * Math.log10(Math.max(1e-12, magnitude(clp))), coefficientHpDb: 20 * Math.log10(Math.max(1e-12, magnitude(chp))) });
+    }
     const impulseLow = await renderImpulseBranch('lowpass', crossoverHz);
     const impulseHigh = await renderImpulseBranch('highpass', crossoverHz);
     const impulseSum = { re: impulseLow.re + impulseHigh.re, im: impulseLow.im + impulseHigh.im };
-    return { measurements, impulse: {
+    return { measurements, qSweep, impulse: {
       lowDb: 20 * Math.log10(Math.max(1e-12, magnitude(impulseLow))),
       highDb: 20 * Math.log10(Math.max(1e-12, magnitude(impulseHigh))),
       sumDb: 20 * Math.log10(Math.max(1e-12, magnitude(impulseSum))),
@@ -237,6 +248,7 @@ try {
     console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB (LP ${item.coefficientLowDb.toFixed(3)} dB, HP ${item.coefficientHighDb.toFixed(3)} dB), LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB, single LP ${item.lowSingleDb.toFixed(3)} dB, single HP ${item.highSingleDb.toFixed(3)} dB, raw first-stage LP |H| ${item.rawLowStageMagnitude?.toFixed(6)} phase ${item.rawLowStagePhase?.toFixed(6)} rad (f=${item.rawLowStageFrequency}, Q=${item.rawLowStageQ}), HP |H| ${item.rawHighStageMagnitude?.toFixed(6)} phase ${item.rawHighStagePhase?.toFixed(6)} rad (f=${item.rawHighStageFrequency}, Q=${item.rawHighStageQ})`);
   }
   console.log(`IMPULSE DFT at crossover: LP ${result.impulse.lowDb.toFixed(3)} dB, HP ${result.impulse.highDb.toFixed(3)} dB, sum ${result.impulse.sumDb.toFixed(3)} dB.`);
+  for (const item of result.qSweep) console.log(`Q SWEEP: Q=${item.q}: rendered LP ${item.lpDb.toFixed(3)} dB / HP ${item.hpDb.toFixed(3)} dB; raw API |LP| ${item.rawLp?.toFixed(6)} / |HP| ${item.rawHp?.toFixed(6)}; coefficient LP ${item.coefficientLpDb.toFixed(3)} dB / HP ${item.coefficientHpDb.toFixed(3)} dB.`);
   const worst = result.measurements.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(
     Math.abs(worst.db) <= 0.35,
