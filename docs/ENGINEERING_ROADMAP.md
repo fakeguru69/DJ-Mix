@@ -808,3 +808,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53051594797` passed typecheck and the echo-out schedule helper tests, plus the key-lock window tests after the EOF fixture correction. It then failed three older source guards that still expected hard-coded echo feedback literals (`0.62`, `0.05`, and `now + tail`) after production had been refactored to use the validated schedule's `feedbackStart`, `feedbackEnd`, and `tail` fields.
 - Updated those source guards to assert the schedule-driven production values instead of obsolete literals. Commit: `cf3c9c4`.
 - This is test alignment, not a production code change. Fresh CI is needed to verify all guards and the full build/browser render.
+
+
+### Loop-roll abort test fixture handoff correction — 1 January 2027
+
+- CI run `53051666909` passed TypeScript, the echo-out schedule assertions, key-lock render-window assertions, and the initial crossover/loop-roll invariants. It then failed the after-handoff abort test because the fixture set `pendingRoll.stopAt = 2` but tested `now = 1.75`; by the helper's documented contract, that is still before handoff and must restore the original source.
+- Corrected the fixture handoff boundary to 1.7s, so 1.5s remains pre-handoff and 1.75s is genuinely post-handoff. The production helper was not changed. Commit: `99455e2`.
+- Fresh CI remains required; this change corrects the test's clock semantics rather than weakening the abort decision.
