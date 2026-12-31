@@ -178,9 +178,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    P stopped before it finished (stuck or out of memory)
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-30T11:53:11.315Z Real McCoy - Another Night (1994) -> Tag Team - Whoomp! There It Is (1993): Filter Blend, out 122.3 in 9.8, 4 bars, rate 0.974, start 8 end 17
-   all  -18 -19 -19 -18 -18 -19 -20 -19 -18 -17 -17 -16 -18 -17 -16 -16 -16 -17 -17 -17 -16 -19 -18 -16 -16
-   bass -18 -19 -19 -19 -19 -20 -21 -21 -20 -19 -20 -19 -20 -19 -19 -18 -16 -18 -19 -17 -16 -21 -18 -16 -17
 2026-12-30T11:54:10.746Z Tag Team - Whoomp! There It Is (1993) -> MC Hammer - U Can't Touch This (1990): Bass Swap Blend, out 61.8 in 1.8, 8 bars, rate 0.971, start 8 end 24
    all  -17 -15 -18 -17 -16 -16 -18 -17 -15 -16 -18 -16 -16 -17 -17 -16 -15 -17 -17 -16 -16 -17 -18 -16 -18 -16 -15 -17 -17 -18 -16 -18
    bass -17 -16 -19 -18 -17 -16 -20 -19 -15 -16 -21 -18 -15 -18 -20 -16 -16 -20 -20 -16 -17 -20 -19 -17 -20 -17 -16 -18 -19 -19 -17 -19
@@ -298,3 +295,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-31T16:36:51.254Z Snap - The Power (1990) -> Londonbeat - I've Been Thinking About You (1991): Filter Blend, out 175.3 in 68.7, 4 bars, rate 0.959, start 8 end 18
    all  -18 -17 -18 -15 -17 -11 -17 -18 -15 -16 -17 -16 -14 -15 -14 -14 -13 -14 -13 -16 -14 -14 -13 -17 -15 -13
    bass -19 -22 -22 -17 -20 -11 -20 -22 -17 -18 -21 -20 -16 -16 -15 -16 -15 -17 -18 -17 -14 -15 -14 -18 -15 -15
+2026-12-31T16:38:16.104Z Londonbeat - I've Been Thinking About You (1991) -> Ce Ce Peniston - Finally (1992): Bass Swap Blend, out 144.7 in 45.4, 8 bars, rate 0.944, start 8 end 26
+   all  -12 -13 -14 -13 -14 -15 -13 -14 -15 -14 -14 -14 -14 -14 -14 -14 -14 -15 -16 -15 -16 -16 -18 -16 -14 -14 -14 -15 -15 -15 -13 -14 -15 -14
+   bass -15 -15 -17 -18 -16 -19 -17 -17 -17 -15 -15 -15 -14 -15 -15 -15 -14 -15 -16 -15 -16 -16 -18 -16 -14 -14 -13 -14 -15 -14 -13 -13 -15 -13
