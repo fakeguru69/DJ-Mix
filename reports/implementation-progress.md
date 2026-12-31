@@ -489,3 +489,18 @@ GitHub Actions run #288 at commit `7f4715c4d81a5688ccc4cabcb5a5e396fa2d28f3` pas
 
 ### Validation boundary
 No real OS interruption has been simulated. CI validates compilation and the existing synthetic DSP suite, not the lifecycle behaviour on a physical device. This web-level recovery does not keep audio alive while backgrounded, configure a native audio background mode, or handle every native audio-focus/route event. Android WebView and iOS WKWebView device testing remains mandatory.
+
+
+## Stage 23 — inter-sample peak regression primitive (2026-12-31)
+
+### Change
+- Extended `scripts/verification/dsp-metrics.mjs` with an offline 4x oversampled peak estimator using windowed-sinc reconstruction. It measures between-sample maxima that ordinary sample peak misses.
+- Added an inter-sample test signal at one quarter of the sample rate with a 45-degree phase offset: sample peak is approximately 0.7071 while the reconstructed inter-sample peak should approach 1.0.
+- Added DC-preservation and invalid-input tests. The helper is explicitly for offline regression diagnostics, not the real-time audio thread.
+
+### Important standards limitation
+- This is a practical oversampled peak estimate, **not** a standards-certified ITU-R BS.1770 Annex 2 true-peak meter. Its finite windowed-sinc reconstruction is not the exact specified filter design.
+- Do not use it to claim EBU R128 / BS.1770 compliance or as a broadcast delivery certification. A standards-conformant meter requires the specified oversampling filter and validation vectors. The master limiter/clipping policy remains open.
+
+### Validation
+- Added two Node tests. Await CI for typecheck, build and the full regression suite.
