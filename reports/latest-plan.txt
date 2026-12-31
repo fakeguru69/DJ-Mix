@@ -1,5 +1,5 @@
 Mix plan: DJ Set, 20 songs
-Score 87 · 3 effects · 4 echo outs · 0 cuts
+Score 88 · 3 effects · 4 echo outs · 0 cuts
 
 1. Haddaway - What Is Love (1993)  124 BPM  7B?
    Bass Swap Blend  out 1:26 in 0:38  8 bars  Δ1.7%  Key not certain  86  care
@@ -74,10 +74,10 @@ Score 87 · 3 effects · 4 echo outs · 0 cuts
    Key not certain. Tempos 4.4% apart. 8 bars: the next song rises, the bass swaps, the old song fades out.
    Tempo: 105 to 101 BPM: beats can be matched | Key: Key not certain: the two key checks disagree, so the next song’s mids start low and open gradually | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 19. Soul II Soul - Back To Life (1990)  101 BPM  7B
-   Bass Swap Blend  out 2:33 in 0:23  4 bars  Δ8.0%  Key jump (7B→1A)  72  care
-   Key jump (7B→1A). Tempos 8.0% apart. 4 bars: the next song rises, the bass swaps, the old song fades out.
-   Tempo: 101 to 93 BPM: song 2 is sped up or slowed 8%, which you may hear | Key: Key jump (7B→1A): keys are not perfect, so the next song’s mids start low and open gradually | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
-20. Jive Bunny & The Mastermixers - Swing The Mood (1990)  93 BPM  1A
+   Bass Swap Blend  out 2:24 in 0:13  8 bars  Δ8.0%  Key not certain  78  care
+   Key not certain. Tempos 8.0% apart. 8 bars: the next song rises, the bass swaps, the old song fades out.
+   Tempo: 101 to 93 BPM: song 2 is sped up or slowed 8%, which you may hear | Key: Key not certain: the two key checks disagree, so the next song’s mids start low and open gradually | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
+20. Jive Bunny & The Mastermixers - Swing The Mood (1990)  93 BPM  1A?
 
 Song measurements (analysis 11); one digit 0-9 per bar
 1. v11 voice=heard bpm=123.86 key=7B key2=6A len=268.96 grid=1.491 phrase=4 cue=1.49 drop=9.24 hasDrop=1 outro=257.26 energy=0.61
@@ -166,10 +166,11 @@ Song measurements (analysis 11); one digit 0-9 per bar
    E 332467767777989788988788888887889899899888888888898988889798988898888788888889888899989753210000
    B 000265666666889898889999888897978788888898989898856566666498989888899898989898989888988653210000
    V 999999979979977575952000799799999799999504250425299999999999755999200299799999775799999999990000
-20. v11 voice=heard bpm=92.7 key=1A key2=- len=366.84 grid=0.463 phrase=5 cue=0.46 drop=13.41 hasDrop=1 outro=261.95 energy=0.43
+20. v11 voice=heard bpm=92.7 key=1A key2=5A len=366.84 grid=0.463 phrase=5 cue=0.46 drop=13.41 hasDrop=1 outro=261.95 energy=0.43
    E 6666768888888898887877677777877766666666677777777777787678888998888888989989999766776655666666666756566655444444455533335665665665667777756690
    B 4434659989989998997988544445665554545544434676666665566666676786655777757769998644444433565655555556565554433443344422225655565656556656654350
    V 2700000000000000000004999999999759799999997749476995770007465775799999795797559406999999000000000000000000024004400000000000000000000000000020
+   P stopped before it finished (stuck or out of memory)
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
 2026-12-30T11:48:49.056Z Ce Ce Peniston - Finally (1992) -> Haddaway - What Is Love (1993): Bass Swap Blend, out 94.3 in 17, 4 bars, rate 0.971, start 8 end 17
