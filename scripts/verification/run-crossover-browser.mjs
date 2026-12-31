@@ -59,10 +59,11 @@ try {
       oscillator.stop(0.95);
       const rendered = await context.startRendering();
       const samples = rendered.getChannelData(0);
-      const start = Math.floor(sampleRate * 0.7);
+      const start = Math.floor(sampleRate * 0.2);
+      const end = Math.floor(sampleRate * 0.9);
       let energy = 0;
-      for (let i = start; i < samples.length; i++) energy += samples[i] * samples[i];
-      const rms = Math.sqrt(energy / (samples.length - start));
+      for (let i = start; i < end; i++) energy += samples[i] * samples[i];
+      const rms = Math.sqrt(energy / (end - start));
       const db = 20 * Math.log10(Math.max(1e-12, rms / Math.SQRT1_2));
       measurements.push({ ratio, frequency, db });
     }
@@ -117,15 +118,15 @@ try {
   assert.ok(stereo.correlation < -0.98, 'anti-phase stereo bass must not be silently collapsed to mono');
   console.log(`PASS: stereo bass preserved (L RMS ${stereo.leftRms.toFixed(3)}, R RMS ${stereo.rightRms.toFixed(3)}, correlation ${stereo.correlation.toFixed(3)}).`);
 
+  for (const item of result) {
+    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): ${item.db.toFixed(3)} dB`);
+  }
   const worst = result.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(
     Math.abs(worst.db) <= 0.35,
     `Rendered LP4+HP4 summed response deviates by ${worst.db.toFixed(3)} dB at ${worst.frequency.toFixed(1)} Hz`,
   );
   console.log('PASS: Chromium OfflineAudioContext rendered the cascaded LP4 + HP4 crossover.');
-  for (const item of result) {
-    console.log(`  ${item.frequency.toFixed(1)} Hz (${item.ratio}x): ${item.db.toFixed(3)} dB`);
-  }
   console.log(`PASS: worst summed-response deviation ${worst.db.toFixed(3)} dB (limit ±0.35 dB).`);
 } finally {
   await browser.close();
