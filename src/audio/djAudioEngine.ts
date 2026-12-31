@@ -216,6 +216,10 @@ export class DjAudioEngine {
   }
 
   private keyLocked: KeyLockCacheEntry | null = null;
+  private keyLockFailure: {
+    trackId: string; rate: number; mixInSec: number; bars: number;
+    holdSec: number; glideSec: number; retryAt: number;
+  } | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -778,10 +782,21 @@ export class DjAudioEngine {
     // and discard any previous prepared copy rather than allowing it to match by accident.
     if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) {
       this.keyLocked = null;
+      this.keyLockFailure = null;
       return;
     }
     const holdSec = (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1;
     const glideSec = (8 * 240) / track.bpm;
+    const failedRequest = this.keyLockFailure;
+    if (
+      failedRequest?.trackId === track.id &&
+      failedRequest.rate === rate &&
+      failedRequest.mixInSec === plan.mixInSec &&
+      failedRequest.bars === plan.bars &&
+      failedRequest.holdSec === holdSec &&
+      failedRequest.glideSec === glideSec &&
+      Date.now() < failedRequest.retryAt
+    ) return;
     if (
       this.keyLocked?.trackId === track.id &&
       this.keyLocked.rate === rate &&
@@ -800,9 +815,22 @@ export class DjAudioEngine {
       buffer: null,
     };
     this.keyLocked = job;
+    this.keyLockFailure = null;
     keyLockedCopy(this.ensureContext(), buffer, { entrySec: plan.mixInSec, rate, holdSec, glideSec }).then(
-      (copy) => { job.buffer = copy; },
-      (err) => console.warn('Key lock unavailable', err)
+      (copy) => {
+        job.buffer = copy;
+        if (this.keyLocked === job) this.keyLockFailure = null;
+      },
+      (err) => {
+        if (this.keyLocked === job) {
+          this.keyLocked = null;
+          this.keyLockFailure = {
+            trackId: track.id, rate, mixInSec: plan.mixInSec, bars: plan.bars,
+            holdSec, glideSec, retryAt: Date.now() + 5000,
+          };
+        }
+        console.warn('Key lock unavailable', err);
+      }
     );
   }
 
