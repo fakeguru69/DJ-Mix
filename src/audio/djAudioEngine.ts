@@ -1839,7 +1839,11 @@ export class DjAudioEngine {
       sampleRate: inBuf.sampleRate,
       bufferLength: inBuf.length,
     });
-    if (needsKeyLock && (!job || job.key !== key)) {
+    if (needsKeyLock && !key) {
+      keyLockFailed = true;
+      this.setBanner('Key lock unavailable — transition will use pitch-shifted playback');
+    }
+    if (needsKeyLock && key && (!job || job.key !== key)) {
       job = { key, trackId: toTrack.id, rate: syncRate, buffer: null, promise: null };
       this.keyLocked = job;
       job.promise = keyLockedCopy(ctx, inBuf, {
@@ -1855,7 +1859,7 @@ export class DjAudioEngine {
         }
       );
     }
-    if (needsKeyLock && job?.key === key && job.promise && !job.buffer) {
+    if (needsKeyLock && key && job?.key === key && job.promise && !job.buffer) {
       try { job.buffer = await job.promise; }
       catch {
         keyLockFailed = true;
@@ -1864,7 +1868,7 @@ export class DjAudioEngine {
       if (generation !== this.generation || !this.isPlaying) return;
       if (!keyLockFailed && this.keyLocked !== job) return;
     }
-    const lockedBuf = needsKeyLock && !keyLockFailed && this.keyLocked === job && job?.key === key ? job.buffer : null;
+    const lockedBuf = needsKeyLock && Boolean(key) && !keyLockFailed && this.keyLocked === job && job?.key === key ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
