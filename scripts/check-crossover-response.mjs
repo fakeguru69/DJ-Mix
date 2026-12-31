@@ -111,7 +111,7 @@ assert.ok(tightenBlock.includes('Math.min(4, outBuffer.duration / beat)'), 'loop
 assert.ok(tightenBlock.includes('if (schedule.length === 0) return;'), 'invalid or too-short loop windows must leave the original deck playing');
 assert.ok(tightenBlock.includes('outBuffer.duration - longestLoopSec'), 'selected loop range must remain inside the decoded track buffer');
 assert.match(tightenBlock, /outDeck\.source\?\.stop\(from\)/, 'original deck source must stop at the first scheduled roll segment');
-assert.match(tightenBlock, /loopPlay\(outBuffer, outDeck/, 'roll segments must use the managed loop-source helper');
+assert.match(tightenBlock, /loopPlay\(\s*outBuffer,\s*outDeck/, 'roll segments must use the managed loop-source helper');
 
 assert.match(source, /job\.buffer = await job\.promise/, 'transition must await key-lock rendering before using a corrected buffer');
 assert.match(source, /const key = \[track\.id, sourceTrack\?\.id/, 'prewarm key-lock cache key must include both incoming and outgoing tracks');
