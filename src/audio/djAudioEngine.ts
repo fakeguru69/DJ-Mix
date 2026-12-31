@@ -15,6 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
+import { createReverbImpulse } from './reverbImpulse';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -86,19 +87,6 @@ export interface EngineCallbacks {
   onTrackAnalyzed: (trackId: string, patch: Partial<Track>) => void;
 }
 
-function createReverbImpulse(ctx: AudioContext, seconds = 2.6, decay = 2.8): AudioBuffer {
-  const rate = ctx.sampleRate;
-  const len = Math.floor(rate * seconds);
-  const impulse = ctx.createBuffer(2, len, rate);
-  for (let ch = 0; ch < 2; ch++) {
-    const data = impulse.getChannelData(ch);
-    for (let i = 0; i < len; i++) {
-      const env = Math.pow(1 - i / len, decay);
-      data[i] = (Math.random() * 2 - 1) * env;
-    }
-  }
-  return impulse;
-}
 
 function createReversedSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: number, durSec: number): AudioBuffer {
   const sr = buffer.sampleRate;
