@@ -712,8 +712,25 @@
         'Deck B manual controls were reset by production processing reset');
       persistenceEngine.dispose();
 
+      // Disposal during a pending local-file read must invalidate the import.
+      let releasePendingFileRead;
+      const delayedFile = {
+        name: 'delayed-import.mp3',
+        type: 'audio/mpeg',
+        arrayBuffer: () => new Promise((resolve) => { releasePendingFileRead = resolve; }),
+      };
+      const disposalEngine = new DjAudioEngine(engineCallbacks);
+      const pendingImport = disposalEngine.importLocalFiles([delayedFile]);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      disposalEngine.dispose();
+      assert(typeof releasePendingFileRead === 'function', 'Import did not reach the pending file-read stage');
+      releasePendingFileRead(new ArrayBuffer(8));
+      const cancelledImport = await pendingImport;
+      assert(cancelledImport.tracks.length === 0 && cancelledImport.failed.length === 0,
+        'Disposed engine continued or misreported an in-flight import');
+
       return {
-        passed: 75,
+        passed: 77,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
