@@ -481,7 +481,7 @@
       });
       const visibleWakeInternals = visibleWakeEngine;
       visibleWakeInternals.isPlaying = true;
-      visibleWakeInternals.ctx = { state: 'running' };
+      visibleWakeInternals.ctx = { state: 'running', close: async () => undefined };
       visibleWakeInternals.handleAppVisibilityRestored();
       await new Promise(resolve => setTimeout(resolve, 0));
       assert(visibleWakeInternals.wakeLock === firstVisibleLock, 'Foreground recovery did not acquire the initial screen wake lock');
