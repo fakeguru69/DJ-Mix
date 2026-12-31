@@ -197,6 +197,123 @@ try {
     } };
   });
 
+
+  // Render the production deck's complete neutral crossover/EQ path. This
+  // mirrors createDeckState topology and is guarded against drift by the
+  // source-level production-routing assertions in the unit test.
+  const production = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const crossoverHz = 150;
+    const q = 20 * Math.log10(Math.SQRT1_2);
+    const ratios = [0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2, 3, 5, 7.5, 10];
+    const measurements = [];
+    for (const ratio of ratios) {
+      const frequency = crossoverHz * ratio;
+      const context = new OfflineAudioContext(1, sampleRate, sampleRate);
+      const source = context.createOscillator();
+      source.type = 'sine';
+      source.frequency.value = frequency;
+
+      // Production high branch: neutral lowshelf -> HP2 -> HP2 -> neutral
+      // mid/high EQ -> vocal gain -> common allpass.
+      const low = context.createBiquadFilter();
+      low.type = 'lowshelf';
+      low.frequency.value = 200;
+      low.gain.value = 0;
+      const body = context.createBiquadFilter();
+      body.type = 'highpass';
+      body.frequency.value = crossoverHz;
+      body.Q.value = q;
+      const body2 = context.createBiquadFilter();
+      body2.type = 'highpass';
+      body2.frequency.value = crossoverHz;
+      body2.Q.value = q;
+      const mid = context.createBiquadFilter();
+      mid.type = 'peaking';
+      mid.frequency.value = 1000;
+      mid.Q.value = 1;
+      mid.gain.value = 0;
+      const high = context.createBiquadFilter();
+      high.type = 'highshelf';
+      high.frequency.value = 4600;
+      high.gain.value = 0;
+      const vocal = context.createGain();
+      vocal.gain.value = 1;
+
+      // Production bass branch: LP2 -> LP2 -> bass gain.
+      const crossover = context.createBiquadFilter();
+      crossover.type = 'lowpass';
+      crossover.frequency.value = crossoverHz;
+      crossover.Q.value = q;
+      const bassLp = context.createBiquadFilter();
+      bassLp.type = 'lowpass';
+      bassLp.frequency.value = crossoverHz;
+      bassLp.Q.value = q;
+      const bass = context.createGain();
+      bass.gain.value = 1;
+
+      // Both branches converge through the shared production allpass and
+      // neutral sweep/deck gains before reaching the output.
+      const filter = context.createBiquadFilter();
+      filter.type = 'allpass';
+      filter.frequency.value = 1000;
+      filter.Q.value = 0.9;
+      const sweepDryGain = context.createGain();
+      sweepDryGain.gain.value = 1;
+      const deckGain = context.createGain();
+      deckGain.gain.value = 1;
+
+      source.connect(low);
+      low.connect(body);
+      body.connect(body2);
+      body2.connect(mid);
+      mid.connect(high);
+      high.connect(vocal);
+      vocal.connect(filter);
+      source.connect(crossover);
+      crossover.connect(bassLp);
+      bassLp.connect(bass);
+      bass.connect(filter);
+      filter.connect(sweepDryGain);
+      sweepDryGain.connect(deckGain);
+      deckGain.connect(context.destination);
+
+      source.start(0);
+      source.stop(0.95);
+      const rendered = await context.startRendering();
+      const output = rendered.getChannelData(0);
+      const first = Math.floor(sampleRate * 0.2);
+      const last = Math.floor(sampleRate * 0.9);
+      let sinProjection = 0;
+      let cosProjection = 0;
+      let sinEnergy = 0;
+      let cosEnergy = 0;
+      let sinCos = 0;
+      for (let i = first; i < last; i++) {
+        const phase = (2 * Math.PI * frequency * i) / sampleRate;
+        const sin = Math.sin(phase);
+        const cos = Math.cos(phase);
+        sinProjection += output[i] * sin;
+        cosProjection += output[i] * cos;
+        sinEnergy += sin * sin;
+        cosEnergy += cos * cos;
+        sinCos += sin * cos;
+      }
+      const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+      const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+      const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+      measurements.push({ frequency, db: 20 * Math.log10(Math.max(1e-12, Math.hypot(re, im))) });
+    }
+    return measurements;
+  });
+  for (const item of production) {
+    console.log(`PRODUCTION DECK: ${item.frequency.toFixed(1)} Hz summed response ${item.db.toFixed(3)} dB.`);
+  }
+  const worstProduction = production.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
+  assert.ok(Math.abs(worstProduction.db) <= 0.35,
+    `Production deck graph summed response deviates by ${worstProduction.db.toFixed(3)} dB at ${worstProduction.frequency.toFixed(1)} Hz`);
+  console.log(`PASS: rendered production deck graph crossover within ±0.35 dB (worst ${worstProduction.db.toFixed(3)} dB).`);
+
   const stereo = await page.evaluate(async () => {
     const sampleRate = 48000;
     const frameCount = sampleRate;
