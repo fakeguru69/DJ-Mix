@@ -1016,3 +1016,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 - CI run 53057248473 passed TypeScript but stopped in the unit suite because an existing echo-out source guard still expected the old `if (!echoSchedule)` condition. Production now correctly rejects either an invalid echo schedule or an out-of-range selected delay (`echoDelaySec === null || !echoSchedule`); the guard had not been updated to reflect the additional validation.
 - Updated the regression guard to assert the combined condition and preserve the abort/banner/return recovery contract. A fresh full CI run is required before accepting the echo-time selector.
+
+
+### Echo delay guard test correction — 1 January 2027
+
+- CI run 53057335831 passed TypeScript and the new musical-division unit cases, but one legacy source guard failed because its regex literal had over-escaped parentheses and alternation. The actual production condition was correct; the assertion was matching literal backslashes rather than JavaScript syntax.
+- Replaced that brittle regex with a direct source-contract assertion for the combined invalid-delay/invalid-schedule condition. The remaining abort/banner/return behavior continues to be exercised by the existing test. Fresh full CI required.
