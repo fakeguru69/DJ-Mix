@@ -270,3 +270,26 @@ PR CI run #176 completed successfully at commit `c1a3e679a9c7ee37d430fc7a2a52b4f
 
 ### Measurement limitations
 These helpers report sample peak and ordinary RMS only. They are not BS.1770 integrated/short-term/momentary LUFS and are not oversampled true-peak/dBTP measurements. Do not use them as substitutes for those metrics; add reference-vector-tested implementations in a later loudness/true-peak stage.
+
+
+## Stage 12 — crossfaded phrase-loop boundaries (2026-12-31)
+
+### Production changes
+- Added `createCrossfadedLoopBuffer()` to `src/audio/loopHandoff.ts`. It copies the selected stereo/mono phrase into a compact loop buffer and blends the final 12 ms into the beginning using a cosine-shaped linear crossfade.
+- `scheduleDeckLoop()` now prepares this buffer before scheduling the source handoff. The source loops over the prepared buffer, rather than abruptly jumping from the original phrase end to its start.
+- The overlap shortens the repeated phrase by 12 ms; the scheduled playhead timeline uses the resulting loop duration so reported position does not drift relative to the actual repeated buffer.
+- Preparation is a one-off copy/mix during transition setup, not work in an AudioWorklet render callback. CPU and UI impact on supported phones still require profiling.
+
+### Rendered regression evidence
+PR run #187 completed successfully at commit `cafa268635c8cf930467180296a2a5d57419c6e1`:
+[GitHub Actions run #52967073047](https://github.com/fakeguru69/DJ-Mix/actions/runs/52967073047)
+
+- TypeScript check: passed.
+- Node PCM unit tests: 6 passed, 0 failed.
+- Production Vite build: passed.
+- Chromium OfflineAudioContext suite: 24 assertions passed.
+- On a deliberately non-periodic 137 Hz loop segment, the absolute last-to-first sample discontinuity fell from `0.07702` to `0.002204` (approximately 97.1% lower).
+- The existing periodic loop-handoff continuity test remained within its sample-error and peak thresholds.
+
+### Validation boundary
+This is a deterministic synthetic boundary test. It does not prove that the heuristic `drumStart()` chooses musically appropriate loop points, that 12 ms is optimal for every tempo/material, or that the crossfade preserves perceived transient energy on real music. Linear crossfades can reduce level for weakly correlated material; inspect RMS/peak and listening results across representative tracks. Profile the buffer-copy cost and main-thread responsiveness on low-tier phones. Full transition, repeated-loop, cancel/replace, stereo-phase and device tests remain open.
