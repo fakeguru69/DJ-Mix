@@ -124,6 +124,22 @@ assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, bufferLength: Number.NaN
 
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+
+const prewarmStart = source.indexOf('private prepareKeyLock(');
+const prewarmEnd = source.indexOf('public removeTrackCache(', prewarmStart);
+assert.ok(prewarmStart >= 0 && prewarmEnd > prewarmStart, 'key-lock prewarm method must exist');
+const prewarmBlock = source.slice(prewarmStart, prewarmEnd);
+assert.match(prewarmBlock, /if \(Math\.abs\(12 \* Math\.log2\(rate \|\| 1\)\) < 0\.3\) \{[\s\S]{0,180}this\.keyLocked = null;/,
+  'a prewarm plan below the pitch-correction threshold must release the previously cached full-track copy');
+assert.match(prewarmBlock, /if \(!key\) \{\s*this\.keyLocked = null;/,
+  'an invalid replacement prewarm identity must not retain a stale key-lock copy');
+const transitionKeyLockStart = source.indexOf('const needsKeyLock = overlaps &&');
+const transitionKeyLockEnd = source.indexOf('let keyLockFailed = false;', transitionKeyLockStart);
+assert.ok(transitionKeyLockStart >= 0 && transitionKeyLockEnd > transitionKeyLockStart,
+  'transition key-lock decision block must exist');
+assert.match(source.slice(transitionKeyLockStart, transitionKeyLockEnd), /if \(!needsKeyLock\) \{[\s\S]{0,220}this\.keyLocked = null;\s*job = null;/,
+  'a transition that does not require key-lock must release an unrelated prewarmed full-track copy');
+
 assert.ok((source.match(/if \(this\.keyLocked === job\) this\.keyLocked = null;/g) ?? []).length >= 2,
   'failed key-lock prewarm and transition jobs must clear only their own current cache entry so a later attempt can retry');
 assert.match(source, /\(copy\) => \{ if \(this\.keyLocked === job\) job\.buffer = copy; \}/,
