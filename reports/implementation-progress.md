@@ -763,3 +763,12 @@ The current CI evidence does not yet establish end-to-end reliability of every u
 - Assertions must check both control state and rendered audio behaviour (gain, frequency response, timing, silence/clicks, clipping and tail decay). A DOM click or snapshot change alone is not proof the sound path works.
 - Separate synthetic OfflineAudioContext coverage from physical-device tests. CI cannot certify Android Chrome/iOS Safari performance, thermal headroom, route changes, interruptions or screen-locked playback.
 - Do not advance to detection-engine tuning until the tool matrix is passing or each remaining failure is explicitly documented and bounded.
+
+
+### Stage 37 — independent manual deck mixer controls (implementation pushed; validation pending)
+
+- Added independent low-shelf, peaking-mid and high-shelf manual EQ stages to each deck, with ±12 dB range. These sit after the transition-processing/chopper path, so automated transition EQ no longer shares or overwrites the manual EQ AudioParams.
+- Added a separate per-deck channel gain stage after the existing transition/crossfader gain. The channel fader therefore scales the deck's dry output without changing the transition/crossfader automation; already-routed delay/reverb tails intentionally continue after a dry channel cut.
+- Added live public engine methods `setDeckEq(A|B, low|mid|high, dB)` and `setChannelVolume(A|B, 0..1)`, plus per-deck snapshot values and touch-sized UI sliders in the Performance panel.
+- Manual EQ and channel-volume values are held independently of track state and are not reset by `resetDeckProcessing`, so they persist when the deck loads another track and when a transition resets its processing graph.
+- Validation pending: typecheck, unit tests, production build, browser interaction and rendered frequency/gain tests. This stage is not complete until CI proves both control state and actual output response.

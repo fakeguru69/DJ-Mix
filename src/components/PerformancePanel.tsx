@@ -31,6 +31,8 @@ interface PerformancePanelProps {
   onSkipToDrop: () => void;
   onFilterChange: (val: number) => void;
   onCrossfaderChange: (val: number) => void;
+  onDeckEqChange: (deck: 'A' | 'B', band: 'low' | 'mid' | 'high', db: number) => void;
+  onChannelVolumeChange: (deck: 'A' | 'B', volume: number) => void;
   onStartScrub: () => void;
   onScrubMove: (v: number) => void;
   onEndScrub: () => void;
@@ -48,6 +50,8 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
   onSkipToDrop,
   onFilterChange,
   onCrossfaderChange,
+  onDeckEqChange,
+  onChannelVolumeChange,
   onStartScrub,
   onScrubMove,
   onEndScrub,
@@ -320,6 +324,60 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
             <span>A</span>
             <span>B</span>
           </div>
+        </div>
+      </div>
+
+      {/* Independent per-deck mixer controls. Separate from transition EQ automation. */}
+      <div className="space-y-2 border-t border-white/[0.08] pt-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-slate-100">Channel Mixer</h3>
+          <span className="text-[11px] text-slate-500">3-band EQ · volume</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {(['A', 'B'] as const).map((deckId) => {
+            const deck = deckId === 'A' ? snapshot.deckA : snapshot.deckB;
+            const bands = [
+              { band: 'low' as const, label: 'LOW', value: deck.eqLowDb },
+              { band: 'mid' as const, label: 'MID', value: deck.eqMidDb },
+              { band: 'high' as const, label: 'HIGH', value: deck.eqHighDb },
+            ];
+            return (
+              <div key={deckId} className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0e1118] p-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <b className={deckId === 'A' ? 'text-[#ff7a5c]' : 'text-[#38bdf8]'}>DECK {deckId}</b>
+                  <span className="text-slate-500">{deck.trackId ? 'Loaded' : 'Standby'}</span>
+                </div>
+                {bands.map(({ band, label, value }) => (
+                  <div key={band} className="space-y-0.5">
+                    <div className="flex justify-between text-[10px] text-slate-400">
+                      <label htmlFor={`deck-${deckId}-eq-${band}`}>{label}</label>
+                      <span className="font-mono tabular-nums">{value > 0 ? '+' : ''}{value.toFixed(1)} dB</span>
+                    </div>
+                    <input
+                      id={`deck-${deckId}-eq-${band}`}
+                      aria-label={`Deck ${deckId} ${label.toLowerCase()} EQ`}
+                      type="range" min={-12} max={12} step={0.5} value={value}
+                      onChange={(e) => onDeckEqChange(deckId, band, Number(e.target.value))}
+                      className="console-slider h-7 w-full touch-manipulation"
+                    />
+                  </div>
+                ))}
+                <div className="space-y-0.5 border-t border-white/[0.08] pt-1.5">
+                  <div className="flex justify-between text-[10px] text-slate-400">
+                    <label htmlFor={`deck-${deckId}-volume`}>CHANNEL LEVEL</label>
+                    <span className="font-mono tabular-nums">{Math.round(deck.channelVolume * 100)}%</span>
+                  </div>
+                  <input
+                    id={`deck-${deckId}-volume`}
+                    aria-label={`Deck ${deckId} channel volume`}
+                    type="range" min={0} max={1} step={0.01} value={deck.channelVolume}
+                    onChange={(e) => onChannelVolumeChange(deckId, Number(e.target.value))}
+                    className="console-slider h-7 w-full touch-manipulation"
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

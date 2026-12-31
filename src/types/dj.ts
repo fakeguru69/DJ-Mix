@@ -195,6 +195,10 @@ export interface DeckSnapshot {
   loopBars: number;
   playbackRate: number;
   gain: number;
+  eqLowDb: number;
+  eqMidDb: number;
+  eqHighDb: number;
+  channelVolume: number;
   role: 'playing' | 'incoming' | 'outgoing' | 'idle';
 }
 

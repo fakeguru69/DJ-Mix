@@ -55,7 +55,11 @@ interface DeckNodes {
   filterLowpassGain: GainNode;
   filter: GainNode;
   chopper: GainNode;
+  manualLow: BiquadFilterNode;
+  manualMid: BiquadFilterNode;
+  manualHigh: BiquadFilterNode;
   gain: GainNode;
+  channelGain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
   delaySend: GainNode;
@@ -227,6 +231,11 @@ export class DjAudioEngine {
 
   private crossfader = -1; // -1 = A, +1 = B
   private filterValue = 0; // -1 = LPF, +1 = HPF
+  /** Manual mixer controls are independent of transition automation and survive track changes. */
+  private manualControls = {
+    A: { low: 0, mid: 0, high: 0, volume: 1 },
+    B: { low: 0, mid: 0, high: 0, volume: 1 },
+  };
   private lastMoveBanner: string | null = null;
   private bannerTimeout: number | null = null;
   private activePad: string | null = null;
@@ -400,8 +409,26 @@ export class DjAudioEngine {
     const chopper = ctx.createGain();
     chopper.gain.value = 1;
 
+    // Independent manual EQ sits after transition processing so transition automation
+    // cannot overwrite the user's mixer settings.
+    const manualLow = ctx.createBiquadFilter();
+    manualLow.type = 'lowshelf';
+    manualLow.frequency.value = 200;
+    manualLow.gain.value = this.manualControls[id].low;
+    const manualMid = ctx.createBiquadFilter();
+    manualMid.type = 'peaking';
+    manualMid.frequency.value = 1000;
+    manualMid.Q.value = 1;
+    manualMid.gain.value = this.manualControls[id].mid;
+    const manualHigh = ctx.createBiquadFilter();
+    manualHigh.type = 'highshelf';
+    manualHigh.frequency.value = 4600;
+    manualHigh.gain.value = this.manualControls[id].high;
+
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
+    const channelGain = ctx.createGain();
+    channelGain.gain.value = this.manualControls[id].volume;
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
@@ -429,8 +456,12 @@ export class DjAudioEngine {
     filterHighpassGain.connect(filter);
     filterLowpassGain.connect(filter);
     filter.connect(chopper);
-    chopper.connect(gain);
-    gain.connect(this.liveFilter!);
+    chopper.connect(manualLow);
+    manualLow.connect(manualMid);
+    manualMid.connect(manualHigh);
+    manualHigh.connect(gain);
+    gain.connect(channelGain);
+    channelGain.connect(this.liveFilter!);
 
     // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
     filter.connect(delaySend);
@@ -440,7 +471,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filterInput, filterDry, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filter, chopper, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filterInput, filterDry, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filter, chopper, manualLow, manualMid, manualHigh, gain, channelGain, bass, delaySend, reverbSend },
       source: null,
       sourceGain: null,
       chopperGate: null,
@@ -1169,6 +1200,26 @@ export class DjAudioEngine {
     this.deckB.nodes.gain.gain.setTargetAtTime(gB, now, 0.02);
     this.deckA.gainValue = gA;
     this.deckB.gainValue = gB;
+    this.emitSnapshot(false);
+  }
+
+  public setDeckEq(deckId: 'A' | 'B', band: 'low' | 'mid' | 'high', db: number): void {
+    const value = Math.max(-12, Math.min(12, Number.isFinite(db) ? db : 0));
+    this.manualControls[deckId][band] = value;
+    const deck = deckId === 'A' ? this.deckA : this.deckB;
+    if (!this.ctx || !deck) return;
+    const node = band === 'low' ? deck.nodes.manualLow : band === 'mid' ? deck.nodes.manualMid : deck.nodes.manualHigh;
+    node.gain.setTargetAtTime(value, this.ctx.currentTime, 0.015);
+    this.emitSnapshot(false);
+  }
+
+  /** Linear 0..1 channel fader; FX sends intentionally retain their tails when dry is muted. */
+  public setChannelVolume(deckId: 'A' | 'B', volume: number): void {
+    const value = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
+    this.manualControls[deckId].volume = value;
+    const deck = deckId === 'A' ? this.deckA : this.deckB;
+    if (!this.ctx || !deck) return;
+    deck.nodes.channelGain.gain.setTargetAtTime(value, this.ctx.currentTime, 0.015);
     this.emitSnapshot(false);
   }
 
@@ -2481,6 +2532,10 @@ export class DjAudioEngine {
       loopBars: d?.loopBars ?? 4,
       playbackRate: d?.playbackRate ?? 1,
       gain: d?.gainValue ?? 0,
+      eqLowDb: d ? this.manualControls[d.id].low : 0,
+      eqMidDb: d ? this.manualControls[d.id].mid : 0,
+      eqHighDb: d ? this.manualControls[d.id].high : 0,
+      channelVolume: d ? this.manualControls[d.id].volume : 1,
       role: d?.role ?? 'idle',
     });
 
