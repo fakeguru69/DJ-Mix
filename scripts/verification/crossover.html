@@ -732,10 +732,10 @@
         type: 'audio/mpeg',
         arrayBuffer: () => new Promise((resolve) => { releasePendingFileRead = resolve; }),
       };
-      const disposalEngine = new DjAudioEngine(engineCallbacks);
-      const pendingImport = disposalEngine.importLocalFiles([delayedFile]);
+      const delayedImportEngine = new DjAudioEngine(engineCallbacks);
+      const pendingImport = delayedImportEngine.importLocalFiles([delayedFile]);
       await new Promise((resolve) => setTimeout(resolve, 60));
-      disposalEngine.dispose();
+      delayedImportEngine.dispose();
       assert(typeof releasePendingFileRead === 'function', 'Import did not reach the pending file-read stage');
       releasePendingFileRead(new ArrayBuffer(8));
       const cancelledImport = await pendingImport;
