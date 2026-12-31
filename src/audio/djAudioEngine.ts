@@ -56,11 +56,23 @@ interface DeckNodes {
   reverbSend: GainNode;
 }
 
+interface ScheduledLoopPosition {
+  startAt: number;
+  loopStart: number;
+  loopEnd: number;
+  startRate: number;
+  rampStartCtx: number;
+  rampEndCtx: number;
+  rampStartRate: number;
+  rampEndRate: number;
+}
+
 interface ActiveDeckState {
   id: 'A' | 'B';
   nodes: DeckNodes;
   source: AudioBufferSourceNode | null;
   sourceGain: GainNode | null;
+  scheduledLoopPositions: ScheduledLoopPosition[];
   bassSource: AudioBufferSourceNode | null;
   buffer: AudioBuffer | null;
   track: Track | null;
@@ -408,6 +420,7 @@ export class DjAudioEngine {
       nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filterInput, filterDry, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filter, gain, bass, delaySend, reverbSend },
       source: null,
       sourceGain: null,
+      scheduledLoopPositions: [],
       bassSource: null,
       buffer: null,
       track: null,
@@ -438,15 +451,36 @@ export class DjAudioEngine {
   private getDeckPosition(deck: ActiveDeckState | null): number {
     if (!deck || !deck.buffer) return 0;
     if (!deck.isPlaying || !this.ctx) return Math.min(deck.buffer.duration, deck.startOffset);
-    const elapsed = this.playedSeconds(deck, this.ctx.currentTime);
+    const now = this.ctx.currentTime;
+    const activeLoop = [...deck.scheduledLoopPositions].reverse().find((loop) => loop.startAt <= now);
+    if (activeLoop) {
+      const elapsed = this.playedSecondsFromLoop(activeLoop, now);
+      const loopLen = activeLoop.loopEnd - activeLoop.loopStart;
+      const loopOffset = ((elapsed % loopLen) + loopLen) % loopLen;
+      return activeLoop.loopStart + loopOffset;
+    }
+    const elapsed = this.playedSeconds(deck, now);
     const raw = deck.startOffset + elapsed;
-    if (deck.isLooping && deck.track) {
+    // Before the first scheduled handoff, continue reporting the original playhead
+    // rather than wrapping early merely because a future loop is already queued.
+    if (deck.isLooping && deck.track && deck.scheduledLoopPositions.length === 0) {
       const barSec = (60 / deck.track.bpm) * 4;
       const loopLen = deck.loopBars * barSec;
       const loopOffset = ((raw - deck.startOffset) % loopLen + loopLen) % loopLen;
       return deck.startOffset + loopOffset;
     }
     return Math.min(deck.buffer.duration, Math.max(0, raw));
+  }
+
+  private playedSecondsFromLoop(loop: ScheduledLoopPosition, now: number): number {
+    const t = Math.max(0, now - loop.startAt);
+    const a = Math.max(0, loop.rampStartCtx - loop.startAt);
+    const b = Math.max(a, loop.rampEndCtx - loop.startAt);
+    if (b <= a || t <= a) return t * loop.startRate;
+    const x = Math.min(t, b) - a;
+    const inRamp = loop.rampStartRate * x +
+      ((loop.rampEndRate - loop.rampStartRate) * x * x) / (2 * (b - a));
+    return loop.startRate * a + inRamp + Math.max(0, t - b) * loop.rampEndRate;
   }
 
   private playedSeconds(deck: ActiveDeckState, now: number): number {
@@ -514,6 +548,8 @@ export class DjAudioEngine {
       deck.sourceGain.disconnect();
       deck.sourceGain = null;
     }
+    deck.scheduledLoopPositions = [];
+    deck.isLooping = false;
     if (deck.bassSource) {
       try {
         deck.bassSource.onended = null;
@@ -765,6 +801,7 @@ export class DjAudioEngine {
 
     deck.source = src;
     deck.sourceGain = sourceGain;
+    deck.scheduledLoopPositions = [];
     deck.bassSource = null;
     deck.buffer = buffer;
     deck.track = track;
@@ -781,7 +818,13 @@ export class DjAudioEngine {
   /** Replace the deck playhead with a phrase loop using AudioContext time. */
   private scheduleDeckLoop(deck: ActiveDeckState, buffer: AudioBuffer, loopFrom: number, loopLength: number, atCtx: number): void {
     if (!this.ctx || !deck.source || !deck.sourceGain || !deck.track) return;
-    const rate = this.rateAt(deck, Math.max(this.ctx.currentTime, atCtx));
+    const startAt = Math.max(this.ctx.currentTime, atCtx);
+    const startRate = this.rateAt(deck, startAt);
+    const rampStartCtx = Math.max(startAt, deck.rampStartCtx);
+    const hasRamp = deck.rampEndCtx > rampStartCtx;
+    const rampStartRate = hasRamp ? this.rateAt(deck, rampStartCtx) : startRate;
+    const rampEndCtx = hasRamp ? deck.rampEndCtx : startAt;
+    const rampEndRate = hasRamp ? deck.rampRate : startRate;
     const loopEnd = Math.min(buffer.duration, loopFrom + loopLength);
     const handoff = scheduleLoopHandoff(
       this.ctx,
@@ -791,17 +834,25 @@ export class DjAudioEngine {
       deck.nodes.low,
       loopFrom,
       loopEnd,
-      rate,
-      atCtx,
+      startRate,
+      startAt,
     );
+    if (hasRamp) {
+      handoff.source.playbackRate.setValueAtTime(rampStartRate, rampStartCtx);
+      handoff.source.playbackRate.linearRampToValueAtTime(rampEndRate, rampEndCtx);
+    }
     deck.source = handoff.source;
     deck.sourceGain = handoff.gain;
-    deck.startedAtCtx = handoff.startAt;
-    deck.startOffset = handoff.loopStart;
-    deck.playbackRate = handoff.playbackRate;
-    deck.rampStartCtx = 0;
-    deck.rampEndCtx = 0;
-    deck.rampRate = handoff.playbackRate;
+    deck.scheduledLoopPositions.push({
+      startAt: handoff.startAt,
+      loopStart: handoff.loopStart,
+      loopEnd: handoff.loopEnd,
+      startRate,
+      rampStartCtx,
+      rampEndCtx,
+      rampStartRate,
+      rampEndRate,
+    });
     deck.isPlaying = true;
     deck.isLooping = true;
     deck.loopBars = (handoff.loopEnd - handoff.loopStart) / ((60 / deck.track.bpm) * 4);
