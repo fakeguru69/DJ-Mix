@@ -688,3 +688,21 @@ GitHub Actions run #354 at commit `39e1e7df3c2515e5b8e81b9f8eea997b4053e1ad` pas
 ### Stage 32 documentation verification
 - GitHub Actions run [#362](https://github.com/fakeguru69/DJ-Mix/actions/runs/52978690935) passed after the architecture report was added: TypeScript/build passed, **19 Node tests passed**, and **52 Chromium assertions passed**.
 - Stage 32 did not change production audio code. It documents the verified scheduling dependency and the proposed native prototype path.
+
+
+## Stage 33 — web DJ capability and real-time audio audit (2026-12-31)
+
+- Added [web DJ capability and real-time audio audit](web-dj-capability-audit.md).
+- Audited all 24 catalogue IDs against the production `DjAudioEngine.executeTransition()` branches and the planner's eligibility rules.
+- Classified core mixer capabilities, automatic/semi-automatic techniques, console features not evidenced in the reviewed source, and shared implementation families. The catalogue's 24 labels are not 24 independent DSP engines.
+- Confirmed the Web Audio architecture can schedule concurrent gain, EQ, filter, loop, playback-rate and FX operations on the AudioContext clock. This is a sound approach for browser real-time audio, but does not prove CPU headroom on phones.
+- Confirmed remaining reliability limits: future transition planning is JavaScript-driven; track decode/key-lock preparation must finish in time; loop/roll compound techniques create multiple sources; shared FX tails and full graph gain need render tests; no physical-phone profile exists.
+- Current Mix Lab evidence remains **14/19 handovers passing**, with four loudness jumps and one pitch-change failure in `reports/mixlab-after.md`. Synthetic OfflineAudioContext helper tests are not full production-transition or real-music validation.
+- Found three planner issues to fix before relying on automatic technique selection:
+  1. `setStage()` returns `peak` for every track in arc mode, so warm-up/build/closing are not modelled.
+  2. Missing vocal maps are sometimes treated as zero vocal activity (unknown becomes “no singer”).
+  3. `steadyDrums()` uses bar-bass energy as a proxy for drum/kick stability.
+- No production runtime code changed in Stage 33. PR #2 remains draft and unmerged; PR #3 native prototype remains parked.
+- Audit commit: `6b311273f439554eb2c8e1b87768c7b504af0689`.
+- Next: Stage 34 production transition renderer using the actual engine and complete stereo master graph; then correct planner stage/analysis-confidence defects and profile real phones.
+
