@@ -32,7 +32,10 @@
       const sum = ctx.createGain();
       sum.channelCount = 2;
       sum.channelCountMode = 'explicit';
-      if (branch === 'input') stereo.connect(sum);\n      if (branch === 'hp1') graph.body.connect(sum);\n      if (branch === 'lp1') graph.crossover.connect(sum);\n      if (branch === 'high' || branch === 'sum') graph.body2.connect(sum);
+      if (branch === 'input') stereo.connect(sum);
+      if (branch === 'hp1') graph.body.connect(sum);
+      if (branch === 'lp1') graph.crossover.connect(sum);
+      if (branch === 'high' || branch === 'sum') graph.body2.connect(sum);
       if (branch === 'low' || branch === 'sum') graph.bassMerge.connect(sum);
       if (branch === 'lowRaw') graph.bassLp.connect(sum);
       sum.connect(ctx.destination);
@@ -56,7 +59,10 @@
       report('In-phase stereo: branch and summed response relative to unity');
       let passed = true;
       for (const hz of [40, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000]) {
-        const input = db(await renderTone(hz, 1, 'input'));\n        const hp1 = db(await renderTone(hz, 1, 'hp1'));\n        const lp1 = db(await renderTone(hz, 1, 'lp1'));\n        const high = db(await renderTone(hz, 1, 'high'));
+        const input = db(await renderTone(hz, 1, 'input'));
+        const hp1 = db(await renderTone(hz, 1, 'hp1'));
+        const lp1 = db(await renderTone(hz, 1, 'lp1'));
+        const high = db(await renderTone(hz, 1, 'high'));
         const low = db(await renderTone(hz, 1, 'low'));
         const lowRaw = db(await renderTone(hz, 1, 'lowRaw'));
         const total = db(await renderTone(hz, 1, 'sum'));
