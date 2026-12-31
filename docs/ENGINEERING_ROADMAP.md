@@ -227,3 +227,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Follow-up to commit `2b25c61`: removed the two-channel ChannelMergerNode reference path from the rendered transfer measurement. The filtered oscillator now renders directly to a mono OfflineAudioContext destination; its known unit-amplitude sine is fitted with a two-basis least-squares projection to recover real/imaginary transfer coefficients.
 - Rationale: the previous reference/merger arrangement added avoidable channel-routing and ratio-normalisation variables to a test intended to measure a single biquad. The corrected coefficient path already uses linear magnitude plus phase from `getFrequencyResponse()`; the direct mono render is intended to provide an independent comparison.
 - This is still diagnostic code. The actual LP4/HP4 response and production deck topology remain unaccepted until a fresh Chromium CI run passes and the production graph is covered.
+
+
+### Echo-out feedback ownership correction (2027-01-01)
+- Confirmed scheduling conflict in transition setup: shared setup cancels feedback automation and schedules generic feedback=0.2 at now; the echo_out branch scheduled its intended 0.62 at throwAt (often earlier than now) and then again only at now + 2 beats. The generic 0.2 event therefore won at the transition start, suppressing the initial echo feedback envelope.
+- Correction: echo_out now explicitly schedules 0.62 at now as well as at the throw point and two-beat hold, before its existing ramp down to 0.05 at the tail end. Other techniques retain the shared 0.2 setup.
+- Added a regression guard for throw-point feedback, transition-start ownership, and tail decay. This is a source-level scheduling regression only; a rendered OfflineAudioContext feedback-envelope and tail-energy test remains required.
+- CI: latest browser diagnostic run was still in Chromium installation at time of this commit; its run may be cancelled by this new branch update. Re-run the full workflow against this commit.
+- Stage 1 remains blocked on rendered crossover response and broader audio P0 gates.

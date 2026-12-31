@@ -2038,6 +2038,10 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
       this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
       this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
+      // The shared transition setup schedules generic feedback=0.2 at now.
+      // Reassert echo_out's intended feedback at transition start so that
+      // generic automation cannot suppress the first two bars of the echo tail.
+      this.delayFeedback!.gain.setValueAtTime(0.62, now);
       this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
       this.delayFeedback!.gain.linearRampToValueAtTime(0.05, now + tail);
       outDeck.nodes.delaySend.gain.setValueAtTime(0, throwAt);

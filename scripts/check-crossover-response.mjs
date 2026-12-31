@@ -88,6 +88,14 @@ const liveSlipBlock = source.slice(liveSlipStart, liveSlipEnd);
 assert.ok(liveSlipBlock.includes('active.nodes.gain.gain.cancelScheduledValues(now)'), 'slip-roll must cancel conflicting deck-gain automation');
 assert.ok(liveSlipBlock.includes('linearRampToValueAtTime(level, now + dur + 0.012)'), 'slip-roll must restore deck gain with a short audio-clock ramp');
 
+const echoStart = source.indexOf("} else if (tech === 'echo_out') {");
+const echoEnd = source.indexOf("} else if (tech === 'double_drop') {", echoStart);
+assert.ok(echoStart >= 0 && echoEnd > echoStart, 'echo_out transition branch must exist');
+const echoBlock = source.slice(echoStart, echoEnd);
+assert.match(echoBlock, /delayFeedback!\.gain\.setValueAtTime\(0\.62, throwAt\)/, 'echo_out must arm its feedback at the throw point');
+assert.match(echoBlock, /delayFeedback!\.gain\.setValueAtTime\(0\.62, now\)/, 'echo_out must reassert its feedback at transition start after generic feedback setup');
+assert.match(echoBlock, /delayFeedback!\.gain\.linearRampToValueAtTime\(0\.05, now \+ tail\)/, 'echo_out feedback must decay over its scheduled tail');
+
 const Q = Math.SQRT1_2;
 const fc = 1000;
 const sampleRate = 48000;
