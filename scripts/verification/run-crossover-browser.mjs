@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from '../../src/audio/loopRollSchedule.js';
 import { resolveEchoOutSchedule } from '../../src/audio/echoOutSchedule.js';
-import { buildMasterPeakGuardCurve } from '../../src/audio/masterOutput.js';
+import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to the installed Playwright module');
@@ -593,7 +593,7 @@ try {
       }
     }
     peakGuard.curve = curve;
-    peakGuard.oversample = '4x';
+    peakGuard.oversample = masterConfig.peakGuardOversample;
     output.connect(master);
     master.connect(peakGuard);
     peakGuard.connect(context.destination);
@@ -921,7 +921,7 @@ try {
     'resuming from the active loop source offset must keep outgoing audio alive after abort-after-handoff');
 
   const masterPeakGuardCurve = Array.from(buildMasterPeakGuardCurve());
-  const masterSafety = await page.evaluate(async (peakCurveData) => {
+  const masterSafety = await page.evaluate(async ({ peakCurveData, masterConfig }) => {
     async function renderMaster(sampleRate) {
       const durationSec = 5;
       const sourceDurationSec = 2;
@@ -987,13 +987,13 @@ try {
       reverbWet.connect(liveFilter);
 
       const headroom = context.createGain();
-      headroom.gain.value = 0.75;
+      headroom.gain.value = masterConfig.headroomGain;
       const compressor = context.createDynamicsCompressor();
-      compressor.threshold.value = -4;
-      compressor.knee.value = 4;
-      compressor.ratio.value = 12;
-      compressor.attack.value = 0.003;
-      compressor.release.value = 0.25;
+      compressor.threshold.value = masterConfig.compressorThresholdDb;
+      compressor.knee.value = masterConfig.compressorKneeDb;
+      compressor.ratio.value = masterConfig.compressorRatio;
+      compressor.attack.value = masterConfig.compressorAttackSec;
+      compressor.release.value = masterConfig.compressorReleaseSec;
       const peakGuard = context.createWaveShaper();
       peakGuard.curve = Float32Array.from(peakCurveData);
       peakGuard.oversample = '4x';
@@ -1069,7 +1069,7 @@ try {
       };
     }
     return { baseRate: await renderMaster(48000), oversampledRate: await renderMaster(192000) };
-  }, masterPeakGuardCurve);
+  }, { peakCurveData: masterPeakGuardCurve, masterConfig: MASTER_OUTPUT_CONFIG });
   console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS); 48 kHz FX-tail peak ${masterSafety.baseRate.tailPeak.toFixed(4)} (${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS); 4x windowed-sinc true-peak estimate ${masterSafety.baseRate.truePeak4x.toFixed(4)} (${masterSafety.baseRate.truePeak4xDb.toFixed(2)} dBTP).`);
 
   assert.ok(Number.isFinite(masterSafety.baseRate.samplePeak) &&
