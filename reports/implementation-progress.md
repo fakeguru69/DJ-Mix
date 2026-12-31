@@ -362,3 +362,18 @@ PR run #220 completed successfully at source commit `257e3db51132b09098c52fb9039
 
 ### Validation boundary
 This validates the oscillator gate helper and its open/closed/release envelope in synthetic Chromium audio. It does not prove perceptual click-free behaviour on real music, phase/timing across device sample rates, or pause/background/transition interruption behaviour on iOS/Android. Profile and listen on supported phones before treating the effect as production-complete.
+
+
+## Stage 17 — key-lock failure and auto-transition scheduling audit (open)
+
+### 17.1 Key-lock preparation failure can become sticky
+Source inspection of `prepareKeyLock()` found that it assigns `this.keyLocked = job` before starting `keyLockedCopy()`. The success handler fills `job.buffer`, but the rejection handler only logs a warning. Subsequent calls with the same track/rate/mix-in/bars/hold/glide identity return early because the matching `this.keyLocked` entry still exists, even though its buffer remains `null`. Thus one failed preparation can suppress retries for that exact transition identity; the transition later falls back to the uncorrected buffer. This is confirmed from control flow, not a measured frequency of failures.
+
+Proposed repair: clear the current job on rejection only if it is still the active job, record a bounded retry cooldown for the exact request identity, and expose a failure/readiness state to the transition planner. Test rejection, retry after cooldown, stale-job resolution after a new request, and fallback behaviour.
+
+### 17.2 Auto-transition trigger depends on a main-thread ticker
+`startLoopTicker()` calls `checkAutoTransition()` from a 60 ms `window.setInterval()`. The trigger threshold is `fireAtSec(...) - LOOKAHEAD_SEC`, with `LOOKAHEAD_SEC = 3`. The actual transition audio is scheduled on AudioContext time once planning starts, but the decision to start preparation/planning still depends on the main-thread interval. If the app is background-throttled or interrupted for longer than the 3-second lookahead, the transition may be initiated too late. This is a mobile lifecycle risk, not yet a reproduced failure.
+
+Proposed repair: measure actual timer throttling and AudioContext continuity on supported Android/iOS devices, then decide whether to increase preparation lookahead, precompute a transition schedule earlier, or use an audio-clock/statechange-driven orchestration model. Do not replace the ticker blindly: the planner and buffer/key-lock preparation are asynchronous and must remain off the real-time render callback.
+
+Both items remain open. The current 28-assertion suite does not exercise key-lock rejection or background auto-transition scheduling.
