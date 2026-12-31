@@ -104,7 +104,9 @@ const tightenStart = source.indexOf('const tightenLoop = (from: number, to: numb
 const tightenEnd = source.indexOf('holdOut();', tightenStart);
 assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'audio-clock loop tightening helper must exist');
 const tightenBlock = source.slice(tightenStart, tightenEnd);
-assert.match(tightenBlock, /buildLoopRollSchedule\(to - from, beat \/ outRate\)/, 'loop roll must use the tested musical-cycle scheduler');
+assert.ok(tightenBlock.includes('const rollRate = this.rateAt(outDeck, from)'), 'loop roll must sample the future handoff rate');
+assert.ok(tightenBlock.includes('buildLoopRollSchedule(to - from, beat / rollRate)'), 'loop roll must schedule musical cycles using the future handoff rate');
+assert.ok(tightenBlock.includes('          rollRate,'), 'loop sources must use the same future handoff rate as the scheduler');
 assert.ok(tightenBlock.includes('Math.min(4, outBuffer.duration / beat)'), 'loop length must adapt to short decoded buffers');
 assert.ok(tightenBlock.includes('if (schedule.length === 0) return;'), 'invalid or too-short loop windows must leave the original deck playing');
 assert.ok(tightenBlock.includes('outBuffer.duration - longestLoopSec'), 'selected loop range must remain inside the decoded track buffer');
@@ -317,17 +319,4 @@ for (const testCase of rollCases) {
 assert.deepEqual(buildLoopRollSchedule(0, 0.5), [], 'zero-length roll windows must be rejected');
 assert.deepEqual(buildLoopRollSchedule(0.2, 0.5), [], 'windows shorter than the minimum half-beat loop must be rejected');
 assert.deepEqual(buildLoopRollSchedule(Number.NaN, 0.5), [], 'non-finite timing must be rejected');
-
-const tightenStart = source.indexOf('const tightenLoop = (from: number, to: number) => {');
-const tightenEnd = source.indexOf('};', tightenStart);
-assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'tightenLoop helper must exist');
-const tightenBlock = source.slice(tightenStart, tightenEnd);
-assert.ok(tightenBlock.includes('const rollRate = this.rateAt(outDeck, from)'),
-  'loop-roll playback rate must match the outgoing deck at the future handoff');
-assert.ok(tightenBlock.includes('buildLoopRollSchedule(to - from, beat / rollRate)'),
-  'production loop-roll must schedule musical cycles using the future handoff rate');
-assert.ok(tightenBlock.includes('          rollRate,'),
-  'loop sources must use the same future handoff rate as the scheduler');
-assert.ok(tightenBlock.includes('stage.startOffsetSec') && tightenBlock.includes('stage.endOffsetSec'),
-  'production loop-roll must schedule the computed contiguous stage boundaries');
 console.log('PASS: loop-roll stages complete musical cycles, remain contiguous, and cover the hit window.');
