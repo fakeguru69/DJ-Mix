@@ -25,7 +25,7 @@ try {
     for (const ratio of ratios) {
       const frequency = crossoverHz * ratio;
       const frameCount = sampleRate;
-      const context = new OfflineAudioContext(1, frameCount, sampleRate);
+      const context = new OfflineAudioContext(2, frameCount, sampleRate);
       const oscillator = context.createOscillator();
       oscillator.type = 'sine';
       oscillator.frequency.value = frequency;
@@ -45,27 +45,39 @@ try {
         node.Q.value = q;
       }
 
-      const sum = context.createGain();
-      sum.gain.value = 1;
+      // Keep the branches on separate output channels. This avoids relying on
+      // Web Audio's implicit input summing and lets the test report each branch.
+      const merger = context.createChannelMerger(2);
       oscillator.connect(lp1);
       lp1.connect(lp2);
-      lp2.connect(sum);
+      lp2.connect(merger, 0, 0);
       oscillator.connect(hp1);
       hp1.connect(hp2);
-      hp2.connect(sum);
-      sum.connect(context.destination);
+      hp2.connect(merger, 0, 1);
+      merger.connect(context.destination);
 
       oscillator.start(0);
       oscillator.stop(0.95);
       const rendered = await context.startRendering();
-      const samples = rendered.getChannelData(0);
+      const low = rendered.getChannelData(0);
+      const high = rendered.getChannelData(1);
       const start = Math.floor(sampleRate * 0.2);
       const end = Math.floor(sampleRate * 0.9);
       let energy = 0;
-      for (let i = start; i < end; i++) energy += samples[i] * samples[i];
-      const rms = Math.sqrt(energy / (end - start));
+      let lowEnergy = 0;
+      let highEnergy = 0;
+      for (let i = start; i < end; i++) {
+        const combined = low[i] + high[i];
+        energy += combined * combined;
+        lowEnergy += low[i] * low[i];
+        highEnergy += high[i] * high[i];
+      }
+      const count = end - start;
+      const rms = Math.sqrt(energy / count);
+      const lowRms = Math.sqrt(lowEnergy / count);
+      const highRms = Math.sqrt(highEnergy / count);
       const db = 20 * Math.log10(Math.max(1e-12, rms / Math.SQRT1_2));
-      measurements.push({ ratio, frequency, db });
+      measurements.push({ ratio, frequency, db, lowDb: 20 * Math.log10(Math.max(1e-12, lowRms / Math.SQRT1_2)), highDb: 20 * Math.log10(Math.max(1e-12, highRms / Math.SQRT1_2)) });
     }
     return measurements;
   });
@@ -119,7 +131,7 @@ try {
   console.log(`PASS: stereo bass preserved (L RMS ${stereo.leftRms.toFixed(3)}, R RMS ${stereo.rightRms.toFixed(3)}, correlation ${stereo.correlation.toFixed(3)}).`);
 
   for (const item of result) {
-    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): ${item.db.toFixed(3)} dB`);
+    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): sum ${item.db.toFixed(3)} dB, LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB`);
   }
   const worst = result.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(
