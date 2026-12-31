@@ -375,17 +375,30 @@ try {
           const hasFollowing = cycleEnd < stage.endOffsetSec - 1e-6 || stageIndex < schedule.length - 1;
           const fadeSec = Math.min(0.008, loopLengthSec * 0.2, cycleDuration * 0.2);
           const crossfadeSec = Math.min(fadeSec, cue);
-          const fadeInDuration = hasPrevious && crossfadeSec > 0 ? crossfadeSec : fadeSec;
+          const postRollSec = Math.min(0.004, loopLengthSec * 0.1, cycleDuration * 0.1);
+          const fadeInDuration = hasPrevious && crossfadeSec > 0 ? crossfadeSec + postRollSec : fadeSec;
           const fadeOutDuration = hasFollowing && crossfadeSec > 0 ? crossfadeSec : fadeSec;
           const sourceStart = hasPrevious && crossfadeSec > 0 ? cycleStart - crossfadeSec : cycleStart;
           const sourceOffset = hasPrevious && crossfadeSec > 0 ? cue - crossfadeSec : cue;
           const sourceDuration = cycleEnd - sourceStart;
           const fadeOutStart = cycleEnd - fadeOutDuration;
+          const handoffFadeInCurve = Float32Array.from({ length: 33 }, (_, i) => {
+            const elapsed = (i / 32) * fadeInDuration;
+            if (crossfadeSec > 0 && elapsed <= crossfadeSec) {
+              return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5);
+            }
+            const progress = postRollSec > 0 ? Math.min(1, (elapsed - crossfadeSec) / postRollSec) : 1;
+            return 0.35 + 0.65 * Math.sin(progress * Math.PI * 0.5);
+          });
           const source = context.createBufferSource();
           source.buffer = buffer;
           const envelope = context.createGain();
           envelope.gain.setValueAtTime(0, sourceStart);
-          envelope.gain.setValueCurveAtTime(fadeInCurve, sourceStart, fadeInDuration);
+          envelope.gain.setValueCurveAtTime(
+            hasPrevious && crossfadeSec > 0 ? handoffFadeInCurve : fadeInCurve,
+            sourceStart,
+            fadeInDuration
+          );
           envelope.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration);
           source.connect(envelope);
           envelope.connect(context.destination);
