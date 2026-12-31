@@ -10,6 +10,8 @@ export interface Heard {
   /** the second opinion on the key, as a Camelot code */
   key: string | null;
   structure: Structure | null;
+  /** why something is missing, for the mix report */
+  problem?: string;
 }
 
 export interface Wanted {
@@ -39,7 +41,7 @@ export async function listenForVoice(trackId: string, onProgress?: (pct: number)
         clearTimeout(quiet);
         running.terminate();
         worker = null;
-        done(heard ?? partial);
+        done(heard ?? (partial && { ...partial, problem: 'stopped before it finished (stuck or out of memory)' }));
       };
       // five minutes without a word means it is stuck: give up on this song
       const stillThere = () => {

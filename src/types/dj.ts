@@ -127,6 +127,8 @@ export interface Track {
   beatVersion?: number;
   /** a second key detector's answer: see keySure */
   key2?: string;
+  /** why the last listen left something out */
+  listenProblem?: string;
   /** barVocal comes from voiceMap (measured), not from the analyser's guess */
   voiceMapped?: boolean;
   gainTrim?: number;

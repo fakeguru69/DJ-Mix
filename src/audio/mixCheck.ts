@@ -51,7 +51,7 @@ export function assessMix(f: MixFacts): MixCheck {
   const tempos = `${Math.round(f.from.bpm)} to ${Math.round(f.to.bpm)} BPM`;
 
   if (f.isBlend) {
-    if (f.tempoPct <= 8) add('Tempo', 'good', `${tempos}: beats can be matched`);
+    if (f.tempoPct <= 5) add('Tempo', 'good', `${tempos}: beats can be matched`);
     else if (f.tempoPct <= 8) add('Tempo', 'care', `${tempos}: song 2 is sped up or slowed ${f.tempoPct.toFixed(0)}%, which you may hear`);
     else add('Tempo', 'bad', `${tempos}: too far apart to play together`);
   } else if (f.tempoPct <= 8) add('Tempo', 'good', `${tempos}: close enough for a clean change`);
@@ -60,8 +60,8 @@ export function assessMix(f: MixFacts): MixCheck {
 
   if (!f.isBlend) add('Key', 'good', 'The two songs do not play together');
   else if (f.keyOk) add('Key', 'good', `${f.keyLabel}: melodies agree`);
-  else if (f.keyLabel === 'Key not certain' && f.bars <= 8) add('Key', 'care', 'Key not certain: the two key checks disagree, so the next vocal stays tucked until the 1');
-  else if (f.bars <= 8) add('Key', 'care', `${f.keyLabel}: keys are not perfect, so the next vocal stays tucked until the 1`);
+  else if (f.keyLabel === 'Key not certain' && f.bars <= 8) add('Key', 'care', 'Key not certain: the two key checks disagree, so the next song’s mids start low and open gradually');
+  else if (f.bars <= 8) add('Key', 'care', `${f.keyLabel}: keys are not perfect, so the next song’s mids start low and open gradually`);
   else add('Key', 'bad', `${f.keyLabel}: keys clash over a long overlap`);
 
   if (f.outOnPhrase && f.inOnPhrase) add('Phrasing', 'good', 'Changes land where a musical section starts');
@@ -77,7 +77,7 @@ export function assessMix(f: MixFacts): MixCheck {
     // One audible singer. The incoming vocal is removed until the handover, so a
     // tucked overlap is legal. Two full vocals, with nothing holding one back, is not.
     if (f.vocalClashBars >= 2 && !f.vocalHeld) add('Vocals', 'bad', 'Both songs are singing and neither is held back');
-    else if (f.vocalClashBars >= 1) add('Vocals', 'care', 'One singer. The next vocal stays fully tucked until the last bar');
+    else if (f.vocalClashBars >= 1) add('Vocals', 'care', 'One singer. The next vocal is turned down until the old song hands over');
     else add('Vocals', 'good', 'One singer. The other record is drums or hats');
   } else if (!f.resetsBeat) {
     const bassLeft = avgBars(f.from, 'barBass', f.mixOutSec - (240 / f.from.bpm) * 2, f.mixOutSec);

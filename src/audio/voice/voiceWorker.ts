@@ -68,7 +68,7 @@ function spectrum(x: Float32Array, start: number, out: Float32Array, at: number)
   for (let k = 0; k < BINS; k++) out[at + k] = Math.hypot(re[k], im[k]);
 }
 
-type Result = { map: string | null; beats: Beats | null; key: string | null; structure: Structure | null };
+type Result = { map: string | null; beats: Beats | null; key: string | null; structure: Structure | null; problem?: string };
 
 async function listen(left: Float32Array, right: Float32Array, rate: number, base: string, want: Wanted): Promise<Result> {
   // mix down in place rather than hold a third copy of the song
@@ -77,6 +77,8 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
     return left;
   };
   // beats and key both listen at half the sample rate
+  // what could not be found, and why, goes into the mix report
+  const problems: string[] = [];
   const beatsAndKey = async (mono: Float32Array, from: number, to: number) => {
     const half = halve(mono);
     let beats: Beats | null = null;
@@ -85,16 +87,21 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
       beats = await findBeats(half, base, (done) => self.postMessage({ progress: Math.round(from + done * (to - from)) }));
     } catch (error) {
       console.warn('Beat finding failed:', error);
+      problems.push(`beats: ${String(error).slice(0, 80)}`);
     }
     try {
       key = await findKey(half, base);
     } catch (error) {
       console.warn('Key finding failed:', error);
+      problems.push(`second key: ${String(error).slice(0, 80)}`);
     }
     return { beats, key };
   };
   // a song already listened to for singing only needs its beats and key
-  if (!want.voice) return { map: null, ...(await beatsAndKey(mixDown(), 0, 100)), structure: null };
+  if (!want.voice) {
+    const found = await beatsAndKey(mixDown(), 0, 100);
+    return { map: null, ...found, structure: null, problem: problems.join('; ') };
+  }
 
   const [voice, backing] = await (models ??= load(base));
   const frames = Math.max(1, Math.ceil(left.length / HOP));
@@ -155,9 +162,10 @@ async function listen(left: Float32Array, right: Float32Array, rate: number, bas
     structure = await findStructure(mono, voiceShare, base, (done) => self.postMessage({ progress: 60 + Math.round(done * 39) }));
   } catch (error) {
     console.warn('Section finding failed:', error); // the voice map is still good
+    problems.push(`sections: ${String(error).slice(0, 80)}`);
   }
   self.postMessage({ progress: 100 });
-  return { map, ...found, structure };
+  return { map, ...found, structure, problem: problems.join('; ') };
 }
 
 self.onmessage = async (e: MessageEvent<{ left: Float32Array; right: Float32Array; rate: number; base: string; want: Wanted }>) => {

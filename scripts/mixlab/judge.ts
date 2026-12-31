@@ -187,6 +187,14 @@ export async function judge(order?: string[], save?: number[]) {
     const vocalCut = !!sectionAt(A, leaveBar - 1)?.vocal && !!sectionAt(A, leaveBar)?.vocal && !boundaries(A).includes(leaveBar);
     const overlapBlend = ['bass_swap', 'filter_blend', 'loop_tighten', 'harmonic_fade', 'loop_bridge'].includes(tech);
 
+    // how much of each song is heard in each quarter of the mix: 0 dB = as loud as on its own
+    const sum = (p: Record<Stem, Float32Array>) => p.drums.map((v, i) => v + p.bass[i] + p.music[i] + p.vocal[i]);
+    const oAll = sum(out), iAll = sum(inn);
+    const quarter = (a: Float32Array, q: number, ref: number) => Math.round(db(rms(a, at(start + (q * (end - start)) / 4), at((end - start) / 4)) / ref));
+    const oRef = db(1) === 0 ? rms(sa.mix, 0, sa.mix.length) * gainNow : 1;
+    const iRef = rms(sb.mix, 0, sb.mix.length) * (to.gainTrim ?? 1) * 0.75;
+    const oldQ = [0, 1, 2, 3].map((q) => quarter(oAll, q, oRef));
+    const newQ = [0, 1, 2, 3].map((q) => quarter(iAll, q, iRef));
     const fails: string[] = [];
     if (twoSingers > beat * 1.5) fails.push('two singers');
     if (twoBass > beat * 2.5) fails.push('two basses');
@@ -207,7 +215,7 @@ export async function judge(order?: string[], save?: number[]) {
     if (overlapBlend && preview < beat * 4) fails.push('new song not heard before the swap');
     results.push({ n: n + 1, from: A.title, to: B.title, tech, bars: Math.round(span), tempo: +((B.bpm / A.bpm - 1) * 100).toFixed(1), keys: `${A.key}>${B.key}`,
       singers: +(twoSingers / beat).toFixed(1), basses: +(twoBass / beat).toFixed(1), clash: +(clash / beat).toFixed(1), flamMs: Math.round(median(flams)), holeDb: +hole.toFixed(1), noKickBeats: +(noKick / beat).toFixed(1), stepDb: +step.toFixed(1), levelGapDb: +levelGap.toFixed(1),
-      offOut: +offPhrase(A, outBar + span).toFixed(1), offIn: +offPhrase(B, inBar + span).toFixed(1), fails });
+      offOut: +offPhrase(A, outBar + span).toFixed(1), offIn: +offPhrase(B, inBar + span).toFixed(1), oldQ, newQ, fails });
     if (save?.includes(n + 1)) {
       const a = main.audio.slice(at(start - 16 * beat), at(end + 16 * beat));
       const pcm = new Array<number>(a.length);

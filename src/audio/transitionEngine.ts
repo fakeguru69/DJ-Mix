@@ -105,6 +105,10 @@ export const BLEND_TECHNIQUES: TransitionTechnique[] = [
   'loop_bridge',
   'double_drop',
   'intro_loop',
+  'long_eq_blend',
+  'phrase_fade',
+  'breakdown_swap',
+  'loop_roll',
 ];
 
 const barSecOf = (t: Track) => 240 / t.bpm;
@@ -443,12 +447,14 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
         let overlap = 0;
         let drums = 0;
         let beatOut = 0;
+        let sungOut = 0;
         for (let i = 0; i < bars; i++) {
           const a = outSec + i * barF;
           const b = inSec + i * barT;
           if (at(from, from.barVocal, a) > SUNG && at(to, to.barVocal, b) > SUNG) overlap++;
           if (at(to, to.barBass, b) >= 0.25) drums++;
           if (at(from, from.barBass, a) >= 0.25) beatOut++;
+          if (at(from, from.barVocal, a) > SUNG) sungOut++;
         }
         const last = at(from, from.barVocal, exit - barF);
         const next = at(from, from.barVocal, exit);
@@ -463,8 +469,9 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
           (barAverage(from, from.barEnergy, outSec - 4 * barF, outSec + 2 * barF) < 0.45 ? -5 : 0) +
           (at(to, to.barVocal, inSec) > SUNG ? -2 : 0) +
           // the old voice must have finished when the song is taken away, or it is heard cut off
-          (from.voiceMapped ? -8 : -1) * last +
-          (last > SUNG && next > SUNG ? -3 : 0) + // the line runs straight on over the change
+          (from.voiceMapped ? -14 : -1) * last +
+          (last > SUNG && next > SUNG ? -8 : 0) + // the line runs straight on over the change
+          (from.voiceMapped ? -3 : 0) * (sungOut / bars) + // mix over the groove rather than over the singer
           (isSectionChange(from, exit) ? 3 : 0) +
           // it must land on a beat as big as the one being left, or the floor drops
           (at(to, to.barBass, inSec + bars * barT) < 0.25 ? -6 : 0) +
@@ -677,6 +684,8 @@ export function planTransition(
     if (tech === 'echo_out' || tech === 'phrase_cut') return true;
     if (tech === 'bass_swap') return tempoOk && bpmInfo.deltaPct <= 8;
     // Harmonic only when the sounding keys are the same or relative. ±1 is a bass swap, not two melodies.
+    if (tech === 'long_eq_blend') return tempoOk && cam.isSmooth && bpmInfo.deltaPct <= 5;
+    if (tech === 'phrase_fade' || tech === 'breakdown_swap') return tempoOk && keyOk && bpmInfo.deltaPct <= 6;
     if (tech === 'harmonic_fade') return tempoOk && cam.steps === 0 && bpmInfo.deltaPct <= 4;
     if (tech === 'filter_blend' || tech === 'loop_bridge') return tempoOk && keyOk && bpmInfo.deltaPct <= 6;
     if (tech === 'intro_loop') return tempoOk && keyOk && bpmInfo.deltaPct <= 4 && vocalAt(toTrack, toTrack.cueInSec) < 0.35;
@@ -687,6 +696,7 @@ export function planTransition(
         return drop && peakish && tempoOk && keyOk;
       case 'drop_tease':
         return drop && stage === 'peak' && !teaseUsed && tempoOk && keyOk && !justTricked && wild !== 'smooth';
+      case 'loop_roll':
       case 'loop_build':
       case 'loop_tighten':
         return drop && tempoOk && keyOk && peakish && drums;
@@ -802,7 +812,8 @@ export function planTransition(
     // A blend is planned as one handover: where the old song leaves and where the new one enters
     const handover =
       (technique === 'bass_swap' || technique === 'filter_blend') && entry === 'auto' && !hitsDrop && !override?.bars
-        ? chooseHandover(fromTrack, toTrack, presetBars ?? listBars ?? 8, playlist.lengthMode, entrySec)
+        ? // a real key jump gets 4 bars together, not 8
+          chooseHandover(fromTrack, toTrack, presetBars ?? listBars ?? (cam.isSmooth || cam.unsure ? 8 : 4), playlist.lengthMode, entrySec)
         : null;
     if (handover) {
       bars = handover.bars;
@@ -1003,7 +1014,7 @@ export function planTransition(
     mixInSec,
     vocalClashBars: overlaps ? clashingBars(fromTrack, mixOutSec, toTrack, mixInSec, bars) : 0,
     // keys that clash: the new song's notes are all but removed until the 1
-    midCutDb: !cam.isSmooth ? -24 : bothBusy ? -10 : -5,
+    midCutDb: !cam.isSmooth ? -12 : bothBusy ? -10 : -5,
     showcase: wild === 'showcase',
     syncRate,
     punch: wild !== 'smooth',
@@ -1017,11 +1028,11 @@ export function planTransition(
       : override
       ? 'Your saved recipe for this pair'
       : technique === 'bass_swap'
-      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. ${bars} bars of the next song coming in, then bass and lead change on the 1.`
+      ? `${cam.label}. Tempos ${bpmInfo.deltaPct.toFixed(1)}% apart. ${bars} bars: the next song rises, the bass swaps, the old song fades out.`
       : technique === 'phrase_cut'
       ? `Tempos are ${bpmInfo.deltaPct.toFixed(0)}% apart, so this is a short fade on the 1, not a blend.`
       : technique === 'filter_blend'
-      ? `${cam.label}. The next song comes in, then the old one is filtered away from the 1.`
+      ? `${cam.label}. The next song rises, the bass swaps, then the old one is filtered away.`
       : technique === 'loop_tighten'
       ? 'The bar leaving is drums, and the next song has a real drop. Loop in, land on the 1.'
       : technique === 'echo_out'
@@ -1084,7 +1095,7 @@ export function scorePair(a: Track, b: Track, cam = pairKey(a, b)): number {
   const rel = computeBpmRelationship(a.bpm, b.bpm);
   const direct = (Math.abs(b.bpm - a.bpm) / Math.max(1, a.bpm)) * 100;
   // A pair that cannot share a beat is not a mix.
-  if (rel.isHalfDouble || direct > 6) return -500 - Math.min(direct, 80);
+  if (rel.isHalfDouble || direct > 8) return -500 - Math.min(direct, 80);
   // A legal blend starts high. Closer tempos score higher. An effect pair scores highest,
   // so the order locks those first, but a clean bass swap is still a good mix.
   let score = 88 - direct * 1.2;

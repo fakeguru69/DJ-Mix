@@ -43,5 +43,13 @@ export function withVoice(track: Track): Track {
     const part = map.slice(Math.max(0, Math.round((grid + i * bar) / VOICE_STEP)), Math.round((grid + (i + 1) * bar) / VOICE_STEP));
     return part ? Number(([...part].filter((c) => c === '1').length / part.length).toFixed(2)) : 0;
   });
-  return { ...track, gridOffsetSec: grid, barVocal, voiceMapped: true };
+  // the bar lines moved, so the bass and energy measured per bar move with them
+  const moved = (grid - (track.gridOffsetSec ?? 0)) / bar;
+  const realign = (values?: number[]) =>
+    values?.map((_, i) => {
+      const x = Math.max(0, Math.min(values.length - 1, i + moved));
+      const lo = Math.floor(x);
+      return Number((values[lo] + (values[Math.min(values.length - 1, lo + 1)] - values[lo]) * (x - lo)).toFixed(2));
+    });
+  return { ...track, gridOffsetSec: grid, barVocal, barBass: realign(track.barBass), barEnergy: realign(track.barEnergy), voiceMapped: true };
 }
