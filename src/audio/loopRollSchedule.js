@@ -133,3 +133,20 @@ export function resolveLoopRollAbortDecision({
     ? { kind: 'resume-roll', deck: pendingRoll.deck, offset: resume.offset, rate: resume.rate }
     : { kind: 'ignore' };
 }
+;
+
+/**
+ * Move an already-scheduled original loop-roll source stop out of the active
+ * transition window. Web Audio permits stop() to be rescheduled before the
+ * source has ended. Return false when the clock/source is unusable or the
+ * source has already become unreschedulable.
+ */
+export function preserveLoopRollOriginalSource(source, now) {
+  if (!source || typeof source.stop !== 'function' || !Number.isFinite(now) || now < 0) return false;
+  try {
+    source.stop(now + 86400);
+    return true;
+  } catch {
+    return false;
+  }
+}
