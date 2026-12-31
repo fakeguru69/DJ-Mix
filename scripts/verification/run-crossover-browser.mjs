@@ -342,7 +342,8 @@ try {
       const context = new OfflineAudioContext(1, frameCount, sampleRate);
       const buffer = makeBuffer(context);
       const boundaries = [];
-      for (const stage of schedule) {
+      for (let stageIndex = 0; stageIndex < schedule.length; stageIndex++) {
+        const stage = schedule[stageIndex];
         const loopLengthSec = stage.beats * beatSec;
         if (!useCrossfade) {
           const source = context.createBufferSource();
@@ -368,17 +369,23 @@ try {
         while (cycleStart < stage.endOffsetSec - 1e-6) {
           const cycleEnd = Math.min(stage.endOffsetSec, cycleStart + loopLengthSec);
           const cycleDuration = cycleEnd - cycleStart;
+          const hasFollowing = cycleEnd < stage.endOffsetSec - 1e-6 || stageIndex < schedule.length - 1;
           const fadeSec = Math.min(0.008, loopLengthSec * 0.2, cycleDuration * 0.2);
+          const overlapSec = hasFollowing ? fadeSec : 0;
+          const fadeDuration = overlapSec > 0 ? overlapSec : fadeSec;
+          const sourceDuration = overlapSec > 0 ? loopLengthSec + overlapSec : cycleDuration;
+          const sourceEnd = cycleEnd + overlapSec;
+          const fadeOutStart = overlapSec > 0 ? cycleEnd : cycleEnd - fadeSec;
           const source = context.createBufferSource();
           source.buffer = buffer;
           const envelope = context.createGain();
           envelope.gain.setValueAtTime(0, cycleStart);
-          envelope.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeSec);
-          envelope.gain.setValueCurveAtTime(fadeOutCurve, cycleEnd - fadeSec, fadeSec);
+          envelope.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeDuration);
+          envelope.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeDuration);
           source.connect(envelope);
           envelope.connect(context.destination);
-          source.start(cycleStart, cue, cycleDuration);
-          source.stop(cycleEnd);
+          source.start(cycleStart, cue, sourceDuration);
+          source.stop(sourceEnd);
           boundaries.push(cycleEnd);
           cycleStart = cycleEnd;
         }
@@ -389,16 +396,25 @@ try {
         const frame = Math.min(output.length - 1, Math.max(1, Math.round(at * sampleRate)));
         return Math.abs(output[frame] - output[frame - 1]);
       });
+      const windowRms = (center, halfWindowSec) => {
+        const first = Math.max(0, Math.floor((center - halfWindowSec) * sampleRate));
+        const last = Math.min(output.length, Math.ceil((center + halfWindowSec) * sampleRate));
+        let energy = 0;
+        for (let i = first; i < last; i++) energy += output[i] * output[i];
+        return Math.sqrt(energy / Math.max(1, last - first));
+      };
+      const boundaryRms = boundaries.map((at) => windowRms(at, 0.004));
       return {
         boundaryCount: jumps.length,
         maxBoundaryJump: Math.max(0, ...jumps),
+        minBoundaryRms: Math.min(...boundaryRms),
         rms: Math.sqrt(output.reduce((sum, value) => sum + value * value, 0) / output.length),
       };
     }
     return { hardWrap: await render(false), crossfaded: await render(true) };
   }, rollSchedule);
   console.log(`LOOP ROLL BASELINE: ${loopRoll.hardWrap.boundaryCount} boundaries; max sample jump ${loopRoll.hardWrap.maxBoundaryJump.toFixed(4)}.`);
-  console.log(`LOOP ROLL CROSSFADE: ${loopRoll.crossfaded.boundaryCount} boundaries; max sample jump ${loopRoll.crossfaded.maxBoundaryJump.toFixed(4)}; RMS ${loopRoll.crossfaded.rms.toFixed(4)}.`);
+  console.log(`LOOP ROLL CROSSFADE: ${loopRoll.crossfaded.boundaryCount} boundaries; max sample jump ${loopRoll.crossfaded.maxBoundaryJump.toFixed(4)}; min 8ms boundary-window RMS ${loopRoll.crossfaded.minBoundaryRms.toFixed(4)}; RMS ${loopRoll.crossfaded.rms.toFixed(4)}.`);
   assert.ok(loopRoll.crossfaded.maxBoundaryJump < loopRoll.hardWrap.maxBoundaryJump * 0.5,
     'equal-power one-shot crossfades must reduce worst loop-boundary sample discontinuity by at least 50%.');
 
