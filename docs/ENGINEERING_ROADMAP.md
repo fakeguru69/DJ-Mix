@@ -842,3 +842,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53052603262` on commit `a87a9f8d1766ab2f3c9a4f1aae4d5ceeaf7a31e0` completed **success**: locked dependency installation, TypeScript, unit tests, production build, browser test runner, Chromium installation and production crossover render all passed.
 - The executable fake-source tests confirm the requested future stop time, invalid-clock and missing-source rejection, already-ended-source handling, and production cleanup ordering. They are still not a substitute for a real browser source-node abort lifecycle test or physical-device listening/performance validation.
 - Stage 1 remains active. Stage 2 detection and Stage 3 technique work remain gated until all Stage 1 P0 acceptance evidence is complete.
+
+
+### Key-lock stale-copy release — 1 January 2027
+
+- A changed prewarm plan that no longer needs pitch correction now clears the previous key-lock job instead of retaining a potentially large full-track duplicate. An invalid replacement cache identity also clears the stale job.
+- At transition time, if the current mix does not need key-lock, the engine drops an unrelated prewarmed key-lock copy and its local job reference. The active deck's own buffer reference is unaffected.
+- Added regression guards for all three release paths. This is a memory-lifetime correction; it does not cancel an already-running Signalsmith render, so stale computation may still consume CPU until it settles.
+- CI run `53053071196` on commit `7693a26ce5d3604d02740f40c0b78875a571e075` completed **success**: locked dependency installation, TypeScript, unit tests, production build, browser runner, Chromium install and production crossover render all passed.
+- Stage 1 remains active. Full key-lock render-quality, cancellation/resource ceilings, real abort lifecycle, FX-tail/true-peak, phone-class performance and listening gates remain open. Stage 2 and Stage 3 remain gated.
