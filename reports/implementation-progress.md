@@ -195,11 +195,11 @@ The test uses deterministic synthetic tones at 48 kHz and measures sinusoidal am
 
 ### CI integration and status
 - Updated `.github/workflows/ci.yml` so pushes to this repair branch run CI as well as pull requests to `main`.
-- The existing workflow conditionally installs Playwright/Chromium and runs the browser render when the runner script exists; this condition now resolves true.
+- The existing workflow conditionally installs Playwright/Chromium and runs the browser render when the runner script exists; this condition now resolves true. The runner uses Vite's development server to load the production helper source module, while the production bundle is checked separately by the build step.
 - Previous run #124 completed successfully for dependency install, TypeScript check and production build, but the browser steps were skipped because the runner did not yet exist. The `npm test --if-present` step is not a real unit-test suite because no `test` script exists in `package.json`.
-- PR run #130 completed successfully: dependency install, TypeScript check, production build, Playwright installation, Chromium installation and the OfflineAudioContext browser render all passed. Run #127 was superseded/cancelled during the first attempt while Chromium was being installed; run #130 is the verified result.
+- PR run #130 completed successfully for the initial six-check filter suite. Run #127 was superseded/cancelled during the first attempt while Chromium was being installed. The later PR run #142 completed successfully on the key-lock repair head: dependency install, TypeScript check, production build, Playwright/Chromium installation and the 14-assertion OfflineAudioContext/cache-matcher browser suite all passed.
 - Browser render measurements: pre-start maximum sample difference = 0; high-pass low-tone amplitude ratio = 0.00694; high-pass passband ratio = 1.0493; low-pass passband ratio = 1.0900; low-pass high-tone ratio = 0.00935; reset low-tone ratio = 1.0000. These are synthetic 48 kHz test tones, not commercial music. The passband checks now bound gain to 0.80–1.20.
-- The `npm test --if-present` step is not a real unit-test suite because no `test` script exists in `package.json`.
+- There is no Node `test` script in `package.json`; the CI workflow no longer includes a no-op `npm test --if-present` step. The browser regression is the actual automated audio test in this stage.
 
 ### Scope limitations — still not validated
 This suite tests the production scheduling helper, but constructs a minimal test graph. It does not yet exercise the complete `DjAudioEngine` deck construction, all transition call sites, loop/drop-tease routing, echo/reverb tails, backspin gain, bass mono-fold policy, true peak, or real-device CPU/battery use. Stages 1–6 remain subject to their respective rendered/device exit criteria. Keep PR #2 as draft.
@@ -226,5 +226,5 @@ The updated suite has 14 assertions in total: six rendered filter checks and eig
 
 ### Validation status
 - The previous repair head passed TypeScript, production build and the six-check browser render in PR run #135.
-- The key-lock source change and eight new cache assertions were committed after that run. A new CI run is required before marking Stage 8 validated.
+- PR run #142 tested the key-lock source change and eight new cache assertions; all 14 browser assertions, TypeScript checking and production build passed.
 - Still outstanding: asynchronous preparation readiness/failure behaviour, real time-stretch quality, memory peak from full-length corrected buffers, and real-device performance.
