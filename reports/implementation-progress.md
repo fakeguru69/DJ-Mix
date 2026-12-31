@@ -75,6 +75,33 @@ Avoid trying to defer `BiquadFilterNode.type` with a JavaScript timer. Instead, 
 ### Implementation decision
 No source change was made in this investigation. The filter node is embedded in the deck graph and is also reset elsewhere; a safe parallel-path change must update the node type, construction, routing, reset and disposal paths together. A one-line helper edit would only hide the scheduling defect or introduce an audible discontinuity. Keep Stage 5 open until the graph-level change and rendered tests are implemented.
 
+
+## Stage 5 — parallel filter paths implemented (2026-12-31)
+
+### Source change committed
+Commit: `a96a5b2d5fd4748acac7b0f8e9c5d4e0956c6650`
+
+In `src/audio/djAudioEngine.ts`:
+- Replaced the single mutable-type transition filter with three fixed-type paths: all-pass (neutral), high-pass and low-pass.
+- Added explicit branch gain stages and a summing gain node. The combined signal still feeds the deck gain and the existing post-filter delay/reverb sends, so the sends receive one summed signal rather than separate duplicated branches.
+- Rewrote the transition `sweep()` helper to schedule the selected filter cutoff and a neutral-to-filtered branch crossfade using AudioContext time. It no longer changes `BiquadFilterNode.type` at runtime or sets the cutoff at `ctxNow` before a future `t0`.
+- Updated both the standard deck reset and the transition handover reset to cancel branch automation and restore the all-pass path.
+
+### Static checks performed
+- The source transformation asserted each expected old code fragment occurred exactly once before replacement.
+- A static scan confirmed no remaining `nodes.filter.type`, `nodes.filter.frequency` or `nodes.filter.Q` references.
+- Confirmed the high-pass and low-pass branches are connected to the summed filter output and that existing delay/reverb sends remain connected to that output.
+
+### Validation still required — Stage 5 is not closed
+- Run TypeScript lint/build in the actual project environment.
+- Render future-start tests: audio before `t0` should remain neutral; transition should begin at the scheduled audio time.
+- Measure high-pass/low-pass sweep response, phase, gain continuity, peak and RMS through the crossfade.
+- Test transition cancellation, repeated sweeps, and a following normal transition for stale automation.
+- Confirm delay/reverb tails are unchanged and not doubled.
+- Benchmark CPU on representative mobile hardware. The new graph adds parallel biquad processing; the cost must be measured rather than assumed negligible.
+
+The branch change is committed, but it is not yet proven perceptually or by rendered regression tests.
+
 ## Overall implementation plan
 
 | Priority | Workstream | Status | Exit evidence |
@@ -83,7 +110,7 @@ No source change was made in this investigation. The filter node is embedded in 
 | P0 | Loop/drop-tease routing | Source committed; validation pending | Rendered loop/drop-tease regressions |
 | P0 | Echo feedback ownership | Source committed; validation pending | Echo tail peak/RMS and decay report |
 | P0 | Backspin gain staging | Source committed; validation pending | Rendered gain-trim matrix |
-| P0 | Filter sweep scheduling | Not started | Future-start and type-switch timing tests |
+| P0 | Filter sweep scheduling | Source implemented; validation pending | Future-start, crossfade, reset, FX and mobile CPU tests |
 | P0 | Stereo bass/polarity | Not started | Normal, anti-phase and partially correlated stereo tests |
 | P0 | Loudness/true peak | Not started | BS.1770 loudness and oversampled true-peak checks |
 | P1 | Key-lock readiness/cache correctness | Not started | Delayed-worker and cache-key regression tests |
