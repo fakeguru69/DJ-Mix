@@ -613,13 +613,40 @@ try {
       const rendered = await context.startRendering();
       let samplePeak = 0;
       let tailPeak = 0;
+      let truePeak4x = 0;
       const tailStart = Math.floor(sourceDurationSec * sampleRate);
+      const radius = 6;
+      const kernels = [0, 0.25, 0.5, 0.75].map((phase) => {
+        const weights = [];
+        let sum = 0;
+        for (let tap = -5; tap <= 6; tap++) {
+          const distance = phase - tap;
+          const sinc = Math.abs(distance) < 1e-9 ? 1 :
+            Math.sin(Math.PI * distance) / (Math.PI * distance);
+          const window = Math.abs(distance) >= radius ? 0 :
+            0.42 + 0.5 * Math.cos(Math.PI * distance / radius) +
+            0.08 * Math.cos(2 * Math.PI * distance / radius);
+          const weight = sinc * window;
+          weights.push({ tap, weight });
+          sum += weight;
+        }
+        return weights.map((item) => ({ tap: item.tap, weight: item.weight / sum }));
+      });
       for (let channel = 0; channel < rendered.numberOfChannels; channel++) {
         const samples = rendered.getChannelData(channel);
         for (let i = 0; i < samples.length; i++) {
           const peak = Math.abs(samples[i]);
           samplePeak = Math.max(samplePeak, peak);
           if (i >= tailStart) tailPeak = Math.max(tailPeak, peak);
+        }
+        if (sampleRate === 48000) {
+          for (let i = radius; i < samples.length - radius; i++) {
+            for (const kernel of kernels) {
+              let interpolated = 0;
+              for (const item of kernel) interpolated += samples[i + item.tap] * item.weight;
+              truePeak4x = Math.max(truePeak4x, Math.abs(interpolated));
+            }
+          }
         }
       }
       return {
@@ -628,20 +655,25 @@ try {
         peakDb: 20 * Math.log10(Math.max(1e-12, samplePeak)),
         tailPeak,
         tailPeakDb: 20 * Math.log10(Math.max(1e-12, tailPeak)),
+        truePeak4x,
+        truePeak4xDb: 20 * Math.log10(Math.max(1e-12, truePeak4x)),
       };
     }
     return { baseRate: await renderMaster(48000), oversampledRate: await renderMaster(192000) };
   });
-  console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS); 48 kHz FX-tail peak ${masterSafety.baseRate.tailPeak.toFixed(4)} (${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS).`);
+  console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS); 48 kHz FX-tail peak ${masterSafety.baseRate.tailPeak.toFixed(4)} (${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS); 4x windowed-sinc true-peak estimate ${masterSafety.baseRate.truePeak4x.toFixed(4)} (${masterSafety.baseRate.truePeak4xDb.toFixed(2)} dBTP).`);
 
   assert.ok(Number.isFinite(masterSafety.baseRate.samplePeak) &&
     Number.isFinite(masterSafety.oversampledRate.samplePeak) &&
     Number.isFinite(masterSafety.baseRate.tailPeak) &&
-    Number.isFinite(masterSafety.oversampledRate.tailPeak),
+    Number.isFinite(masterSafety.oversampledRate.tailPeak) &&
+    Number.isFinite(masterSafety.baseRate.truePeak4x),
     'master output and FX-tail peak measurements must be finite');
   assert.ok(masterSafety.baseRate.samplePeak < 0.97 &&
     masterSafety.oversampledRate.samplePeak < 0.97,
     `dual-deck stress render must retain at least 0.26 dB sample-peak headroom (48 kHz ${masterSafety.baseRate.peakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS)`);
+  assert.ok(masterSafety.baseRate.truePeak4x < 0.97,
+    `4x windowed-sinc reconstruction estimate must retain at least 0.26 dB true-peak headroom (${masterSafety.baseRate.truePeak4xDb.toFixed(2)} dBTP)`);
   assert.ok(masterSafety.baseRate.tailPeak < 0.97 &&
     masterSafety.oversampledRate.tailPeak < 0.97,
     `delay/reverb tails must retain at least 0.26 dB sample-peak headroom (48 kHz ${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.tailPeakDb.toFixed(2)} dBFS)`);
