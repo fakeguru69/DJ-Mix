@@ -91,11 +91,16 @@ try {
         filter.type = type;
         filter.frequency.value = crossoverHz;
         filter.Q.value = q;
-        const db = new Float32Array(1);
+        // Web Audio's magResponse is a LINEAR magnitude, not dB.
+        // Treating it as dB fabricates +0.707 dB for a correct 0.707
+        // (-3.01 dB) Butterworth section at fc.
+        const linearMagnitude = new Float32Array(1);
         const phase = new Float32Array(1);
-        filter.getFrequencyResponse(frequencies, db, phase);
-        const gain = 10 ** (db[0] / 20);
-        const section = { re: gain * Math.cos(phase[0]), im: gain * Math.sin(phase[0]) };
+        filter.getFrequencyResponse(frequencies, linearMagnitude, phase);
+        const section = {
+          re: linearMagnitude[0] * Math.cos(phase[0]),
+          im: linearMagnitude[0] * Math.sin(phase[0]),
+        };
         result = {
           re: result.re * section.re - result.im * section.im,
           im: result.re * section.im + result.im * section.re,
@@ -125,6 +130,8 @@ try {
         highDb: 20 * Math.log10(Math.max(1e-12, magnitude(high))),
         lowSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(lowSingle))),
         highSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(highSingle))),
+        coefficientLowDb: 20 * Math.log10(Math.max(1e-12, magnitude(coefficientLow))),
+        coefficientHighDb: 20 * Math.log10(Math.max(1e-12, magnitude(coefficientHigh))),
       });
     }
     return measurements;
@@ -179,7 +186,7 @@ try {
   console.log(`PASS: stereo bass preserved (L RMS ${stereo.leftRms.toFixed(3)}, R RMS ${stereo.rightRms.toFixed(3)}, correlation ${stereo.correlation.toFixed(3)}).`);
 
   for (const item of result) {
-    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB, LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB, single LP ${item.lowSingleDb.toFixed(3)} dB, single HP ${item.highSingleDb.toFixed(3)} dB`);
+    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB (LP ${item.coefficientLowDb.toFixed(3)} dB, HP ${item.coefficientHighDb.toFixed(3)} dB), LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB, single LP ${item.lowSingleDb.toFixed(3)} dB, single HP ${item.highSingleDb.toFixed(3)} dB`);
   }
   const worst = result.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(

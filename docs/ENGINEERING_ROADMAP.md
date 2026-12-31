@@ -214,3 +214,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53041092930` for commit `d698871641a69457b1ad3bbc9c62f8be92d948d1` passed TypeScript but failed the unit/source regression test. The implementation used a loop over the three gain nodes, while the new guard incorrectly expected three separate explicit calls. The production reset code was present; the guard was over-specific.
 - Corrected the guard to assert the three-node iteration and its shared `node.gain.cancelScheduledValues(now)` call, plus each explicit gain/cutoff reset. This changes test matching only, not audio behaviour.
 - The browser crossover regression was skipped because unit tests failed first. Crossover remains an unresolved Stage 1 P0 gate.
+
+
+### Chromium crossover diagnostic root cause — Web Audio response units (2027-01-01)
+- CI run `53041265251` completed with failure. TypeScript, unit tests, production build, Playwright setup and Chromium installation passed; the rendered crossover regression failed.
+- The coefficient diagnostic contained a definite unit bug: `BiquadFilterNode.getFrequencyResponse()` writes linear magnitude values to `magResponse`, not decibels. The harness incorrectly converted those linear values using `10 ** (value / 20)`. At the 120 Hz crossover, a correct Butterworth magnitude near 0.707 was therefore misread as +0.707 dB. This explains the implausible coefficient-derived +7 to +8 dB sum and is now corrected to use the linear magnitude directly with the returned phase.
+- Important: this correction does NOT yet explain or clear the separately rendered sine-projection failure, which still reports +7.435 dB at crossover. The test will now print corrected coefficient-derived branch and summed levels so they can be compared against the rendered measurement. Do not claim the crossover is fixed until the independent rendered response and production topology are validated.
+- The run also confirms the sweep reset regression guard is now passing; the browser test was the only failing step.
