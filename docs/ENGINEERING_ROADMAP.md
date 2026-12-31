@@ -461,3 +461,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commits: `8e9fb84` (align assertion), `af9b4e0` (buffer-bound guard), `00f1623` (regression assertion).
 - CI runs for recent commits have remained queued/pending with no jobs exposed by the GitHub Actions API; several earlier runs were cancelled by concurrency. This is an infrastructure/verification blocker, not a passing test result. Do not merge or advance stages based on these unverified changes.
 - Remaining Stage 1 risks include rendered loop-boundary discontinuity, source-phase continuity, abort behaviour, production graph crossover, master true-peak safety, FX tail interactions and phone-class performance.
+
+### Short-buffer loop-roll safety — 1 January 2027
+
+- Extended `buildLoopRollSchedule` with a maximum supported loop length. The production engine now derives this from decoded-buffer duration and beat period, so it does not assume every track contains a complete four-beat loop.
+- If a buffer supports only a 2-, 1- or ½-beat loop, the scheduler selects the longest valid descending sequence. If even a half-beat loop cannot fit, scheduling is rejected and the original deck source is left playing instead of being stopped into silence.
+- The selected cue is clamped using the actual longest scheduled loop length, ensuring every loop range fits inside the decoded buffer.
+- Added regression cases for 2-, 1-, ½-beat and too-short buffers, plus static checks that the production helper leaves the original source intact when no safe schedule exists.
+- Commits: `cf96fa2` (scheduler buffer capability), `eaa5af5` (runtime fallback and safe source retention), `7c5e740` (short-buffer tests).
+- Important scope note: `tightenLoop` is shared by `loop_build`, `loop_tighten` and `loop_roll`; this buffer-aware scheduling change therefore affects all three techniques. Their musical timing and rendered sound still require separate listening/render validation.
+- CI remains blocked by queued/pending workflow runs that expose no jobs; no green result is claimed. Stage 1 remains active. Stage 2 and Stage 3 remain blocked.
