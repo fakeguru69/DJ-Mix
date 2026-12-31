@@ -831,3 +831,13 @@ These are release gates, not parallel feature tracks. Research/specification may
 - The Stage 40 production-node persistence tests remain; total Chromium assertion count is now **75**.
 - Updated the headless Chromium launch policy to allow AudioContext autoplay, because this test suite now exercises real-time AudioParam scheduling and needs a running context rather than an autoplay-suspended context.
 - The new code and tests are committed, but the latest CI run has not yet completed. No pass is claimed for Stage 41.
+
+
+### Stage 42 — cancel local-file import after engine disposal
+
+- Identified an asynchronous lifecycle race in `importLocalFiles`: disposal during the 30 ms staging delay, file read, decode or analysis could allow the loop to continue after the engine was torn down. In particular, a decode completing after `dispose()` could repopulate the cleared buffer cache.
+- Added disposed checks before starting each file and after each awaited boundary before further work, cache insertion or IndexedDB persistence.
+- Added a browser race regression with a deliberately deferred `File.arrayBuffer()`: begin import, dispose the engine while the read is pending, release the read, and assert that the import is cancelled without returning a track or misreporting a decode failure.
+- Added two assertions and updated the Chromium suite count from 75 to **77**.
+- This closes the local-file import/disposal race tested here; other asynchronous decode, key-lock, scheduled transition and browser interruption races remain in the Gate 1 matrix.
+- Latest head requires fresh CI. Stage 42 is implemented but **not yet verified**.
