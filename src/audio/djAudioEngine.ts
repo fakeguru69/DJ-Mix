@@ -18,7 +18,7 @@ import { keyLockedCopy } from './keyLock';
 import { resetTransitionFilter, scheduleTransitionFilterSweep } from './transitionFilter';
 import { matchesKeyLockCache, type KeyLockCacheEntry } from './keyLockCache';
 import { createBassCrossover } from './crossover';
-import { scheduleLoopHandoff } from './loopHandoff';
+import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from './loopHandoff';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -840,16 +840,17 @@ export class DjAudioEngine {
     const rampEndCtx = hasRamp ? deck.rampEndCtx : startAt;
     const rampEndRate = hasRamp ? deck.rampRate : startRate;
     const loopEnd = Math.min(buffer.duration, loopFrom + loopLength);
+    const loopBuffer = createCrossfadedLoopBuffer(this.ctx, buffer, loopFrom, loopEnd, 12);
     const previousSource = deck.source;
     const previousGain = deck.sourceGain;
     const handoff = scheduleLoopHandoff(
       this.ctx,
       previousSource,
       previousGain,
-      buffer,
+      loopBuffer,
       deck.nodes.low,
-      loopFrom,
-      loopEnd,
+      0,
+      loopBuffer.duration,
       startRate,
       startAt,
     );
@@ -862,8 +863,9 @@ export class DjAudioEngine {
     deck.sourceGain = handoff.gain;
     deck.scheduledLoopPositions.push({
       startAt: handoff.startAt,
-      loopStart: handoff.loopStart,
-      loopEnd: handoff.loopEnd,
+      loopStart: loopFrom,
+      // Crossfade overlap shortens the repeated phrase by 12 ms.
+      loopEnd: loopFrom + loopBuffer.duration,
       startRate,
       rampStartCtx,
       rampEndCtx,
@@ -872,7 +874,7 @@ export class DjAudioEngine {
     });
     deck.isPlaying = true;
     deck.isLooping = true;
-    deck.loopBars = (handoff.loopEnd - handoff.loopStart) / ((60 / deck.track.bpm) * 4);
+    deck.loopBars = (loopBuffer.duration / ((60 / deck.track.bpm) * 4));
   }
 
   private startLoopTicker(): void {
