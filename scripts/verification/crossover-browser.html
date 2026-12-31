@@ -29,10 +29,18 @@
       right.connect(stereo, 0, 1);
 
       const graph = createBassCrossover(ctx, stereo, splitHz);
+      // Static-frequency controls distinguish filter design from AudioParam
+      // modulation through the production ConstantSourceNode.
+      const reference = ctx.createBiquadFilter();
+      reference.type = branch === 'refHp' ? 'highpass' : 'lowpass';
+      reference.frequency.value = splitHz;
+      reference.Q.value = Math.SQRT1_2;
+      stereo.connect(reference);
       const sum = ctx.createGain();
       sum.channelCount = 2;
       sum.channelCountMode = 'explicit';
       if (branch === 'input') stereo.connect(sum);
+      if (branch === 'refHp' || branch === 'refLp') reference.connect(sum);
       if (branch === 'hp1') graph.body.connect(sum);
       if (branch === 'lp1') graph.crossover.connect(sum);
       if (branch === 'high' || branch === 'sum') graph.body2.connect(sum);
@@ -56,10 +64,12 @@
 
     const db = (gain) => 20 * Math.log10(Math.max(gain, 1e-12));
     try {
-      report('In-phase stereo: branch and summed response relative to unity');
+      report('In-phase stereo: production stages, static reference filters, and summed response');
       let passed = true;
       for (const hz of [40, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000]) {
         const input = db(await renderTone(hz, 1, 'input'));
+        const refHp = db(await renderTone(hz, 1, 'refHp'));
+        const refLp = db(await renderTone(hz, 1, 'refLp'));
         const hp1 = db(await renderTone(hz, 1, 'hp1'));
         const lp1 = db(await renderTone(hz, 1, 'lp1'));
         const high = db(await renderTone(hz, 1, 'high'));
@@ -68,7 +78,7 @@
         const total = db(await renderTone(hz, 1, 'sum'));
         const ok = Math.abs(total) <= 1.0;
         passed &&= ok;
-        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | IN ${input.toFixed(2)} | HP1 ${hp1.toFixed(2)} | HP2 ${high.toFixed(2)} | LP1 ${lp1.toFixed(2)} | LP2 ${lowRaw.toFixed(2)} | LP mono ${low.toFixed(2)} | SUM ${total.toFixed(2)} dB`);
+        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | IN ${input.toFixed(2)} | REF HP ${refHp.toFixed(2)} | REF LP ${refLp.toFixed(2)} | HP1 ${hp1.toFixed(2)} | HP2 ${high.toFixed(2)} | LP1 ${lp1.toFixed(2)} | LP2 ${lowRaw.toFixed(2)} | LP mono ${low.toFixed(2)} | SUM ${total.toFixed(2)} dB`);
       }
 
       const antiPhase = db(await renderTone(60, -1, 'sum'));
