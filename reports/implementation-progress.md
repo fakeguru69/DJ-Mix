@@ -611,4 +611,11 @@ GitHub Actions run #326 at commit `9c9074e039a2f5f9c338dd94fd5b0430448e72be` pas
 
 ### Regression test
 - Simulate browser release of the first sentinel while audio remains running, then trigger foreground recovery and verify a second lock is requested and later released on disposal.
-- Browser assertion count increased from 42 to 46. Await CI.
+
+### CI validation
+GitHub Actions run #336 at commit `e45a059a0602f5f7519ab9419a01f804ba789b94` passed:
+[GitHub Actions run #52976792522](https://github.com/fakeguru69/DJ-Mix/actions/runs/52976792522)
+- TypeScript check and production Vite build: passed.
+- Node unit tests: **18 passed, 0 failed**.
+- Chromium OfflineAudioContext / lifecycle regression: **46 assertions passed**.
+- The first attempt exposed an incomplete mock AudioContext in the test fixture; the fixture was corrected to implement `close()`, and the full CI rerun passed.
