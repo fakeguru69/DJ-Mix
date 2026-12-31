@@ -20,6 +20,7 @@ import { matchesKeyLockCache, type KeyLockCacheEntry } from './keyLockCache';
 import { createBassCrossover } from './crossover';
 import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from './loopHandoff';
 import { schedulePlaybackRateGlide } from './playbackRate';
+import { integratePlaybackRate, playbackRateAt, remainingPlaybackRateSegments, replacePlaybackRateSegments, type PlaybackRateSegment } from './playbackRateCurve';
 import { type ChopperGate, startChopperGate, stopChopperGate } from './chopperGate';
 import { isKeyLockRetryBlocked, type KeyLockFailure, type KeyLockRequestIdentity } from './keyLockRetry';
 
@@ -65,10 +66,7 @@ interface ScheduledLoopPosition {
   loopStart: number;
   loopEnd: number;
   startRate: number;
-  rampStartCtx: number;
-  rampEndCtx: number;
-  rampStartRate: number;
-  rampEndRate: number;
+  rateSegments: PlaybackRateSegment[];
 }
 
 interface ActiveDeckState {
@@ -93,10 +91,8 @@ interface ActiveDeckState {
   gainValue: number;
   role: 'playing' | 'incoming' | 'outgoing' | 'idle';
   scratchToken: number;
-  /** Speed change over time: playbackRate until rampStart, then glides to rampRate by rampEnd */
-  rampStartCtx: number;
-  rampEndCtx: number;
-  rampRate: number;
+  /** Audio-clock rate automation used by the playhead integrator. */
+  rateSegments: PlaybackRateSegment[];
 }
 
 export interface EngineCallbacks {
@@ -446,9 +442,7 @@ export class DjAudioEngine {
       gainValue: id === 'A' ? 1 : 0,
       role: 'idle',
       scratchToken: 0,
-      rampStartCtx: 0,
-      rampEndCtx: 0,
-      rampRate: 1,
+      rateSegments: [],
     };
   }
 
@@ -485,32 +479,15 @@ export class DjAudioEngine {
   }
 
   private playedSecondsFromLoop(loop: ScheduledLoopPosition, now: number): number {
-    const t = Math.max(0, now - loop.startAt);
-    const a = Math.max(0, loop.rampStartCtx - loop.startAt);
-    const b = Math.max(a, loop.rampEndCtx - loop.startAt);
-    if (b <= a || t <= a) return t * loop.startRate;
-    const x = Math.min(t, b) - a;
-    const inRamp = loop.rampStartRate * x +
-      ((loop.rampEndRate - loop.rampStartRate) * x * x) / (2 * (b - a));
-    return loop.startRate * a + inRamp + Math.max(0, t - b) * loop.rampEndRate;
+    return integratePlaybackRate(loop.startRate, loop.rateSegments, loop.startAt, Math.max(loop.startAt, now));
   }
 
   private playedSeconds(deck: ActiveDeckState, now: number): number {
-    const t = Math.max(0, now - deck.startedAtCtx);
-    const a = Math.max(0, deck.rampStartCtx - deck.startedAtCtx);
-    const b = Math.max(a, deck.rampEndCtx - deck.startedAtCtx);
-    const r0 = deck.playbackRate;
-    const r1 = deck.rampRate;
-    if (b <= a || t <= a) return t * r0;
-    const x = Math.min(t, b) - a;
-    const inRamp = r0 * x + ((r1 - r0) * x * x) / (2 * (b - a));
-    return r0 * a + inRamp + Math.max(0, t - b) * r1;
+    return integratePlaybackRate(deck.playbackRate, deck.rateSegments, deck.startedAtCtx, Math.max(deck.startedAtCtx, now));
   }
 
   private rateAt(deck: ActiveDeckState, now: number): number {
-    if (deck.rampEndCtx <= deck.rampStartCtx || now <= deck.rampStartCtx) return deck.playbackRate;
-    const x = Math.min(1, (now - deck.rampStartCtx) / (deck.rampEndCtx - deck.rampStartCtx));
-    return deck.playbackRate + (deck.rampRate - deck.playbackRate) * x;
+    return playbackRateAt(deck.playbackRate, deck.rateSegments, now);
   }
 
   private resetDeckProcessing(deck: ActiveDeckState, targetGain: number): void {
@@ -543,8 +520,7 @@ export class DjAudioEngine {
     deck.nodes.gain.gain.setValueAtTime(targetGain, now);
     deck.gainValue = targetGain;
     deck.playbackRate = 1;
-    deck.rampEndCtx = 0;
-    deck.rampStartCtx = 0;
+    deck.rateSegments = [];
   }
 
   private stopDeckChopper(deck: ActiveDeckState): void {
@@ -874,8 +850,7 @@ export class DjAudioEngine {
     deck.startedAtCtx = startAt;
     deck.startOffset = safeOffset;
     deck.playbackRate = rate;
-    deck.rampStartCtx = 0;
-    deck.rampEndCtx = 0;
+    deck.rateSegments = [];
     deck.isPlaying = true;
     deck.isLooping = loop;
     deck.loopBars = loopBars;
@@ -886,11 +861,7 @@ export class DjAudioEngine {
     if (!this.ctx || !deck.source || !deck.sourceGain || !deck.track) return;
     const startAt = Math.max(this.ctx.currentTime, atCtx);
     const startRate = this.rateAt(deck, startAt);
-    const rampStartCtx = Math.max(startAt, deck.rampStartCtx);
-    const hasRamp = deck.rampEndCtx > rampStartCtx;
-    const rampStartRate = hasRamp ? this.rateAt(deck, rampStartCtx) : startRate;
-    const rampEndCtx = hasRamp ? deck.rampEndCtx : startAt;
-    const rampEndRate = hasRamp ? deck.rampRate : startRate;
+    const rateSegments = remainingPlaybackRateSegments(deck.rateSegments, startAt);
     const loopEnd = Math.min(buffer.duration, loopFrom + loopLength);
     const loopBuffer = createCrossfadedLoopBuffer(this.ctx, buffer, loopFrom, loopEnd, 12);
     const previousSource = deck.source;
@@ -907,9 +878,13 @@ export class DjAudioEngine {
       startAt,
     );
     deck.retiredSources.push({ source: previousSource, gain: previousGain });
-    if (hasRamp) {
-      handoff.source.playbackRate.setValueAtTime(rampStartRate, rampStartCtx);
-      handoff.source.playbackRate.linearRampToValueAtTime(rampEndRate, rampEndCtx);
+    for (const segment of rateSegments) {
+      handoff.source.playbackRate.setValueAtTime(segment.startRate, segment.startAt);
+      if (segment.curve === 'exponential') {
+        handoff.source.playbackRate.exponentialRampToValueAtTime(segment.endRate, segment.endAt);
+      } else {
+        handoff.source.playbackRate.linearRampToValueAtTime(segment.endRate, segment.endAt);
+      }
     }
     deck.source = handoff.source;
     deck.sourceGain = handoff.gain;
@@ -919,10 +894,7 @@ export class DjAudioEngine {
       // Crossfade overlap shortens the repeated phrase by 12 ms.
       loopEnd: loopFrom + loopBuffer.duration,
       startRate,
-      rampStartCtx,
-      rampEndCtx,
-      rampStartRate,
-      rampEndRate,
+      rateSegments,
     });
     deck.isPlaying = true;
     deck.isLooping = true;
@@ -1465,15 +1437,23 @@ export class DjAudioEngine {
     } else if (pad === 'vinyl_brake_hold') {
       this.activePad = 'vinyl_brake_hold';
       if (active.source) {
+        const startRate = this.rateAt(active, now);
+        const dipEnd = now + 0.65;
+        const releaseEnd = now + 1.1;
+        const brakeSegments: PlaybackRateSegment[] = [
+          { startAt: now, endAt: dipEnd, startRate, endRate: startRate * 0.08, curve: 'exponential' },
+          { startAt: dipEnd, endAt: releaseEnd, startRate: startRate * 0.08, endRate: startRate, curve: 'exponential' },
+        ];
         active.source.playbackRate.cancelScheduledValues(now);
-        active.source.playbackRate.setValueAtTime(1, now);
-        active.source.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
-        active.source.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
+        active.source.playbackRate.setValueAtTime(startRate, now);
+        active.source.playbackRate.exponentialRampToValueAtTime(startRate * 0.08, dipEnd);
+        active.source.playbackRate.exponentialRampToValueAtTime(startRate, releaseEnd);
+        active.rateSegments = replacePlaybackRateSegments(active.rateSegments, now, brakeSegments);
         if (active.bassSource) {
           active.bassSource.playbackRate.cancelScheduledValues(now);
-          active.bassSource.playbackRate.setValueAtTime(1, now);
-          active.bassSource.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
-          active.bassSource.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
+          active.bassSource.playbackRate.setValueAtTime(startRate, now);
+          active.bassSource.playbackRate.exponentialRampToValueAtTime(startRate * 0.08, dipEnd);
+          active.bassSource.playbackRate.exponentialRampToValueAtTime(startRate, releaseEnd);
         }
       }
       this.setBanner('Turntable brake dip');
@@ -2330,9 +2310,13 @@ export class DjAudioEngine {
     if (inDeck.source && syncRate !== 1) {
       const glide = 8 * (240 / toTrack.bpm);
       const rateGlide = schedulePlaybackRateGlide(inDeck.source.playbackRate, syncRate, transitionEndCtx, glide);
-      inDeck.rampStartCtx = rateGlide.startAt;
-      inDeck.rampEndCtx = rateGlide.endAt;
-      inDeck.rampRate = rateGlide.endRate;
+      inDeck.rateSegments = replacePlaybackRateSegments(inDeck.rateSegments, rateGlide.startAt, [{
+        startAt: rateGlide.startAt,
+        endAt: rateGlide.endAt,
+        startRate: rateGlide.startRate,
+        endRate: rateGlide.endRate,
+        curve: 'linear',
+      }]);
     }
 
     const finishTransition = () => {
