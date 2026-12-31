@@ -124,7 +124,7 @@ assert.match(rollPanelSource, /snapshot\.loopRollRate === value/,
 assert.equal(resolveEchoFeedback(0.62), 0.62, 'default Echo Out feedback must preserve the previous 62% value');
 assert.equal(resolveEchoFeedback(0.2), 0.2, 'minimum supported Echo Out feedback must be accepted');
 assert.equal(resolveEchoFeedback(0.78), 0.78, 'maximum supported Echo Out feedback must be accepted');
-assert.equal(resolveEchoFeedback(0.785), 0.79, 'feedback precision must be normalized to one-percent steps');
+assert.equal(resolveEchoFeedback(0.624), 0.62, 'feedback precision must be normalized to one-percent steps within the supported range');
 assert.equal(resolveEchoFeedback(0.19), null, 'feedback below the safe range must be rejected');
 assert.equal(resolveEchoFeedback(0.79), null, 'feedback above the safe range must be rejected');
 assert.equal(resolveEchoFeedback(Number.NaN), null, 'non-finite feedback must be rejected');
