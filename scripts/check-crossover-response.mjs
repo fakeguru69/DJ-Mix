@@ -54,7 +54,7 @@ assert.ok(loopStart >= 0 && loopEnd > loopStart, 'loopPlay helper must exist');
 const loopBlock = source.slice(loopStart, loopEnd);
 assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.low)'), 'loop sources must feed the full-band deck path through the envelope');
 assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.crossover)'), 'loop sources must feed the bass crossover path through the envelope');
-assert.ok(loopBlock.includes('src.start(cycleStart, fromSec, bufferDurationSec)'), 'each loop cycle must be a bounded one-shot source rather than a hard-wrapped loop');
+assert.ok(loopBlock.includes('src.start(sourceStart, sourceOffset, bufferDurationSec)'), 'each loop cycle must be a bounded pre-rolled one-shot source rather than a hard-wrapped loop');
 assert.ok(loopBlock.includes('const hasPreviousCycle = cycleStart > t0 + 1e-6 || allowHandoffOverlap;'),
   'loop-cycle sources must pre-roll across internal and stage boundaries');
 assert.ok(loopBlock.includes('const crossfadeSec = Math.min(fadeSec, fromSec / rate);'),
