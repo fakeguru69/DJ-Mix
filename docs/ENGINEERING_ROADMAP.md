@@ -1031,3 +1031,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Production now derives slice duration from the selected rate and track BPM. Invalid/non-finite beat durations or unsupported choices are rejected. The pad label reports the actual selected start rate rather than the former inaccurate fixed-rate text.
 - Added deterministic subdivision arithmetic tests and source guards for production scheduling and UI state. Full CI pending.
 - Echo timing full CI run 53057431651 passed before this follow-up. The last green baseline includes echo division UI + engine wiring; this new loop-roll rate control still needs full CI.
+
+
+### Slip-roll selector test syntax correction — 1 January 2027
+
+- The first full CI attempt for selectable Slip Roll start rates (`53057622569`, commit `a4311cbd`) stopped at TypeScript parsing the JavaScript regression script. A single-quoted assertion message contained the apostrophe in `engine's`, terminating the string. Production source typecheck had not yet been reached because the script is included in the TypeScript check.
+- Corrected the message to a double-quoted string in commit `4a30b7396fd91dc733401c835414906c6aa34deb`. This is a test-only syntax fix; the rate control remains pending a fresh full CI run.
