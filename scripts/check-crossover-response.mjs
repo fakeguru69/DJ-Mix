@@ -10,7 +10,36 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision } from '../src/audio/loopRollSchedule.js';
 import { resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
+import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 
+
+
+const echoSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.ok(echoSource.includes('resolveEchoOutSchedule({'),
+  'production echo-out transition must use the validated audio-clock schedule');
+const echo = resolveEchoOutSchedule({
+  now: 20, contextNow: 19.5, outgoingBeatSec: 0.5, incomingBeatSec: 0.48,
+});
+assert.deepEqual(echo, {
+  throwAt: 19.5,
+  tailEnd: 23.84,
+  feedbackStart: 0.62,
+  feedbackHoldUntil: 20.96,
+  feedbackEnd: 0.05,
+  sendPeak: 1.3,
+  sendPeakAt: 19.52,
+  sendEnd: 20.24,
+}, 'echo-out must hold bounded feedback for two incoming bars and fade it over an eight-beat tail');
+assert.equal(resolveEchoOutSchedule({
+  now: 20, contextNow: 19.5, outgoingBeatSec: 0, incomingBeatSec: 0.48,
+}), null, 'zero outgoing beat duration must reject echo-out scheduling');
+assert.equal(resolveEchoOutSchedule({
+  now: Number.NaN, contextNow: 19.5, outgoingBeatSec: 0.5, incomingBeatSec: 0.48,
+}), null, 'non-finite audio-clock values must reject echo-out scheduling');
+assert.equal(resolveEchoOutSchedule({
+  now: 20, contextNow: 19.5, outgoingBeatSec: 0.5, incomingBeatSec: Number.POSITIVE_INFINITY,
+}), null, 'non-finite incoming tempo must reject echo-out scheduling');
+console.log('PASS: echo-out feedback/send automation uses a finite, bounded, beat-relative schedule.');
 
 const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
 assert.ok(keyLockSource.includes('resolveKeyLockRenderWindow('),
