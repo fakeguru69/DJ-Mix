@@ -49,6 +49,7 @@ try {
       let cosProjection = 0;
       let sinEnergy = 0;
       let cosEnergy = 0;
+      let sinCos = 0;
       for (let i = first; i < last; i++) {
         const phase = (2 * Math.PI * frequency * i) / sampleRate;
         const sin = Math.sin(phase);
@@ -57,12 +58,14 @@ try {
         cosProjection += samples[i] * cos;
         sinEnergy += sin * sin;
         cosEnergy += cos * cos;
+        sinCos += sin * cos;
       }
-      const count = last - first;
-      return {
-        re: (2 * cosProjection) / count,
-        im: (2 * sinProjection) / count,
-      };
+      // Solve the 2x2 least-squares system; this removes finite-window bias
+      // when the analysis interval does not contain an integer cycle count.
+      const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+      const sinCoefficient = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+      const cosCoefficient = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+      return { re: cosCoefficient, im: sinCoefficient };
     }
     const magnitude = (z) => Math.hypot(z.re, z.im);
     const measurements = [];
