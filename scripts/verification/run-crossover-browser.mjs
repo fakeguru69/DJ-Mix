@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from '../../src/audio/loopRollSchedule.js';
 import { resolveEchoOutSchedule } from '../../src/audio/echoOutSchedule.js';
+import { buildMasterPeakGuardCurve } from '../../src/audio/masterOutput.js';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to the installed Playwright module');
@@ -919,7 +920,8 @@ try {
   assert.ok(loopAbortSafety.afterHandoffRms > 0.1,
     'resuming from the active loop source offset must keep outgoing audio alive after abort-after-handoff');
 
-  const masterSafety = await page.evaluate(async () => {
+  const masterPeakGuardCurve = Array.from(buildMasterPeakGuardCurve());
+  const masterSafety = await page.evaluate(async (peakCurveData) => {
     async function renderMaster(sampleRate) {
       const durationSec = 5;
       const sourceDurationSec = 2;
@@ -993,22 +995,7 @@ try {
       compressor.attack.value = 0.003;
       compressor.release.value = 0.25;
       const peakGuard = context.createWaveShaper();
-      const peakCurve = new Float32Array(65536);
-      const kneeStart = 0.75;
-      const ceiling = 0.90;
-      for (let i = 0; i < peakCurve.length; i++) {
-        const x = (i / (peakCurve.length - 1)) * 2 - 1;
-        const sign = Math.sign(x);
-        const magnitude = Math.abs(x);
-        if (magnitude <= kneeStart) {
-          peakCurve[i] = x;
-        } else {
-          const t = Math.min(1, (magnitude - kneeStart) / (1 - kneeStart));
-          const shaped = -t * t * t + t * t + t;
-          peakCurve[i] = sign * (kneeStart + (ceiling - kneeStart) * shaped);
-        }
-      }
-      peakGuard.curve = peakCurve;
+      peakGuard.curve = Float32Array.from(peakCurveData);
       peakGuard.oversample = '4x';
       const masterGain = context.createGain();
       masterGain.gain.value = 1;
@@ -1082,7 +1069,7 @@ try {
       };
     }
     return { baseRate: await renderMaster(48000), oversampledRate: await renderMaster(192000) };
-  });
+  }, masterPeakGuardCurve);
   console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS); 48 kHz FX-tail peak ${masterSafety.baseRate.tailPeak.toFixed(4)} (${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS); 4x windowed-sinc true-peak estimate ${masterSafety.baseRate.truePeak4x.toFixed(4)} (${masterSafety.baseRate.truePeak4xDb.toFixed(2)} dBTP).`);
 
   assert.ok(Number.isFinite(masterSafety.baseRate.samplePeak) &&
