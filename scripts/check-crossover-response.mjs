@@ -59,6 +59,9 @@ assert.equal(resolveKeyLockRenderWindow({
 console.log('PASS: key-lock render windows reject invalid spans and remain inside decoded-buffer bounds.');
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.ok((source.match(/if \(this\.keyLocked === job\) this\.keyLocked = null;/g) ?? []).length >= 2,
+  'failed key-lock prewarm and transition jobs must clear only their own current cache entry so a later attempt can retry');
+
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
 assert.ok(Math.abs(20 * Math.log10(Math.SQRT1_2) + 3.01029995664) < 1e-9, 'Butterworth Web Audio Q must be approximately -3.0103 dB');
 
