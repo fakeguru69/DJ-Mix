@@ -18,6 +18,9 @@ Do not advance creative technique breadth at the expense of the lower layers.
 - Corrected the misleading comment: `BiquadFilterNode.Q` is dimensionless and linear.
 - Added an exported constant `CROSSOVER_Q` and a focused regression check at `scripts/mixlab/crossover-q-check.ts`.
 - Added the `npm run test:crossover` command.
+- Corrected auxiliary loop-source routing: `loop_build` / `loop_tighten` / `intro_loop` sources now feed both the body and bass branches, matching normal deck playback.
+- Corrected `drop_tease` routing to feed both the body and bass branches.
+- Added `scripts/mixlab/audio-routing-check.ts` and `npm run test:audio-routing` to guard these routes.
 
 ### Not yet verified
 
@@ -72,6 +75,8 @@ Do not advance creative technique breadth at the expense of the lower layers.
 ## Current status
 
 - Branch: `fix/audio-engine-detection-technique-staged`
-- Stage 1 has one source correction and one regression check committed.
-- Build/lint and regression execution are pending because this GitHub editing session does not provide a checked-out local runtime.
+- Stage 1 has two audio-routing corrections and two focused regression checks committed.
+- Source-level verification confirms the old Q expression is gone and loop/tease sources feed both branches.
+- Build/lint and execution of both regression commands are pending because this GitHub editing session does not provide a checked-out local runtime.
+- GitHub Actions returned no workflow runs for the latest push; no CI result is available.
 - No merge to `main` has been performed.
