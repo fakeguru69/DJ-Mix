@@ -197,6 +197,8 @@ Transition sweeps no longer change the audible deck filter's `BiquadFilterNode.t
 
 The sweep-path change also routes both FX sends from the dry/sweep crossfade gains rather than from the always-on all-pass path. This prevents the audible transition path and the echo/reverb send path from diverging during a sweep. Commit `c5607c129663733c32927aafa5d495fadc0edf84` passed both push CI run [#52960168617](https://github.com/fakeguru69/DJ-Mix/actions/runs/52960168617) and PR CI run [#52960174068](https://github.com/fakeguru69/DJ-Mix/actions/runs/52960174068): typecheck, six unit tests, production build, and Chromium crossover regression. Neither run includes a rendered sweep test, so the sweep remains pending acoustic acceptance.
 
+The transition sweep path also uses the correct Butterworth Q representation for Web Audio highpass/lowpass filters: `20 * log10(sqrt(1/2)) ≈ -3.0103 dB`. The earlier linear-looking `sqrt(1/2)` value would have produced the wrong response because `BiquadFilterNode.Q` for these filter types is interpreted in decibels. Final source commit `cffc87ba0ce78cdd266edbd5a7db6470708fa478` passed [CI run #52960850920](https://github.com/fakeguru69/DJ-Mix/actions/runs/52960850920): typecheck, six unit tests, production build, and Chromium crossover regression. No transition-sweep response render is included yet.
+
 ## 6. Prioritised implementation sequence
 
 1. **Crossover proof:** retain the passing production-graph response and anti-phase regression tests; expand frequency/phase coverage and verify on mobile browser engines.
