@@ -56,6 +56,10 @@ assert.match(browserAudioVerification, /finalTail: measure\(4\.1, schedule\.tail
   'echo-out regression must measure a non-empty final tail window');
 assert.match(browserAudioVerification, /echoTail\.finalTail\.rms > 1e-8/,
   'echo-out regression must reject a zero-length or silent final-tail measurement');
+assert.match(browserAudioVerification, /createIIRFilter\([\s\S]{0,300}1\.53512485958697[\s\S]{0,500}1\.99004745483398/,
+  'integrated transition verification must include both BS.1770 K-weighting stages');
+assert.match(browserAudioVerification, /beforeLkfs: loudnessWindow\(0\.3, 0\.7\)[\s\S]{0,120}transitionLkfs: loudnessWindow\(1\.05, 1\.45\)[\s\S]{0,120}afterLkfs: loudnessWindow\(1\.5, 1\.9\)/,
+  'transition loudness must compare three full 400 ms windows');
 
 
 const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
