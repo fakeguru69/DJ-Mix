@@ -188,7 +188,7 @@ export class DjAudioEngine {
     return this.levels.get(track.id) ?? track.gainTrim ?? 1;
   }
 
-  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null } | null = null;
+  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer | null> | null } | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -715,26 +715,42 @@ export class DjAudioEngine {
 
   /** Makes the pitch-corrected copy ahead of time. Without it the mix still plays, only off key. Only mixes where
    * both songs are heard change the speed, so every one of those gets the copy. */
-  private prepareKeyLock(active: ActiveDeckState, track: Track, plan: TransitionPlan, buffer: AudioBuffer): void {
-    const rate = plan.syncRate;
-    // under about a third of a semitone nobody hears it, so the song is left untouched
-    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
+  private prepareKeyLock(
+    active: ActiveDeckState,
+    track: Track,
+    plan: TransitionPlan,
+    buffer: AudioBuffer,
+    rate = plan.syncRate,
+    entrySec = plan.mixInSec
+  ): Promise<AudioBuffer | null> {
+    // Under about a third of a semitone nobody hears it, so the song is left untouched.
+    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return Promise.resolve(null);
     const sourceBpm = active.track?.bpm ?? track.bpm;
-    const key = [track.id, rate.toFixed(4), plan.mixInSec.toFixed(2), plan.bars, sourceBpm.toFixed(3), track.bpm.toFixed(3)].join('|');
-    if (this.keyLocked?.key === key) return;
-    const job = { key, rate, buffer: null as AudioBuffer | null };
+    const key = [track.id, rate.toFixed(4), entrySec.toFixed(2), plan.bars, sourceBpm.toFixed(3), track.bpm.toFixed(3)].join('|');
+    if (this.keyLocked?.key === key) {
+      return this.keyLocked.promise ?? Promise.resolve(this.keyLocked.buffer);
+    }
+    const job: { key: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer | null> | null } = {
+      key, rate, buffer: null, promise: null,
+    };
     this.keyLocked = job;
-    keyLockedCopy(this.ensureContext(), buffer, {
-      entrySec: plan.mixInSec,
+    job.promise = keyLockedCopy(this.ensureContext(), buffer, {
+      entrySec,
       rate,
-      holdSec: (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1,
+      holdSec: (plan.bars * 240) / sourceBpm + 0.1,
       glideSec: (8 * 240) / track.bpm,
     }).then(
       (copy) => {
-        job.buffer = copy;
+        if (this.keyLocked === job) job.buffer = copy;
+        return copy;
       },
-      (err) => console.warn('Key lock unavailable', err)
+      (err) => {
+        if (this.keyLocked === job) job.buffer = null;
+        console.warn('Key lock unavailable', err);
+        return null;
+      }
     );
+    return job.promise;
   }
 
   public removeTrackCache(trackId: string): void {
@@ -823,6 +839,7 @@ export class DjAudioEngine {
     this.recorder?.cancel();
     this.generation++;
     this.preparing = false;
+    this.keyLocked = null;
     this.stopLoopSources();
     this.clearScheduledTimers();
     if (!this.deckA || !this.deckB) return;
@@ -1472,7 +1489,7 @@ export class DjAudioEngine {
       return;
     }
     if (this.loadingLabel?.startsWith('Preparing ')) this.loadingLabel = null;
-    this.prepareKeyLock(active, next.nextTrack, next.plan, cached);
+    void this.prepareKeyLock(active, next.nextTrack, next.plan, cached);
     if (pos >= this.fireAtSec(active, next.plan.mixOutSec) - LOOKAHEAD_SEC) {
       void this.executeTransition(next.nextTrack, next.plan, this.fireAtSec(active, next.plan.mixOutSec));
     }
@@ -1514,8 +1531,8 @@ export class DjAudioEngine {
     const generation = this.generation;
     const inBuf = await this.ensureBuffer(toTrack);
     if (generation !== this.generation || !this.isPlaying) return;
-    this.preparing = false;
     if (!inBuf) {
+      this.preparing = false;
       this.setBanner(`Skipped ${toTrack.title} (audio unavailable)`);
       this.callbacks.onTrackAdvanced(outDeck.track.id, toTrack.id, plan.technique);
       return;
@@ -1539,7 +1556,7 @@ export class DjAudioEngine {
     // one level per song, so it never jumps between mixes
     let inLevel = toTrack.gainTrim ?? 1;
     const outLevel = this.levelOf(fromTrack);
-    const ctxNow = ctx.currentTime;
+    let ctxNow = ctx.currentTime;
     const outPos = this.getDeckPosition(outDeck);
     const outRate = this.rateAt(outDeck, ctxNow);
 
@@ -1606,19 +1623,18 @@ export class DjAudioEngine {
     if (overlaps && (syncRate < 0.92 || syncRate > 1.08)) {
       syncRate = Math.min(1.08, Math.max(0.92, nominalRate));
     }
-    // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
-    const job = this.keyLocked;
-    const expectedKeyLockKey = [
-      toTrack.id,
-      syncRate.toFixed(4),
-      entrySec.toFixed(2),
-      plan.bars,
-      fromTrack.bpm.toFixed(3),
-      toTrack.bpm.toFixed(3),
-    ].join('|');
-    // A corrected buffer is valid only for the exact entry/rate/phrase parameters
-    // used to render it. A merely matching track ID can reuse the wrong time-warp.
-    const lockedBuf = overlaps && job?.buffer && job.key === expectedKeyLockKey ? job.buffer : null;
+    // Render against the final fitted entry/rate, not the earlier planner estimate.
+    // Share the same in-flight promise with automatic prewarming and manual Mix Now.
+    const lockedBuf = overlaps
+      ? await this.prepareKeyLock(outDeck, toTrack, { ...plan, mixInSec: entrySec, syncRate }, inBuf, syncRate, entrySec)
+      : null;
+    if (generation !== this.generation || !this.isPlaying) {
+      this.preparing = false;
+      return;
+    }
+    this.preparing = false;
+    // Refresh the audio-clock reference after asynchronous key-lock preparation.
+    ctxNow = ctx.currentTime;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
