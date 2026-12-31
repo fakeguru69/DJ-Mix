@@ -415,3 +415,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 
 - Follow-up correction: GitHub's push-event `github.ref` includes the `refs/heads/` prefix, while a pull-request event's `head.ref` is the short branch name. The concurrency fallback now uses `github.ref_name` so both events use the same branch key. This fixes the mismatch in the first concurrency edit.
+### Latest CI confirmation and loop-roll source audit — 1 January 2027
+
+- The corrected concurrency key now behaves as intended for the latest branch head: the push-triggered duplicate run 53044222564 was cancelled, while the pull-request run 53044226981 completed successfully. The successful run passed locked dependency installation, TypeScript, unit tests, production build, Playwright installation, Chromium installation, and the Chromium crossover render.
+- This is evidence that the CI workflow and the existing isolated crossover regression execute successfully on commit 18376e6. It is not evidence that the production deck graph, loop-roll, master true peak, FX tails, or phone-class performance meet acceptance.
+- Re-inspected the exact loop_roll implementation at lines 2261–2287. It mutates the active source's loopStart, loopEnd, and loop immediately, then uses window.setTimeout to shorten loopEnd at the nominal midpoint. The source's loop points are not AudioParams; the timeout is not synchronized to the audio rendering clock and may be delayed in a throttled/background tab.
+- The current transitionLoopRestore snapshot is tied to the original source identity. A future replacement-source solution must extend cancellation ownership so abort restores the original source and terminates any scheduled replacement without leaving duplicate deck audio or a gap. Do not treat a timer-only deletion as a fix.
+- Immediate next code task remains a narrowly scoped loop-roll source handoff with explicit ownership and deterministic scheduling tests. The phase calculation must use the existing integrated playback-rate ramp, not assume constant rate. Rendered OfflineAudioContext tests must cover phase continuity, boundary click, abort-before-handoff, abort-after-handoff, and no double playback.
+- Stage order remains unchanged: Stage 1 audio robustness is active; Stage 2 detection and Stage 3 DJ technique remain blocked.
