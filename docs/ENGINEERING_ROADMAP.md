@@ -193,3 +193,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Corrected the new guards to use direct source-string checks. This is a test-harness correction, not a change to audio behaviour.
 - The corrected guard commit is `80f7a69`. Its CI has not yet completed. The crossover browser failure from run `53040241429` remains unresolved and is still a Stage 1 gate.
 - Echo audit also found shared feedback automation in live echo_freeze, transition defaults, spiral_riser, dub_brake and echo_out. In particular, the generic transition feedback value of 0.2 is scheduled at the same transition start that echo_out later expects to control with its own tail envelope. Before changing it, map event ordering and add a rendered feedback-envelope/tail test; do not make a speculative global change.
+
+
+### Latest browser rerun and crossover isolation (2027-01-01; commits `78488fc`, `fd28320`)
+- CI run `53040663578` on head `e9c7743`: TypeScript, source-level unit tests, production build, Playwright setup and Chromium installation all passed. The rendered Chromium crossover test still failed.
+- Rendered summed response remained +0.100 dB at 12 Hz, +2.741 dB at 60 Hz, +7.435 dB at 120 Hz, +2.741 dB at 240 Hz and +0.100 dB at 1200 Hz. At 120 Hz each rendered branch measured +1.414 dB. Anti-phase stereo preservation continued to pass (L/R RMS 0.515, correlation -1.000).
+- The coefficient-sum diagnostic remains inconsistent (e.g. +7.093 dB at 12 Hz), so it cannot be treated as a trusted oracle. Added single-biquad rendered measurements at each frequency to determine whether the anomaly exists in one Web Audio section or only in cascaded sections. This is diagnostic-only; no production crossover values changed.
+- The current test does not prove the production graph because it constructs a simplified two-branch graph. After isolating the browser behaviour, add a rendered test for the exact deck topology: two high-pass stages on the full-band path and two low-pass stages on the bass path, including the actual crossover controls and gain nodes.
+- Stage 1 remains blocked. No detection-engine or DJ-technique stage work is authorised until the crossover and other audio P0 gates are resolved with reproducible evidence.
