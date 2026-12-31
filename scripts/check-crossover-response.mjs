@@ -28,6 +28,21 @@ const deckSourceStart = source.indexOf('private startDeckPlayback(');
 const deckSourceEnd = source.indexOf('private startLoopTicker()', deckSourceStart);
 assert.ok(deckSourceStart >= 0 && deckSourceEnd > deckSourceStart, 'production deck source starter must exist');
 const deckSourceBlock = source.slice(deckSourceStart, deckSourceEnd);
+
+const masterStart = source.indexOf('const compressor = ctx.createDynamicsCompressor();');
+const masterEnd = source.indexOf('const masterGain = ctx.createGain();', masterStart);
+assert.ok(masterStart >= 0 && masterEnd > masterStart, 'production master compressor graph must exist');
+const masterBlock = source.slice(masterStart, masterEnd);
+assert.match(masterBlock, /compressor\.threshold\.value = -4;/, 'production master compressor threshold must remain explicitly configured');
+assert.match(masterBlock, /compressor\.ratio\.value = 12;/, 'production master compressor ratio must remain explicitly configured');
+assert.match(masterBlock, /compressor\.attack\.value = 0\.003;/, 'production master compressor attack must remain explicitly configured');
+assert.match(masterBlock, /compressor\.release\.value = 0\.25;/, 'production master compressor release must remain explicitly configured');
+const masterRouteStart = source.indexOf('liveFilter.connect(headroom);', masterEnd);
+const masterRouteEnd = source.indexOf('masterGain.connect(ctx.destination);', masterRouteStart);
+assert.ok(masterRouteStart >= 0 && masterRouteEnd > masterRouteStart, 'production master output route must exist');
+const masterRoute = source.slice(masterRouteStart, masterRouteEnd);
+assert.match(masterRoute, /liveFilter\.connect\(headroom\);\s*headroom\.connect\(compressor\);\s*compressor\.connect\(masterGain\);/,
+  'production master route must preserve headroom and compressor ordering');
 assert.ok(deckSourceBlock.includes('src.connect(deck.nodes.low);') &&
   deckSourceBlock.includes('src.connect(deck.nodes.crossover);'),
   'the production source must feed both the high and bass crossover branches from one playhead');
