@@ -24,7 +24,7 @@ try {
     // Render each branch in its own mono context. Estimate its complex gain
     // with sine/cosine projection rather than RMS of a short low-frequency
     // window, then add the complex gains to preserve relative phase.
-    async function renderBranch(type, frequency) {
+    async function renderBranch(type, frequency, stages = 2) {
       // Capture the unfiltered oscillator and filtered branch in the same
       // OfflineAudioContext. Their complex ratio removes oscillator phase and
       // any finite-window amplitude bias from the transfer measurement.
@@ -33,7 +33,7 @@ try {
       oscillator.type = 'sine';
       oscillator.frequency.value = frequency;
       let tail = oscillator;
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < stages; i++) {
         const filter = context.createBiquadFilter();
         filter.type = type;
         filter.frequency.value = crossoverHz;
@@ -108,6 +108,8 @@ try {
       const frequency = crossoverHz * ratio;
       const low = await renderBranch('lowpass', frequency);
       const high = await renderBranch('highpass', frequency);
+      const lowSingle = await renderBranch('lowpass', frequency, 1);
+      const highSingle = await renderBranch('highpass', frequency, 1);
       const sum = { re: low.re + high.re, im: low.im + high.im };
       const coefficientLow = coefficientBranch('lowpass', frequency);
       const coefficientHigh = coefficientBranch('highpass', frequency);
@@ -121,6 +123,10 @@ try {
         ratio, frequency, db, coefficientDb,
         lowDb: 20 * Math.log10(Math.max(1e-12, magnitude(low))),
         highDb: 20 * Math.log10(Math.max(1e-12, magnitude(high))),
+        lowSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(lowSingle))),
+        highSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(highSingle))),
+        lowSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(lowSingle))),
+        highSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(highSingle))),
       });
     }
     return measurements;
@@ -175,7 +181,7 @@ try {
   console.log(`PASS: stereo bass preserved (L RMS ${stereo.leftRms.toFixed(3)}, R RMS ${stereo.rightRms.toFixed(3)}, correlation ${stereo.correlation.toFixed(3)}).`);
 
   for (const item of result) {
-    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB, LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB`);
+    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB, LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB, single LP ${item.lowSingleDb.toFixed(3)} dB, single HP ${item.highSingleDb.toFixed(3)} dB`);
   }
   const worst = result.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(
