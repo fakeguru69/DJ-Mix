@@ -20,6 +20,7 @@ import { matchesKeyLockCache, type KeyLockCacheEntry } from './keyLockCache';
 import { createBassCrossover } from './crossover';
 import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from './loopHandoff';
 import { schedulePlaybackRateGlide } from './playbackRate';
+import { ChopperGate, startChopperGate, stopChopperGate } from './chopperGate';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -50,6 +51,7 @@ interface DeckNodes {
   filterHighpassGain: GainNode;
   filterLowpassGain: GainNode;
   filter: GainNode;
+  chopper: GainNode;
   gain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
@@ -73,6 +75,7 @@ interface ActiveDeckState {
   nodes: DeckNodes;
   source: AudioBufferSourceNode | null;
   sourceGain: GainNode | null;
+  chopperGate: ChopperGate | null;
   retiredSources: { source: AudioBufferSourceNode; gain: GainNode }[];
   scheduledLoopPositions: ScheduledLoopPosition[];
   bassSource: AudioBufferSourceNode | null;
@@ -239,7 +242,6 @@ export class DjAudioEngine {
   private initializing = false;
   private loadingLabel: string | null = null;
   private lastSnapshotTime = 0;
-  private chopperTimer: number | null = null;
 
   // Virtual platter scrub state
   /** Extra loop players used during a mix */
@@ -380,6 +382,9 @@ export class DjAudioEngine {
     filterLowpassGain.gain.value = 0;
     const filter = ctx.createGain();
 
+    const chopper = ctx.createGain();
+    chopper.gain.value = 1;
+
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
 
@@ -419,9 +424,10 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filterInput, filterDry, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filterInput, filterDry, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filter, chopper, gain, bass, delaySend, reverbSend },
       source: null,
       sourceGain: null,
+      chopperGate: null,
       retiredSources: [],
       scheduledLoopPositions: [],
       bassSource: null,
@@ -528,6 +534,8 @@ export class DjAudioEngine {
     deck.nodes.delaySend.gain.setValueAtTime(0, now);
     deck.nodes.reverbSend.gain.cancelScheduledValues(now);
     deck.nodes.reverbSend.gain.setValueAtTime(0, now);
+    deck.nodes.chopper.gain.cancelScheduledValues(now);
+    deck.nodes.chopper.gain.setValueAtTime(1, now);
     deck.nodes.gain.gain.cancelScheduledValues(now);
     deck.nodes.gain.gain.setValueAtTime(targetGain, now);
     deck.gainValue = targetGain;
@@ -536,7 +544,15 @@ export class DjAudioEngine {
     deck.rampStartCtx = 0;
   }
 
+  private stopDeckChopper(deck: ActiveDeckState): void {
+    if (!deck.chopperGate || !this.ctx) return;
+    stopChopperGate(deck.chopperGate, deck.nodes.chopper.gain, this.ctx.currentTime);
+    deck.chopperGate = null;
+    if (this.activePad === 'chopper') this.activePad = null;
+  }
+
   private stopDeckSource(deck: ActiveDeckState): void {
+    this.stopDeckChopper(deck);
     if (deck.source) {
       const source = deck.source;
       source.onended = null;
@@ -597,9 +613,8 @@ export class DjAudioEngine {
     }
     this.pendingTimers.forEach((id) => window.clearTimeout(id));
     this.pendingTimers = [];
-    if (this.chopperTimer !== null) {
-      window.clearInterval(this.chopperTimer);
-      this.chopperTimer = null;
+    for (const deck of [this.deckA, this.deckB]) {
+      if (deck) this.stopDeckChopper(deck);
     }
   }
 
@@ -1413,21 +1428,12 @@ export class DjAudioEngine {
         }, 480)
       );
     } else if (pad === 'chopper') {
-      if (this.chopperTimer !== null) {
-        window.clearInterval(this.chopperTimer);
-        this.chopperTimer = null;
-        active.nodes.gain.gain.setValueAtTime(level, ctx.currentTime);
-        this.activePad = null;
+      if (active.chopperGate) {
+        this.stopDeckChopper(active);
         this.setBanner('Chopper gate off');
       } else {
+        active.chopperGate = startChopperGate(ctx, active.nodes.chopper.gain, active.track.bpm, now);
         this.activePad = 'chopper';
-        let open = true;
-        const stepMs = Math.max(55, (beat * 1000) / 4);
-        this.chopperTimer = window.setInterval(() => {
-          if (!this.ctx || !this.isPlaying) return;
-          open = !open;
-          active.nodes.gain.gain.setTargetAtTime(open ? level : 0.04, this.ctx.currentTime, 0.008);
-        }, stepMs);
         this.setBanner('Trans Chopper 1/16 engaged');
       }
     } else if (pad === 'vinyl_brake_hold') {
