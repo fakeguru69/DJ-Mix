@@ -105,7 +105,7 @@ const tightenEnd = source.indexOf('holdOut();', tightenStart);
 assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'audio-clock loop tightening helper must exist');
 const tightenBlock = source.slice(tightenStart, tightenEnd);
 assert.ok(tightenBlock.includes('const rollRate = this.rateAt(outDeck, from)'), 'loop roll must sample the future handoff rate');
-assert.ok(tightenBlock.includes('buildLoopRollSchedule(to - from, beat / rollRate)'), 'loop roll must schedule musical cycles using the future handoff rate');
+assert.ok(tightenBlock.includes('buildLoopRollSchedule(to - from, beat / rollRate, maxLoopBeats)'), 'loop roll must schedule musical cycles using the future handoff rate');
 assert.ok(tightenBlock.includes('          rollRate,'), 'loop sources must use the same future handoff rate as the scheduler');
 assert.ok(tightenBlock.includes('Math.min(4, outBuffer.duration / beat)'), 'loop length must adapt to short decoded buffers');
 assert.ok(tightenBlock.includes('if (schedule.length === 0) return;'), 'invalid or too-short loop windows must leave the original deck playing');
