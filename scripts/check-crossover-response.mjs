@@ -253,10 +253,10 @@ assert.match(source, /if \(this\.keyLocked\?\.trackId === trackId\) this\.keyLoc
   'removing a track must invalidate its pending or completed key-lock cache entry');
 assert.match(source, /this\.generation \+= 1;\s*this\.keyLocked = null;/,
   'disposing the engine must invalidate pending key-lock work and transition continuations');
-const abortStart = source.indexOf('private abortTransition(): void');
-const abortEnd = source.indexOf('private stopLoopSources(): void', abortStart);
-assert.ok(abortStart >= 0 && abortEnd > abortStart, 'transition abort method must exist');
-assert.match(source.slice(abortStart, abortEnd), /this\.generation\+\+;\s*this\.preparing = false;\s*this\.keyLocked = null;/,
+const keyLockAbortStart = source.indexOf('private abortTransition(): void');
+const keyLockAbortEnd = source.indexOf('private stopLoopSources(): void', keyLockAbortStart);
+assert.ok(keyLockAbortStart >= 0 && keyLockAbortEnd > keyLockAbortStart, 'transition abort method must exist');
+assert.match(source.slice(keyLockAbortStart, keyLockAbortEnd), /this\.generation\+\+;\s*this\.preparing = false;\s*this\.keyLocked = null;/,
   'aborting a transition must invalidate and release its prewarm/cache reference');
 assert.match(source, /this\.stopDeckSource\(outDeck\);\s*\/\/ The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy\.\s*if \(job && this\.keyLocked === job\) this\.keyLocked = null;/,
   'normal transition completion must release only its own completed key-lock cache entry');
@@ -388,10 +388,10 @@ assert.match(loopBlock, /src\.onended = \(\) => \{/,
   'scheduled loop sources must release their graph connections when playback ends');
 assert.ok(loopBlock.includes('this.loopSources.splice(index, 1);'),
   'ended loop sources must remove themselves from the managed source collection');
-const abortStart = source.indexOf('private abortTransition(): void {');
-const abortEnd = source.indexOf('private stopLoopSources(): void {', abortStart);
-assert.ok(abortStart >= 0 && abortEnd > abortStart, 'transition abort handler must exist');
-const abortBlock = source.slice(abortStart, abortEnd);
+const keyLockAbortStart = source.indexOf('private abortTransition(): void {');
+const keyLockAbortEnd = source.indexOf('private stopLoopSources(): void {', keyLockAbortStart);
+assert.ok(keyLockAbortStart >= 0 && keyLockAbortEnd > keyLockAbortStart, 'transition abort handler must exist');
+const abortBlock = source.slice(keyLockAbortStart, keyLockAbortEnd);
 assert.ok(abortBlock.includes('preserveLoopRollOriginalSource(decision.source, now)'),
   'abort before loop-roll handoff must call the guarded original-source stop preservation seam');
 assert.ok(abortBlock.includes('resolveLoopRollAbortDecision('),
