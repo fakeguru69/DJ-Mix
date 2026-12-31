@@ -706,3 +706,28 @@ GitHub Actions run #354 at commit `39e1e7df3c2515e5b8e81b9f8eea997b4053e1ad` pas
 - Audit commit: `6b311273f439554eb2c8e1b87768c7b504af0689`.
 - Next: Stage 34 production transition renderer using the actual engine and complete stereo master graph; then correct planner stage/analysis-confidence defects and profile real phones.
 
+
+
+## Stage 34 — restore position-aware arc stages (2026-12-31)
+
+### Confirmed defect and repair
+- The audit confirmed `setStage()` returned `peak` for every track in `arc` mode. The UI label map also displayed “Up” for all four stage values.
+- Replaced the constant with position-aware stages based on the target track's position in the arc queue:
+  - first 20%: warm-up;
+  - 20–55%: build;
+  - 55–85%: peak;
+  - final 15%: closing.
+- Queues shorter than eight tracks retain the documented short-set behaviour: no artificial warm-up/closing phase; stage remains peak.
+- Updated stage labels to “Warm-up”, “Build”, “Peak” and “Closing”.
+- This changes planner eligibility for stage-gated drops/scratches/fake-outs in full-length arc playlists. It does not change the DSP graph.
+
+### Regression tests
+- Added `scripts/verification/set-stage.test.mjs` covering a 20-track progression, short queues, non-arc mode, unknown track IDs and labels.
+- Source commit: `4e0822bb84b028ac41b62c14416c068c0bab88df`.
+- Test commit: `66cd840dd2d23ca5f077cf5cc9754a010a543cda`.
+- CI has not yet returned for the new head. Do not mark this stage verified until GitHub Actions passes.
+- Required next check: rerun Mix Lab after the stage change. Its planner will now see warm-up/build/peak/closing instead of peak for every song, so the old 14/19 report is a pre-fix baseline, not a result for this revision.
+
+### Validation boundary
+- The thresholds are a first explicit position-based policy, not a claim that every playlist's musical energy arc is ideal. Evaluate stage distribution and technique choices on different playlist lengths before locking the thresholds.
+- No real-music or phone performance result is added by this source fix.
