@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DJ-Mix crossover DSP verification</title></head>
+<body>
+  <h1>Production crossover DSP verification</h1>
+  <p>Runs the exported production crossover graph in the browser's OfflineAudioContext. Open through the Vite dev server, not file://.</p>
+  <pre id="results">Running…</pre>
+  <script type="module">
+    import { createBassCrossover } from '../../src/audio/crossover.ts';
+
+    const output = document.querySelector('#results');
+    const lines = [];
+    const report = (s) => { lines.push(s); output.textContent = lines.join('\\n'); };
+    const sampleRate = 48000;
+    const splitHz = 150;
+    // BiquadFilterNode lowpass/highpass Q is specified in dB, not linear Q.
+    const butterworthQDb = 20 * Math.log10(Math.SQRT1_2);
+
+    async function renderTone(frequency, polarity = 1, branch = 'sum') {
+      const ctx = new OfflineAudioContext(2, sampleRate * 2, sampleRate);
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = frequency;
+      const stereo = ctx.createChannelMerger(2);
+      const left = ctx.createGain();
+      const right = ctx.createGain();
+      right.gain.value = polarity;
+      osc.connect(left);
+      osc.connect(right);
+      left.connect(stereo, 0, 0);
+      right.connect(stereo, 0, 1);
+
+      const graph = createBassCrossover(ctx, stereo, splitHz);
+      // Static-frequency controls distinguish filter design from AudioParam
+      // modulation through the production ConstantSourceNode.
+      const reference1 = ctx.createBiquadFilter();
+      const reference2 = ctx.createBiquadFilter();
+      const referenceType = branch.startsWith('refHp') ? 'highpass' : 'lowpass';
+      for (const reference of [reference1, reference2]) {
+        reference.type = referenceType;
+        reference.frequency.value = splitHz;
+        reference.Q.value = butterworthQDb;
+      }
+      stereo.connect(reference1);
+      reference1.connect(reference2);
+      const sum = ctx.createGain();
+      sum.channelCount = 2;
+      sum.channelCountMode = 'explicit';
+      if (branch === 'input') stereo.connect(sum);
+      if (branch === 'refHp1' || branch === 'refLp1') reference1.connect(sum);
+      if (branch === 'refHp2' || branch === 'refLp2') reference2.connect(sum);
+      if (branch === 'hp1') graph.body.connect(sum);
+      if (branch === 'lp1') graph.crossover.connect(sum);
+      if (branch === 'high' || branch === 'sum') graph.body2.connect(sum);
+      if (branch === 'low' || branch === 'sum') graph.bassLp.connect(sum);
+      if (branch === 'lowRaw') graph.bassLp.connect(sum);
+      sum.connect(ctx.destination);
+      osc.start(0);
+      const rendered = await ctx.startRendering();
+      const start = Math.floor(sampleRate * 1.5);
+      let square = 0;
+      let count = 0;
+      for (let ch = 0; ch < 2; ch++) {
+        const data = rendered.getChannelData(ch);
+        for (let i = start; i < rendered.length; i++) {
+          square += data[i] * data[i];
+          count++;
+        }
+      }
+      return Math.sqrt(square / count) / (1 / Math.sqrt(2));
+    }
+
+    const db = (gain) => 20 * Math.log10(Math.max(gain, 1e-12));
+
+    function staticResponseDb(frequency, type, stages = 1, qDb = butterworthQDb) {
+      const ctx = new OfflineAudioContext(1, 128, sampleRate);
+      const frequencies = new Float32Array([frequency]);
+      let cascadeMagnitude = 1;
+      for (let stage = 0; stage < stages; stage++) {
+        const filter = ctx.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = splitHz;
+        filter.Q.value = qDb;
+        const magnitudes = new Float32Array(1);
+        const phases = new Float32Array(1);
+        // getFrequencyResponse reports this node only, not its connected graph.
+        filter.getFrequencyResponse(frequencies, magnitudes, phases);
+        cascadeMagnitude *= magnitudes[0];
+      }
+      return db(cascadeMagnitude);
+    }
+    try {
+      report('In-phase stereo: production stages, static reference filters, and summed response');
+      let passed = true;
+      for (const hz of [40, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000]) {
+        const input = db(await renderTone(hz, 1, 'input'));
+        const refHp1 = db(await renderTone(hz, 1, 'refHp1'));
+        const refHp2 = db(await renderTone(hz, 1, 'refHp2'));
+        const refLp1 = db(await renderTone(hz, 1, 'refLp1'));
+        const refLp2 = db(await renderTone(hz, 1, 'refLp2'));
+        const specHp1 = staticResponseDb(hz, 'highpass', 1);
+        const specHp2 = staticResponseDb(hz, 'highpass', 2);
+        const specLp1 = staticResponseDb(hz, 'lowpass', 1);
+        const specLp2 = staticResponseDb(hz, 'lowpass', 2);
+        const ratio = hz / splitHz;
+        // A single Butterworth biquad has magnitude 1/sqrt(1+x^4).
+        // Two identical cascaded sections (LR4) therefore have magnitude 1/(1+x^4).
+        const expectedHp1 = db(1 / Math.sqrt(1 + Math.pow(1 / ratio, 4)));
+        const expectedHp2 = db(1 / (1 + Math.pow(1 / ratio, 4)));
+        const expectedLp1 = db(1 / Math.sqrt(1 + Math.pow(ratio, 4)));
+        const expectedLp2 = db(1 / (1 + Math.pow(ratio, 4)));
+        const hp1 = db(await renderTone(hz, 1, 'hp1'));
+        const lp1 = db(await renderTone(hz, 1, 'lp1'));
+        const high = db(await renderTone(hz, 1, 'high'));
+        const low = db(await renderTone(hz, 1, 'low'));
+        const lowRaw = db(await renderTone(hz, 1, 'lowRaw'));
+        const total = db(await renderTone(hz, 1, 'sum'));
+        const ok = Math.abs(total) <= 1.0;
+        passed &&= ok;
+        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | IN ${input.toFixed(2)} | REF HP1/2 ${refHp1.toFixed(2)}/${refHp2.toFixed(2)} | SPEC HP1/2 ${specHp1.toFixed(2)}/${specHp2.toFixed(2)} | HP1/2 ${hp1.toFixed(2)}/${high.toFixed(2)} | HP ideal 1/2 ${expectedHp1.toFixed(2)}/${expectedHp2.toFixed(2)} | REF LP1/2 ${refLp1.toFixed(2)}/${refLp2.toFixed(2)} | SPEC LP1/2 ${specLp1.toFixed(2)}/${specLp2.toFixed(2)} | LP1/2 ${lp1.toFixed(2)}/${lowRaw.toFixed(2)} | LP ideal 1/2 ${expectedLp1.toFixed(2)}/${expectedLp2.toFixed(2)} | SUM ${total.toFixed(2)} dB`);
+      }
+
+      report('');
+      report('Native Biquad Q sweep at the 150 Hz split (single stage, dB):');
+      for (const qDb of [-12, -6, butterworthQDb, -1, 0, 1, 3, 6, 12]) {
+        report(`Q ${qDb.toFixed(5)} dB | HP ${staticResponseDb(splitHz, 'highpass', 1, qDb).toFixed(2)} dB | LP ${staticResponseDb(splitHz, 'lowpass', 1, qDb).toFixed(2)} dB`);
+      }
+
+      const antiPhaseLow = db(await renderTone(60, -1, 'low'));
+      const antiPhaseSum = db(await renderTone(60, -1, 'sum'));
+      const antiPhasePassed = antiPhaseLow >= -1.0 && antiPhaseSum >= -1.0;
+      passed &&= antiPhasePassed;
+      report('');
+      report(`Anti-phase 60 Hz low branch: ${antiPhaseLow.toFixed(2)} dB | full crossover: ${antiPhaseSum.toFixed(2)} dB`);
+      report(`ANTI-PHASE STEREO PRESERVATION: ${antiPhasePassed ? 'PASS' : 'FAIL'}`);
+      report('');
+      report(passed ? 'CROSSOVER: PASS' : 'CROSSOVER: FAIL');
+      report('Measurements are rendered sample RMS, not LUFS or true peak.');
+    } catch (error) {
+      report('HARNESS ERROR: ' + (error instanceof Error ? error.stack : String(error)));
+    }
+  </script>
+</body>
+</html>
