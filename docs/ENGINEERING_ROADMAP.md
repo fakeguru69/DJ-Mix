@@ -871,3 +871,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Rendered echo-tail RMS/peak: early 0.05948 / 0.1772; late 0.00053 / 0.0016; final 0.00004 / 0.0002. This confirms the fixture contains a non-empty, decaying tail, but the final tail is very quiet. These are synthetic OfflineAudioContext measurements, not perceptual loudness or a physical-device result.
 - Existing synthetic master stress fixture measured 48 kHz sample peak 0.9218 (-0.71 dBFS), 192 kHz sample peak 0.9129 (-0.79 dBFS), 48 kHz FX-tail peak 0.8973 (-0.94 dBFS), and a 4x windowed-sinc estimate 0.9218 (-0.71 dBTP). The fixture uses a modeled graph and does not yet prove true-peak safety of the instantiated production master chain. LUFS and device validation remain open.
 - Stage 1 remains active; Stage 2 detection and Stage 3 technique remain gated. Next audio priorities: production-graph fidelity for FX-tail and master tests, LUFS/true-peak validation against actual production routing, key-lock CPU/memory/cancellation policy, and device/listening evidence.
+
+
+### Key-lock worklet input-buffer release — 1 January 2027
+
+- Key-lock rendering now runs cleanup in a finally block. After the OfflineAudioContext render (or a render failure), it best-effort calls the Signalsmith Stretch dropBuffers() API to release the worklet's internal input-sample copies and disconnects the worklet node. The release call is guarded because the published TypeScript interface omits this documented runtime method; node disconnection remains unconditional/best-effort.
+- Added a regression guard requiring buffer-release and disconnect cleanup to remain in the finally path.
+- The first CI attempt correctly caught an API typing mismatch and a variable-scope regression. Both were fixed; no test was weakened. Full CI run 53054183649 on commit d7ddddec2d3b3f7f6801db4ec1afca4b82b66058 completed **success**: locked install, TypeScript, unit tests, production build, Chromium install and browser render all passed.
+- Signalsmith's official Web Audio release documents dropBuffers() as the API for dropping retained input samples; this is memory-lifecycle cleanup, not cancellation of an already-running stretch computation. See the library's release README.
+- Stage 1 remains active. Key-lock memory release is improved, but actual cancellation/concurrency limits and phone-class CPU/memory measurements remain open. Stage 2 and Stage 3 remain gated.
