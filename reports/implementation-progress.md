@@ -552,3 +552,15 @@ GitHub Actions run #312 at commit `412cfb1b3bfd843c876f14857c6ed91ee14871e3` pas
 - TypeScript check and production Vite build: passed.
 - Node unit tests: **18 passed, 0 failed**.
 - Chromium OfflineAudioContext regression: **37 assertions passed**, including actual Signalsmith key-lock rejection and successful retry.
+
+
+## Stage 26 — engine-level disposal race regression (2026-12-31)
+
+### Test improvement
+- Extended the Chromium regression to instantiate the actual `DjAudioEngine` with callback spies.
+- Starts a real `ensureBuffer()` demo-track preparation, which yields asynchronously before synthesis. The test disposes the engine during that yield.
+- Verifies the pending preparation resolves to `null`, no waveform/analysis callbacks or late snapshots are emitted, repeated disposal is harmless, and new buffer requests are rejected after disposal.
+- This covers a real engine-level post-disposal race, not just the pure helper or source inspection. It does not yet simulate unmount during a long file decode or Signalsmith time-stretch operation.
+
+### Validation
+- Browser assertion count increased from 37 to 41. Await CI before treating this stage as passing.
