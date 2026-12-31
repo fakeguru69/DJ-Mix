@@ -914,6 +914,8 @@ export class DjAudioEngine {
     this.recorder?.cancel();
     this.generation++;
     this.preparing = false;
+    // An aborted transition no longer owns its prewarm; prevent a late WASM render from repopulating it.
+    this.keyLocked = null;
     let loopRollResume: {
       deck: ActiveDeckState;
       buffer: AudioBuffer;
@@ -2557,6 +2559,8 @@ export class DjAudioEngine {
     this.transitionDurSec = endAfter;
     this.transitionTimer = window.setTimeout(() => {
       this.stopDeckSource(outDeck);
+      // The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy.
+      if (job && this.keyLocked === job) this.keyLocked = null;
       this.transitionLoopRestore = null;
       this.resetDeckProcessing(outDeck, 0);
       outDeck.role = 'idle';

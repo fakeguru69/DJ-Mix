@@ -253,6 +253,13 @@ assert.match(source, /if \(this\.keyLocked\?\.trackId === trackId\) this\.keyLoc
   'removing a track must invalidate its pending or completed key-lock cache entry');
 assert.match(source, /this\.generation \+= 1;\s*this\.keyLocked = null;/,
   'disposing the engine must invalidate pending key-lock work and transition continuations');
+const abortStart = source.indexOf('private abortTransition(): void');
+const abortEnd = source.indexOf('private stopLoopSources(): void', abortStart);
+assert.ok(abortStart >= 0 && abortEnd > abortStart, 'transition abort method must exist');
+assert.match(source.slice(abortStart, abortEnd), /this\.generation\+\+;\s*this\.preparing = false;\s*this\.keyLocked = null;/,
+  'aborting a transition must invalidate and release its prewarm/cache reference');
+assert.match(source, /this\.stopDeckSource\(outDeck\);\s*\/\/ The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy\.\s*if \(job && this\.keyLocked === job\) this\.keyLocked = null;/,
+  'normal transition completion must release only its own completed key-lock cache entry');
 assert.match(source, /if \(!keyLockFailed && this\.keyLocked !== job\) return;/,
   'an invalidated successful render must not be used by a transition');
 assert.match(source, /keyLockFailed = true;[\s\S]{0,180}Key lock unavailable — transition will use pitch-shifted playback/,

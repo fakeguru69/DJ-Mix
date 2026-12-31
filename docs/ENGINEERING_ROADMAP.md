@@ -971,3 +971,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The production validator rejects key-lock render output unless channel count, exact sample length and sample rate match the requested offline render and every sample in every channel is finite/readable. Unit tests cover valid stereo output, channel/length/rate mismatch, NaN and inaccessible channel data.
 - Chromium master/transition/echo measurements remain consistent with the prior green run: integrated transition peak 0.7407 and max step 0.0687; master stress 48 kHz peak 0.8791, 192 kHz peak 0.8706, FX-tail peak 0.8584, reconstructed 4x true-peak estimate 0.8791. This is still a bounded synthetic test, not device or standards certification.
 - PR #5 remains open, draft and unmerged. Stage 1 remains active; detection and technique work are still gated on outstanding device/listening, key-lock lifecycle/quality, FX and transition acceptance evidence.
+
+
+### Key-lock cache lifecycle cleanup — 1 January 2027
+
+- The key-lock cache previously retained its completed full-track duplicate after the incoming deck had already been scheduled, and an aborted transition could leave a stale in-flight prewarm eligible to repopulate the cache when its WASM render eventually settled.
+- Normal transition completion now drops the engine's cache reference once the scheduled AudioBufferSourceNode owns the buffer. Aborting a transition invalidates and releases the cache entry immediately; the asynchronous render may still consume CPU until Signalsmith/OfflineAudioContext finishes, but its completion cannot repopulate the engine cache.
+- Added source-level regression guards for both normal-completion release and abort invalidation. This is a reference-lifecycle fix, not true cancellation of an already-running offline render; cancellation/CPU limits remain open.
