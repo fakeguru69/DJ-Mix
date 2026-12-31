@@ -132,6 +132,8 @@ function createForwardSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: nu
 
 /** Where the kick and bass hand over to the rest of the song. A live filter, not a copied file. */
 const BASS_HZ = 150;
+// Web Audio lowpass/highpass BiquadFilterNode.Q is specified in decibels.
+const BUTTERWORTH_Q_DB = 20 * Math.log10(Math.SQRT1_2);
 
 /** How loud a stretch of a song is where it is playing properly: the upper part of its half-second levels */
 function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
@@ -345,7 +347,7 @@ export class DjAudioEngine {
     const sweepFilter = ctx.createBiquadFilter();
     sweepFilter.type = 'highpass';
     sweepFilter.frequency.value = 20;
-    sweepFilter.Q.value = Math.SQRT1_2;
+    sweepFilter.Q.value = BUTTERWORTH_Q_DB;
     const sweepGain = ctx.createGain();
     sweepGain.gain.value = 0;
 
@@ -472,7 +474,7 @@ export class DjAudioEngine {
     deck.nodes.sweepFilter.type = 'highpass';
     deck.nodes.sweepFilter.frequency.cancelScheduledValues(now);
     deck.nodes.sweepFilter.frequency.setValueAtTime(20, now);
-    deck.nodes.sweepFilter.Q.value = Math.SQRT1_2;
+    deck.nodes.sweepFilter.Q.value = BUTTERWORTH_Q_DB;
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.lowCut.offset.cancelScheduledValues(now);
     deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
