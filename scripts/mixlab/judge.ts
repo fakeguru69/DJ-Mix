@@ -54,6 +54,8 @@ export async function render(from: Track, to: Track, plan: ReturnType<typeof pla
   };
   if (!master) ctx.createDynamicsCompressor = () => { const g = ctx.createGain() as unknown as Record<string, unknown>; for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) g[k] = { value: 0 }; return g as unknown as DynamicsCompressorNode; };
   ctx.resume = async () => {};
+  // OfflineAudioContext has no close(); the production engine's dispose() expects AudioContext.close().
+  Object.defineProperty(ctx, 'close', { value: async () => {} });
   const w = window as unknown as { AudioContext: unknown };
   const real = w.AudioContext;
   w.AudioContext = function () { return ctx; };
