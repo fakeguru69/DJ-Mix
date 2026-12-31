@@ -24,8 +24,8 @@ Do not advance the priority order merely because a later area is more visible or
 - [x] Use the linear Butterworth Q value `Math.SQRT1_2` for each second-order section.
 - [x] Correct the misleading Web Audio Q comment.
 - [x] Add a deterministic mathematical response regression check for the cascaded low-pass/high-pass sections and their summed magnitude.
-- [ ] Run TypeScript/build checks in a real project environment.
-- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. A Chromium OfflineAudioContext regression has now been added; its CI result is pending. Physical-device and listening validation remain outstanding.
+- [x] Run TypeScript/build checks in CI: TypeScript, mathematical regression and production build passed on the latest completed run.
+- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Chromium's first OfflineAudioContext run exposed a 6.718 dB response error at 120 Hz; this is a real failing regression, not a pass. The test measurement window was tightened to exclude oscillator start/stop transients and diagnostics were added; rerun is pending. Physical-device and listening validation remain outstanding.
 
 ### A2. Bass and stereo integrity
 - [ ] Trace all programme and bass-source connections end-to-end.
@@ -107,9 +107,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 ### Stage 1 — Audio engine repairs
 - Commits: `9385bf3` (roadmap), `9784264` (Q correction), `70a7783` (response regression), `eefddf0` (test path correction), `4cc6f03` (loop/tease routing), `50e593e` (routing regression assertions), `7bd4447` (Chromium crossover regression), `a6949dc` (roadmap update), `5b26d88` (stereo bass preservation), `b1d8431` (stereo browser regression), `2547d30` (mono-fold-down guard).
-- Regression script: `node scripts/check-crossover-response.mjs` (wired to `npm test`; CI's first attempt failed because of a bad relative path, then path corrected in `eefddf0`; subsequent CI run pending).
+- Regression script: `node scripts/check-crossover-response.mjs` (wired to `npm test`; CI passed this deterministic mathematical check). Chromium render script `scripts/verification/run-crossover-browser.mjs` currently fails at the measured response assertion (6.718 dB at 120 Hz). Commit `6bc6a14` changes the RMS measurement window and adds per-frequency diagnostics; the next CI run must establish whether the defect is in the test harness or actual Web Audio filter response. Do not mark crossover browser validation complete until it passes.
 - Mathematical cross-check performed independently: ideal cascaded LP4 + HP4 response sums to approximately 0 dB across 0.1–10× crossover. This does not prove browser AudioContext rendering.
 - Loop and drop-tease routing: corrected both to feed the full-band path and crossover/bass path; source-level assertions added. Forced mono bass fold-down removed; Chromium anti-phase stereo preservation regression added. Remaining: rendered bass-level under varied stereo correlations and physical-device measurements.
 - Finding: `src/audio/djAudioEngine.ts` used `20 * Math.log10(Math.SQRT1_2)` as `BiquadFilterNode.Q`, despite Web Audio Q being linear.
+- Latest relevant commit: `6bc6a14354498ebbe5f2532451f6cc6c31534030` (render-test measurement window/diagnostics).
 - Branch: `repair/audio-engine-stage-1`
-- Status: repair in progress; do not merge until source, regression and build verification are complete.
+- Status: repair in progress; TypeScript, unit test and production build passed in CI, but Chromium render regression failed. Do not merge until the measured crossover failure is understood and browser regression passes.
