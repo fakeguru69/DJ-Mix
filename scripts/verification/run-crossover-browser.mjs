@@ -404,17 +404,27 @@ try {
         return Math.sqrt(energy / Math.max(1, last - first));
       };
       const boundaryRms = boundaries.map((at) => windowRms(at, 0.004));
+      const steadyWindows = [];
+      for (let at = 0.05; at < output.length / sampleRate - 0.05; at += 0.025) {
+        if (boundaries.some((boundary) => Math.abs(boundary - at) < 0.02)) continue;
+        steadyWindows.push(windowRms(at, 0.004));
+      }
+      steadyWindows.sort((a, b) => a - b);
+      const steadyMedianRms = steadyWindows[Math.floor(steadyWindows.length / 2)] ?? 0;
       return {
         boundaryCount: jumps.length,
         maxBoundaryJump: Math.max(0, ...jumps),
         minBoundaryRms: Math.min(...boundaryRms),
+        steadyMedianRms,
         rms: Math.sqrt(output.reduce((sum, value) => sum + value * value, 0) / output.length),
       };
     }
     return { hardWrap: await render(false), crossfaded: await render(true) };
   }, rollSchedule);
   console.log(`LOOP ROLL BASELINE: ${loopRoll.hardWrap.boundaryCount} boundaries; max sample jump ${loopRoll.hardWrap.maxBoundaryJump.toFixed(4)}.`);
-  console.log(`LOOP ROLL CROSSFADE: ${loopRoll.crossfaded.boundaryCount} boundaries; max sample jump ${loopRoll.crossfaded.maxBoundaryJump.toFixed(4)}; min 8ms boundary-window RMS ${loopRoll.crossfaded.minBoundaryRms.toFixed(4)}; RMS ${loopRoll.crossfaded.rms.toFixed(4)}.`);
+  console.log(`LOOP ROLL CROSSFADE: ${loopRoll.crossfaded.boundaryCount} boundaries; max sample jump ${loopRoll.crossfaded.maxBoundaryJump.toFixed(4)}; min 8ms boundary-window RMS ${loopRoll.crossfaded.minBoundaryRms.toFixed(4)} vs steady median ${loopRoll.crossfaded.steadyMedianRms.toFixed(4)}; RMS ${loopRoll.crossfaded.rms.toFixed(4)}.`);
+  assert.ok(loopRoll.crossfaded.minBoundaryRms > loopRoll.crossfaded.steadyMedianRms * 0.35,
+    'loop-roll crossfade must not create a near-silent dip around any measured boundary');
   assert.ok(loopRoll.crossfaded.maxBoundaryJump < loopRoll.hardWrap.maxBoundaryJump * 0.5,
     'equal-power one-shot crossfades must reduce worst loop-boundary sample discontinuity by at least 50%.');
 
