@@ -123,7 +123,7 @@ The production crossover now preserves left and right low-frequency channels ind
 | P0 | Stereo bass/polarity | Stereo-preserving low branch; synthetic anti-phase render passed | Partial-phase, one-sided, real-music, mono-output and device tests pending |
 | P0 | Loudness/true peak | Not started | BS.1770 loudness and oversampled true-peak checks |
 | P1 | Key-lock readiness/cache correctness | Cache identity repair and synthetic matcher tests passed | Async readiness, time-stretch quality, memory and device tests pending |
-| P1 | Effect automation and playhead accuracy | Confirmed audit findings; no source change yet | Audio-clocked chopper gate and exponential-rate position integration tests |
+| P1 | Effect automation and playhead accuracy | Trans Chopper now oscillator/AudioParam-driven with isolated gain and rendered gate test; exponential vinyl-brake playhead model remains open | Gate rhythm/restore passed; exponential-rate position integration and live device tests pending |
 | P1 | Audio lifecycle/disposal | Deck source disconnect hardened for already-stopped sources; full lifecycle/disposal tests not started | Live/offline context lifecycle and repeated handoff/disposal tests |
 | P1 | Vocal phrase analysis | Not started | Ground-truth vocal phrase precision/recall |
 | P1 | Kick vs sustained bass analysis | Not started | Separate onset/kick and bass-energy validation |
@@ -335,10 +335,30 @@ Continued source review found two concrete follow-up defects; no source change i
 - The `vinyl_brake`/`dub_brake` transition techniques also schedule an exponential slowdown on the outgoing source; these should be included in a general rate-curve audit even though that deck is subsequently muted/stopped.
 - Proposed repair: represent scheduled playback-rate segments explicitly (linear and exponential), integrate them in source-seconds for `getDeckPosition()`, and make `rateAt()` use the same curve model. Add OfflineAudioContext tests for the exact source timeline and end-position error.
 
-### 15.2 Trans Chopper timer
-- The live chopper pad uses `window.setInterval()` at a nominal 1/16-note interval and calls `setTargetAtTime()` from the main thread.
-- This makes gate timing sensitive to main-thread load/background throttling. It also modulates `deck.nodes.gain`, which is the same gain used by transition automation, so an automatic transition can compete with the effect envelope unless the effect is explicitly stopped first.
-- Proposed repair: give the chopper its own deck gain stage and schedule a sample-accurate gate using AudioParam automation or an oscillator-driven control signal. Ensure stop/transition/pause/dispose cancels the effect and restores unity. Add a rendered rhythm/level test and a transition-interruption test.
+### 15.2 Trans Chopper timer (resolved in Stage 16)
+The source audit finding was confirmed and repaired in Stage 16 below. The original `setInterval()` gate and shared deck-gain automation have been removed.
 
 ### Priority
 Address the playhead/rate-curve model before adding more speed effects. Replace the chopper timer before claiming that all live FX are audio-clock deterministic. These findings are confirmed from source inspection, but no rendered/device impact is claimed until measured.
+
+
+## Stage 16 — audio-rate Trans Chopper gate (2026-12-31)
+
+### Production changes
+- Added `src/audio/chopperGate.ts`. A square oscillator at `2 * BPM / 60` drives a dedicated gain-stage AudioParam, producing alternating 1/16-note open/closed intervals without a JavaScript interval timer.
+- Added a separate `chopper` gain node between the deck transition filter sum and the deck's main transition gain. FX sends remain upstream so echo/reverb tails are not chopped by the dry gate.
+- The live pad now toggles the oscillator gate. Stopping the gate uses a 6 ms release and restores unity; transitions, source replacement and other live pads stop the active gate.
+- Removed `chopperTimer` and the main-thread `setInterval()` scheduling path. The only remaining engine interval is the UI/auto-transition ticker; it is not used for the chopper's audio-rate gate.
+
+### Rendered regression evidence
+PR run #220 completed successfully at source commit `257e3db51132b09098c52fb9039622084fd8eca4`:
+[GitHub Actions run #52969407386](https://github.com/fakeguru69/DJ-Mix/actions/runs/52969407386)
+
+- TypeScript check: passed.
+- Node PCM unit tests: 6 passed, 0 failed.
+- Production Vite build: passed.
+- Chromium OfflineAudioContext suite: 28 assertions passed.
+- At 120 BPM, rendered open-window RMS was `0.13062`, closed-window RMS `0.01074` (approximately 12.16:1 contrast), and post-stop RMS `0.14142`. The post-stop level was within the test's ±10% restoration threshold.
+
+### Validation boundary
+This validates the oscillator gate helper and its open/closed/release envelope in synthetic Chromium audio. It does not prove perceptual click-free behaviour on real music, phase/timing across device sample rates, or pause/background/transition interruption behaviour on iOS/Android. Profile and listen on supported phones before treating the effect as production-complete.
