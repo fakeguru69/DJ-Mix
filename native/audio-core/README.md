@@ -36,3 +36,13 @@ ctest --test-dir build/native-audio-core --output-on-failure
 ```
 
 Before any device integration, add concurrency/lifetime tests and compare deterministic offline renders against the Web Audio reference.
+
+
+## Current verification
+
+GitHub Actions run [#11](https://github.com/fakeguru69/DJ-Mix/actions/runs/52979258793) passed on the current prototype line:
+- CMake configure and strict-warning C++17 build passed.
+- CTest: 1 test executable passed, 0 failed.
+- The executable checks scheduled two-deck equal-power crossfade samples, mono-to-stereo output across split render calls, fractional source-rate interpolation, invalid/out-of-order/stale command rejection, and bounded queue overflow.
+
+This is host-side deterministic validation only. There is no Oboe/Core Audio device adapter yet, no mobile build, and no physical-device CPU/thermal/background result.
