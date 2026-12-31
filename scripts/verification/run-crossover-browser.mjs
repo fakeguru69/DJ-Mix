@@ -402,6 +402,59 @@ try {
   assert.ok(loopRoll.crossfaded.maxBoundaryJump < loopRoll.hardWrap.maxBoundaryJump * 0.5,
     'equal-power one-shot crossfades must reduce worst loop-boundary sample discontinuity by at least 50%.');
 
+
+  const masterSafety = await page.evaluate(async () => {
+    async function renderMaster(sampleRate) {
+      const durationSec = 2;
+      const frameCount = sampleRate * durationSec;
+      const context = new OfflineAudioContext(2, frameCount, sampleRate);
+      const buffer = context.createBuffer(2, frameCount, sampleRate);
+      for (let channel = 0; channel < 2; channel++) {
+        const samples = buffer.getChannelData(channel);
+        for (let i = 0; i < samples.length; i++) {
+          const t = i / sampleRate;
+          const pulsePhase = i % Math.floor(sampleRate * 0.25);
+          const pulse = pulsePhase < Math.max(1, Math.floor(sampleRate * 0.0005))
+            ? 0.45 * Math.exp(-pulsePhase / Math.max(1, sampleRate * 0.00012))
+            : 0;
+          samples[i] = 0.95 * Math.sin(2 * Math.PI * 997 * t + channel * 0.03) + pulse;
+        }
+      }
+      const liveFilter = context.createBiquadFilter();
+      liveFilter.type = 'allpass';
+      liveFilter.frequency.value = 1000;
+      liveFilter.Q.value = 0.7;
+      const headroom = context.createGain();
+      headroom.gain.value = 0.75;
+      const compressor = context.createDynamicsCompressor();
+      compressor.threshold.value = -4;
+      compressor.knee.value = 4;
+      compressor.ratio.value = 12;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.25;
+      const masterGain = context.createGain();
+      masterGain.gain.value = 1;
+      liveFilter.connect(headroom);
+      headroom.connect(compressor);
+      compressor.connect(masterGain);
+      masterGain.connect(context.destination);
+      for (let deck = 0; deck < 2; deck++) {
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(liveFilter);
+        source.start(0);
+      }
+      const rendered = await context.startRendering();
+      let samplePeak = 0;
+      for (let channel = 0; channel < rendered.numberOfChannels; channel++) {
+        const samples = rendered.getChannelData(channel);
+        for (let i = 0; i < samples.length; i++) samplePeak = Math.max(samplePeak, Math.abs(samples[i]));
+      }
+      return { sampleRate, samplePeak, peakDb: 20 * Math.log10(Math.max(1e-12, samplePeak)) };
+    }
+    return { baseRate: await renderMaster(48000), oversampledRate: await renderMaster(192000) };
+  });
+  console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS).`);
   const stereo = await page.evaluate(async () => {
     const sampleRate = 48000;
     const frameCount = sampleRate;
