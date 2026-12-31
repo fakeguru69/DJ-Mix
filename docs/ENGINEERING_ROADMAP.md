@@ -1053,3 +1053,20 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added real OfflineAudioContext impulse renders for all six supported echo divisions. Each measured delay-node peak landed within two samples of its requested 48 kHz delay. The browser fixture now uses the production four-second delay range.
 - New Echo Out feedback control: adjustable 20–78% in one-percent steps, default 62% to preserve the existing transition, with validation below unity and explicit next-Echo-Out activation semantics. Echo Freeze remains on its established 72% feedback gesture; this slider is deliberately scoped to Echo Out rather than silently changing that live pad's sound.
 - Feedback range/rounding tests and production/UI wiring guards added. Fresh full CI required; this control is not yet verified.
+
+
+## Pre-merge comparison policy (2027-01-01)
+
+- Keep `main`, `console-tools` and the Stage 1 repair branch separate until the candidate passes Stage 1 acceptance. No direct merge or wholesale branch replacement.
+- Before proposing a merge, compare the exact final candidate SHA against the then-current `main` and `console-tools` SHAs. Also review relevant existing repair branches where they contain competing implementations.
+- Compare behaviour, not just diff size: run identical deterministic unit, browser-render and audio fixtures; measure crossover magnitude/phase, transition peaks and loudness, FX tails, loop-boundary continuity, transport-position accuracy, key-lock readiness/cancellation, and device performance. Record cases that require listening on a phone; do not claim those are validated by CI.
+- Select implementation per capability. Preserve the candidate only where evidence supports it; port stronger existing behaviour selectively. A hybrid is acceptable. PR stays draft/unmerged until the user reviews the comparison and explicitly approves the merge.
+
+## Continuation log — 2027-01-01
+
+- Repository state checked before work: `main` = `3b2a3175`; `console-tools` = `3545201a`; `repair/audio-engine-stage-1` initially = `65c16ace`. Main was not modified. PR #5 remains draft/open/unmerged.
+- Branch comparison metadata: `console-tools` is 2 commits ahead and 28 behind `main`; Stage 1 repair branch is 336 commits ahead of `main`. These are history counts, not quality scores. The final capability-by-capability comparison remains a release gate.
+- CI run `53058069693` on `65c16ace` failed at TypeScript: `INITIAL_SNAPSHOT` lacked required `echoFeedback`. Added the engine's default value `0.62` to the initial snapshot in commit `d22893a`; subsequent run `53058523507` passed TypeScript and failed unit tests on an outdated source assertion expecting `feedbackStart` rather than the new configurable `this.echoFeedback` value.
+- Updated that assertion to check the actual configurable feedback hold in commit `bcad281`. Also corrected the Echo Freeze helper label to display the selected echo division rather than always claiming a 3/4-beat wash in commit `1f59a66`.
+- Verification status at this log update: no CI run has yet been observed for `bcad281` or `1f59a66`; therefore the latest code is **not verified**. Do not mark the feedback control, UI label or full Stage 1 as accepted until a full CI run passes. The Vercel status separately reported a deployment rate limit; this is an external deployment constraint, not a substitute for GitHub CI.
+- Next: obtain a full CI run on the current head; then continue Stage 1 P0 audit (full production graph, loop-roll rendered continuity/abort, transition peak/loudness, key-lock cancellation/latency, source lifecycle and phone performance). Do not start Stage 2 or Stage 3 until Stage 1 acceptance evidence is complete.
