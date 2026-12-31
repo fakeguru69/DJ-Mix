@@ -15,6 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
+import { buildLoopRollSchedule } from './loopRollSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -1907,13 +1908,21 @@ export class DjAudioEngine {
     };
     /** The last bar of the old song, halved again and again between two moments */
     const tightenLoop = (from: number, to: number) => {
-      const beat = outBeat.periodSec; // song time
+      const beat = outBeat.periodSec; // source-buffer seconds per beat
       const loopFrom = drumStart(fromTrack, startPos, beat);
-      const step = (to - from) / 4;
-      [4, 2, 1, 0.5].forEach((beats, i) =>
-        loopPlay(outBuffer, outDeck, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1))
+      const schedule = buildLoopRollSchedule(to - from, beat / outRate);
+      schedule.forEach((stage) =>
+        loopPlay(
+          outBuffer,
+          outDeck,
+          loopFrom,
+          stage.beats * beat,
+          outRate,
+          from + stage.startOffsetSec,
+          from + stage.endOffsetSec
+        )
       );
-      // the original playback stops as the loops take over
+      // The original playback stops as the first complete loop cycle takes over.
       outDeck.source?.stop(from);
       outDeck.bassSource?.stop(from);
     };
