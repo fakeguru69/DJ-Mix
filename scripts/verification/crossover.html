@@ -346,7 +346,9 @@
         holdSec: 16.1, glideSec: 16
       };
       assert(matchesKeyLockCache(keyLockEntry, keyLockRequest), 'Matching key-lock copy was rejected');
+      assert(matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, mixInSec: 32.43 }), 'A valid 30 ms beat-fit nudge should reuse the prepared copy');
       assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, trackId: 'track-2' }), 'Wrong track reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, mixInSec: 32.44 }), 'Entry-position mismatch beyond beat-fit tolerance reused key-lock copy');
       assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, mixInSec: 32.5 }), 'Wrong entry position reused key-lock copy');
       assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, bars: 4 }), 'Wrong bar count reused key-lock copy');
       assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, holdSec: 8.1 }), 'Wrong hold duration reused key-lock copy');
@@ -355,7 +357,7 @@
       assert(!matchesKeyLockCache({ ...keyLockEntry, buffer: null }, keyLockRequest), 'Unready key-lock copy was accepted');
 
       return {
-        passed: 32,
+        passed: 33,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
