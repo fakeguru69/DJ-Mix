@@ -197,7 +197,9 @@ The test uses deterministic synthetic tones at 48 kHz and measures sinusoidal am
 - Updated `.github/workflows/ci.yml` so pushes to this repair branch run CI as well as pull requests to `main`.
 - The existing workflow conditionally installs Playwright/Chromium and runs the browser render when the runner script exists; this condition now resolves true.
 - Previous run #124 completed successfully for dependency install, TypeScript check and production build, but the browser steps were skipped because the runner did not yet exist. The `npm test --if-present` step is not a real unit-test suite because no `test` script exists in `package.json`.
-- New run #127 was triggered after adding the browser harness and is pending at the time of this update. Do not mark the new browser test passed until its job steps and output are inspected.
+- PR run #130 completed successfully: dependency install, TypeScript check, production build, Playwright installation, Chromium installation and the OfflineAudioContext browser render all passed. Run #127 was superseded/cancelled during the first attempt while Chromium was being installed; run #130 is the verified result.
+- Browser render measurements: pre-start maximum sample difference = 0; high-pass low-tone amplitude ratio = 0.00694; high-pass passband ratio = 1.0493; low-pass passband ratio = 1.0900; low-pass high-tone ratio = 0.00935; reset low-tone ratio = 1.0000. These are synthetic 48 kHz test tones, not commercial music. The passband checks now bound gain to 0.80–1.20.
+- The `npm test --if-present` step is not a real unit-test suite because no `test` script exists in `package.json`.
 
 ### Scope limitations — still not validated
 This suite tests the production scheduling helper, but constructs a minimal test graph. It does not yet exercise the complete `DjAudioEngine` deck construction, all transition call sites, loop/drop-tease routing, echo/reverb tails, backspin gain, bass mono-fold policy, true peak, or real-device CPU/battery use. Stages 1–6 remain subject to their respective rendered/device exit criteria. Keep PR #2 as draft.
