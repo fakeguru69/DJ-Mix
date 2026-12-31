@@ -352,8 +352,6 @@ export class DjAudioEngine {
     const reverbSend = ctx.createGain();
     reverbSend.gain.value = 0;
 
-    low.connect(body);
-    body.connect(body2);
     body2.connect(mid);
     mid.connect(high);
     high.connect(vocal);
