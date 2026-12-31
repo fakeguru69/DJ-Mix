@@ -2290,7 +2290,19 @@ export class DjAudioEngine {
       inDeck.rampRate = rateGlide.endRate;
     }
 
-    this.transitionTimer = window.setTimeout(() => {
+    const finishTransition = () => {
+      // Wall-clock timers may fire while the AudioContext is suspended (e.g. app
+      // backgrounding). Do not advance deck ownership before the scheduled audio
+      // transition has actually reached its end on the audio clock.
+      const remainingAudioSec = transitionEndCtx - ctx.currentTime;
+      if (ctx.state !== 'closed' && (ctx.state !== 'running' || remainingAudioSec > 0.01)) {
+        const waitMs = ctx.state === 'running'
+          ? Math.max(50, remainingAudioSec * 1000 + 40)
+          : 1000;
+        this.transitionTimer = window.setTimeout(finishTransition, waitMs);
+        return;
+      }
+      this.transitionTimer = null;
       this.stopDeckSource(outDeck);
       this.resetDeckProcessing(outDeck, 0);
       outDeck.role = 'idle';
@@ -2333,7 +2345,8 @@ export class DjAudioEngine {
       }
 
       this.emitSnapshot(true);
-    }, swapIn * 1000 + 40);
+    };
+    this.transitionTimer = window.setTimeout(finishTransition, swapIn * 1000 + 40);
 
     this.emitSnapshot(true);
   }
