@@ -545,3 +545,14 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commits: `222bb67` (master peak assertion) and `de4b4fe` (production master graph assertions).
 - CI for these latest changes is pending. The previous loop-roll/crossover green run remains `53045994451`; it predates these master assertions. Do not claim the new master guard has passed until its own CI run completes.
 - Stage order unchanged: Stage 1 remains active. Detection and DJ-technique work remain blocked until the audio P0 gates are closed with reproducible evidence.
+
+### Loop-roll true overlap handoff — 1 January 2027
+
+- Replaced the previous adjacent fade-to-zero cycle boundaries with actual scheduled overlap where the decoded buffer contains sufficient tail audio.
+- Each one-shot now runs beyond its nominal musical boundary by up to 8 ms; the next one-shot starts exactly on that boundary. The outgoing source fades out while the incoming cue fades in, preserving the scheduled musical cycle interval rather than shortening the roll tempo.
+- The overlap is also carried across 4→2→1→½-beat stage handoffs when there is a following stage. The final cycle still fades out before the transition hit. If a safe tail is unavailable, the engine falls back to the prior fade-to-zero behaviour rather than attempting an out-of-bounds source read.
+- Cue selection reserves decoded-buffer tail space for the longest scheduled loop. The regression asserts that the source lifetime extends through the overlap and that both source and gain nodes remain managed for abort cleanup.
+- Browser OfflineAudioContext test now renders the overlapping handoff, measures adjacent-sample jumps, and measures the minimum 8 ms RMS window around each boundary against steady-state median RMS. This specifically guards against replacing clicks with near-silent gaps.
+- Commits: `5a1c823` (initial overlap implementation), `9471921` (safe fallback when tail is unavailable), `51fa36a` (rendered overlap test), `5668c6b` (static lifecycle assertions), `a7f71e5` (boundary-window level guard).
+- Verification is pending; recent Actions runs have been cancelled by newer branch updates. Do not mark this crossfade implementation accepted until its own CI run passes and the rendered boundary/level measurements are visible.
+- Stage 1 remains active. Stage 2 and Stage 3 remain blocked.
