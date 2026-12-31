@@ -106,7 +106,7 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 ## Current stage record
 
 ### Stage 1 — Audio engine repairs
-- Commits: `9385bf3` (roadmap), `9784264` (Q correction), `70a7783` (response regression), `eefddf0` (test path correction), `4cc6f03` (loop/tease routing), `50e593e` (routing regression assertions), `7bd4447` (Chromium crossover regression), `a6949dc` (roadmap update), `5b26d88` (stereo bass preservation), `b1d8431` (stereo browser regression).
+- Commits: `9385bf3` (roadmap), `9784264` (Q correction), `70a7783` (response regression), `eefddf0` (test path correction), `4cc6f03` (loop/tease routing), `50e593e` (routing regression assertions), `7bd4447` (Chromium crossover regression), `a6949dc` (roadmap update), `5b26d88` (stereo bass preservation), `b1d8431` (stereo browser regression), `2547d30` (mono-fold-down guard).
 - Regression script: `node scripts/check-crossover-response.mjs` (wired to `npm test`; CI's first attempt failed because of a bad relative path, then path corrected in `eefddf0`; subsequent CI run pending).
 - Mathematical cross-check performed independently: ideal cascaded LP4 + HP4 response sums to approximately 0 dB across 0.1–10× crossover. This does not prove browser AudioContext rendering.
 - Loop and drop-tease routing: corrected both to feed the full-band path and crossover/bass path; source-level assertions added. Forced mono bass fold-down removed; Chromium anti-phase stereo preservation regression added. Remaining: rendered bass-level under varied stereo correlations and physical-device measurements.
