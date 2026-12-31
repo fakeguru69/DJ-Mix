@@ -51,13 +51,15 @@ export function buildLoopRollSchedule(availableSec, beatSec, maxLoopBeats = 4) {
  */
 export function buildLoopRollCycleEnvelope({
   fromSec, rate, cycleStart, cycleEnd, t0, t1, allowHandoffOverlap = false,
+  allowPreviousCycleOverlap = allowHandoffOverlap,
+  allowFollowingCycleOverlap = allowHandoffOverlap,
 }) {
   if (![fromSec, rate, cycleStart, cycleEnd, t0, t1].every(Number.isFinite) ||
       fromSec < 0 || rate <= 0 || cycleEnd <= cycleStart || t1 <= t0 ||
       cycleStart < t0 - 1e-6 || cycleEnd > t1 + 1e-6) return null;
   const cycleDuration = cycleEnd - cycleStart;
-  const hasPreviousCycle = cycleStart > t0 + 1e-6 || allowHandoffOverlap;
-  const hasFollowingCycle = cycleEnd < t1 - 1e-6 || allowHandoffOverlap;
+  const hasPreviousCycle = cycleStart > t0 + 1e-6 || allowPreviousCycleOverlap;
+  const hasFollowingCycle = cycleEnd < t1 - 1e-6 || allowFollowingCycleOverlap;
   const fadeSec = Math.min(0.008, cycleDuration * 0.2);
   const crossfadeSec = Math.min(fadeSec, fromSec / rate);
   const postRollSec = Math.min(0.004, cycleDuration * 0.1);
