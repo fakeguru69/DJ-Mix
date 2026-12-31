@@ -62,6 +62,7 @@ try {
         mono.channelCountMode = 'explicit';
         mono.channelInterpretation = 'speakers';
         const merger = ctx.createChannelMerger(2);
+        const splitter = ctx.createChannelSplitter(2);
         const sumL = ctx.createGain();
         const sumR = ctx.createGain();
         source.connect(hp1);
@@ -71,10 +72,11 @@ try {
         lp2.connect(mono);
         mono.connect(merger, 0, 0);
         mono.connect(merger, 0, 1);
-        hp2.connect(sumL);
-        hp2.connect(sumR);
-        merger.connect(sumL);
-        merger.connect(sumR);
+        hp2.connect(splitter);
+        splitter.connect(sumL, 0);
+        splitter.connect(sumR, 1);
+        merger.connect(sumL, 0, 0);
+        merger.connect(sumR, 1, 0);
         sumL.connect(ctx.destination, 0, 0);
         sumR.connect(ctx.destination, 0, 1);
         source.start();
