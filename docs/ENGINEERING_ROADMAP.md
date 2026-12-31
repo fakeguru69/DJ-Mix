@@ -590,3 +590,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - **Verified CI:** run `53047748775` passed TypeScript, unit tests, production build, Chromium installation, production crossover render, loop-roll boundary/level regression, master stress test, and the two abort scheduling simulations. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53047748775).
 - Rendered abort checks measured 0.2828 RMS for both the original source after its scheduled stop was moved and the resumed source after a simulated loop handoff.
 - Qualification: the test confirms the AudioBufferSourceNode stop-reschedule semantics and the buffer-position resume calculation. It does not yet simulate every abort race against the full DJAudioEngine transition state machine on physical mobile devices.
+
+### Delay/reverb-tail master stress render — 1 January 2027
+
+- Extended the master OfflineAudioContext stress harness to include both production FX return topologies: tempo-synced feedback delay (375 ms, 0.56 feedback, band-pass return) and deterministic 2.4 s stereo convolution reverb with high-pass/wet return. Two correlated decks feed the direct path and both FX sends; the render continues for 3 s after the sources end to measure tails.
+- Added source-level assertions that the production delay feedback and reverb returns both feed the live master filter, and that deck filters feed both production FX send buses.
+- **Measured results:** 48 kHz total sample peak 0.9218 (−0.71 dBFS); 192 kHz total sample peak 0.9129 (−0.79 dBFS); 48 kHz post-source FX-tail peak 0.8973 (−0.94 dBFS). Both total peaks and tail peaks are asserted below 0.97 at both render rates.
+- This is a synthetic high-stress render using production bus settings/topology, not a standards-compliant true-peak meter or proof against every program-dependent FX/phase interaction. The master soft-knee shaper is a safety stage; sustained operation in its knee still requires listening and loudness evaluation.
+- **Verified CI:** run `53047945340` passed TypeScript, unit tests, production build, Chromium and all render regressions, including dual-deck plus delay/reverb tails. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53047945340).
+- Remaining Stage 1 work: full transition renders with real tracks and dynamic EQ/sweep, standards-based true-peak analysis, mobile-device real-time CPU/memory/underrun tests, and physical listening. Stage 2 and Stage 3 remain blocked.
