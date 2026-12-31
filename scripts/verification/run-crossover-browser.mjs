@@ -82,15 +82,43 @@ try {
       };
     }
     const magnitude = (z) => Math.hypot(z.re, z.im);
+    function coefficientBranch(type, frequency) {
+      const context = new OfflineAudioContext(1, 128, sampleRate);
+      const frequencies = new Float32Array([frequency]);
+      let result = { re: 1, im: 0 };
+      for (let i = 0; i < 2; i++) {
+        const filter = context.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = crossoverHz;
+        filter.Q.value = q;
+        const db = new Float32Array(1);
+        const phase = new Float32Array(1);
+        filter.getFrequencyResponse(frequencies, db, phase);
+        const gain = 10 ** (db[0] / 20);
+        const section = { re: gain * Math.cos(phase[0]), im: gain * Math.sin(phase[0]) };
+        result = {
+          re: result.re * section.re - result.im * section.im,
+          im: result.re * section.im + result.im * section.re,
+        };
+      }
+      return result;
+    }
     const measurements = [];
     for (const ratio of ratios) {
       const frequency = crossoverHz * ratio;
       const low = await renderBranch('lowpass', frequency);
       const high = await renderBranch('highpass', frequency);
       const sum = { re: low.re + high.re, im: low.im + high.im };
+      const coefficientLow = coefficientBranch('lowpass', frequency);
+      const coefficientHigh = coefficientBranch('highpass', frequency);
+      const coefficientSum = {
+        re: coefficientLow.re + coefficientHigh.re,
+        im: coefficientLow.im + coefficientHigh.im,
+      };
       const db = 20 * Math.log10(Math.max(1e-12, magnitude(sum)));
+      const coefficientDb = 20 * Math.log10(Math.max(1e-12, magnitude(coefficientSum)));
       measurements.push({
-        ratio, frequency, db,
+        ratio, frequency, db, coefficientDb,
         lowDb: 20 * Math.log10(Math.max(1e-12, magnitude(low))),
         highDb: 20 * Math.log10(Math.max(1e-12, magnitude(high))),
       });
