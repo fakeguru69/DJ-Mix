@@ -619,3 +619,18 @@ GitHub Actions run #336 at commit `e45a059a0602f5f7519ab9419a01f804ba789b94` pas
 - Node unit tests: **18 passed, 0 failed**.
 - Chromium OfflineAudioContext / lifecycle regression: **46 assertions passed**.
 - The first attempt exposed an incomplete mock AudioContext in the test fixture; the fixture was corrected to implement `close()`, and the full CI rerun passed.
+
+
+## Stage 29 — react to AudioContext interruption while app remains visible (2026-12-31)
+
+### Confirmed lifecycle gap
+- Foreground recovery previously depended on `visibilitychange` / `pageshow`. An audio interruption (e.g. OS audio focus loss, route change or phone call) can suspend or close the AudioContext while the document remains visible, leaving the player UI reporting playback until a later timer or visibility event.
+
+### Repair
+- Attach a `statechange` listener to the production AudioContext after the deck graph is initialized.
+- If the context leaves the running state while the engine still believes it is playing, preserve the playhead through the normal pause/transition-abort path and show an interruption-specific banner. If the context is closed, tell the user to reload.
+- Ignore stale context events after engine disposal or context replacement. A user gesture is still required to resume; this does not add unsupported automatic recovery.
+
+### Regression test
+- Simulate a suspended AudioContext and a closed AudioContext without any document visibility event. Verify both reconcile to paused and show the correct recovery instruction.
+- Browser assertion count increased from 46 to 48. Await CI.
