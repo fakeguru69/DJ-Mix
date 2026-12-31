@@ -159,3 +159,7 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Updated the browser harness to capture the unfiltered oscillator and filtered output simultaneously in separate channels of the same OfflineAudioContext, then calculate the complex transfer ratio. This removes reference oscillator phase and finite-window normalization as possible causes of the previous measurement artefact.
 - The updated harness still needs a fresh Chromium CI run. If it continues to report an impossible response, inspect the channel-merger/output channel layout and use BiquadFilterNode.getFrequencyResponse as an independent browser-side coefficient check before touching production EQ values.
 - No production crossover parameter has been changed in response to the anomalous measurement. Stage 1 remains blocked on a valid rendered response.
+
+### Reproducible synthetic reverb (commit `29561bb`)
+- Replaced `Math.random()` in the generated stereo reverb impulse with a fixed-seed xorshift sequence. The impulse is now reproducible across reloads and automated tests while preserving a deterministic stereo noise response.
+- This is a testability/reproducibility improvement, not a claim that the reverb is acoustically realistic or fully tuned. Further work: assess decay profile, spectral shaping, stereo decorrelation and CPU/memory cost on phone-class devices.
