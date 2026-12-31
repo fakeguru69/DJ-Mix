@@ -87,3 +87,27 @@ export function buildLoopRollCycleEnvelope({
     fadeInCurve, fadeOutCurve, handoffFadeInCurve,
   };
 }
+
+/** Select the most recently started loop-roll source that is audible at now. */
+export function findActiveLoopRollSource(sources, deck, now) {
+  if (!Array.isArray(sources) || !Number.isFinite(now)) return null;
+  return sources
+    .filter((managed) => managed.deck === deck &&
+      Number.isFinite(managed.startAt) && Number.isFinite(managed.stopAt) &&
+      managed.startAt <= now && managed.stopAt > now &&
+      Number.isFinite(managed.offset) && Number.isFinite(managed.rate) && managed.rate > 0)
+    .sort((a, b) => b.startAt - a.startAt)[0] ?? null;
+}
+
+/** Recover the decoded-buffer position from the active managed loop source. */
+export function getLoopRollResumeState(current, now, fallbackOffset, fallbackRate) {
+  if (!Number.isFinite(now) || !Number.isFinite(fallbackOffset) || fallbackOffset < 0 ||
+      !Number.isFinite(fallbackRate) || fallbackRate <= 0) return null;
+  if (!current) return { offset: fallbackOffset, rate: fallbackRate };
+  if (!Number.isFinite(current.startAt) || !Number.isFinite(current.offset) ||
+      !Number.isFinite(current.rate) || current.rate <= 0 || now < current.startAt) return null;
+  return {
+    offset: current.offset + (now - current.startAt) * current.rate,
+    rate: current.rate,
+  };
+}
