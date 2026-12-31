@@ -45,6 +45,14 @@ assert.equal(resolveEchoOutSchedule({
   now: 20, contextNow: 19.5, outgoingBeatSec: 0.5, incomingBeatSec: Number.POSITIVE_INFINITY,
 }), null, 'non-finite incoming tempo must reject echo-out scheduling');
 console.log('PASS: echo-out feedback/send automation uses a finite, bounded, beat-relative schedule.');
+const browserAudioVerification = await readFile(new URL('./verification/run-crossover-browser.mjs', import.meta.url), 'utf8');
+assert.match(browserAudioVerification, /const echoTailSchedule = resolveEchoOutSchedule\(/,
+  'browser verification must render the same validated echo-out schedule used by production');
+assert.match(browserAudioVerification, /new OfflineAudioContext\(1, Math\.ceil\(sampleRate \* durationSec\), sampleRate\)/,
+  'echo-out regression must use a real browser OfflineAudioContext render');
+assert.match(browserAudioVerification, /echoTail\.lateTail\.rms < echoTail\.earlyTail\.rms/,
+  'echo-out regression must verify that the rendered feedback tail decays');
+
 
 const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
 assert.ok(keyLockSource.includes('resolveKeyLockRenderWindow('),
