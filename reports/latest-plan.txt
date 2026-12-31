@@ -58,11 +58,11 @@ Score 87 · 3 effects · 4 echo outs · 0 cuts
    Same key. The next song rises, the bass swaps, then the old one is filtered away.
    Tempo: 120 to 114 BPM: song 2 is sped up or slowed 6%, which you may hear | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 15. Londonbeat - I've Been Thinking About You (1991)  114 BPM  10A
-   Bass Swap Blend  out 1:25 in 0:38  4 bars  Δ4.1%  Same key  100  care
-   Same key. Tempos 4.1% apart. 4 bars: the next song rises, the bass swaps, the old song fades out.
-   Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The next vocal is turned down until the old song hands over | Flow: The music keeps going | Energy: Energy holds or lifts
+   Bass Swap Blend  out 2:24 in 0:03  8 bars  Δ4.1%  Same key  100  works
+   Same key. Tempos 4.1% apart. 8 bars: the next song rises, the bass swaps, the old song fades out.
+   Tempo: 114 to 109 BPM: beats can be matched | Key: Same key: melodies agree | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 16. Snap - The Power (1990)  109 BPM  10A
-   Echo Handoff  out 1:40 in 0:14  2 bars  Δ0.7%  -5 reset shift  79  works
+   Echo Handoff  out 3:04 in 0:14  2 bars  Δ0.7%  -5 reset shift  79  works
    The next song opens with singing and the keys clash: echo out on the 1.
    Tempo: 109 to 108 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 17. Marcia Griffiths - Electric Boogie (1990)  108 BPM  3A
@@ -148,10 +148,11 @@ Song measurements (analysis 11); one digit 0-9 per bar
    B 9898889887888788888888799797879898988788878888888878879787978797878789999999888888789797879797988797111112214343444477777775979897989798879886532110000
    V 0000922292759292992097297555777700079595959279579759725797797275997920022005792799779457975979479774727997749979997909290200000000000000000000000000000
    P stopped before it finished (stuck or out of memory)
-16. v11 voice=heard bpm=108.9 key=10A key2=- len=230.66 grid=0.954 phrase=5 cue=0.95 drop=11.97 hasDrop=1 outro=188.28 energy=0.48
-   E 22235859686878786669995998576763597888788978887867676879787874597888788988887867676888787894597888797400
-   B 00022969796869796978697879696972287968796879687968697869687912287968796879687979697878687972287968796000
-   V 99925509499799999009995799099990295555597957557949999999999792495755797979557950000999999992497955597900
+16. v11 voice=heard bpm=108.9 key=10A key2=10A len=230.66 grid=1.180 phrase=5 cue=0.95 drop=11.97 hasDrop=1 outro=188.28 energy=0.48
+   E 22235758687878786669996998576764697888788978887867676889787864697888788988887867676888787884697888787400
+   B 00023879787878786978687878696972387968796879687968797878687812387868796889687979797878687872387968795000
+   V 99905409297999999009994999099990494754797957557929999999999792595755797977757940000999999992597775597700
+   S 1.1 21.0 38.7 51.9 82.8 118.0 135.6 148.9 166.5 184.1 206.2 224.1
 17. v11 voice=heard bpm=108.14 key=3A key2=- len=243.38 grid=1.284 phrase=6 cue=1.28 drop=14.60 hasDrop=0 outro=227.66 energy=0.43
    E 4566668687867888777897987797787877888777778778878888967767676898788887767575768778877888888896348797633110000
    B 4487755878786958686968797958596869796969786878687869687878796968796867939393946968787878686968124667442100000
