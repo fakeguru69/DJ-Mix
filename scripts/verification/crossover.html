@@ -5,6 +5,7 @@
   <pre id="result">RUNNING</pre>
   <script type="module">
     import { resetTransitionFilter, scheduleTransitionFilterSweep } from '/src/audio/transitionFilter.ts';
+    import { matchesKeyLockCache } from '/src/audio/keyLockCache.ts';
 
     const sampleRate = 48000;
     const duration = 1;
@@ -120,8 +121,25 @@
       const resetLowRatio = amplitude(resetRender.getChannelData(0), 100, 0.75, 0.95) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.75, 0.95);
       assert(resetLowRatio > 0.80, 'Reset did not restore neutral audible path: ' + resetLowRatio);
 
+      const keyLockEntry = {
+        trackId: 'track-1', rate: 1.03, mixInSec: 32.4, bars: 8,
+        holdSec: 16.1, glideSec: 16, buffer: {}
+      };
+      const keyLockRequest = {
+        trackId: 'track-1', rate: 1.035, mixInSec: 32.4, bars: 8,
+        holdSec: 16.1, glideSec: 16
+      };
+      assert(matchesKeyLockCache(keyLockEntry, keyLockRequest), 'Matching key-lock copy was rejected');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, trackId: 'track-2' }), 'Wrong track reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, mixInSec: 32.5 }), 'Wrong entry position reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, bars: 4 }), 'Wrong bar count reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, holdSec: 8.1 }), 'Wrong hold duration reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, glideSec: 8 }), 'Wrong glide duration reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, rate: 1.05 }), 'Mismatched playback rate reused key-lock copy');
+      assert(!matchesKeyLockCache({ ...keyLockEntry, buffer: null }, keyLockRequest), 'Unready key-lock copy was accepted');
+
       return {
-        passed: 6,
+        passed: 14,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
