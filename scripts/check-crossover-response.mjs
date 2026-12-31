@@ -14,6 +14,25 @@ const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.me
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
 assert.ok(Math.abs(20 * Math.log10(Math.SQRT1_2) + 3.01029995664) < 1e-9, 'Butterworth Web Audio Q must be approximately -3.0103 dB');
 
+const deckGraphStart = source.indexOf('private createDeckState(id:');
+const deckGraphEnd = source.indexOf('private ', deckGraphStart + 20);
+assert.ok(deckGraphStart >= 0 && deckGraphEnd > deckGraphStart, 'production deck graph builder must exist');
+const deckGraphBlock = source.slice(deckGraphStart, deckGraphEnd);
+assert.match(deckGraphBlock, /low\.connect\(body\);\s*body\.connect\(body2\);\s*body2\.connect\(mid\)/,
+  'production high branch must retain both cascaded high-pass sections');
+assert.match(deckGraphBlock, /crossover\.connect\(bassLp\);\s*bassLp\.connect\(bass\)/,
+  'production bass branch must retain both cascaded low-pass sections');
+assert.match(deckGraphBlock, /lowCut\.connect\(body\.frequency\);\s*lowCut\.connect\(body2\.frequency\)/,
+  'both high-pass sections must share the production crossover frequency');
+const deckSourceStart = source.indexOf('private startDeckPlayback(');
+const deckSourceEnd = source.indexOf('private startLoopTicker()', deckSourceStart);
+assert.ok(deckSourceStart >= 0 && deckSourceEnd > deckSourceStart, 'production deck source starter must exist');
+const deckSourceBlock = source.slice(deckSourceStart, deckSourceEnd);
+assert.ok(deckSourceBlock.includes('src.connect(deck.nodes.low);') &&
+  deckSourceBlock.includes('src.connect(deck.nodes.crossover);'),
+  'the production source must feed both the high and bass crossover branches from one playhead');
+
+
 const loopStart = source.indexOf('const loopPlay = (');
 const loopEnd = source.indexOf('this.loopSources.push(src);', loopStart);
 assert.ok(loopStart >= 0 && loopEnd > loopStart, 'loopPlay helper must exist');
