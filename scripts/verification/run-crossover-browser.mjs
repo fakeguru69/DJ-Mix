@@ -37,7 +37,10 @@ try {
 
   await page.goto('http://127.0.0.1:3000/scripts/verification/crossover-browser.html');
   await page.waitForFunction(
-    () => document.querySelector('#results')?.textContent?.includes('IN-PHASE CROSSOVER:'),
+    () => {
+      const text = document.querySelector('#results')?.textContent ?? '';
+      return text.includes('CROSSOVER: PASS') || text.includes('CROSSOVER: FAIL') || text.includes('HARNESS ERROR:');
+    },
     undefined,
     { timeout: 60_000 },
   );
@@ -45,7 +48,7 @@ try {
   const report = await page.locator('#results').innerText();
   process.stdout.write(report + '\n');
   if (pageErrors.length) throw new Error('Browser page errors: ' + pageErrors.join('; '));
-  if (!report.includes('IN-PHASE CROSSOVER: PASS')) {
+  if (!report.includes('CROSSOVER: PASS')) {
     throw new Error('Production crossover response did not meet the +/-1 dB acceptance criterion.');
   }
 } finally {
