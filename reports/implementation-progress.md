@@ -820,3 +820,14 @@ These are release gates, not parallel feature tracks. Research/specification may
 - Updated the reported browser regression count from 63 to **73** (10 added assertions: eight application checks and two per-deck reset-persistence checks).
 - Scope is production-engine node state in Chromium. It does not yet prove persistence across actual track reload, measure acoustic output after reset, or cover context interruption/disposal races.
 - The Stage 39 CI run is still in progress on its earlier commit. Stage 40 has a newer head and requires its own fresh CI run; this stage is implemented but **not yet verified**.
+
+
+### Stage 41 — manual mixer UI state before audio initialization
+
+- Found a real UI-state defect while auditing the tool path: `setDeckEq` and `setChannelVolume` stored values before an AudioContext existed but returned without emitting a snapshot. In addition, `getSnapshot()` reported neutral EQ/fader values whenever deck nodes had not yet been created. Since the PerformancePanel sliders are controlled by the snapshot, users opening the FX deck before first playback could move a slider and see the control snap back or fail to display the stored setting.
+- Fixed both setters to emit snapshots regardless of AudioContext state, while only scheduling AudioParam automation when the corresponding production deck node exists.
+- Changed snapshot construction to read persistent per-deck manual control state even when deck nodes are not initialized.
+- Added two browser assertions: setters emit the updated state before audio initialization, and a direct pre-init snapshot includes both decks' manual MID/HIGH EQ values.
+- The Stage 40 production-node persistence tests remain; total Chromium assertion count is now **75**.
+- Updated the headless Chromium launch policy to allow AudioContext autoplay, because this test suite now exercises real-time AudioParam scheduling and needs a running context rather than an autoplay-suspended context.
+- The new code and tests are committed, but the latest CI run has not yet completed. No pass is claimed for Stage 41.
