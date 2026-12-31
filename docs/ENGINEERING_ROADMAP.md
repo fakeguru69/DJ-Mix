@@ -524,3 +524,14 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commit: `e6ddd89`.
 - **Verified CI:** run `53045630168` passed TypeScript, unit tests, production build, browser setup and Chromium render. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53045630168).
 - Scope: this validates the neutral production crossover path and stereo-preserving branch topology. It does not yet validate non-neutral EQ/sweep automation, dynamic transition gain, phase changes under automation, loop-roll boundary continuity, FX tails, true-peak ceiling or phone-class real-time performance.
+
+### Loop-roll boundary click mitigation — 1 January 2027
+
+- Added a deterministic Chromium OfflineAudioContext diagnostic using transient-rich, deliberately non-periodic loop material. The original hard-loop baseline measured a maximum adjacent-sample jump of **0.2432** across 21 loop boundaries.
+- Reworked production `loopPlay` from a single hard-wrapping `AudioBufferSourceNode.loop` into scheduled one-shot loop cycles. Each cycle now has short equal-power fade-in/fade-out envelopes; adjacent cycles overlap at their boundaries.
+- Managed loop ownership now tracks each source and its envelope gain node. Normal completion disconnects both; transition abort stops and disconnects both, avoiding gain-node leaks during cancellation.
+- Added a browser regression that renders the hard-wrap baseline and crossfaded version, requiring at least a 50% reduction in the worst boundary sample jump.
+- **Measured result:** maximum boundary sample jump fell from **0.2432** to **0.0002** across 21 boundaries (approximately 99.9% reduction) in the deterministic 48 kHz render. The crossfaded render RMS was 0.1522 versus the hard-wrap baseline 0.1541.
+- Commits: `e3d39c3` (runtime one-shot crossfade and managed cleanup), `cf9ccc4` (static lifecycle/routing assertions), `a168417` (rendered boundary comparison).
+- **Verified CI:** run `53045994451` passed TypeScript, unit tests, production build and Chromium browser regressions, including the loop-boundary reduction test. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53045994451).
+- Remaining qualification: this is a deterministic synthetic-buffer result, not a guarantee for every real track, sample-rate, tempo or device. Validate real-track boundary material, transitions under rate automation, abort at every scheduled cycle, and phone-class CPU/memory before marking loop-roll P0 complete.
