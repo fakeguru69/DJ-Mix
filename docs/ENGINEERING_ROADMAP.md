@@ -480,7 +480,7 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 ### Loop-roll scheduler property coverage — 1 January 2027
 
-- Added deterministic property-style coverage across 1,016 generated schedules (four decoded-buffer loop-capability limits × 128 half-beat increments from ½ to 32 beats, inclusive).
+- Added deterministic property-style coverage across 1,012 generated schedules (four decoded-buffer loop-capability limits × 253 half-beat increments from ½ to 32 beats, inclusive).
 - The regression checks positive stage durations, no timing gaps/overlaps, full-window coverage, the decoded-buffer maximum loop constraint, and completion of each non-final musical cycle.
 - Commit: `917c214`.
 - This broadens scheduler arithmetic coverage only; it does not substitute for rendering the production graph, measuring waveform discontinuities or validating source abort/cleanup.
