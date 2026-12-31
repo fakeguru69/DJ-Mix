@@ -487,3 +487,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 - Follow-up documentation: the scheduler's new `maxLoopBeats` parameter is now documented in its JSDoc (`6541d9a`).
 - CI observation at this checkpoint: the newest PR run (`53044923119`) is pending but exposes zero jobs; the commit has zero check-runs. The previous duplicate push/PR event source has been removed for this branch, but the underlying Actions queue still has not produced an executable job. Treat all recent code and test changes as unverified until a real job runs.
+
+### Future-rate loop-roll handoff — 1 January 2027
+
+- Further source inspection found a timing mismatch: loop-roll previously used `outRate`, sampled at transition-planning time, for both loop-source playback and scheduler timing. The outgoing deck can still be inside a scheduled pitch ramp when the roll actually begins.
+- The loop-roll now samples `this.rateAt(outDeck, from)` at the future AudioContext handoff time and uses that same `rollRate` for both the loop sources and the schedule. This keeps each scheduled loop cycle aligned with the playback rate expected at handoff.
+- Static regression checks now require the future-rate sample and verify the same rate is passed to the scheduler and source playback.
+- Commits: `b30d670` (runtime) and `41e5fce` (regression).
+- This does not solve rate automation that changes after the handoff, nor does it establish sample-phase continuity at loop boundaries. Those still need rendered tests and explicit audio-clock handling.
