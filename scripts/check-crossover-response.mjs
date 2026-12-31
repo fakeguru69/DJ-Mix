@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from '../src/audio/loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState } from '../src/audio/loopRollSchedule.js';
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
@@ -450,4 +450,24 @@ assert.equal(buildLoopRollCycleEnvelope({
   t0: 0, t1: 1, allowHandoffOverlap: true,
 }), null, 'invalid negative source pre-roll must be rejected');
 console.log('PASS: production and Chromium share the same loop-roll handoff envelope helper.');
+
+const activeDeck = {};
+const activeLoopSources = [
+  { deck: activeDeck, startAt: 1, stopAt: 2, offset: 4, rate: 1 },
+  { deck: activeDeck, startAt: 1.5, stopAt: 2.5, offset: 8, rate: 1.25 },
+  { deck: {}, startAt: 1.6, stopAt: 2.6, offset: 12, rate: 1 },
+];
+assert.equal(findActiveLoopRollSource(activeLoopSources, activeDeck, 1.75), activeLoopSources[1],
+  'abort recovery must select the latest-started audible loop source for the active deck');
+assert.equal(findActiveLoopRollSource(activeLoopSources, activeDeck, 2.6), null,
+  'abort recovery must not select a source after its scheduled stop');
+const resumeState = getLoopRollResumeState(activeLoopSources[1], 1.75, 0, 1);
+assert.deepEqual(resumeState, { offset: 8.3125, rate: 1.25 },
+  'abort recovery must resume at the exact decoded-buffer position using the source playback rate');
+assert.deepEqual(getLoopRollResumeState(null, 1.75, 9, 1),
+  { offset: 9, rate: 1 }, 'abort before a managed source is audible must retain the deck-position fallback');
+assert.equal(getLoopRollResumeState(activeLoopSources[1], 1.4, 0, 1), null,
+  'abort recovery must reject a clock time before the selected source starts');
+console.log('PASS: production loop-roll abort source selection and resume-position helpers are deterministic.');
+
 
