@@ -18,7 +18,7 @@ import { keyLockedCopy } from './keyLock';
 import { buildKeyLockCacheKey } from './keyLockSchedule.js';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
-import { formatLoopLength, isSupportedLoopLength } from './loopLength.js';
+import { formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from './loopLength.js';
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
@@ -1127,6 +1127,12 @@ export class DjAudioEngine {
     // engine share the same finite DJ-console length set.
     if (!active?.track || !active.buffer || !this.isPlaying || !isSupportedLoopLength(bars)) return;
     const pos = this.getDeckPosition(active);
+    if (!(active.isLooping && active.loopBars === bars) &&
+        !resolveLoopWindow(pos, active.buffer.duration, active.track.bpm, bars)) {
+      this.setBanner(`Not enough track remaining for a ${formatLoopLength(bars)} loop`);
+      this.emitSnapshot(true);
+      return;
+    }
     if (active.isLooping && active.loopBars === bars) {
       this.restartActive(pos);
       this.activePad = null;
