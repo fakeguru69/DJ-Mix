@@ -306,3 +306,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53043027259` caught a TypeScript lint failure in the appended drop-tease regression: its `teaseStart`/`teaseEnd` identifiers collided with existing source-check variables in the same module scope.
 - Renamed the new check variables to `dropTeaseCleanupStart`/`dropTeaseCleanupEnd`. No production audio code changed in this correction.
 - Rerun required for full typecheck, unit tests, production build and Chromium browser regression.
+
+
+### Defensive stop/disconnect cleanup (2027-01-01)
+- Hardened deck-source and scrub-source replacement so graph disconnection runs in `finally` even if `AudioBufferSourceNode.stop()` throws because a source has already ended.
+- Added deterministic regression guards for both deck source slots and scrub replacement.
+- This closes a teardown edge case; the loop-roll scheduling problem and the remaining rendered production-graph/device acceptance work are still open.

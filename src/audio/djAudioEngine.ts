@@ -542,22 +542,26 @@ export class DjAudioEngine {
 
   private stopDeckSource(deck: ActiveDeckState): void {
     if (deck.source) {
+      const source = deck.source;
+      source.onended = null;
       try {
-        deck.source.onended = null;
-        deck.source.stop();
-        deck.source.disconnect();
+        source.stop();
       } catch {
-        // already stopped
+        // A source that has already ended still needs its graph disconnected.
+      } finally {
+        source.disconnect();
       }
       deck.source = null;
     }
     if (deck.bassSource) {
+      const source = deck.bassSource;
+      source.onended = null;
       try {
-        deck.bassSource.onended = null;
-        deck.bassSource.stop();
-        deck.bassSource.disconnect();
+        source.stop();
       } catch {
-        // already stopped
+        // A source that has already ended still needs its graph disconnected.
+      } finally {
+        source.disconnect();
       }
       deck.bassSource = null;
     }
@@ -1438,11 +1442,13 @@ export class DjAudioEngine {
     if (absV < 0.06) return;
 
     if (this.scrubSource) {
+      const previous = this.scrubSource;
       try {
-        this.scrubSource.stop();
-        this.scrubSource.disconnect();
+        previous.stop();
       } catch {
-        // ignore
+        // A previously ended scrub source still needs its graph disconnected.
+      } finally {
+        previous.disconnect();
       }
     }
 

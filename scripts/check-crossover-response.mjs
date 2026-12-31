@@ -208,3 +208,13 @@ const dropTeaseCleanupStart = source.indexOf("} else if (tech === 'drop_tease') 
 const dropTeaseCleanupEnd = source.indexOf("} else if (tech === 'drop_swap') {", dropTeaseCleanupStart);
 assert.ok(dropTeaseCleanupStart >= 0 && dropTeaseCleanupEnd > dropTeaseCleanupStart, 'drop-tease block must exist');
 assert.ok(source.slice(dropTeaseCleanupStart, dropTeaseCleanupEnd).includes('tease.onended = () => tease.disconnect();'), 'drop-tease source must disconnect after its scheduled stop');
+
+const stopDeckStart = source.indexOf('private stopDeckSource(');
+const stopDeckEnd = source.indexOf('private clearScheduledTimers(', stopDeckStart);
+assert.ok(stopDeckStart >= 0 && stopDeckEnd > stopDeckStart, 'deck source stop helper must exist');
+const stopDeckBlock = source.slice(stopDeckStart, stopDeckEnd);
+assert.equal((stopDeckBlock.match(/finally \{/g) || []).length, 2, 'both deck source types must disconnect even when stop throws');
+const scrubStart = source.indexOf('public scrubMove(');
+const scrubEnd = source.indexOf('public endScrub(', scrubStart);
+assert.ok(scrubStart >= 0 && scrubEnd > scrubStart, 'scrub methods must exist');
+assert.ok(source.slice(scrubStart, scrubEnd).includes('finally {\n        previous.disconnect();'), 'replaced scrub source must disconnect even when stop throws');
