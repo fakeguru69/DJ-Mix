@@ -496,8 +496,43 @@
       if (visibleWakeDescriptor) Object.defineProperty(navigator, 'wakeLock', visibleWakeDescriptor);
       else delete navigator.wakeLock;
 
+      // A foreground app can also lose its audio session to a phone call or
+      // route interruption without a visibility change. Reconcile on the
+      // AudioContext statechange event itself.
+      const interruptionEngine = new DjAudioEngine({
+        onSnapshot: () => undefined,
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => undefined,
+        onTrackAnalyzed: () => undefined,
+        getNextTransitionPlan: () => null,
+      });
+      const interruptionInternals = interruptionEngine;
+      let contextStateListener = null;
+      let interruptionPauseCalls = 0;
+      const interruptionBanners = [];
+      const fakeAudioContext = {
+        state: 'running',
+        addEventListener: (_type, listener) => { contextStateListener = listener; },
+        close: async () => undefined
+      };
+      interruptionInternals.ctx = fakeAudioContext;
+      interruptionInternals.isPlaying = true;
+      interruptionInternals.pause = () => { interruptionPauseCalls++; interruptionInternals.isPlaying = false; };
+      interruptionInternals.setBanner = message => { interruptionBanners.push(message); };
+      interruptionInternals.watchContextState(fakeAudioContext);
+      fakeAudioContext.state = 'suspended';
+      contextStateListener();
+      assert(interruptionPauseCalls === 1 && interruptionBanners[0].includes('interrupted'),
+        'AudioContext suspension did not reconcile playback to paused with an interruption banner');
+      interruptionInternals.isPlaying = true;
+      fakeAudioContext.state = 'closed';
+      contextStateListener();
+      assert(interruptionPauseCalls === 2 && interruptionBanners[1].includes('Reload'),
+        'Closed AudioContext did not reconcile playback with a reload instruction');
+      interruptionEngine.dispose();
+
       return {
-        passed: 46,
+        passed: 48,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
