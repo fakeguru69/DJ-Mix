@@ -21,9 +21,9 @@ export function startChopperGate(
   oscillator.frequency.setValueAtTime((2 * bpm) / 60, startAt);
 
   const depth = ctx.createGain();
-  depth.gain.setValueAtTime(0.48, startAt);
+  depth.gain.setValueAtTime(0.5, startAt);
   targetGain.cancelScheduledValues(startAt);
-  targetGain.setValueAtTime(0.52, startAt);
+  targetGain.setValueAtTime(0.5, startAt);
 
   oscillator.connect(depth);
   depth.connect(targetGain);
@@ -39,7 +39,7 @@ export function stopChopperGate(gate: ChopperGate, targetGain: AudioParam, stopA
   gate.depth.gain.linearRampToValueAtTime(0, stopAt + 0.006);
 
   targetGain.cancelScheduledValues(stopAt);
-  targetGain.setValueAtTime(0.52, stopAt);
+  targetGain.setValueAtTime(0.5, stopAt);
   targetGain.linearRampToValueAtTime(1, stopAt + 0.006);
 
   gate.oscillator.onended = () => {
