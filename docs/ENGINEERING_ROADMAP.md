@@ -815,3 +815,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53051666909` passed TypeScript, the echo-out schedule assertions, key-lock render-window assertions, and the initial crossover/loop-roll invariants. It then failed the after-handoff abort test because the fixture set `pendingRoll.stopAt = 2` but tested `now = 1.75`; by the helper's documented contract, that is still before handoff and must restore the original source.
 - Corrected the fixture handoff boundary to 1.7s, so 1.5s remains pre-handoff and 1.75s is genuinely post-handoff. The production helper was not changed. Commit: `99455e2`.
 - Fresh CI remains required; this change corrects the test's clock semantics rather than weakening the abort decision.
+
+
+### Loop-roll abort source-stop preservation (2027-01-01; commits `a482355`, `1e55b5d`, `856f018`, `bbfdf08`, `9404693`)
+- Extracted the original `AudioBufferSourceNode.stop()` rescheduling boundary into `preserveLoopRollOriginalSource()`. It rejects missing sources and invalid audio-clock values, moves a still-live source's pending stop to `now + 86400`, and treats an already-ended source as a safe no-op.
+- Production `abortTransition()` now calls this guarded seam before `stopLoopSources()`; the decision helper still determines whether abort restores the original source or resumes the currently audible managed roll cycle.
+- Added executable assertions for the exact stop time, invalid clock, missing source and already-ended source, plus production wiring and cleanup ordering. Updated the older source guard to follow the extracted helper rather than require the inline `.stop()` call.
+- CI run `53052319158` on head `9404693015a6fb69d499986fd7965a6ca0f7d463` completed **success**: locked dependency install, TypeScript, unit tests, production build, browser runner, Chromium install and production crossover render all passed.
+- Scope limitation: the new stop-boundary tests use a deterministic fake source. They validate the call contract and ordering, not the browser's real AudioBufferSourceNode rescheduling semantics or the complete production abort lifecycle on a physical device. Those remain Stage 1 P0 validation items.
+- Stage 1 remains active. Do not begin Stage 2 or Stage 3 until the remaining audio-engine P0 gates are evidenced.
