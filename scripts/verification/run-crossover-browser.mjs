@@ -33,11 +33,9 @@ try {
       const hp1 = context.createBiquadFilter(); hp1.type = 'highpass'; hp1.frequency.value = crossoverHz; hp1.Q.value = q;
       const hp2 = context.createBiquadFilter(); hp2.type = 'highpass'; hp2.frequency.value = crossoverHz; hp2.Q.value = q;
       const merger = context.createChannelMerger(2);
-      const sum = context.createGain();
-      source.connect(lp1); lp1.connect(lp2); lp2.connect(merger, 0, 0); lp2.connect(sum);
-      source.connect(hp1); hp1.connect(hp2); hp2.connect(merger, 0, 1); hp2.connect(sum);
+      source.connect(lp1); lp1.connect(lp2); lp2.connect(merger, 0, 0);
+      source.connect(hp1); hp1.connect(hp2); hp2.connect(merger, 0, 1);
       merger.connect(context.destination);
-      sum.connect(context.destination);
       source.start(0);
       const rendered = await context.startRendering();
       const low = rendered.getChannelData(0);
