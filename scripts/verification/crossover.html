@@ -98,14 +98,27 @@
       assert(lpHighRatio < 0.25, 'Low-pass did not attenuate high tone enough: ' + lpHighRatio);
 
       const resetCtx = new OfflineAudioContext(2, count, sampleRate);
-      const dry = resetCtx.createBiquadFilter(); dry.type = 'allpass';
-      const hp = resetCtx.createBiquadFilter(); hp.type = 'highpass';
-      const lp = resetCtx.createBiquadFilter(); lp.type = 'lowpass';
-      const dryGain = resetCtx.createGain(), hpGain = resetCtx.createGain(), lpGain = resetCtx.createGain();
-      const resetNodes = { filterDry: dry, filterHighpass: hp, filterLowpass: lp, filterDryGain: dryGain, filterHighpassGain: hpGain, filterLowpassGain: lpGain };
+      const resetSource = resetCtx.createBufferSource();
+      resetSource.buffer = makeToneBuffer(resetCtx, 100, 4000);
+      const resetInput = resetCtx.createGain();
+      const resetDry = resetCtx.createBiquadFilter(); resetDry.type = 'allpass';
+      const resetHp = resetCtx.createBiquadFilter(); resetHp.type = 'highpass';
+      const resetLp = resetCtx.createBiquadFilter(); resetLp.type = 'lowpass';
+      const resetDryGain = resetCtx.createGain(), resetHpGain = resetCtx.createGain(), resetLpGain = resetCtx.createGain();
+      const resetOutput = resetCtx.createGain();
+      resetDryGain.gain.value = 1; resetHpGain.gain.value = 0; resetLpGain.gain.value = 0;
+      resetSource.connect(resetInput);
+      resetInput.connect(resetDry); resetInput.connect(resetHp); resetInput.connect(resetLp);
+      resetDry.connect(resetDryGain); resetHp.connect(resetHpGain); resetLp.connect(resetLpGain);
+      resetDryGain.connect(resetOutput); resetHpGain.connect(resetOutput); resetLpGain.connect(resetOutput);
+      resetOutput.connect(resetCtx.destination);
+      const resetNodes = { filterDry: resetDry, filterHighpass: resetHp, filterLowpass: resetLp, filterDryGain: resetDryGain, filterHighpassGain: resetHpGain, filterLowpassGain: resetLpGain };
       scheduleTransitionFilterSweep(resetNodes, 'highpass', 80, 1500, 0, 0.1, 0.3);
       resetTransitionFilter(resetNodes, 0.5);
-      assert(Math.abs(dryGain.gain.value - 1) < 1e-12 && hpGain.gain.value === 0 && lpGain.gain.value === 0, 'Reset did not restore neutral branch gains');
+      resetSource.start(0);
+      const resetRender = await resetCtx.startRendering();
+      const resetLowRatio = amplitude(resetRender.getChannelData(0), 100, 0.75, 0.95) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.75, 0.95);
+      assert(resetLowRatio > 0.80, 'Reset did not restore neutral audible path: ' + resetLowRatio);
 
       return {
         passed: 5,
@@ -115,7 +128,7 @@
           highpassPassbandAmplitudeRatio: hpHighRatio,
           lowpassPassbandAmplitudeRatio: lpLowRatio,
           lowpassHighToneAmplitudeRatio: lpHighRatio,
-          neutralResetGainState: true
+          neutralResetLowToneAmplitudeRatio: resetLowRatio
         }
       };
     }
