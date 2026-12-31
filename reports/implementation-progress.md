@@ -697,14 +697,14 @@ GitHub Actions run #354 at commit `39e1e7df3c2515e5b8e81b9f8eea997b4053e1ad` pas
 - Classified core mixer capabilities, automatic/semi-automatic techniques, console features not evidenced in the reviewed source, and shared implementation families. The catalogue's 24 labels are not 24 independent DSP engines.
 - Confirmed the Web Audio architecture can schedule concurrent gain, EQ, filter, loop, playback-rate and FX operations on the AudioContext clock. This is a sound approach for browser real-time audio, but does not prove CPU headroom on phones.
 - Confirmed remaining reliability limits: future transition planning is JavaScript-driven; track decode/key-lock preparation must finish in time; loop/roll compound techniques create multiple sources; shared FX tails and full graph gain need render tests; no physical-phone profile exists.
-- Current Mix Lab evidence remains **14/19 handovers passing**, with four loudness jumps and one pitch-change failure in `reports/mixlab-after.md`. Synthetic OfflineAudioContext helper tests are not full production-transition or real-music validation.
+- Current Mix Lab baseline remains **14/19 handovers passing**, with four loudness jumps and one pitch-change failure in `reports/mixlab-after.md`. The existing harness instantiates the production `DjAudioEngine`, calls `executeTransition()` and renders its transition/master graph in `OfflineAudioContext`; however, the corpus is synthetic mono 22.05 kHz and the latest report covers only three technique IDs. It is a genuine production-engine integration render, but narrow coverage—not real-music or device validation.
 - Found three planner issues to fix before relying on automatic technique selection:
   1. `setStage()` returns `peak` for every track in arc mode, so warm-up/build/closing are not modelled.
   2. Missing vocal maps are sometimes treated as zero vocal activity (unknown becomes “no singer”).
   3. `steadyDrums()` uses bar-bass energy as a proxy for drum/kick stability.
 - No production runtime code changed in Stage 33. PR #2 remains draft and unmerged; PR #3 native prototype remains parked.
 - Audit commit: `6b311273f439554eb2c8e1b87768c7b504af0689`.
-- Next: Stage 34 production transition renderer using the actual engine and complete stereo master graph; then correct planner stage/analysis-confidence defects and profile real phones.
+- Next: extend this existing production-engine harness to stereo 48 kHz and all distinct execution branches, then address planner analysis-confidence defects and profile real phones.
 
 
 
@@ -725,9 +725,18 @@ GitHub Actions run #354 at commit `39e1e7df3c2515e5b8e81b9f8eea997b4053e1ad` pas
 - Added `scripts/verification/set-stage.test.mjs` covering a 20-track progression, short queues, non-arc mode, unknown track IDs and labels.
 - Source commit: `4e0822bb84b028ac41b62c14416c068c0bab88df`.
 - Test commit: `66cd840dd2d23ca5f077cf5cc9754a010a543cda`.
-- CI has not yet returned for the new head. Do not mark this stage verified until GitHub Actions passes.
+- GitHub Actions run [#380](https://github.com/fakeguru69/DJ-Mix/actions/runs/52982275296) passed at commit `8066685`; TypeScript, unit tests, production build and Chromium audio regression all succeeded. The subsequent CI-workflow-only commits add the Mix Lab render job and are awaiting their own run.
 - Required next check: rerun Mix Lab after the stage change. Its planner will now see warm-up/build/peak/closing instead of peak for every song, so the old 14/19 report is a pre-fix baseline, not a result for this revision.
 
 ### Validation boundary
 - The thresholds are a first explicit position-based policy, not a claim that every playlist's musical energy arc is ideal. Evaluate stage distribution and technique choices on different playlist lengths before locking the thresholds.
 - No real-music or phone performance result is added by this source fix.
+
+
+### Stage 35 — add the production-engine Mix Lab to CI
+- The previous CI pipeline did not execute `scripts/mixlab/run.py`; its 14/19 report was a manually run baseline from before Stage 34.
+- Added a dedicated CI step that installs an isolated Python Playwright environment, starts Vite on port 3200, and runs the existing Mix Lab browser harness against the production `DjAudioEngine`.
+- The harness renders every adjacent handover in the synthetic 20-track corpus and records the per-technique choices and musical fault metrics. It does not create a duplicate test engine.
+- This first CI integration intentionally preserves the current mono 22.05 kHz corpus and current judge logic. Stereo 48 kHz, broader technique-branch coverage and physical-device tests remain separate follow-up work.
+- Workflow commits: `cd07073` (add runner), `af52901` (isolate Python dependencies).
+- The ordinary CI run at the Stage 34 code head passed. The new Mix Lab CI job has not yet been confirmed; inspect the Actions run triggered by `af52901` before treating the harness as automated or the new planner result as passing.
