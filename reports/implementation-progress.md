@@ -596,3 +596,19 @@ GitHub Actions run #326 at commit `9c9074e039a2f5f9c338dd94fd5b0430448e72be` pas
 - Node unit tests: **18 passed, 0 failed**.
 - Chromium OfflineAudioContext / lifecycle regression: **42 assertions passed**.
 - The delayed wake-lock test confirms a grant arriving after pause is released and not retained.
+
+
+## Stage 28 — reacquire screen wake lock after background release (2026-12-31)
+
+### Confirmed lifecycle gap
+- The browser may automatically release a Screen Wake Lock when the document becomes hidden. The engine previously retained its sentinel reference, so on return to the foreground it could incorrectly assume the lock was still held and never request a replacement.
+- This affects the optional keep-screen-awake behaviour, not the underlying audio stream. It does not solve OS background audio suspension.
+
+### Repair
+- Listen for the wake-lock sentinel's `release` event and clear the engine reference only if it still refers to that same sentinel.
+- On foreground restoration, if playback and AudioContext are still running, request a screen wake lock when no valid lock or pending request exists.
+- Track pending requests to avoid duplicate browser requests. Stopping playback invalidates pending requests as in Stage 27.
+
+### Regression test
+- Simulate browser release of the first sentinel while audio remains running, then trigger foreground recovery and verify a second lock is requested and later released on disposal.
+- Browser assertion count increased from 42 to 46. Await CI.
