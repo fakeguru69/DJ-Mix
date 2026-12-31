@@ -102,3 +102,16 @@ Measured in the mix lab, each song's level against its level on its own, per qua
 - Because both songs are now audible, keys that clash are audible too. Key jumps get 4 bars, a lower next-song mid and a faster exit.
 - A song already played waits until the others have had their turn.
 - The report's `P` line says why a listen left something out.
+
+## Every move played and measured (2026-12-31)
+
+`python3 scripts/mixlab/audit.py` plays each move on one matched pair of synthetic songs and shows each song's level against its own level. It judges levels only, not how an effect sounds.
+
+- Do what they describe: bass_swap, drop_swap, drop_tease, fakeout_drop, spiral_riser, space_drop.
+- Next song barely heard until the end: loop_tighten, loop_roll, breakdown_swap, phrase_fade.
+- Leaving song gone half way, next song late: harmonic_fade, long_eq_blend (same code), loop_bridge, intro_loop.
+- Echo too quiet to hear: echo_out, and the echo trail of dub_brake (measures like vinyl_brake).
+- Description not true: filter_blend (hardly differs from bass_swap), double_drop (no real stack), phrase_cut (a one-bar fade), loop_build (gets quieter, not bigger).
+- Effect needs ears: scratch_cut, backspin, slip_roll, vinyl_brake.
+
+Auto only uses bass_swap, filter_blend and echo_out.

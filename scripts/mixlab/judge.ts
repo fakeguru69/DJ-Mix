@@ -10,6 +10,8 @@ const buf = (d: Float32Array) => { const b = new AudioBuffer({ length: d.length,
 const tracks = new Map<string, Track>();
 const specs = new Map<string, Spec>(LIBRARY.map((s, i) => ['s' + i, s]));
 
+export const track = (id: string) => tracks.get(id)!;
+
 export function prepare() {
   LIBRARY.forEach((s, i) => {
     const id = 's' + i;
