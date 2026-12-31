@@ -453,8 +453,51 @@
       if (priorWakeLockDescriptor) Object.defineProperty(navigator, 'wakeLock', priorWakeLockDescriptor);
       else delete navigator.wakeLock;
 
+      // The browser can release a Screen Wake Lock when the document is
+      // hidden, even if the AudioContext keeps running. Foreground recovery
+      // should clear the stale sentinel and acquire a fresh one.
+      const visibleWakeDescriptor = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+      let visibleWakeRequests = 0;
+      let firstWakeReleaseListener = null;
+      let secondWakeReleases = 0;
+      const firstVisibleLock = {
+        release: async () => undefined,
+        addEventListener: (_type, listener) => { firstWakeReleaseListener = listener; }
+      };
+      const secondVisibleLock = {
+        release: async () => { secondWakeReleases++; },
+        addEventListener: () => undefined
+      };
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: { request: async () => (++visibleWakeRequests === 1 ? firstVisibleLock : secondVisibleLock) }
+      });
+      const visibleWakeEngine = new DjAudioEngine({
+        onSnapshot: () => undefined,
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => undefined,
+        onTrackAnalyzed: () => undefined,
+        getNextTransitionPlan: () => null,
+      });
+      const visibleWakeInternals = visibleWakeEngine;
+      visibleWakeInternals.isPlaying = true;
+      visibleWakeInternals.ctx = { state: 'running' };
+      visibleWakeInternals.handleAppVisibilityRestored();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assert(visibleWakeInternals.wakeLock === firstVisibleLock, 'Foreground recovery did not acquire the initial screen wake lock');
+      firstWakeReleaseListener();
+      assert(visibleWakeInternals.wakeLock === null, 'Browser release event did not clear the stale wake-lock sentinel');
+      visibleWakeInternals.handleAppVisibilityRestored();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assert(visibleWakeRequests === 2 && visibleWakeInternals.wakeLock === secondVisibleLock,
+        'Foreground recovery did not reacquire a released screen wake lock');
+      visibleWakeEngine.dispose();
+      assert(secondWakeReleases === 1, 'Disposal did not release the reacquired screen wake lock');
+      if (visibleWakeDescriptor) Object.defineProperty(navigator, 'wakeLock', visibleWakeDescriptor);
+      else delete navigator.wakeLock;
+
       return {
-        passed: 42,
+        passed: 46,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
