@@ -505,3 +505,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - **Verified CI:** run `53045331835` passed TypeScript, unit tests, production build, Playwright installation, Chromium installation and the Chromium OfflineAudioContext crossover regression. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53045331835).
 - Scope limitation: this green run validates the crossover render harness and scheduler/static regression suite. It does not yet render the complete production deck graph or prove loop-roll phase continuity, click-free loop boundaries, abort-under-load behaviour, master true-peak safety, FX-tail headroom or phone-class performance.
 - Stage 1 remains active. Stage 2 detection and Stage 3 DJ technique work remain blocked until the remaining Stage 1 P0 gates have reproducible evidence.
+
+### Production deck crossover topology guard — 1 January 2027
+
+- Strengthened the unit regression to inspect the actual production deck builder and playback source wiring, not only the standalone crossover math.
+- The guard now requires two cascaded high-pass stages on the high branch, two cascaded low-pass stages on the bass branch, a shared cutoff source for both high-pass stages, and one production playhead feeding both branches.
+- This closes a static regression gap between the production topology and the independently rendered Chromium crossover harness. It still does not render the entire production deck graph end-to-end; that remains a P0 requirement.
+- Commit: `e23af31`.
+- **Verified CI:** run `53045473821` passed TypeScript, unit tests (including production routing assertions), production build, Playwright/Chromium installation and the Chromium OfflineAudioContext crossover regression. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53045473821).
+- Next Stage 1 audio work: render and measure the complete production deck graph including the EQ/filter/sweep branches, then add loop-roll boundary/abort render tests and master-output true-peak checks. Do not treat the current crossover harness as proof of click-free loop-roll or output ceiling safety.
