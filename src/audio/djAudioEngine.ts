@@ -20,7 +20,7 @@ import { matchesKeyLockCache, type KeyLockCacheEntry } from './keyLockCache';
 import { createBassCrossover } from './crossover';
 import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from './loopHandoff';
 import { schedulePlaybackRateGlide } from './playbackRate';
-import { ChopperGate, startChopperGate, stopChopperGate } from './chopperGate';
+import { type ChopperGate, startChopperGate, stopChopperGate } from './chopperGate';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
