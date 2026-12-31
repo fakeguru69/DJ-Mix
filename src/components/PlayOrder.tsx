@@ -90,6 +90,7 @@ export const PlayOrder = memo(function PlayOrder({ queue, tracks, playlist, curr
       );
       lines.push(`   E ${digits(t.barEnergy)}`, `   B ${digits(t.barBass)}`, `   V ${digits(t.barVocal)}`);
       if (t.sections?.length) lines.push(`   S ${t.sections.map((x) => x.toFixed(1)).join(' ')}`);
+      if (t.listenProblem) lines.push(`   P ${t.listenProblem}`);
     });
     lines.push('', `Mixes actually played (${mixLog.length}); level in dB each second, mix from second start to end, - means not measured`);
     const levels = (v: (number | null)[]) => v.map((x) => x ?? '-').join(' ');

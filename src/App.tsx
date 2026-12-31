@@ -37,18 +37,21 @@ function sameRecording(a: Track, b: Track): boolean {
 }
 
 /** The next different song. A duplicate copy of the one playing is not a mix. */
-function nextDifferent(queue: string[], map: Record<string, Track>, current: Track): Track | null {
+function nextDifferent(queue: string[], map: Record<string, Track>, current: Track, played: ReadonlySet<string> = new Set()): Track | null {
   if (queue.length <= 1) return null;
   const idx = queue.indexOf(current.id);
   const start = idx < 0 ? 0 : idx + 1;
   const positional = map[queue[(start) % queue.length]];
-  const others = queue
+  const rest = queue
     .map((id) => map[id])
     .filter((t): t is Track => Boolean(t) && !sameRecording(t, current));
-  if (!others.length) return null;
+  if (!rest.length) return null;
+  // a song already heard waits until every other one has had its turn
+  const fresh = rest.filter((t) => !played.has(t.id));
+  const others = fresh.length ? fresh : rest;
   // Follow the set order when that join can blend. Otherwise take the closest tempo left,
   // so a song nothing else matches does not wrap into something 40 BPM away.
-  const positionalOk = positional && !sameRecording(positional, current) && scorePair(current, positional) >= 0;
+  const positionalOk = positional && others.includes(positional) && scorePair(current, positional) >= 0;
   if (positionalOk) return positional;
   return others.slice().sort((a, b) => scorePair(current, b) - scorePair(current, a))[0];
 }
@@ -139,6 +142,8 @@ export default function App() {
   const queueRef = useRef<string[]>([]);
   const recentMovesRef = useRef<TransitionTechnique[]>([]);
   const teaseUsedRef = useRef(false);
+  /** songs already played in this round, so the player does not bounce between two that suit each other */
+  const playedRef = useRef(new Set<string>());
   const engineRef = useRef<DjAudioEngine | null>(null);
 
   useEffect(() => {
@@ -153,6 +158,7 @@ export default function App() {
 
   useEffect(() => {
     activePlaylistIdRef.current = activePlaylistId;
+    playedRef.current = new Set();
     persistActivePlaylistId(activePlaylistId);
   }, [activePlaylistId]);
 
@@ -229,8 +235,11 @@ export default function App() {
   useEffect(() => {
     const engine = new DjAudioEngine({
       onSnapshot: (snap) => setSnapshot(snap),
-      onTrackAdvanced: (_fromId, toId, tech) => {
+      onTrackAdvanced: (fromId, toId, tech) => {
         setCurrentTrackId(toId);
+        playedRef.current.add(fromId);
+        // everything has had its turn: a new round
+        if (queueRef.current.every((id) => id === toId || playedRef.current.has(id))) playedRef.current = new Set([fromId]);
         // The one-off choice applies to a single mix
         nextPresetRef.current = AUTO_PRESET;
         setNextPreset(nextPresetRef.current);
@@ -256,7 +265,7 @@ export default function App() {
           map[t.id] = withVoice(t);
         });
         const q = queueRef.current.filter((id) => Boolean(map[id]));
-        const nextTrack = nextDifferent(q, map, map[curTrack.id] ?? curTrack);
+        const nextTrack = nextDifferent(q, map, map[curTrack.id] ?? curTrack, playedRef.current);
         if (!nextTrack) return null;
         const preset = forceTechnique
           ? { ...nextPresetRef.current, techniques: [forceTechnique] }
@@ -281,7 +290,7 @@ export default function App() {
 
   const nextTrackAndPlan = useMemo(() => {
     if (!activeTrack || queue.length <= 1) return null;
-    const nextTrack = nextDifferent(queue, trackMap, activeTrack);
+    const nextTrack = nextDifferent(queue, trackMap, activeTrack, playedRef.current);
     if (!nextTrack) return null;
     const stage = setStage(queue, nextTrack.id, activePlaylist.orderMode);
     const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset, stage, teaseUsedRef.current, engineRef.current?.heardFrom(activeTrack.id));
@@ -352,6 +361,7 @@ export default function App() {
           ...(heard.map === null ? null : { voiceMap: heard.map, voiceVersion: VOICE_VERSION }),
           ...(heard.beats && { downbeats: heard.beats.downbeats, beatVersion: BEAT_VERSION }),
           ...(heard.key && { key2: heard.key }),
+          listenProblem: heard.problem || (voice && died > 0 ? 'sections skipped: the app closed while listening to this song before' : undefined),
         };
         tracksRef.current = tracksRef.current.map((t) => (t.id === track.id ? { ...t, ...patch } : t));
         setTracks((prev) => prev.map((t) => (t.id === track.id ? { ...t, ...patch } : t)));

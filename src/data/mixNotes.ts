@@ -104,7 +104,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
   {
     id: 'moves',
     title: 'The moves',
-    lead: 'Auto plans each change backwards from the first beat where the new song takes over. Tempos within 8%: up to 8 bars of the new song come in underneath, then bass and lead change on that beat. If 8 bars would put two singers together, 4 or 2 bars are tried. Tempos further apart, or no clean place even then: an echo out on the beat. The same recording is not queued twice.',
+    lead: 'Auto plans each change backwards from the first beat where the new song takes over. Tempos within 8%: up to 8 bars of the new song rise underneath, the bass swaps half way, and the old song fades out onto that beat. If 8 bars would put two singers together, 4 or 2 bars are tried. Keys a real jump apart get 4 bars, not 8. Tempos further apart, or no clean place even then: an echo out on the beat. The same recording is not queued twice.',
     notes: [
       {
         id: 'bass_swap',
@@ -112,9 +112,9 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
         when: 'Tempos within 8% and the old kick still playing. The default.',
         works: [
           'New song in with its kick held back and its hats lifted, so it is heard coming.',
-          'Clashing or detuned keys: only its hats and drum hits come through until the change.',
-          'On the phrase 1, old bass out and new bass in, inside one beat. Not a slow crossfade of the low end.',
-          'The new melody does not sit at full level until that same 1. Before it, the old song still leads.',
+          'Keys that do not agree: its mids and low end start lower and open gradually.',
+          'Half way, on a downbeat, old bass out and new bass in, within the half beat before it. If the new song has no bass there yet, the swap waits for the last beat.',
+          'After the swap the old song is turned down in steps, and is gone two beats after the phrase ends.',
         ],
         skip: ['The exit is a sung hook, or the kick has already thinned out. Swap from a groove, or do not swap.'],
       },
@@ -133,7 +133,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
         title: 'Filter blend',
         when: 'Same limits as a bass swap, when the mids are busy and a plain blend would clog.',
         works: [
-          'The new song opens from dull to bright into the phrase. The old song thins after the bass has already moved.',
+          'The new song opens from dull to bright into the phrase. The old song thins from the bass swap until it leaves.',
           'The bass still swaps on a 1. A filter is colour, not a second bassline.',
         ],
         skip: ['Using the filter to hide a key clash. It does not. Cut instead.'],
@@ -144,7 +144,7 @@ export const MIX_NOTE_SECTIONS: NoteSection[] = [
         when: 'The tempos or the keys cannot share a bar, or the styles should not sit together.',
         works: [
           'It is a cut, not a second song. Dry signal gone inside one beat.',
-          'One hit is thrown, in time with the new tempo, and dies in about four beats. The new song is already full on the 1.',
+          'One hit is thrown, in time with the new tempo, and dies in about four beats. The new song starts on the 1 and rises over one bar, leaving room for the echo.',
         ],
         skip: ['The last thing on the record is a lyric you do not want repeated four times. Phrase-cut that one. Echo a stab or a kick, not a sentence.'],
       },

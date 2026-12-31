@@ -125,6 +125,21 @@ function createForwardSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: nu
 
 /** Where the kick and bass hand over to the rest of the song. A live filter, not a copied file. */
 const BASS_HZ = 150;
+
+/** How loud a stretch of a song is where it is playing properly: the upper part of its half-second levels */
+function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
+  const data = buffer.getChannelData(0);
+  const step = Math.floor(buffer.sampleRate / 2);
+  const end = Math.min(data.length, Math.floor(toSec * buffer.sampleRate));
+  const levels: number[] = [];
+  for (let i = Math.max(0, Math.floor(fromSec * buffer.sampleRate)); i + step <= end; i += step) {
+    let sum = 0;
+    for (let j = i; j < i + step; j += 4) sum += data[j] * data[j];
+    levels.push(Math.sqrt(sum / (step / 4)));
+  }
+  levels.sort((a, b) => a - b);
+  return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
+}
 /** Web Audio reads Q of a lowpass or highpass in decibels. This is a plain (Butterworth) filter: no boost at the corner. */
 const FLAT_Q = 20 * Math.log10(Math.SQRT1_2);
 
@@ -166,6 +181,12 @@ export class DjAudioEngine {
 
   private bufferCache = new Map<string, AudioBuffer>();
   /** The next song with its pitch corrected for the speed it will be mixed at (see keyLock.ts) */
+  /** The playing level of each song, once matched to the song it was mixed with */
+  private levels = new Map<string, number>();
+  private levelOf(track: Track): number {
+    return this.levels.get(track.id) ?? track.gainTrim ?? 1;
+  }
+
   private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null } | null = null;
   private callbacks: EngineCallbacks;
 
@@ -241,8 +262,8 @@ export class DjAudioEngine {
     delayNode.delayTime.value = 0.375; // 3/4 beat @ 120 default
     const delayFilter = ctx.createBiquadFilter();
     delayFilter.type = 'bandpass';
-    delayFilter.frequency.value = 1600;
-    delayFilter.Q.value = 0.65;
+    delayFilter.frequency.value = 1100;
+    delayFilter.Q.value = 0.4;
     const delayFeedback = ctx.createGain();
     delayFeedback.gain.value = 0.56;
     delayNode.connect(delayFilter);
@@ -661,11 +682,12 @@ export class DjAudioEngine {
     return { tracks: created, failed };
   }
 
-  /** Makes the pitch-corrected copy ahead of time. Without it the mix still plays, only off key. */
+  /** Makes the pitch-corrected copy ahead of time. Without it the mix still plays, only off key. Only mixes where
+   * both songs are heard change the speed, so every one of those gets the copy. */
   private prepareKeyLock(active: ActiveDeckState, track: Track, plan: TransitionPlan, buffer: AudioBuffer): void {
     const rate = plan.syncRate;
     // under about a third of a semitone nobody hears it, so the song is left untouched
-    if (!BLEND_TECHNIQUES.includes(plan.technique) || Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
+    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
     const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
     if (this.keyLocked?.key === key) return;
     const job = { key, rate, buffer: null as AudioBuffer | null };
@@ -797,7 +819,7 @@ export class DjAudioEngine {
     const active = this.getActiveDeck();
     if (!active.track || !active.buffer || !this.ctx) return;
     this.abortTransition();
-    this.resetDeckProcessing(active, active.track.gainTrim ?? 1);
+    this.resetDeckProcessing(active, this.levelOf(active.track));
     active.role = 'playing';
     this.startDeckPlayback(active, active.buffer, active.track, sec, 1, loop, loopBars);
   }
@@ -824,7 +846,8 @@ export class DjAudioEngine {
     this.resetDeckProcessing(other, 0);
     other.role = 'idle';
 
-    this.resetDeckProcessing(active, track.gainTrim ?? 1);
+    this.levels.delete(track.id);
+    this.resetDeckProcessing(active, this.levelOf(track));
     active.role = 'playing';
     this.startDeckPlayback(active, buf, track, startSec, 1, false);
     active.heardFromSec = startSec;
@@ -869,7 +892,7 @@ export class DjAudioEngine {
     const active = this.getActiveDeck();
     if (active?.track && active.buffer) {
       const ctx = this.ensureContext();
-      this.resetDeckProcessing(active, active.track.gainTrim ?? 1);
+      this.resetDeckProcessing(active, this.levelOf(active.track));
       active.role = 'playing';
       this.startDeckPlayback(active, active.buffer, active.track, active.startOffset, 1, false);
       this.isPlaying = true;
@@ -1179,7 +1202,7 @@ export class DjAudioEngine {
   public async triggerLiveFxPad(pad: 'echo_freeze' | 'fakeout_cut' | 'slip_roll' | 'stab' | 'chopper' | 'vinyl_brake_hold'): Promise<void> {
     const active = this.getActiveDeck();
     if (!active?.track || !active.buffer || !this.ctx || !this.isPlaying || this.isTransitioning) return;
-    const level = active.track.gainTrim ?? 1;
+    const level = this.levelOf(active.track);
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const beat = 60 / active.track.bpm;
@@ -1352,7 +1375,7 @@ export class DjAudioEngine {
   public endScrub(): void {
     const active = this.getActiveDeck();
     if (this.ctx && active && this.isPlaying) {
-      active.nodes.gain.gain.setTargetAtTime(active.track?.gainTrim ?? 1, this.ctx.currentTime, 0.03);
+      active.nodes.gain.gain.setTargetAtTime(active.track ? this.levelOf(active.track) : 1, this.ctx.currentTime, 0.03);
     }
     if (this.scrubGain && this.ctx) {
       this.scrubGain.gain.setTargetAtTime(0.001, this.ctx.currentTime, 0.02);
@@ -1481,8 +1504,8 @@ export class DjAudioEngine {
     // both songs are heard together, so speeds are matched
     let overlaps = isBlend || tech === 'loop_tighten';
     // one level per song, so it never jumps between mixes
-    const inLevel = toTrack.gainTrim ?? 1;
-    const outLevel = fromTrack.gainTrim ?? 1;
+    let inLevel = toTrack.gainTrim ?? 1;
+    const outLevel = this.levelOf(fromTrack);
     const ctxNow = ctx.currentTime;
     const outPos = this.getDeckPosition(outDeck);
     const outRate = this.rateAt(outDeck, ctxNow);
@@ -1553,7 +1576,7 @@ export class DjAudioEngine {
     // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
     const job = this.keyLocked;
     const lockedBuf =
-      isBlend && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
+      overlaps && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
@@ -1568,6 +1591,16 @@ export class DjAudioEngine {
     const lead = now - ctx.currentTime;
     this.transitionStartCtx = now;
     this.transitionDurSec = rawDur;
+
+    // Match the loudness of the parts that actually meet: what is leaving now against what the next song
+    // plays once it has taken over. Kept within 3 dB of the song's own level.
+    const meets = entrySec + (overlaps ? bars * 4 * inBeat.periodSec : 0);
+    const leavingLoud = loudness(outBuffer, startPos - 4 * 4 * outBeat.periodSec, startPos + rawDur * outRate);
+    const arrivingLoud = loudness(inBuf, meets, meets + 8 * 4 * inBeat.periodSec);
+    if (leavingLoud > 0 && arrivingLoud > 0) {
+      inLevel = Math.min(inLevel * 1.41, Math.max(inLevel * 0.71, (outLevel * leavingLoud) / arrivingLoud));
+    }
+    this.levels.set(toTrack.id, inLevel);
 
     this.runningMix = { plan: { ...plan, mixInSec: entrySec, syncRate }, bars, startPos };
 
@@ -1897,7 +1930,8 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.bass.gain.setValueAtTime(1, now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + 0.04);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.6, now + 0.04);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
       this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
       this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
       this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
@@ -1910,7 +1944,7 @@ export class DjAudioEngine {
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.35);
       cutKick(outDeck, now, now + newBeat * 0.35);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, now);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, now + newBeat);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.5);
       endAfter = tail;
     } else if (tech === 'double_drop') {
       startUnder();
@@ -1927,61 +1961,65 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, Math.min(hitCtx, now + rawDur / 2 + barSec * 2));
       if (plan.showcase) this.triggerSubBoom(0.4, lead + rawDur / 2);
     } else if (tech === 'bass_swap' || tech === 'filter_blend') {
-      // The next song is already in the room, but only its hats and high end.
-      // Its kick stays out and its vocal is highpassed so it does not fight the singer.
-      // On the last bar the filter opens, the kicks trade, and the old song leaves.
-      // The DJ blend. Up to the 1 at the end: the old song leads and the new one rides in
-      // underneath with its kick held back. On the 1 the bass and the lead change hands,
-      // and the old song is gone within two beats.
+      // Three moves a listener can hear: the next song rises under the old one, the bass changes
+      // hands on a downbeat half way, then the old song is turned down and is gone on the phrase.
       startUnder();
       const hand = hitCtx;
       const rise = now + Math.min(barSec, rawDur / 4);
-      const flip = hand - beatSec * 0.5;
       const gone = hand + beatSec * 2;
-      const clash = plan.midCutDb <= -20;
+      const clash = plan.midCutDb <= -12;
+      // swap half way, unless the next song has no bass there yet; then on the last 1
+      const half = Math.round(bars / 2);
+      const swapBar = Math.round((entrySec + half * 4 * inBeat.periodSec - (toTrack.gridOffsetSec ?? 0)) / (240 / toTrack.bpm));
+      const bassThere = toTrack.barBass?.length ? [swapBar, swapBar + 1].every((i) => (toTrack.barBass![i] ?? 0) >= 0.25) : true;
+      const swap = bars >= 2 && bassThere ? now + half * barSec : hand;
+      const x = beatSec * 0.5;
       inDeck.nodes.gain.gain.cancelScheduledValues(now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.7, rise);
-      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, hand);
+      // keys that clash: the new song stays further under until the swap, and the old one leaves faster after it
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * (clash ? 0.5 : 0.75), rise);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, Math.max(hand, swap + beatSec));
+      // the old song stays up until the swap, then comes down in steps a listener can follow
+      const downFrom = swap < hand - beatSec ? swap : hand - barSec;
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, Math.max(now, downFrom));
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * (clash ? 0.4 : 0.75), (Math.max(now, downFrom) + hand) / 2);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * (clash ? 0.15 : 0.4), hand);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, gone);
       // if both songs might sing, the new voice stays down until the 1
-      const voice = (plan.vocalClashBars ?? 0) > 0 ? 0.1 : 1;
+      const voice = (plan.vocalClashBars ?? 0) > 0 ? 0.3 : 1;
       inDeck.nodes.vocal.gain.setValueAtTime(voice, now);
-      inDeck.nodes.vocal.gain.setValueAtTime(voice, flip);
+      inDeck.nodes.vocal.gain.setValueAtTime(voice, hand - x);
       inDeck.nodes.vocal.gain.linearRampToValueAtTime(1, hand);
-      // only the kick is held back, so the hats and snare are clearly heard
+      // the new kick is held back until the swap; the hats and snare are heard from the start
       inDeck.nodes.lowCut.offset.cancelScheduledValues(now);
-      // Keys that clash: only hats and snare come through until the 1, so no two sets of notes meet
-      const held = clash ? 900 : 200;
+      const held = clash ? 600 : 200;
       inDeck.nodes.lowCut.offset.setValueAtTime(held, now);
-      inDeck.nodes.lowCut.offset.setValueAtTime(held, flip);
-      inDeck.nodes.lowCut.offset.exponentialRampToValueAtTime(BASS_HZ, hand);
-      // lift the hats so the new beat is heard over the old song
-      const air = clash ? 8 : 4;
-      inDeck.nodes.high.gain.setValueAtTime(air, now);
-      inDeck.nodes.high.gain.setValueAtTime(air, flip);
+      inDeck.nodes.lowCut.offset.setValueAtTime(held, Math.max(now, swap - barSec));
+      inDeck.nodes.lowCut.offset.exponentialRampToValueAtTime(BASS_HZ, swap);
+      // EQ: the new song's mids open gradually, the old song's close after the swap
+      inDeck.nodes.high.gain.setValueAtTime(clash ? 3 : 2, now);
       inDeck.nodes.high.gain.linearRampToValueAtTime(0, hand);
-      const mid = clash ? plan.midCutDb : -4;
+      // (keys that clash keep the new notes low until the swap)
+      const mid = clash ? -18 : -4;
       inDeck.nodes.mid.gain.setValueAtTime(mid, now);
-      inDeck.nodes.mid.gain.setValueAtTime(mid, flip);
-      inDeck.nodes.mid.gain.linearRampToValueAtTime(0, hand);
+      inDeck.nodes.mid.gain.linearRampToValueAtTime(clash ? mid : -1, swap);
+      inDeck.nodes.mid.gain.linearRampToValueAtTime(0, Math.max(hand, swap + beatSec));
+      outDeck.nodes.mid.gain.setValueAtTime(0, Math.max(now, downFrom));
+      outDeck.nodes.mid.gain.linearRampToValueAtTime(-12, hand);
       inDeck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
       inDeck.nodes.bassLp.frequency.setValueAtTime(BASS_HZ, now);
-      // Stronger one-kick: outgoing bass is cut cleanly before the 1,
-      // incoming bass arrives exactly on the downbeat with almost no overlap.
-      const bassCut = hand - beatSec * 0.35;
+      // one bass line: the two cross in the half beat before the downbeat, so the 1 arrives with the new bass
       inDeck.nodes.bass.gain.setValueAtTime(0.005, now);
-      inDeck.nodes.bass.gain.setValueAtTime(0.005, bassCut);
-      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, hand);
+      inDeck.nodes.bass.gain.setValueAtTime(0.005, swap - x);
+      inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
-      outDeck.nodes.bass.gain.setValueAtTime(1, bassCut - beatSec * 0.15);
-      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.005, bassCut);
-      cutKick(outDeck, bassCut - beatSec * 0.2, hand);
-      outDeck.nodes.mid.gain.setValueAtTime(0, flip);
-      outDeck.nodes.mid.gain.linearRampToValueAtTime(-14, hand);
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hand - 0.02);
-      outDeck.nodes.gain.gain.exponentialRampToValueAtTime(0.0001, gone);
+      outDeck.nodes.bass.gain.setValueAtTime(1, swap - x);
+      outDeck.nodes.bass.gain.linearRampToValueAtTime(0.005, swap);
+      cutKick(outDeck, swap - x, swap);
       endAfter = rawDur + beatSec * 2;
-      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 140, 1800, hand, gone);
+      // the filter move: the old song thins from the swap all the way to its exit
+      if (tech === 'filter_blend') sweep(outDeck, 'highpass', 20, 1500, downFrom, gone);
       try {
         outDeck.source?.stop(gone + 0.05);
       } catch {
@@ -2019,6 +2057,7 @@ export class DjAudioEngine {
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.01, swap);
+      endAfter = rawDur + beatSec * 4;
     } else if (tech === 'breakdown_swap') {
       // Enter during a quieter section. Bass still hands over cleanly.
       startUnder();
@@ -2031,6 +2070,7 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec * 4);
+      endAfter = rawDur + beatSec * 4;
     } else if (tech === 'loop_roll') {
       // Shorten the loop to build, then release on the 1.
       if (outDeck.source) {
@@ -2049,10 +2089,12 @@ export class DjAudioEngine {
       }
       startUnder();
       const swap = hitCtx;
+      inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec);
+      endAfter = rawDur + beatSec;
     } else {
       // harmonic_fade / loop_bridge
       if (tech === 'loop_bridge' && outDeck.source) {

@@ -119,7 +119,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Bass Swap',
     category: 'Club',
     defaultBars: 8,
-    summary: 'The next song comes in quietly, without its bass. On a phrase the low end swaps, and the old song is gone within a bar. Same key, close tempo.',
+    summary: 'The next song rises without its bass. On a downbeat the low end swaps, then the old song fades out. Close tempo.',
     wildnessMin: 'smooth',
   },
   echo_out: {
@@ -568,7 +568,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'bass_swap',
     realCraft:
       'Same/±1 keys blend smoothly; +2 whole-step lifts feel bright and euphoric (8A → 10A); +7 shifts (8A → 3A) deliver edgy peak gear-changes over drum-only windows.',
-    autoBehavior: 'Auto lets the next song’s notes through early only when keys agree and the speed change is under half a semitone.',
+    autoBehavior: 'Auto lets the next song’s notes through early only when keys agree. Key lock holds the pitch while the speed is matched.',
     semiAutoControl: 'Set Order to Best Blend or Energy Wave.',
     bestFor: 'Seamless hour-long sets that actually build emotion',
   },
@@ -589,7 +589,7 @@ export const PLAYBOOK_TECHNIQUES: PlaybookTechnique[] = [
     techniqueId: 'filter_blend',
     realCraft:
       'One knob removes lows from the old song while the new song opens up from a muffled sound, so the two do not crowd each other.',
-    autoBehavior: 'Auto uses it when keys agree: the old song is filtered away from the first beat of the change.',
+    autoBehavior: 'Auto uses it when keys agree: after the bass swaps, the old song is filtered away until it leaves.',
     semiAutoControl: 'Choose Filter Blend under Next mix.',
     bestFor: 'Key clashes and genre shifts',
   },

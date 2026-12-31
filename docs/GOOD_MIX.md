@@ -85,3 +85,20 @@ Not done yet: looping a short intro, and drum fills before the first beat.
 - On 8 songs, against the large "Beat This!" model: small model 99 (beats) and 97 (downbeats), analyser 96 and 95, BeatNet 93 and 72.
 - A second key detector, S-KEY (`public/models/keys/`), checks the analyser's key. When the two disagree the key is shown with a question mark, counts as neither matching nor clashing, and no long melodic overlap is allowed.
 - Songs already listened to are listened to once more for beats and key only.
+
+## A handover you can hear (2026-12-31)
+
+Measured in the mix lab, each song's level against its level on its own, per quarter of a blend (0 dB = as on its own):
+
+| | 1st | 2nd | 3rd | 4th |
+|---|---|---|---|---|
+| Leaving song, before | 0 | 0 | 0 | 0 |
+| Leaving song, after | 0 | 0 | -15 | -20 |
+| Arriving song, before | -22 | -20 | -19 | -17 |
+| Arriving song, after | -22 | -18 | -2 | -2 |
+
+- The bass changes on the downbeat half way (on the last 1 if the next song has no bass there yet). The leaving song is then turned down and is gone two beats after the phrase ends.
+- Loudness is matched on the stretches that meet, within 3 dB of each song's own level.
+- Because both songs are now audible, keys that clash are audible too. Key jumps get 4 bars, a lower next-song mid and a faster exit.
+- A song already played waits until the others have had their turn.
+- The report's `P` line says why a listen left something out.
