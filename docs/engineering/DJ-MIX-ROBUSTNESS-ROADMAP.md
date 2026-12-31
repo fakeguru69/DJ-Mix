@@ -23,21 +23,22 @@ Do not advance creative technique breadth at the expense of the lower layers.
 - Tightened key-lock cache identity to include track ID, playback rate, entry position, bar count, source BPM and target BPM; playback requires an exact key match.
 - Corrected backspin gain staging so the generated reverse-buffer effect receives the calibrated outgoing deck level.
 - Added source-level regression checks for crossover Q, routing, transition safety, sweep scheduling, key-lock cache identity and backspin gain.
-- Added GitHub Actions CI for typecheck, unit tests, the six source regressions and production build.
+- Added GitHub Actions CI checks for typecheck, unit tests, the six source regressions and production build.
 - Added a Chromium `OfflineAudioContext` crossover render test with complex transfer measurements.
 
-### Latest verification
+### Latest verification and crossover blocker
 
-- CI run: `52999045702`, commit `de5859d0d18ef53c0c0d7e6f711c7cc58cc6472a`.
-- Passed: dependency installation, typecheck, unit-test step, crossover-Q regression, audio-routing regression, transition-safety regression, sweep-scheduling regression, key-lock-cache regression, backspin-gain regression and production build.
-- Failed: browser-rendered crossover step.
-- The first browser measurement reported a 7.43 dB maximum deviation, but its 650 ms DFT window did not contain a whole number of cycles for several integer-Hz tones. That creates spectral leakage and makes the reported complex transfer values unreliable. Do not interpret this as a confirmed production crossover defect.
-- The browser test is being corrected to use integer-Hz tones with a one-second coherent analysis window and to reproduce the production high-pass frequency control (a `ConstantSourceNode` connected to both high-pass `frequency` AudioParams). The 1 dB acceptance threshold remains unchanged. A new CI run is required before drawing a conclusion.
+- CI run `52999045702` on commit `de5859d0d18ef53c0c0d7e6f711c7cc58cc6472a`: typecheck, unit-test step, all six source regressions and production build passed; the browser crossover step failed.
+- CI run `52999322510` on commit `930c953ecfeb003352d978b5194a8d8fc6b5123b`: same preceding steps passed; browser crossover step failed.
+- The second browser test used a coherent one-second DFT window with integer-Hz tones and reproduced the high-pass `ConstantSourceNode` frequency control. It still measured +7.4348 dB summed response at 150 Hz, with each branch around +1.414 dB and near-zero phase difference. This is a repeatable measured failure of the *test's two-filter branch model*. It must not be waived or threshold-adjusted.
+- Important scope distinction: that browser script renders the two filter sections independently; it does not yet instantiate and measure the complete production deck graph (including the body/bass branches, mono fold and merge). Therefore the measurement is a valid failure of the current test model, but not yet a definitive end-to-end measurement of the production graph.
+- Commit `24f590ae5e553c2c4959abcb088b0ffd48e476e4` adds per-stage measurements (single section and cascade) to isolate whether the anomaly is in the first filter, second filter, DFT transfer calculation or cascade. Its CI run/result is not yet available.
+- Do not change production crossover coefficients or the 1 dB acceptance threshold until the per-stage diagnostics and a production-graph render identify the cause.
 - No full real-device audio validation is claimed.
 
 ### Remaining audio-engine work
 
-1. Complete a valid rendered magnitude/phase crossover measurement, including summed response.
+1. Resolve the filter-stage measurement anomaly and build a render of the complete production crossover topology.
 2. Test mono and stereo signals, including anti-correlated low-frequency content; quantify cancellation and level changes before changing mono bass summing.
 3. Audit source routing so loop, roll, drop and scratch sources feed the intended full-band/bass paths consistently.
 4. Replace wall-clock transition scheduling with AudioContext-clock scheduling wherever audio timing is affected.
@@ -86,6 +87,7 @@ Do not prioritise creative technique breadth until the audio and detection layer
 ## Current status
 
 - Stage 1 remains active; Stage 2 and Stage 3 have not been started.
-- The six source-level regression steps and production build passed in CI run `52999045702`.
-- The browser crossover measurement failed, but its non-coherent DFT window invalidated the measurement. The harness is being corrected; no production crossover pass or fail is claimed yet.
-- No merge to `main` has been performed.
+- The source-level regression checks and production build pass in the two latest CI runs, but the browser crossover test fails.
+- The coherent-window measurement repeats a +7.4348 dB summed deviation at 150 Hz. The current test still measures a simplified two-filter model rather than the full production graph.
+- Per-stage browser diagnostics have been committed; await CI evidence, then render the complete production graph and isolate the source of the anomaly before making a DSP change.
+- PR #4 remains draft and unmerged. No merge to `main` has been performed.
