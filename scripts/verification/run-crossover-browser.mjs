@@ -476,11 +476,30 @@ try {
       compressor.ratio.value = 12;
       compressor.attack.value = 0.003;
       compressor.release.value = 0.25;
+      const peakGuard = context.createWaveShaper();
+      const peakCurve = new Float32Array(65536);
+      const kneeStart = 0.8;
+      const ceiling = 0.96;
+      for (let i = 0; i < peakCurve.length; i++) {
+        const x = (i / (peakCurve.length - 1)) * 2 - 1;
+        const sign = Math.sign(x);
+        const magnitude = Math.abs(x);
+        if (magnitude <= kneeStart) {
+          peakCurve[i] = x;
+        } else {
+          const t = Math.min(1, (magnitude - kneeStart) / (1 - kneeStart));
+          const shaped = -t * t * t + t * t + t;
+          peakCurve[i] = sign * (kneeStart + (ceiling - kneeStart) * shaped);
+        }
+      }
+      peakGuard.curve = peakCurve;
+      peakGuard.oversample = '4x';
       const masterGain = context.createGain();
       masterGain.gain.value = 1;
       liveFilter.connect(headroom);
       headroom.connect(compressor);
-      compressor.connect(masterGain);
+      compressor.connect(peakGuard);
+      peakGuard.connect(masterGain);
       masterGain.connect(context.destination);
       for (let deck = 0; deck < 2; deck++) {
         const source = context.createBufferSource();
