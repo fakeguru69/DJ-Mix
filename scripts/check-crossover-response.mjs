@@ -27,6 +27,9 @@ const teaseBlock = source.slice(teaseStart, teaseEnd);
 assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.low);'), 'drop tease must feed full-band path');
 assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.crossover);'), 'drop tease must feed bass crossover path');
 
+assert.ok(source.includes('bassLp.connect(bass);'), 'bass crossover must preserve its stereo output into the bass gain stage');
+assert.doesNotMatch(source, /bassMono|bassMerge/, 'bass path must not force a mono fold-down');
+
 const Q = Math.SQRT1_2;
 const fc = 1000;
 const sampleRate = 48000;
