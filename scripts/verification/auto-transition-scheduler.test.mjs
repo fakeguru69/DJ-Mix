@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isWithinTransitionLookahead } from '../../src/audio/autoTransitionScheduler.ts';
+import { hasTransitionStarted, isWithinTransitionLookahead } from '../../src/audio/autoTransitionScheduler.ts';
+
+test('scheduled transition becomes active only when the audio clock reaches its start', () => {
+  assert.equal(hasTransitionStarted(true, 12, 11.999), false);
+  assert.equal(hasTransitionStarted(true, 12, 12), true);
+  assert.equal(hasTransitionStarted(false, 12, 20), false);
+  assert.equal(hasTransitionStarted(true, Number.NaN, 20), false);
+  assert.equal(hasTransitionStarted(true, 12, Number.NaN), false);
+});
 
 test('automatic transition enters scheduling window at the configured lead time', () => {
   assert.equal(isWithinTransitionLookahead(88, 100, 12), true);
