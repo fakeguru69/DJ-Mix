@@ -34,7 +34,7 @@ test('integrates constant sections before, between and after rate segments', () 
     { startAt: 2, endAt: 3, startRate: 1, endRate: 0.5, curve: 'linear' },
     { startAt: 5, endAt: 7, startRate: 0.5, endRate: 1.5, curve: 'linear' },
   ];
-  assert.equal(integratePlaybackRate(1, segments, 0, 8), 7.5);
+  assert.equal(integratePlaybackRate(1, segments, 0, 8), 7.25);
 });
 
 test('replaces only future automation while preserving a truncated current segment', () => {
