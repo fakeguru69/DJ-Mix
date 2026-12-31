@@ -745,6 +745,8 @@ try {
     return { hardWrap: await render(false), crossfaded: await render(true) };
   }, { schedule: rollSchedule, cycleConfigs: rollCycleConfigs });
   console.log(`LOOP ROLL BASELINE: ${loopRoll.hardWrap.boundaryCount} boundaries; max sample jump ${loopRoll.hardWrap.maxBoundaryJump.toFixed(4)}.`);
+  assert.ok(loopRoll.crossfaded.boundaryCount >= 20,
+    'shared production envelope render must measure repeated-cycle and stage-boundary handoffs');
   console.log(`LOOP ROLL CROSSFADE: ${loopRoll.crossfaded.boundaryCount} boundaries; max sample jump ${loopRoll.crossfaded.maxBoundaryJump.toFixed(4)}; min 8ms boundary-window RMS ${loopRoll.crossfaded.minBoundaryRms.toFixed(4)} vs steady median ${loopRoll.crossfaded.steadyMedianRms.toFixed(4)}; RMS ${loopRoll.crossfaded.rms.toFixed(4)}.`);
   assert.ok(loopRoll.crossfaded.minBoundaryRms > loopRoll.crossfaded.steadyMedianRms * 0.35,
     'loop-roll crossfade must not create a near-silent dip around any measured boundary');
