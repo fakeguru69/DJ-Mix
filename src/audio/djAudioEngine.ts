@@ -1614,7 +1614,8 @@ export class DjAudioEngine {
     // Other effects stay on three quarters of a beat of the song being left.
     this.delayNode!.delayTime.setValueAtTime(Math.min(1.5, plan.technique === 'echo_out' ? 60 / toTrack.bpm : beatSec * 0.75), now);
     this.delayFeedback!.gain.cancelScheduledValues(ctxNow);
-    this.delayFeedback!.gain.setValueAtTime(0.2, now);
+    // echo_out owns its complete feedback envelope; do not seed it with the generic 0.2 value.
+    if (tech !== 'echo_out') this.delayFeedback!.gain.setValueAtTime(0.2, now);
     outDeck.nodes.delaySend.gain.cancelScheduledValues(ctxNow);
     outDeck.nodes.delaySend.gain.setValueAtTime(0, now);
 
@@ -1924,6 +1925,8 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.82, lead + hitPoint);
     } else if (tech === 'echo_out') {
+      // Own the feedback automation for this effect instead of inheriting the generic transition value.
+      this.delayFeedback!.gain.cancelScheduledValues(ctxNow);
       // The old song's last beat is thrown into the echo, which rings out over two bars
       // while the next song starts on the 1.
       const newBeat = 60 / toTrack.bpm;
