@@ -18,6 +18,7 @@ import { keyLockedCopy } from './keyLock';
 import { buildKeyLockCacheKey } from './keyLockSchedule.js';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
+import { formatLoopLength, isSupportedLoopLength } from './loopLength.js';
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
@@ -1122,7 +1123,9 @@ export class DjAudioEngine {
 
   public toggleLoop(bars = 4): void {
     const active = this.getActiveDeck();
-    if (!active?.track || !active.buffer || !this.isPlaying) return;
+    // Reject unsupported values before touching the playing source. UI and
+    // engine share the same finite DJ-console length set.
+    if (!active?.track || !active.buffer || !this.isPlaying || !isSupportedLoopLength(bars)) return;
     const pos = this.getDeckPosition(active);
     if (active.isLooping && active.loopBars === bars) {
       this.restartActive(pos);
@@ -1131,7 +1134,7 @@ export class DjAudioEngine {
     } else {
       this.restartActive(pos, true, bars);
       this.activePad = `loop-${bars}`;
-      this.setBanner(`Locked ${bars}-bar groove loop`);
+      this.setBanner(`Locked ${formatLoopLength(bars)} loop`);
     }
     this.emitSnapshot(true);
   }
