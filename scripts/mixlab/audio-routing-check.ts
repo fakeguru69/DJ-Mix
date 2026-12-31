@@ -13,4 +13,8 @@ assert.match(source, /loopPlay\(inBuf, inDeck,/,
 assert.match(source, /tease\.connect\(inDeck\.nodes\.low\);\s*tease\.connect\(inDeck\.nodes\.crossover\);/,
   'drop tease must feed both body and bass branches');
 
+// The deck bass branch must preserve stereo; do not force a potentially cancelling mono fold.
+assert.match(source, /bassLp\.connect\(bass\)/, 'stereo bass low-pass must feed the bass gain directly');
+assert.doesNotMatch(source, /bassMono|bassMerge/, 'deck graph must not force low frequencies to mono');
+
 console.log('Audio routing source checks OK: loop, intro-loop and drop-tease feed both branches.');
