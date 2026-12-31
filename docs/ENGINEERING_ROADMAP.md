@@ -535,3 +535,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commits: `e3d39c3` (runtime one-shot crossfade and managed cleanup), `cf9ccc4` (static lifecycle/routing assertions), `a168417` (rendered boundary comparison).
 - **Verified CI:** run `53045994451` passed TypeScript, unit tests, production build and Chromium browser regressions, including the loop-boundary reduction test. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53045994451).
 - Remaining qualification: this is a deterministic synthetic-buffer result, not a guarantee for every real track, sample-rate, tempo or device. Validate real-track boundary material, transitions under rate automation, abort at every scheduled cycle, and phone-class CPU/memory before marking loop-roll P0 complete.
+
+### Master-output stress guard and loop-roll measurement qualification — 1 January 2027
+
+- Added a deterministic dual-deck stress render to the Chromium OfflineAudioContext suite at 48 kHz and 192 kHz. The regression now fails if either rendered sample peak reaches or exceeds 0 dBFS, rather than merely printing the measured peak.
+- Added source-level assertions for the production master compressor threshold, ratio, attack, release and signal routing order (live filter → headroom → compressor → master gain).
+- This is a synthetic test signal and a high-rate sample-peak check. The 192 kHz render is useful for catching inter-sample overshoot in this test setup, but it is not a standards-compliant oversampled true-peak meter over arbitrary 44.1/48 kHz program material. It does not prove that arbitrary two-deck mixes or FX tails cannot clip.
+- Important correction to the loop-roll note above: the current production one-shot cycles are **adjacent fade-to-zero / fade-in segments**, not overlapping sources. The deterministic regression demonstrates a large reduction in the adjacent-sample discontinuity at the tested synthetic boundaries, but its max-jump metric alone does not prove there is no short audible level dip. A future test must measure short-window RMS/loudness through each handoff and explicitly distinguish overlapping equal-power crossfades from adjacent fades.
+- Commits: `222bb67` (master peak assertion) and `de4b4fe` (production master graph assertions).
+- CI for these latest changes is pending. The previous loop-roll/crossover green run remains `53045994451`; it predates these master assertions. Do not claim the new master guard has passed until its own CI run completes.
+- Stage order unchanged: Stage 1 remains active. Detection and DJ-technique work remain blocked until the audio P0 gates are closed with reproducible evidence.
