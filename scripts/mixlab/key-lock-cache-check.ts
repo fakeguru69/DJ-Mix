@@ -17,4 +17,20 @@ const use = source.slice(useStart, useEnd);
 assert.match(use, /job\.key === expectedKeyLockKey/, 'key-lock playback must require exact parameter-key match');
 assert.doesNotMatch(use, /startsWith\(/, 'key-lock playback must not accept track-ID-only matches');
 
-console.log('Key-lock cache source checks OK: exact render parameters required.');
+
+const helperStart = source.indexOf('private prepareKeyLock(');
+const helperEnd = source.indexOf('public removeTrackCache', helperStart);
+assert.ok(helperStart >= 0 && helperEnd > helperStart, 'key-lock helper range must exist');
+const helper = source.slice(helperStart, helperEnd);
+assert.match(helper, /promise: Promise<AudioBuffer \| null>/, 'key-lock job must retain its in-flight render promise');
+assert.match(helper, /return this\.keyLocked\.promise/, 'prewarm and execution must share the same render promise');
+assert.match(helper, /entrySec,\s*rate,/, 'render must use the final fitted entry and playback rate');
+
+const transitionStart = source.indexOf('public async executeTransition(');
+const transitionEnd = source.indexOf('private ', transitionStart + 1);
+assert.ok(transitionStart >= 0 && transitionEnd > transitionStart, 'transition method range must exist');
+const transition = source.slice(transitionStart, transitionEnd);
+assert.match(transition, /await this\.prepareKeyLock\(outDeck, toTrack/, 'transition must await the exact key-lock render');
+assert.match(transition, /ctxNow = ctx\.currentTime/, 'audio-clock reference must refresh after asynchronous preparation');
+
+console.log('Key-lock cache source checks OK: exact render parameters, shared promise and awaited transition readiness.');
