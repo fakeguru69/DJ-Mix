@@ -761,6 +761,67 @@ try {
 
 
 
+
+  const loopRollInitialHandoff = await page.evaluate(async (schedule) => {
+    const sampleRate = 48000;
+    const context = new OfflineAudioContext(1, sampleRate * 10, sampleRate);
+    const buffer = context.createBuffer(1, sampleRate * 8, sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / sampleRate;
+      samples[i] = 0.18 * Math.sin(2 * Math.PI * 73 * t) +
+        0.12 * Math.sin(2 * Math.PI * 311 * t) +
+        0.08 * Math.sin(2 * Math.PI * 1600 * t) +
+        ((i % 12000) < 80 ? 0.22 * Math.exp(-((i % 12000) / 22)) : 0);
+    }
+    const rollStart = 1.5;
+    const cue = 1;
+    const original = context.createBufferSource();
+    original.buffer = buffer;
+    original.connect(context.destination);
+    original.start(0, 2.5);
+    original.stop(rollStart);
+    const first = schedule[0];
+    const cycleDuration = first.beats * 0.5;
+    const fadeSec = Math.min(0.008, cycleDuration * 0.2);
+    const crossfadeSec = Math.min(fadeSec, cue);
+    const postRollSec = Math.min(0.004, cycleDuration * 0.1);
+    const sourceStart = rollStart - crossfadeSec;
+    const sourceOffset = cue - crossfadeSec;
+    const firstSource = context.createBufferSource();
+    firstSource.buffer = buffer;
+    const envelope = context.createGain();
+    const handoffCurve = Float32Array.from({ length: 33 }, (_, i) => {
+      const elapsed = (i / 32) * (crossfadeSec + postRollSec);
+      if (elapsed <= crossfadeSec) return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5);
+      const progress = Math.min(1, (elapsed - crossfadeSec) / postRollSec);
+      return 0.35 + 0.65 * Math.sin(progress * Math.PI * 0.5);
+    });
+    envelope.gain.setValueAtTime(0, sourceStart);
+    envelope.gain.setValueCurveAtTime(handoffCurve, sourceStart, crossfadeSec + postRollSec);
+    firstSource.connect(envelope);
+    envelope.connect(context.destination);
+    firstSource.start(sourceStart, sourceOffset, cycleDuration + crossfadeSec);
+    firstSource.stop(rollStart + cycleDuration);
+    const rendered = await context.startRendering();
+    const output = rendered.getChannelData(0);
+    const rms = (center, half) => {
+      const start = Math.max(0, Math.floor((center - half) * sampleRate));
+      const end = Math.min(output.length, Math.ceil((center + half) * sampleRate));
+      let sum = 0;
+      for (let i = start; i < end; i++) sum += output[i] * output[i];
+      return Math.sqrt(sum / Math.max(1, end - start));
+    };
+    const frame = Math.round(rollStart * sampleRate);
+    return {
+      boundaryJump: Math.abs(output[frame] - output[frame - 1]),
+      boundaryRms: rms(rollStart, 0.004),
+      preRms: rms(rollStart - 0.02, 0.004),
+      postRms: rms(rollStart + 0.02, 0.004),
+    };
+  }, rollSchedule);
+  console.log(`LOOP ROLL INITIAL HANDOFF: jump ${loopRollInitialHandoff.boundaryJump.toFixed(4)}; 8ms RMS around handoff ${loopRollInitialHandoff.boundaryRms.toFixed(4)}; pre/post ${loopRollInitialHandoff.preRms.toFixed(4)}/${loopRollInitialHandoff.postRms.toFixed(4)}.`);
+
   const loopAbortSafety = await page.evaluate(async () => {
     const sampleRate = 48000;
     const durationSec = 3;
