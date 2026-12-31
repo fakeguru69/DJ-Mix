@@ -366,17 +366,17 @@ This validates the oscillator gate helper and its open/closed/release envelope i
 Source inspection found that `prepareKeyLock()` assigned `this.keyLocked = job` before starting `keyLockedCopy()`. Its old rejection handler only logged a warning, leaving a matching job with a null buffer; later calls with the same request identity returned early and suppressed retries.
 
 Repair committed:
-- Added `src/audio/keyLockRetry.ts` with an explicit request identity and retry-cooldown policy.
+- Added `src/audio/keyLockRetry.ts` with an explicit request identity, retry-cooldown policy and testable async copy-job lifecycle.
 - On rejection, the engine clears the failed job only if it is still the current job, then blocks that exact request for five seconds before allowing a retry.
 - A stale job's rejection cannot overwrite the state of a newer request.
-- Added three browser assertions for matching-request cooldown, expiry, and different-request independence.
+- Added Node tests with injected rejected/resolved promises to verify failed-job clearing, five-second cooldown, successful retry and stale-job isolation.
 
 CI run #236 at source commit `fed74a76f02b594ec0310510221fcc78ab9e8ef5` passed:
 [GitHub Actions run #52970789738](https://github.com/fakeguru69/DJ-Mix/actions/runs/52970789738)
 - TypeScript check, six Node unit tests, production build.
 - Chromium OfflineAudioContext suite: 31 assertions passed.
 
-Validation boundary: these tests exercise the retry policy helper, not an injected rejection from the real time-stretch worker. Add an integration test that forces `keyLockedCopy()` to reject, verifies the current job clears, verifies the five-second cooldown, and confirms a later successful retry populates the active cache.
+Validation boundary: the engine now uses the tested promise-lifecycle helper, and tests inject synthetic worker promises. The real Signalsmith/OfflineAudioContext `keyLockedCopy()` implementation has not yet been forced to reject in an integration test.
 
 ### 17.2 Auto-transition trigger depends on a main-thread ticker (open)
 `startLoopTicker()` calls `checkAutoTransition()` from a 60 ms `window.setInterval()`. The trigger threshold is `fireAtSec(...) - LOOKAHEAD_SEC`, with `LOOKAHEAD_SEC = 3`. The actual transition audio is scheduled on AudioContext time once planning starts, but the decision to start preparation/planning still depends on the main-thread interval. If the app is background-throttled or interrupted for longer than the 3-second lookahead, the transition may be initiated too late. This is a mobile lifecycle risk, not yet a reproduced failure.
@@ -408,3 +408,40 @@ GitHub Actions run #259 at source commit `3fe255f3b70c4a34e6559499d130c138afadc2
 
 ### Validation boundary
 The regression validates the curve math and its correspondence to a synthetic rendered source. It does not yet prove exact playhead behaviour through a full production deck transition, repeated loop handoffs during a brake, source cancellation, or real-device audio interruptions. Those remain integration/device tests.
+
+
+## Stage 19 — key-lock promise lifecycle integration (2026-12-31)
+
+### Production changes
+- Extracted `startKeyLockCopyJob()` into `src/audio/keyLockRetry.ts` and wired `prepareKeyLock()` to use it. The helper owns the current job, buffer assignment, failure cooldown and stale-job guard.
+- A current job's rejected promise clears the cache entry and records the five-second cooldown. A stale job rejection cannot clear a newer job or set its failure state. A successful retry populates the currently active job's buffer.
+- The engine uses this same helper; tests are not merely testing a disconnected duplicate implementation.
+
+### Regression evidence
+GitHub Actions run #273 at branch source commit `711a7daf4d86b4773d159b7d33f2e080019ce6c3` passed:
+[GitHub Actions run #52973199334](https://github.com/fakeguru69/DJ-Mix/actions/runs/52973199334)
+- TypeScript check and production build: passed.
+- Node unit tests: **14 passed, 0 failed**. Two new tests inject an actual rejected promise, confirm the current job is cleared and cooldown set, then verify a later successful retry; a second test confirms a stale rejection cannot affect a newer job.
+- Chromium OfflineAudioContext suite: **34 assertions passed**.
+
+### Validation boundary
+The rejection is injected at the promise boundary. The real `keyLockedCopy()` / Signalsmith time-stretch path has not yet been instrumented to force a genuine worker/rendering rejection. That remains an integration test, particularly for device memory pressure and long-track preparation.
+
+
+## Stage 20 — key-lock cache entry alignment tolerance (2026-12-31)
+
+### Confirmed mismatch
+- `prepareKeyLock()` prepares against `plan.mixInSec`.
+- `executeTransition()` may adjust the actual entry to `plan.mixInSec + platter(inBeat.offsetSec, ...)`.
+- The `platter()` correction is explicitly bounded to ±30 ms, but `matchesKeyLockCache()` previously required exact entry-position equality. Thus a valid local beat-fit correction could invalidate an otherwise matching prepared copy.
+
+### Repair
+- Cache matching now permits an entry-position difference up to 35 ms, leaving a 5 ms numerical margin beyond the maximum ±30 ms platter correction.
+- Track, bar count, hold/glide duration remain checked; rate retains its existing 0.012 tolerance. A 40 ms offset still fails the matcher.
+- Browser assertions cover a valid 30 ms nudge and rejection beyond the new tolerance.
+
+### Regression evidence
+The same run #273 passed with **34 Chromium assertions**, including the 30 ms accepted / 40 ms rejected cache-identity cases.
+
+### Validation boundary
+The tests validate the cache matcher and promise lifecycle; they do not yet prove that every planned key-lock request completes before a real transition or that the Signalsmith result sounds clean on long commercial tracks. Keep readiness/fallback and device memory profiling as merge gates.
