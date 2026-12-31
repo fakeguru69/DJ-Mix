@@ -749,6 +749,7 @@ export class DjAudioEngine {
     tracks: Track[];
     failed: string[];
   }> {
+    if (this.disposed) return { tracks: [], failed: [] };
     const ctx = this.ensureContext();
     const list = Array.from(files);
     const created: Track[] = [];
@@ -787,6 +788,7 @@ export class DjAudioEngine {
 
         this.cacheBuffer(trackId, decoded);
         await saveAudioBlob(trackId, copyForDb, file.type || 'audio/mpeg');
+        if (this.disposed) break;
         created.push(track);
       } catch {
         failed.push(file.name);
