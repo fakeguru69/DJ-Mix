@@ -179,9 +179,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    P stopped before it finished (stuck or out of memory)
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-30T11:48:49.056Z Ce Ce Peniston - Finally (1992) -> Haddaway - What Is Love (1993): Bass Swap Blend, out 94.3 in 17, 4 bars, rate 0.971, start 8 end 17
-   all  -15 -16 -15 -17 -16 -14 -17 -15 -15 -16 -16 -15 -16 -16 -15 -17 -15 -16 -17 -16 -16 -16 -16 -15 -16
-   bass -15 -16 -15 -16 -16 -14 -16 -15 -15 -17 -16 -15 -16 -16 -15 -19 -17 -18 -18 -17 -18 -17 -17 -17 -16
 2026-12-30T11:50:06.875Z Haddaway - What Is Love (1993) -> 2 Unlimited - Get Ready For This (1992): Bass Swap Blend, out 86.7 in 17.8, 8 bars, rate 0.992, start 8 end 24
    all  -16 -16 -15 -16 -15 -18 -16 -16 -15 -15 -16 -16 -16 -16 -15 -14 -15 -15 -16 -15 -15 -15 -15 -15 -15 -16 -16 -15 -15 -15 -15 -15 -15
    bass -16 -17 -19 -18 -18 -21 -18 -17 -17 -17 -18 -18 -17 -18 -18 -17 -17 -17 -18 -18 -18 -18 -18 -17 -16 -17 -16 -16 -16 -15 -16 -17 -16
@@ -299,3 +296,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-30T13:05:59.556Z Soul II Soul - Back To Life (1990) -> Four Seasons - Oh What A Night! (1994): Bass Swap Blend, out 144.5 in 1.4, 8 bars, rate 0.955, start 8 end 28
    all  -16 -15 -18 -15 -16 -14 -17 -17 -15 -16 -15 -15 -16 -16 -15 -16 -17 -15 -15 -15 -15 -16 -14 -16 -16 -16 -16 -18 -17 -17 -18 -17 -19 -18 -18 -18 -17
    bass -20 -17 -22 -15 -17 -15 -18 -19 -16 -17 -16 -16 -17 -17 -16 -17 -19 -17 -16 -18 -16 -18 -15 -17 -16 -17 -18 -18 -17 -16 -18 -18 -19 -18 -17 -18 -17
+2026-12-31T16:18:50.950Z Snap - The Power (1990) -> Londonbeat - I've Been Thinking About You (1991): Filter Blend, out 12.2 in 68.7, 4 bars, rate 0.959, start 8 end 18
+   all  -27 -32 -29 -21 -32 -20 -21 -15 -14 -17 -19 -17 -14 -15 -15 -15 -14 -15 -15 -18 -20 -13 -18 - - -
+   bass -45 -52 -49 -29 -40 -29 -30 -35 -17 -18 -20 -19 -17 -17 -16 -17 -16 -17 -17 -18 -21 -14 -20 - - -
