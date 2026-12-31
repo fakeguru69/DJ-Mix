@@ -978,3 +978,8 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The key-lock cache previously retained its completed full-track duplicate after the incoming deck had already been scheduled, and an aborted transition could leave a stale in-flight prewarm eligible to repopulate the cache when its WASM render eventually settled.
 - Normal transition completion now drops the engine's cache reference once the scheduled AudioBufferSourceNode owns the buffer. Aborting a transition invalidates and releases the cache entry immediately; the asynchronous render may still consume CPU until Signalsmith/OfflineAudioContext finishes, but its completion cannot repopulate the engine cache.
 - Added source-level regression guards for both normal-completion release and abort invalidation. This is a reference-lifecycle fix, not true cancellation of an already-running offline render; cancellation/CPU limits remain open.
+
+
+### Key-lock cache cleanup verification status — 1 January 2027
+
+- Implementation commit `ba9be0144e746efe5cb70e208b154326b82a49e2` releases the cache reference on normal transition completion and invalidates it on abort. Fresh full CI is required before marking this lifecycle change verified.
