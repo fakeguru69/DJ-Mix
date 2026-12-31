@@ -42,8 +42,8 @@ const peakGuardEnd = source.indexOf('const masterGain = ctx.createGain();', peak
 assert.ok(peakGuardStart >= 0 && peakGuardEnd > peakGuardStart, 'production oversampled peak guard must exist');
 const peakGuardBlock = source.slice(peakGuardStart, peakGuardEnd);
 assert.match(peakGuardBlock, /peakGuard\.oversample = '4x';/, 'production peak guard must use 4x oversampling');
-assert.match(peakGuardBlock, /const kneeStart = 0\.8;/, 'production peak guard must preserve its soft-knee start');
-assert.match(peakGuardBlock, /const ceiling = 0\.96;/, 'production peak guard must preserve a below-full-scale ceiling');
+assert.match(peakGuardBlock, /const kneeStart = 0\.75;/, 'production peak guard must preserve its soft-knee start');
+assert.match(peakGuardBlock, /const ceiling = 0\.90;/, 'production peak guard must preserve a below-full-scale ceiling');
 const masterRouteStart = source.indexOf('liveFilter.connect(headroom);', peakGuardEnd);
 const masterRouteEnd = source.indexOf('masterGain.connect(ctx.destination);', masterRouteStart);
 assert.ok(masterRouteStart >= 0 && masterRouteEnd > masterRouteStart, 'production master output route must exist');
