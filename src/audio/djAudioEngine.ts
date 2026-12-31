@@ -1711,7 +1711,7 @@ export class DjAudioEngine {
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
       buffer: AudioBuffer,
-      into: AudioNode,
+      deck: ActiveDeckState,
       fromSec: number,
       lengthSec: number,
       rate: number,
@@ -1724,7 +1724,9 @@ export class DjAudioEngine {
       src.loop = true;
       src.loopStart = fromSec;
       src.loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
-      src.connect(into);
+      // Match the normal deck graph: split the same playhead into the body and bass paths.
+      src.connect(deck.nodes.low);
+      src.connect(deck.nodes.crossover);
       src.start(t0, fromSec);
       src.stop(t1);
       this.loopSources.push(src);
@@ -1735,7 +1737,7 @@ export class DjAudioEngine {
       const loopFrom = drumStart(fromTrack, startPos, beat);
       const step = (to - from) / 4;
       [4, 2, 1, 0.5].forEach((beats, i) =>
-        loopPlay(outBuffer, outDeck.nodes.low, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1))
+        loopPlay(outBuffer, outDeck, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1))
       );
       // the original playback stops as the loops take over
       outDeck.source?.stop(from);
@@ -1828,7 +1830,7 @@ export class DjAudioEngine {
       const loopSec = loopBars * 4 * inBeat.periodSec;
       const loopEnd = Math.min(inBuf.duration - 1, entrySec + loopSec);
       this.startDeckPlayback(inDeck, inBuf, toTrack, loopEnd, syncRate, false, 4, half);
-      loopPlay(inBuf, inDeck.nodes.low, entrySec, loopSec, syncRate, now, half);
+      loopPlay(inBuf, inDeck, entrySec, loopSec, syncRate, now, half);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       takeOver(half);
@@ -1845,6 +1847,7 @@ export class DjAudioEngine {
       const tease = ctx.createBufferSource();
       tease.buffer = inBuf;
       tease.connect(inDeck.nodes.low);
+      tease.connect(inDeck.nodes.crossover);
       tease.start(now, entrySec);
       tease.stop(now + beatSec * 4 + 0.05);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
