@@ -1189,7 +1189,7 @@ export class DjAudioEngine {
     const g = ctx.createGain();
     // The FX buffer bypasses the deck gain node, so apply the same track loudness scale here.
     g.gain.setValueAtTime(0.85 * Math.max(0, levelScale), now);
-    g.gain.exponentialRampToValueAtTime(0.01, now + durSec);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.01 * Math.max(0, levelScale)), now + durSec);
 
     src.connect(bp);
     bp.connect(g);
