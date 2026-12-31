@@ -47,3 +47,18 @@ jobs:
         run: node scripts/verification/run-crossover-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Install Mix Lab browser runner
+        run: |
+          python3 -m pip install --user playwright==1.57.0
+          python3 -m playwright install chromium
+      - name: Render production-engine Mix Lab
+        run: |
+          npm run dev -- --port 3200 --host 127.0.0.1 > /tmp/mixlab-vite.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3200/scripts/mixlab/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail http://127.0.0.1:3200/scripts/mixlab/index.html >/dev/null
+          python3 scripts/mixlab/run.py stage34
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ~/.cache/ms-playwright
