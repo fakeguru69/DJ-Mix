@@ -9,9 +9,9 @@
  * @param {number} beatSec AudioContext seconds per beat (already rate-adjusted).
  * @returns {{beats:number,startOffsetSec:number,endOffsetSec:number}[]}
  */
-export function buildLoopRollSchedule(availableSec, beatSec) {
+export function buildLoopRollSchedule(availableSec, beatSec, maxLoopBeats = 4) {
   if (!Number.isFinite(availableSec) || !Number.isFinite(beatSec) ||
-      availableSec <= 0 || beatSec <= 0) return [];
+      !Number.isFinite(maxLoopBeats) || availableSec <= 0 || beatSec <= 0 || maxLoopBeats < 0.5) return [];
 
   const availableBeats = availableSec / beatSec;
   const candidates = [
@@ -21,6 +21,7 @@ export function buildLoopRollSchedule(availableSec, beatSec) {
     [0.5],
   ];
   const beats = candidates.find((candidate) =>
+    candidate[0] <= maxLoopBeats + 1e-9 &&
     candidate.reduce((sum, value) => sum + value, 0) <= availableBeats + 1e-9
   );
   if (!beats) return [];
