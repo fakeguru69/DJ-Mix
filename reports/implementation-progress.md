@@ -509,3 +509,21 @@ GitHub Actions run #296 at commit `d9ebba588ad0441cb54aad8327ff7ce4dfc679df` pas
 - Node unit tests: **18 passed, 0 failed**.
 - Chromium OfflineAudioContext regression: **34 assertions passed**.
 - The inter-sample test confirms a 0.7071 sample peak can conceal a reconstructed peak above 0.98.
+
+
+## Stage 24 — deterministic audio-engine disposal (2026-12-31)
+
+### Confirmed lifecycle defects
+- `dispose()` previously closed the AudioContext and stopped sources, but did not invalidate the generation token used by asynchronous `playTrack()` / `executeTransition()` work. A decode/preparation promise resolving after component unmount could therefore continue into a closed engine and schedule playback or callbacks.
+- The banner-expiry timeout was not cleared on disposal and could emit a snapshot after the React component had unmounted.
+- Two next-track prewarm timeouts were not tracked by `clearScheduledTimers()`, so they could launch new decode/analysis work after disposal.
+
+### Repair
+- `dispose()` now increments the generation token before cleanup, resets preparing/initializing/playback/transition state, clears key-lock and warm-up references, stops sources, clears the buffer cache and closes the context.
+- It explicitly clears the banner timeout and resets the banner state.
+- Both prewarm timeouts are now stored in the engine's managed timer list, so transition abort and disposal cancel them with the existing cleanup path.
+- No new runtime dependency or real-time DSP work was added.
+
+### Validation boundary
+- This change needs the current CI typecheck and production build.
+- There is not yet an engine-level test that unmounts during a real decode/key-lock promise and asserts that no callback or source is created afterward. That remains a targeted lifecycle integration test; physical-device memory and interruption testing is still required.
