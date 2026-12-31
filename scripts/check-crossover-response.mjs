@@ -222,7 +222,7 @@ assert.ok(source.slice(scrubStart, scrubEnd).includes('finally {\n        previo
 const loopSnapshot = source.indexOf('this.transitionLoopRestore = {');
 assert.ok(loopSnapshot >= 0, 'loop techniques must snapshot the prior active-source loop state');
 const loopRollStart = source.indexOf("} else if (tech === 'loop_roll') {");
-const loopRollEnd = source.indexOf("} else if (tech === 'loop_bridge') {", loopRollStart);
+const loopRollEnd = source.indexOf('// harmonic_fade / loop_bridge', loopRollStart);
 assert.ok(loopRollStart >= 0 && loopRollEnd > loopRollStart, 'loop-roll block must exist');
 assert.ok(source.slice(loopRollStart, loopRollEnd).indexOf('this.transitionLoopRestore = {') < source.slice(loopRollStart, loopRollEnd).indexOf('outDeck.source.loopStart = loopFrom;'), 'loop-roll must snapshot before mutating the active source');
 const loopBridgeStart = source.indexOf("if (tech === 'loop_bridge' && outDeck.source)");
