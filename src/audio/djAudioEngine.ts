@@ -805,20 +805,21 @@ export class DjAudioEngine {
     oldGain.gain.cancelScheduledValues(startAt);
     oldGain.gain.setValueAtTime(Math.max(0.0001, oldGain.gain.value), startAt);
     oldGain.gain.linearRampToValueAtTime(0.0001, startAt + 0.02);
+    const oldSource = deck.source;
     try {
-      deck.source.stop(startAt + 0.021);
+      oldSource.stop(startAt + 0.021);
     } catch {
       // The old source may already have a scheduled stop.
     }
-    deck.source.onended = null;
-    deck.source.disconnect();
-    oldGain.disconnect();
+    oldSource.onended = () => {
+      oldSource.disconnect();
+      oldGain.disconnect();
+    };
 
     deck.source = loopSource;
     deck.sourceGain = loopGain;
     deck.startedAtCtx = startAt;
     deck.startOffset = loopStart;
-    deck.playbackRate = deck.playbackRate;
     deck.rampStartCtx = 0;
     deck.rampEndCtx = 0;
     deck.isPlaying = true;
