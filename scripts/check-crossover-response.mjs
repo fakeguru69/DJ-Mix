@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const source = await readFile(new URL('../../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.match(source, /const FLAT_Q = Math\.SQRT1_2;/, 'crossover Q must be linear Butterworth Q');
 assert.doesNotMatch(source, /const FLAT_Q\s*=\s*20\s*\*\s*Math\.log10/, 'Q must not be converted to decibels');
 
