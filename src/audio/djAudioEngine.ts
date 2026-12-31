@@ -148,11 +148,13 @@ function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
   return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
 }
 /**
- * Linear Q used by Web Audio BiquadFilterNode.Q.
+ * Web Audio interprets BiquadFilterNode.Q in dB for lowpass/highpass filters,
+ * but as a linear Q factor for allpass/bandpass/notch/peaking filters.
+ * A Butterworth section has linear Q = 1/sqrt(2), so lowpass/highpass nodes
+ * must receive 20*log10(1/sqrt(2)) = -3.0103 dB.
  * Two cascaded 2nd-order Butterworth sections form a Linkwitz–Riley 4th-order split.
- * Q is dimensionless; it is not expressed in decibels.
  */
-export const CROSSOVER_Q = Math.SQRT1_2;
+export const CROSSOVER_Q_DB = 20 * Math.log10(Math.SQRT1_2);
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
 function transientAt(buffer: AudioBuffer, aroundSec: number): number {
@@ -328,12 +330,12 @@ export class DjAudioEngine {
     const body = ctx.createBiquadFilter();
     body.type = 'highpass';
     body.frequency.value = 0;
-    body.Q.value = CROSSOVER_Q;
+    body.Q.value = CROSSOVER_Q_DB;
     // two stages each side of the split (Linkwitz-Riley), so the two halves add back to the original
     const body2 = ctx.createBiquadFilter();
     body2.type = 'highpass';
     body2.frequency.value = 0;
-    body2.Q.value = CROSSOVER_Q;
+    body2.Q.value = CROSSOVER_Q_DB;
     const lowCut = ctx.createConstantSource();
     lowCut.offset.value = BASS_HZ;
     lowCut.connect(body.frequency);
@@ -343,12 +345,12 @@ export class DjAudioEngine {
     const crossover = ctx.createBiquadFilter();
     crossover.type = 'lowpass';
     crossover.frequency.value = BASS_HZ;
-    crossover.Q.value = CROSSOVER_Q;
+    crossover.Q.value = CROSSOVER_Q_DB;
 
     const bassLp = ctx.createBiquadFilter();
     bassLp.type = 'lowpass';
     bassLp.frequency.value = BASS_HZ;
-    bassLp.Q.value = CROSSOVER_Q;
+    bassLp.Q.value = CROSSOVER_Q_DB;
 
     const vocal = ctx.createGain();
     vocal.gain.value = 1;
@@ -372,11 +374,11 @@ export class DjAudioEngine {
     const sweepLow = ctx.createBiquadFilter();
     sweepLow.type = 'lowpass';
     sweepLow.frequency.value = 20000;
-    sweepLow.Q.value = 0.7071067811865476;
+    sweepLow.Q.value = CROSSOVER_Q_DB;
     const sweepHigh = ctx.createBiquadFilter();
     sweepHigh.type = 'highpass';
     sweepHigh.frequency.value = 20;
-    sweepHigh.Q.value = 0.7071067811865476;
+    sweepHigh.Q.value = CROSSOVER_Q_DB;
     const sweepDryGain = ctx.createGain();
     sweepDryGain.gain.value = 1;
     const sweepLowGain = ctx.createGain();
