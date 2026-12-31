@@ -28,7 +28,21 @@ assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.low);'), 'drop tease m
 assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.crossover);'), 'drop tease must feed bass crossover path');
 
 assert.ok(source.includes('bassLp.connect(bass);'), 'bass crossover must preserve its stereo output into the bass gain stage');
+
 assert.doesNotMatch(source, /bassMono|bassMerge/, 'bass path must not force a mono fold-down');
+
+const bridgeStart = source.indexOf("if (tech === 'loop_bridge' && outDeck.source)");
+const bridgeEnd = source.indexOf("startUnder();", bridgeStart);
+assert.ok(bridgeStart >= 0 && bridgeEnd > bridgeStart, 'loop_bridge source setup must exist');
+assert.match(source.slice(bridgeStart, bridgeEnd), /outDeck\.source\.loop = true;/, 'loop_bridge must arm its loop on the audio source, not a timer');
+
+const rollStart = source.indexOf("} else if (tech === 'loop_roll') {");
+const rollEnd = source.indexOf("} else {", rollStart);
+assert.ok(rollStart >= 0 && rollEnd > rollStart, 'loop_roll branch must exist');
+assert.match(source.slice(rollStart, rollEnd), /outDeck\.source\.loop = true;/, 'loop_roll must arm its first loop boundary on the audio source');
+
+assert.match(source, /job\.buffer = await job\.promise/, 'transition must await key-lock rendering before using a corrected buffer');
+assert.match(source, /Key lock unavailable — transition will use pitch-shifted playback/, 'key-lock fallback must be disclosed rather than silently treated as locked');
 
 const Q = Math.SQRT1_2;
 const fc = 1000;
