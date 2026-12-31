@@ -236,8 +236,9 @@ export class DjAudioEngine {
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
   private disposed = false;
-  private wakeLock: { release: () => Promise<void> } | null = null;
+  private wakeLock: { release: () => Promise<void>; addEventListener?: (type: 'release', listener: () => void) => void } | null = null;
   private wakeLockRequestId = 0;
+  private wakeLockRequestPending = false;
   private initializing = false;
   private loadingLabel: string | null = null;
   private lastSnapshotTime = 0;
@@ -927,16 +928,19 @@ export class DjAudioEngine {
     // Invalidate an outstanding asynchronous wake-lock request before releasing
     // the current lock. A request that resolves late must release its own lock.
     this.wakeLockRequestId++;
+    this.wakeLockRequestPending = false;
     const lock = this.wakeLock;
     this.wakeLock = null;
     if (lock) void lock.release().catch(() => undefined);
   }
 
   private async requestWakeLock(): Promise<void> {
+    if (this.disposed || this.wakeLock || this.wakeLockRequestPending) return;
+    this.wakeLockRequestPending = true;
     const requestId = ++this.wakeLockRequestId;
     try {
       const nav = navigator as unknown as {
-        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void>; addEventListener?: (type: 'release', listener: () => void) => void }> };
         audioSession?: { type: string };
       };
       if (nav.audioSession) nav.audioSession.type = 'playback'; // iPhone: play with the silent switch on
@@ -947,8 +951,15 @@ export class DjAudioEngine {
         return;
       }
       this.wakeLock = lock;
+      // Browsers release screen locks when the document becomes hidden. Clear
+      // our stale sentinel reference so foreground recovery can request a new one.
+      lock.addEventListener?.('release', () => {
+        if (this.wakeLock === lock) this.wakeLock = null;
+      });
     } catch {
       // not supported or refused; playback still works
+    } finally {
+      if (requestId === this.wakeLockRequestId) this.wakeLockRequestPending = false;
     }
   }
 
@@ -1056,7 +1067,13 @@ export class DjAudioEngine {
    * Do not force-resume here: mobile browsers may require a fresh user gesture.
    */
   public handleAppVisibilityRestored(): void {
-    if (this.disposed || !this.isPlaying || !this.ctx || this.ctx.state === 'running') return;
+    if (this.disposed || !this.isPlaying || !this.ctx) return;
+    if (this.ctx.state === 'running') {
+      // The browser may have released the screen sentinel while hidden even
+      // though audio continued. Reacquire it on the next visible event.
+      void this.requestWakeLock();
+      return;
+    }
     const contextState = this.ctx.state;
     this.pause();
     this.setBanner(
