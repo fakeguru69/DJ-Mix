@@ -175,7 +175,7 @@ try {
   console.log(`PASS: stereo bass preserved (L RMS ${stereo.leftRms.toFixed(3)}, R RMS ${stereo.rightRms.toFixed(3)}, correlation ${stereo.correlation.toFixed(3)}).`);
 
   for (const item of result) {
-    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): sum ${item.db.toFixed(3)} dB, LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB`);
+    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB, LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB`);
   }
   const worst = result.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(
