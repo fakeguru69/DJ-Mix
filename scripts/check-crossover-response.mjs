@@ -95,6 +95,12 @@ assert.ok(abortBlock.includes('current.offset + Math.max(0, now - current.startA
   'abort recovery must resume from the active loop source buffer position');
 assert.ok(abortBlock.includes('this.startDeckPlayback(') && abortBlock.includes('loopRollResume.rate'),
   'abort after handoff must restart the outgoing deck at the recovered position');
+assert.ok(abortBlock.includes('restore.source.loop = restore.loop;') &&
+  abortBlock.includes('restore.source.loopStart = restore.loopStart;') &&
+  abortBlock.includes('restore.source.loopEnd = restore.loopEnd;'),
+  'aborting a loop technique must restore all prior loop settings');
+assert.ok(abortBlock.includes('this.getActiveDeck()?.source === restore.source'),
+  'abort must only restore the same still-active source');
 const stopLoopsStart = source.indexOf('private stopLoopSources(): void {');
 const stopLoopsEnd = source.indexOf('private restartActive(', stopLoopsStart);
 assert.ok(stopLoopsStart >= 0 && stopLoopsEnd > stopLoopsStart, 'loop-source cleanup helper must exist');
@@ -364,14 +370,6 @@ const loopBridgeStart = source.indexOf("if (tech === 'loop_bridge' && outDeck.so
 const loopBridgeEnd = source.indexOf('\n      }', loopBridgeStart);
 assert.ok(loopBridgeStart >= 0 && loopBridgeEnd > loopBridgeStart, 'loop-bridge block must exist');
 assert.ok(source.slice(loopBridgeStart, loopBridgeEnd).includes('this.transitionLoopRestore = {'), 'loop-bridge must snapshot the prior active-source loop state');
-const abortStart = source.indexOf('private abortTransition(): void {');
-const abortEnd = source.indexOf('private stopLoopSources(): void {', abortStart);
-assert.ok(abortStart >= 0 && abortEnd > abortStart, 'abort helper must exist');
-const abortBlock = source.slice(abortStart, abortEnd);
-assert.ok(abortBlock.includes('restore.source.loop = restore.loop;') && abortBlock.includes('restore.source.loopStart = restore.loopStart;') && abortBlock.includes('restore.source.loopEnd = restore.loopEnd;'), 'aborting a loop technique must restore all prior loop settings');
-assert.ok(abortBlock.includes('this.getActiveDeck()?.source === restore.source'), 'abort must only restore the same still-active source');
-
-
 const rollCases = [
   { availableBeats: 8, expected: [4, 2, 1, 0.5] },
   { availableBeats: 4, expected: [2, 1, 0.5] },
