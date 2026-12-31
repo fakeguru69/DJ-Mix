@@ -295,3 +295,8 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added scrub-source cleanup for source, bandpass and gain nodes. Cleanup clears the current scrub references only when the ending source is still the active scrub source, preventing an older source's delayed `onended` from clearing a newer gesture.
 - Added source-level regression assertions for both slip-roll paths and scrub.
 - Remaining audio P0 includes safe loop-roll scheduling/phase handoff, full production graph measurement, deck teardown, and device/long-session profiling. This commit does not claim those are solved.
+
+
+### Drop-tease source cleanup (2027-01-01)
+- The scheduled drop-tease buffer source now disconnects on `ended`, after its scheduled stop. It continues to route through both full-band and crossover paths until the event completes.
+- Added a source-level regression assertion. This completes cleanup for the inspected one-shot transition FX paths; it does not resolve loop_roll's unschedulable loopEnd mutation.

@@ -2006,6 +2006,7 @@ export class DjAudioEngine {
       // Route the tease through both branches of the incoming deck crossover.
       tease.connect(inDeck.nodes.low);
       tease.connect(inDeck.nodes.crossover);
+      tease.onended = () => tease.disconnect();
       tease.start(now, entrySec);
       tease.stop(now + beatSec * 4 + 0.05);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
