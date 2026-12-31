@@ -46,7 +46,7 @@ Make every existing user-facing playback and mixing tool reliable in the actual 
 - Device matrix has measured results and documented supported-device limits; unsupported behaviour is explicit.
 - No known P0/P1 audio correctness issue remains. CI report, test count, corpus scope and device evidence are recorded in the repo.
 
-**Current status:** in progress. Stage 38 fixes a discovered parallel-path bypass and adds a transition hard-mute assertion. Fresh CI run #52991961634 has passed TypeScript, unit tests, production build and the 59-assertion Chromium audio regression step; the production-engine Mix Lab step is still running. Two-deck isolation and the full tool/lifecycle matrix remain outstanding. The previous Mix Lab result of 10/19 (53%) is from the pre-Stage-38 head and must not be described as a Stage-38 result.
+**Current status:** in progress. Stage 38 fixed a discovered parallel-path bypass and added a transition hard-mute assertion. Stage 39 adds four rendered two-deck isolation assertions: Deck A/B transition-mute isolation, manual EQ independence and channel-fader independence. The new Chromium suite reports 63 assertions. A fresh CI run for the Stage 39 head is required; no Stage 39 result is claimed yet. The full tool/lifecycle matrix and device profiling remain outstanding. The previous Mix Lab result of 10/19 (53%) is from the pre-Stage-38 head and must not be described as a Stage 38/39 result.
 
 ## Gate 2 — Detection engine robustness (only after Gate 1)
 
