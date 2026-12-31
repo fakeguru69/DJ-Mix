@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair"]
+    branches: ["main", "fix/**"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -32,6 +32,20 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test --if-present
+      - name: Crossover Q regression
+        run: npm run test:crossover
+      - name: Audio routing regression
+        run: npm run test:audio-routing
+      - name: Audio transition safety regression
+        run: npm run test:audio-transition-safety
+      - name: Audio sweep scheduling regression
+        run: npm run test:audio-sweep
+      - name: Key-lock cache regression
+        run: npm run test:key-lock-cache
+      - name: Backspin gain regression
+        run: npm run test:backspin-gain
+      - name: Deterministic reverb regression
+        run: npm run test:reverb-determinism
       - name: Production build
         run: npm run build
         env:
@@ -45,5 +59,10 @@ jobs:
       - name: Render production crossover in Chromium
         if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: node scripts/verification/run-crossover-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Render stereo crossover diagnostic in Chromium
+        if: hashFiles('scripts/verification/run-crossover-stereo-diagnostic.mjs') != ''
+        run: node scripts/verification/run-crossover-stereo-diagnostic.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs

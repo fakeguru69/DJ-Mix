@@ -15,6 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
+import { createReverbImpulse } from './reverbImpulse';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -36,7 +37,14 @@ interface DeckNodes {
   high: BiquadFilterNode;
   /** Vocal and melody. Held at zero on the incoming deck until the handoff. */
   vocal: GainNode;
+  /** Stable all-pass stage feeding parallel, independently gain-controlled sweep paths. */
   filter: BiquadFilterNode;
+  sweepLow: BiquadFilterNode;
+  sweepHigh: BiquadFilterNode;
+  sweepDryGain: GainNode;
+  sweepLowGain: GainNode;
+  sweepHighGain: GainNode;
+  sweepBus: GainNode;
   gain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
@@ -79,19 +87,6 @@ export interface EngineCallbacks {
   onTrackAnalyzed: (trackId: string, patch: Partial<Track>) => void;
 }
 
-function createReverbImpulse(ctx: AudioContext, seconds = 2.6, decay = 2.8): AudioBuffer {
-  const rate = ctx.sampleRate;
-  const len = Math.floor(rate * seconds);
-  const impulse = ctx.createBuffer(2, len, rate);
-  for (let ch = 0; ch < 2; ch++) {
-    const data = impulse.getChannelData(ch);
-    for (let i = 0; i < len; i++) {
-      const env = Math.pow(1 - i / len, decay);
-      data[i] = (Math.random() * 2 - 1) * env;
-    }
-  }
-  return impulse;
-}
 
 function createReversedSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: number, durSec: number): AudioBuffer {
   const sr = buffer.sampleRate;
@@ -140,8 +135,14 @@ function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
   levels.sort((a, b) => a - b);
   return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
 }
-/** Web Audio reads Q of a lowpass or highpass in decibels. This is a plain (Butterworth) filter: no boost at the corner. */
-const FLAT_Q = 20 * Math.log10(Math.SQRT1_2);
+/**
+ * Web Audio interprets BiquadFilterNode.Q in dB for lowpass/highpass filters,
+ * but as a linear Q factor for allpass/bandpass/notch/peaking filters.
+ * A Butterworth section has linear Q = 1/sqrt(2), so lowpass/highpass nodes
+ * must receive 20*log10(1/sqrt(2)) = -3.0103 dB.
+ * Two cascaded 2nd-order Butterworth sections form a Linkwitz–Riley 4th-order split.
+ */
+export const CROSSOVER_Q_DB = 20 * Math.log10(Math.SQRT1_2);
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
 function transientAt(buffer: AudioBuffer, aroundSec: number): number {
@@ -187,7 +188,7 @@ export class DjAudioEngine {
     return this.levels.get(track.id) ?? track.gainTrim ?? 1;
   }
 
-  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null } | null = null;
+  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer | null> | null } | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -317,12 +318,12 @@ export class DjAudioEngine {
     const body = ctx.createBiquadFilter();
     body.type = 'highpass';
     body.frequency.value = 0;
-    body.Q.value = FLAT_Q;
+    body.Q.value = CROSSOVER_Q_DB;
     // two stages each side of the split (Linkwitz-Riley), so the two halves add back to the original
     const body2 = ctx.createBiquadFilter();
     body2.type = 'highpass';
     body2.frequency.value = 0;
-    body2.Q.value = FLAT_Q;
+    body2.Q.value = CROSSOVER_Q_DB;
     const lowCut = ctx.createConstantSource();
     lowCut.offset.value = BASS_HZ;
     lowCut.connect(body.frequency);
@@ -332,12 +333,12 @@ export class DjAudioEngine {
     const crossover = ctx.createBiquadFilter();
     crossover.type = 'lowpass';
     crossover.frequency.value = BASS_HZ;
-    crossover.Q.value = FLAT_Q;
+    crossover.Q.value = CROSSOVER_Q_DB;
 
     const bassLp = ctx.createBiquadFilter();
     bassLp.type = 'lowpass';
     bassLp.frequency.value = BASS_HZ;
-    bassLp.Q.value = FLAT_Q;
+    bassLp.Q.value = CROSSOVER_Q_DB;
 
     const vocal = ctx.createGain();
     vocal.gain.value = 1;
@@ -358,22 +359,32 @@ export class DjAudioEngine {
     filter.frequency.value = 1000;
     filter.Q.value = 0.9;
 
+    const sweepLow = ctx.createBiquadFilter();
+    sweepLow.type = 'lowpass';
+    sweepLow.frequency.value = 20000;
+    sweepLow.Q.value = CROSSOVER_Q_DB;
+    const sweepHigh = ctx.createBiquadFilter();
+    sweepHigh.type = 'highpass';
+    sweepHigh.frequency.value = 20;
+    sweepHigh.Q.value = CROSSOVER_Q_DB;
+    const sweepDryGain = ctx.createGain();
+    sweepDryGain.gain.value = 1;
+    const sweepLowGain = ctx.createGain();
+    sweepLowGain.gain.value = 0;
+    const sweepHighGain = ctx.createGain();
+    sweepHighGain.gain.value = 0;
+    const sweepBus = ctx.createGain();
+
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
-    // The sub is summed to mono. Club systems add the two channels there, and two stereo kicks cancel.
-    const bassMono = ctx.createGain();
-    bassMono.channelCount = 1;
-    bassMono.channelCountMode = 'explicit';
-    bassMono.channelInterpretation = 'speakers';
-    const bassMerge = ctx.createChannelMerger(2);
+    // Preserve the decoded stereo low-frequency channels. Do not fold L/R to mono
+    // inside the deck: anti-phase bass can cancel during a mono downmix. The venue,
+    // output device or user can choose its own mono-sub policy downstream.
     crossover.connect(bassLp);
-    bassLp.connect(bassMono);
-    bassMono.connect(bassMerge, 0, 0);
-    bassMono.connect(bassMerge, 0, 1);
-    bassMerge.connect(bass);
+    bassLp.connect(bass);
 
     const delaySend = ctx.createGain();
     delaySend.gain.value = 0;
@@ -388,18 +399,28 @@ export class DjAudioEngine {
     high.connect(vocal);
     vocal.connect(filter);
     bass.connect(filter);
-    filter.connect(gain);
+    // Keep sweep filter topology stable. AudioParam gain/frequency automation is
+    // sample-clock scheduled; BiquadFilterNode.type itself is not schedulable.
+    filter.connect(sweepDryGain);
+    filter.connect(sweepLow);
+    filter.connect(sweepHigh);
+    sweepDryGain.connect(sweepBus);
+    sweepLow.connect(sweepLowGain);
+    sweepLowGain.connect(sweepBus);
+    sweepHigh.connect(sweepHighGain);
+    sweepHighGain.connect(sweepBus);
+    sweepBus.connect(gain);
     gain.connect(this.liveFilter!);
 
-    // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
-    filter.connect(delaySend);
+    // Post-sweep FX sends so transition tails follow the processed deck signal.
+    sweepBus.connect(delaySend);
     delaySend.connect(this.delayNode!);
-    filter.connect(reverbSend);
+    sweepBus.connect(reverbSend);
     reverbSend.connect(this.reverbNode!);
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, sweepLow, sweepHigh, sweepDryGain, sweepLowGain, sweepHighGain, sweepBus, gain, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -477,6 +498,16 @@ export class DjAudioEngine {
     deck.nodes.filter.type = 'allpass';
     deck.nodes.filter.frequency.cancelScheduledValues(now);
     deck.nodes.filter.Q.value = 0.9;
+    for (const param of [deck.nodes.sweepDryGain.gain, deck.nodes.sweepLowGain.gain, deck.nodes.sweepHighGain.gain]) {
+      param.cancelScheduledValues(now);
+    }
+    deck.nodes.sweepDryGain.gain.setValueAtTime(1, now);
+    deck.nodes.sweepLowGain.gain.setValueAtTime(0, now);
+    deck.nodes.sweepHighGain.gain.setValueAtTime(0, now);
+    deck.nodes.sweepLow.frequency.cancelScheduledValues(now);
+    deck.nodes.sweepLow.frequency.setValueAtTime(20000, now);
+    deck.nodes.sweepHigh.frequency.cancelScheduledValues(now);
+    deck.nodes.sweepHigh.frequency.setValueAtTime(20, now);
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.lowCut.offset.cancelScheduledValues(now);
     deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
@@ -684,25 +715,42 @@ export class DjAudioEngine {
 
   /** Makes the pitch-corrected copy ahead of time. Without it the mix still plays, only off key. Only mixes where
    * both songs are heard change the speed, so every one of those gets the copy. */
-  private prepareKeyLock(active: ActiveDeckState, track: Track, plan: TransitionPlan, buffer: AudioBuffer): void {
-    const rate = plan.syncRate;
-    // under about a third of a semitone nobody hears it, so the song is left untouched
-    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
-    const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
-    if (this.keyLocked?.key === key) return;
-    const job = { key, rate, buffer: null as AudioBuffer | null };
+  private prepareKeyLock(
+    active: ActiveDeckState,
+    track: Track,
+    plan: TransitionPlan,
+    buffer: AudioBuffer,
+    rate = plan.syncRate,
+    entrySec = plan.mixInSec
+  ): Promise<AudioBuffer | null> {
+    // Under about a third of a semitone nobody hears it, so the song is left untouched.
+    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return Promise.resolve(null);
+    const sourceBpm = active.track?.bpm ?? track.bpm;
+    const key = [track.id, rate.toFixed(4), entrySec.toFixed(2), plan.bars, sourceBpm.toFixed(3), track.bpm.toFixed(3)].join('|');
+    if (this.keyLocked?.key === key) {
+      return this.keyLocked.promise ?? Promise.resolve(this.keyLocked.buffer);
+    }
+    const job: { key: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer | null> | null } = {
+      key, rate, buffer: null, promise: null,
+    };
     this.keyLocked = job;
-    keyLockedCopy(this.ensureContext(), buffer, {
-      entrySec: plan.mixInSec,
+    job.promise = keyLockedCopy(this.ensureContext(), buffer, {
+      entrySec,
       rate,
-      holdSec: (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1,
+      holdSec: (plan.bars * 240) / sourceBpm + 0.1,
       glideSec: (8 * 240) / track.bpm,
     }).then(
       (copy) => {
-        job.buffer = copy;
+        if (this.keyLocked === job) job.buffer = copy;
+        return copy;
       },
-      (err) => console.warn('Key lock unavailable', err)
+      (err) => {
+        if (this.keyLocked === job) job.buffer = null;
+        console.warn('Key lock unavailable', err);
+        return null;
+      }
     );
+    return job.promise;
   }
 
   public removeTrackCache(trackId: string): void {
@@ -791,6 +839,7 @@ export class DjAudioEngine {
     this.recorder?.cancel();
     this.generation++;
     this.preparing = false;
+    this.keyLocked = null;
     this.stopLoopSources();
     this.clearScheduledTimers();
     if (!this.deckA || !this.deckB) return;
@@ -1167,7 +1216,7 @@ export class DjAudioEngine {
     }
   }
 
-  private fireBackspinBuffer(buffer: AudioBuffer, fromSec: number, durSec: number, lead = 0): void {
+  private fireBackspinBuffer(buffer: AudioBuffer, fromSec: number, durSec: number, lead = 0, deckLevel = 1): void {
     if (!this.ctx || !this.liveFilter) return;
     const ctx = this.ctx;
     const rev = createReversedSlice(ctx, buffer, Math.max(0, fromSec - 1.6), Math.min(1.6, fromSec || 1.2));
@@ -1187,8 +1236,9 @@ export class DjAudioEngine {
     bp.Q.value = 1.2;
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.85, now);
-    g.gain.exponentialRampToValueAtTime(0.01, now + durSec);
+    const safeDeckLevel = Math.max(0.0001, Math.min(1.5, deckLevel));
+    g.gain.setValueAtTime(0.85 * safeDeckLevel, now);
+    g.gain.exponentialRampToValueAtTime(0.01 * safeDeckLevel, now + durSec);
 
     src.connect(bp);
     bp.connect(g);
@@ -1439,7 +1489,7 @@ export class DjAudioEngine {
       return;
     }
     if (this.loadingLabel?.startsWith('Preparing ')) this.loadingLabel = null;
-    this.prepareKeyLock(active, next.nextTrack, next.plan, cached);
+    void this.prepareKeyLock(active, next.nextTrack, next.plan, cached);
     if (pos >= this.fireAtSec(active, next.plan.mixOutSec) - LOOKAHEAD_SEC) {
       void this.executeTransition(next.nextTrack, next.plan, this.fireAtSec(active, next.plan.mixOutSec));
     }
@@ -1481,8 +1531,8 @@ export class DjAudioEngine {
     const generation = this.generation;
     const inBuf = await this.ensureBuffer(toTrack);
     if (generation !== this.generation || !this.isPlaying) return;
-    this.preparing = false;
     if (!inBuf) {
+      this.preparing = false;
       this.setBanner(`Skipped ${toTrack.title} (audio unavailable)`);
       this.callbacks.onTrackAdvanced(outDeck.track.id, toTrack.id, plan.technique);
       return;
@@ -1506,7 +1556,7 @@ export class DjAudioEngine {
     // one level per song, so it never jumps between mixes
     let inLevel = toTrack.gainTrim ?? 1;
     const outLevel = this.levelOf(fromTrack);
-    const ctxNow = ctx.currentTime;
+    let ctxNow = ctx.currentTime;
     const outPos = this.getDeckPosition(outDeck);
     const outRate = this.rateAt(outDeck, ctxNow);
 
@@ -1573,10 +1623,22 @@ export class DjAudioEngine {
     if (overlaps && (syncRate < 0.92 || syncRate > 1.08)) {
       syncRate = Math.min(1.08, Math.max(0.92, nominalRate));
     }
-    // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
-    const job = this.keyLocked;
-    const lockedBuf =
-      overlaps && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
+    // Render against the final fitted entry/rate, not the earlier planner estimate.
+    // Share the same in-flight promise with automatic prewarming and manual Mix Now.
+    const lockedBuf = overlaps
+      ? await this.prepareKeyLock(outDeck, toTrack, { ...plan, mixInSec: entrySec, syncRate }, inBuf, syncRate, entrySec)
+      : null;
+    if (generation !== this.generation || !this.isPlaying) {
+      this.preparing = false;
+      return;
+    }
+    this.preparing = false;
+    // Refresh the audio-clock reference after asynchronous key-lock preparation.
+    ctxNow = ctx.currentTime;
+    const keyLockRequired = overlaps && Math.abs(12 * Math.log2(syncRate || 1)) >= 0.3;
+    if (keyLockRequired && !lockedBuf) {
+      this.setBanner('Key lock unavailable; transition will use pitch-shifted playback');
+    }
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
@@ -1703,15 +1765,36 @@ export class DjAudioEngine {
     };
     /** Sweeps a deck filter; `from` must be a setting that is inaudible or intended */
     const sweep = (deck: ActiveDeckState, type: BiquadFilterType, from: number, to: number, t0: number, t1: number) => {
-      deck.nodes.filter.type = type;
-      deck.nodes.filter.frequency.setValueAtTime(from, ctxNow);
-      deck.nodes.filter.frequency.setValueAtTime(from, t0);
-      deck.nodes.filter.frequency.exponentialRampToValueAtTime(to, t1);
+      if (type !== 'lowpass' && type !== 'highpass') return;
+      const start = Math.max(ctxNow, t0);
+      const end = Math.max(start + 0.01, t1);
+      const low = type === 'lowpass';
+      const activeFilter = low ? deck.nodes.sweepLow : deck.nodes.sweepHigh;
+      const activeGain = low ? deck.nodes.sweepLowGain.gain : deck.nodes.sweepHighGain.gain;
+      const inactiveGain = low ? deck.nodes.sweepHighGain.gain : deck.nodes.sweepLowGain.gain;
+
+      // Set the muted filter's start point before its gain is raised. Keep filter
+      // types fixed for the life of the graph; only AudioParams are automated.
+      activeFilter.frequency.cancelScheduledValues(ctxNow);
+      activeFilter.frequency.setValueAtTime(Math.max(20, from), ctxNow);
+      activeFilter.frequency.setValueAtTime(Math.max(20, from), start);
+      activeFilter.frequency.exponentialRampToValueAtTime(Math.max(20, to), end);
+
+      deck.nodes.sweepDryGain.gain.cancelScheduledValues(ctxNow);
+      activeGain.cancelScheduledValues(ctxNow);
+      inactiveGain.cancelScheduledValues(ctxNow);
+      deck.nodes.sweepDryGain.gain.setValueAtTime(deck.nodes.sweepDryGain.gain.value, ctxNow);
+      activeGain.setValueAtTime(activeGain.value, ctxNow);
+      inactiveGain.setValueAtTime(0, ctxNow);
+      deck.nodes.sweepDryGain.gain.setValueAtTime(1, start);
+      deck.nodes.sweepDryGain.gain.linearRampToValueAtTime(0, start + 0.02);
+      activeGain.setValueAtTime(0, start);
+      activeGain.linearRampToValueAtTime(1, start + 0.02);
     };
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
       buffer: AudioBuffer,
-      into: AudioNode,
+      deck: ActiveDeckState,
       fromSec: number,
       lengthSec: number,
       rate: number,
@@ -1724,7 +1807,9 @@ export class DjAudioEngine {
       src.loop = true;
       src.loopStart = fromSec;
       src.loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
-      src.connect(into);
+      // Match the normal deck source graph: main/body path plus dedicated bass path.
+      src.connect(deck.nodes.low);
+      src.connect(deck.nodes.crossover);
       src.start(t0, fromSec);
       src.stop(t1);
       this.loopSources.push(src);
@@ -1735,7 +1820,7 @@ export class DjAudioEngine {
       const loopFrom = drumStart(fromTrack, startPos, beat);
       const step = (to - from) / 4;
       [4, 2, 1, 0.5].forEach((beats, i) =>
-        loopPlay(outBuffer, outDeck.nodes.low, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1))
+        loopPlay(outBuffer, outDeck, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1))
       );
       // the original playback stops as the loops take over
       outDeck.source?.stop(from);
@@ -1752,13 +1837,17 @@ export class DjAudioEngine {
     } else if (tech === 'backspin') {
       outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.24, now + 0.01);
       outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
-      this.fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, lead);
+      this.fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, lead, outLevel);
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.85, lead + hitPoint);
     } else if (tech === 'slip_roll') {
       // The record keeps playing. A drum hit repeats over the last bar, then both release on the 1.
       const rollFrom = Math.max(now, hitCtx - beatSec * 4);
       const slice = createForwardSlice(ctx, outBuffer, drumStart(fromTrack, startPos, outBeat.periodSec), outBeat.periodSec / 2);
+      // Replace, rather than layer over, the dry deck during the roll. Crossfade the
+      // first repeated slice in while the original deck is ducked to avoid a level spike.
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, rollFrom);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, rollFrom + 0.03);
       let cursor = rollFrom - now;
       while (cursor < hitPoint - 0.02) {
         const p = cursor / hitPoint;
@@ -1767,16 +1856,17 @@ export class DjAudioEngine {
         src.buffer = slice;
         src.playbackRate.value = outRate;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.85 * outLevel, now + cursor);
-        g.gain.setValueAtTime(0.0001, now + cursor + Math.min(div * 0.97, hitPoint - cursor));
+        const sliceStart = now + cursor;
+        g.gain.setValueAtTime(0.0001, sliceStart);
+        g.gain.linearRampToValueAtTime(0.85 * outLevel, sliceStart + 0.03);
+        g.gain.setValueAtTime(0.0001, sliceStart + Math.min(div * 0.97, hitPoint - cursor));
         src.connect(g);
         g.connect(this.liveFilter!);
-        src.start(now + cursor);
-        src.stop(now + cursor + div);
+        src.start(sliceStart);
+        src.stop(sliceStart + div);
         cursor += div;
       }
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
       landAt(hitCtx);
     } else if (tech === 'fakeout_drop') {
       // One beat of silence, not a bar and a half, and the next record is the hit.
@@ -1828,7 +1918,7 @@ export class DjAudioEngine {
       const loopSec = loopBars * 4 * inBeat.periodSec;
       const loopEnd = Math.min(inBuf.duration - 1, entrySec + loopSec);
       this.startDeckPlayback(inDeck, inBuf, toTrack, loopEnd, syncRate, false, 4, half);
-      loopPlay(inBuf, inDeck.nodes.low, entrySec, loopSec, syncRate, now, half);
+      loopPlay(inBuf, inDeck, entrySec, loopSec, syncRate, now, half);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       takeOver(half);
@@ -1844,7 +1934,9 @@ export class DjAudioEngine {
       // One bar of the next drop, then this record again, then the real drop.
       const tease = ctx.createBufferSource();
       tease.buffer = inBuf;
+      // Tease source must feed both body and bass branches like normal deck playback.
       tease.connect(inDeck.nodes.low);
+      tease.connect(inDeck.nodes.crossover);
       tease.start(now, entrySec);
       tease.stop(now + beatSec * 4 + 0.05);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
@@ -1933,8 +2025,10 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.6, now + 0.04);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
       this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
-      this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
-      this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
+      // Own the complete echo feedback envelope here; avoid a generic 0.2 event
+      // at transition start overriding the throw level before the tail is released.
+      this.delayFeedback!.gain.cancelScheduledValues(ctxNow);
+      this.delayFeedback!.gain.setValueAtTime(0.62, now);
       this.delayFeedback!.gain.linearRampToValueAtTime(0.05, now + tail);
       outDeck.nodes.delaySend.gain.setValueAtTime(0, throwAt);
       outDeck.nodes.delaySend.gain.linearRampToValueAtTime(1.3, throwAt + 0.02);
@@ -2172,6 +2266,12 @@ export class DjAudioEngine {
       }
       inDeck.nodes.filter.type = 'allpass';
       inDeck.nodes.filter.frequency.cancelScheduledValues(t);
+      inDeck.nodes.sweepDryGain.gain.cancelScheduledValues(t);
+      inDeck.nodes.sweepLowGain.gain.cancelScheduledValues(t);
+      inDeck.nodes.sweepHighGain.gain.cancelScheduledValues(t);
+      inDeck.nodes.sweepDryGain.gain.setValueAtTime(1, t);
+      inDeck.nodes.sweepLowGain.gain.setValueAtTime(0, t);
+      inDeck.nodes.sweepHighGain.gain.setValueAtTime(0, t);
       inDeck.nodes.vocal.gain.cancelScheduledValues(t);
       inDeck.nodes.vocal.gain.setValueAtTime(1, t);
       inDeck.nodes.crossover.frequency.cancelScheduledValues(t);
