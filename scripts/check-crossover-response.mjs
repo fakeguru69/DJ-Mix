@@ -61,6 +61,8 @@ assert.match(browserAudioVerification, /echoTail\.finalTail\.rms > 1e-8/,
 const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
 assert.ok(keyLockSource.includes('resolveKeyLockRenderWindow('),
   'production key-lock renderer must validate and bound its offline render window');
+assert.match(keyLockSource, /finally \{[\s\S]{0,900}stretch\.dropBuffers\(\)[\s\S]{0,300}stretch\.disconnect\(\)/,
+  'key-lock renderer must release Signalsmith input buffers and disconnect its worklet after success or failure');
 const keyWindow = resolveKeyLockRenderWindow({
   entrySec: 12, rate: 1.06, holdSec: 8, glideSec: 16,
   durationSec: 180, sampleRate: 48000,
