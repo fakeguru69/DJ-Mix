@@ -256,6 +256,20 @@ export class DjAudioEngine {
     this.callbacks = callbacks;
   }
 
+  private watchContextState(ctx: AudioContext): void {
+    ctx.addEventListener('statechange', () => {
+      if (this.disposed || this.ctx !== ctx || !this.isPlaying || ctx.state === 'running') return;
+      const contextState = ctx.state;
+      this.pause();
+      this.setBanner(
+        contextState === 'closed'
+          ? 'The audio session ended. Reload the app to restart playback.'
+          : 'Playback was interrupted by the device. Tap Play to resume.',
+        5000,
+      );
+    });
+  }
+
   private ensureContext(): AudioContext {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
@@ -330,6 +344,7 @@ export class DjAudioEngine {
 
     this.deckA = this.createDeckState('A');
     this.deckB = this.createDeckState('B');
+    this.watchContextState(ctx);
     return ctx;
   }
 
