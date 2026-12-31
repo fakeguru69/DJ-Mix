@@ -122,3 +122,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - If rendering fails, playback continuity is retained but the engine surfaces an explicit banner that the transition will use pitch-shifted playback; it no longer silently presents this as key-locked.
 - Generation/play-state is checked after the await so an aborted/stopped mix does not continue scheduling stale work.
 - Verification: pending CI typecheck, unit tests and production build. Audio timing/listening verification remains outstanding.
+
+### Chromium crossover investigation update (commit `4797422`)
+- The browser regression still fails materially: measured summed response is +7.435 dB at 120 Hz, despite the ideal mathematical model passing. This is not being waived or hidden.
+- The browser test now routes LP and HP outputs to separate OfflineAudioContext channels and logs each branch's RMS response plus their manually summed response. This distinguishes filter response from implicit GainNode/channel summing behavior.
+- The underlying cause is not yet established. Do not change the acceptance threshold or mark the crossover complete until the branch measurements identify the defect and the corrected render passes.
+- Key-lock readiness fix is in `b7624b0`; its CI verification was superseded by subsequent commits before completion. Re-run on the latest head.
