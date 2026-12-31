@@ -2291,6 +2291,7 @@ export class DjAudioEngine {
         now, contextNow: ctxNow, outgoingBeatSec: beatSec, incomingBeatSec: newBeat,
       });
       if (!echoSchedule) {
+        this.abortTransition();
         this.setBanner('Echo-out unavailable — invalid timing');
         return;
       }
