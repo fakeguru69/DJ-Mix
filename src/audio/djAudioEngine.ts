@@ -141,7 +141,6 @@ function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
   return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
 }
 /** Butterworth biquad Q is linear (Web Audio BiquadFilterNode.Q), not decibels. */
-/** Butterworth biquad Q is linear (Web Audio BiquadFilterNode.Q), not decibels. */
 const FLAT_Q = Math.SQRT1_2;
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
