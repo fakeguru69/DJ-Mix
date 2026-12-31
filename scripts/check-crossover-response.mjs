@@ -24,6 +24,20 @@ assert.match(deckGraphBlock, /crossover\.connect\(bassLp\);\s*bassLp\.connect\(b
   'production bass branch must retain both cascaded low-pass sections');
 assert.match(deckGraphBlock, /lowCut\.connect\(body\.frequency\);\s*lowCut\.connect\(body2\.frequency\)/,
   'both high-pass sections must share the production crossover frequency');
+
+assert.match(deckGraphBlock, /filter\.connect\(sweepDryGain\);\s*filter\.connect\(sweepHighpass\);\s*sweepHighpass\.connect\(sweepHighGain\);\s*filter\.connect\(sweepLowpass\);\s*sweepLowpass\.connect\(sweepLowGain\);/,
+  'production sweep must retain separate dry, high-pass and low-pass branches');
+assert.match(deckGraphBlock, /sweepDryGain\.connect\(gain\);\s*sweepHighGain\.connect\(gain\);\s*sweepLowGain\.connect\(gain\);/,
+  'all production sweep branches must converge at the deck gain');
+const sweepStart = source.indexOf('const sweep = (deck: ActiveDeckState, type: BiquadFilterType');
+const sweepEnd = source.indexOf('/** Loops a stretch of a song from one moment to another */', sweepStart);
+assert.ok(sweepStart >= 0 && sweepEnd > sweepStart, 'production sweep automation helper must exist');
+const sweepBlock = source.slice(sweepStart, sweepEnd);
+assert.ok(sweepBlock.includes('branch.frequency.exponentialRampToValueAtTime(to, end)') &&
+  sweepBlock.includes('deck.nodes.sweepDryGain.gain.linearRampToValueAtTime(0, start + 0.01)') &&
+  sweepBlock.includes('selected.linearRampToValueAtTime(1, start + 0.01)'),
+  'production sweep must automate filter frequency and crossfade dry/filtered branches over 10 ms');
+
 const deckSourceStart = source.indexOf('private startDeckPlayback(');
 const deckSourceEnd = source.indexOf('private startLoopTicker()', deckSourceStart);
 assert.ok(deckSourceStart >= 0 && deckSourceEnd > deckSourceStart, 'production deck source starter must exist');
