@@ -118,7 +118,7 @@ const rollPanelSource = await readFile(new URL('../src/components/PerformancePan
 assert.match(rollPanelSource, /LOOP_ROLL_RATES\.map/,
   'performance panel must expose selectable slip-roll start rates');
 assert.match(rollPanelSource, /snapshot\.loopRollRate === value/,
-  'slip-roll selector must display the engine's selected start rate');
+  "slip-roll selector must display the engine's selected start rate");
 
 const echo = resolveEchoOutSchedule({
   now: 20, contextNow: 19.5, outgoingBeatSec: 0.5, incomingBeatSec: 0.48,
