@@ -760,3 +760,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Both the prewarm and transition render rejection handlers now clear the cache only when the rejected job is still the current job. This identity check prevents an older failed render from clearing a newer in-flight job.
 - Added a regression guard requiring both rejection paths to perform the identity-safe clear. Commits: `d2359d5` (runtime), `6e4d127` (guard).
 - This makes subsequent retry possible; it does not prove retry success or reduce renderer resource cost. Fresh CI remains required.
+
+
+### Key-lock stale-job and disposal invalidation — 1 January 2027
+
+- Prewarm completion previously wrote its result into the captured job even if a newer render had replaced it. It now publishes the completed buffer only when that job is still the engine's current key-lock job.
+- Key-lock jobs now carry the incoming track ID. Removing a track invalidates a matching pending/completed key-lock job so a removed track's rendered copy cannot be reused.
+- Engine disposal increments the transition generation and clears the current key-lock job. A transition waiting for a render is therefore invalidated, and a late successful render cannot be selected after disposal.
+- Transition preparation now checks job identity after a successful await. Genuine render rejection retains the existing explicit banner and pitch-shifted fallback; an invalidated successful render is not silently substituted.
+- Added regression guards for stale prewarm completion, track identity, removal invalidation, disposal invalidation and explicit failure fallback. Commits: `01e6ef6`, `5c6bb66`, `9303010`.
+- Verification is pending. These checks do not cancel the underlying Signalsmith/OfflineAudioContext computation; cancellation and resource ceilings remain open.
