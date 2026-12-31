@@ -139,3 +139,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added source-level guards proving transition execution awaits key-lock rendering and explicitly discloses fallback when key-lock rendering fails.
 - These checks protect the intended control-flow invariants; they do not replace browser-rendered timing tests, physical-device tests, or listening tests.
 - Verification: pending CI on latest branch head.
+
+### Scheduled filter sweep correction (commit `d6bc4c9`)
+- Replaced immediate `BiquadFilterNode.type` mutation with permanently wired high-pass and low-pass sweep branches plus a dry bypass branch.
+- Sweep branch gain selection and cutoff automation now use AudioParam scheduling at the requested audio-context time. A future sweep no longer changes the outgoing deck's filter type immediately.
+- Deck reuse resets the parallel sweep mix to dry at its scheduled playback start, preventing a prior outgoing-deck sweep from contaminating the next incoming track.
+- Added source-level regression guards for stable branch topology and scheduled gain crossfade.
+- Verification: pending CI on latest branch head. Rendered sweep tests (including timing, response and transition peak) are still required; the new parallel paths may need gain/phase tuning based on browser measurements.
