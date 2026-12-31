@@ -7,6 +7,7 @@
  *
  * @param {number} availableSec
  * @param {number} beatSec AudioContext seconds per beat (already rate-adjusted).
+ * @param {number} [maxLoopBeats=4] Largest loop that fits in the decoded buffer.
  * @returns {{beats:number,startOffsetSec:number,endOffsetSec:number}[]}
  */
 export function buildLoopRollSchedule(availableSec, beatSec, maxLoopBeats = 4) {
