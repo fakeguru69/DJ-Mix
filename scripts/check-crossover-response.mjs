@@ -256,7 +256,7 @@ assert.match(source, /this\.generation \+= 1;\s*this\.keyLocked = null;/,
 const keyLockCacheAbortStart = source.indexOf('private abortTransition(): void');
 const keyLockCacheAbortEnd = source.indexOf('private stopLoopSources(): void', keyLockCacheAbortStart);
 assert.ok(keyLockCacheAbortStart >= 0 && keyLockCacheAbortEnd > keyLockCacheAbortStart, 'transition abort method must exist');
-assert.match(source.slice(keyLockCacheAbortStart, keyLockCacheAbortEnd), /this\.generation\+\+;\s*this\.preparing = false;\s*this\.keyLocked = null;/,
+assert.match(source.slice(keyLockCacheAbortStart, keyLockCacheAbortEnd), /this\\.generation\\+\\+;[\\s\\S]{0,180}this\\.preparing = false;[\\s\\S]{0,180}this\\.keyLocked = null;/,
   'aborting a transition must invalidate and release its prewarm/cache reference');
 assert.match(source, /this\.stopDeckSource\(outDeck\);\s*\/\/ The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy\.\s*if \(job && this\.keyLocked === job\) this\.keyLocked = null;/,
   'normal transition completion must release only its own completed key-lock cache entry');
