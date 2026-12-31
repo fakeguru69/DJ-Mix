@@ -18,6 +18,7 @@ import { keyLockedCopy } from './keyLock';
 import { buildKeyLockCacheKey } from './keyLockSchedule.js';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
+import { buildMasterPeakGuardCurve } from './masterOutput.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -299,21 +300,7 @@ export class DjAudioEngine {
     // musical gain control; this stage catches correlated deck/FX peaks that
     // can otherwise exceed full scale during short transients.
     const peakGuard = ctx.createWaveShaper();
-    const peakCurve = new Float32Array(65536);
-    const kneeStart = 0.75;
-    const ceiling = 0.90;
-    for (let i = 0; i < peakCurve.length; i++) {
-      const x = (i / (peakCurve.length - 1)) * 2 - 1;
-      const sign = Math.sign(x);
-      const magnitude = Math.abs(x);
-      if (magnitude <= kneeStart) {
-        peakCurve[i] = x;
-      } else {
-        const t = Math.min(1, (magnitude - kneeStart) / (1 - kneeStart));
-        const shaped = -t * t * t + t * t + t;
-        peakCurve[i] = sign * (kneeStart + (ceiling - kneeStart) * shaped);
-      }
-    }
+    const peakCurve = buildMasterPeakGuardCurve();
     peakGuard.curve = peakCurve;
     peakGuard.oversample = '4x';
 
