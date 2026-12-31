@@ -25,7 +25,7 @@ Do not advance the priority order merely because a later area is more visible or
 - [x] Correct the misleading Web Audio Q comment.
 - [x] Add a deterministic mathematical response regression check for the cascaded low-pass/high-pass sections and their summed magnitude.
 - [ ] Run TypeScript/build checks in a real project environment.
-- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Mathematical regression is not a substitute for rendered measurement.
+- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. A Chromium OfflineAudioContext regression has now been added; its CI result is pending. Physical-device and listening validation remain outstanding.
 
 ### A2. Bass and stereo integrity
 - [ ] Trace all programme and bass-source connections end-to-end.
@@ -106,10 +106,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 ## Current stage record
 
 ### Stage 1 — Audio engine repairs
-- Commits: `9385bf3` (roadmap), `9784264` (Q correction), `70a7783` (response regression), `eefddf0` (test path correction), `4cc6f03` (loop/tease routing), `50e593e` (routing regression assertions).
+- Commits: `9385bf3` (roadmap), `9784264` (Q correction), `70a7783` (response regression), `eefddf0` (test path correction), `4cc6f03` (loop/tease routing), `50e593e` (routing regression assertions), `7bd4447` (Chromium OfflineAudioContext crossover regression).
 - Regression script: `node scripts/check-crossover-response.mjs` (wired to `npm test`; CI's first attempt failed because of a bad relative path, then path corrected in `eefddf0`; subsequent CI run pending).
 - Mathematical cross-check performed independently: ideal cascaded LP4 + HP4 response sums to approximately 0 dB across 0.1–10× crossover. This does not prove browser AudioContext rendering.
-- Loop and drop-tease routing: corrected both to feed the full-band path and crossover/bass path; source-level assertions added. Remaining: rendered bass-level, stereo phase and browser/device measurements.
+- Loop and drop-tease routing: corrected both to feed the full-band path and crossover/bass path; source-level assertions added. Remaining: rendered bass-level, stereo phase and physical-device measurements.
 - Finding: `src/audio/djAudioEngine.ts` used `20 * Math.log10(Math.SQRT1_2)` as `BiquadFilterNode.Q`, despite Web Audio Q being linear.
 - Branch: `repair/audio-engine-stage-1`
 - Status: repair in progress; do not merge until source, regression and build verification are complete.
