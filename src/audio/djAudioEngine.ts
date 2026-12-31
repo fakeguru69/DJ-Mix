@@ -283,8 +283,8 @@ export class DjAudioEngine {
     // can otherwise exceed full scale during short transients.
     const peakGuard = ctx.createWaveShaper();
     const peakCurve = new Float32Array(65536);
-    const kneeStart = 0.8;
-    const ceiling = 0.96;
+    const kneeStart = 0.75;
+    const ceiling = 0.90;
     for (let i = 0; i < peakCurve.length; i++) {
       const x = (i / (peakCurve.length - 1)) * 2 - 1;
       const sign = Math.sign(x);
