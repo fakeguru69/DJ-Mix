@@ -1,4 +1,12 @@
-import type { CapacitorConfig } from '@capacitor/cli';
+// Keep the browser build independent of the optional Capacitor CLI package.
+interface CapacitorConfig {
+  appId: string;
+  appName: string;
+  webDir: string;
+  server?: {
+    androidScheme?: string;
+  };
+}
 
 const config: CapacitorConfig = {
   appId: 'app.fakeguru.djplayer',
