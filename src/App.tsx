@@ -69,6 +69,7 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
   crossfader: -1,
   filterValue: 0,
   echoDivision: '1/8D',
+  echoFeedback: 0.62,
   loopRollRate: '1/8',
   deckA: {
     trackId: null,
