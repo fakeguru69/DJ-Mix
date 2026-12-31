@@ -209,23 +209,44 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
             <span className="text-[11px] text-slate-400">Pitch droop & catch</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onToggleLoop(4)}
-            className={`flex min-h-[56px] flex-col items-start justify-center gap-1 rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.97] ${
-              snapshot.activePad === 'loop-4'
-                ? 'border-[#38bdf8] bg-[#38bdf8]/20'
-                : 'border-white/[0.1] bg-[#1a202c] hover:border-[#38bdf8]/60'
-            }`}
-          >
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-              <Repeat className="h-3.5 w-3.5 text-[#38bdf8]" />
-              <span className="whitespace-nowrap">Loop 4 Bars</span>
+          <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                <Repeat className="h-3.5 w-3.5 text-[#38bdf8]" />
+                <span>Beat Loop Length</span>
+              </div>
+              <span className="text-[11px] text-slate-400">Tap active length again to release</span>
             </div>
-            <span className="text-[11px] text-slate-400">
-              {snapshot.activePad === 'loop-4' ? 'Active — tap off' : 'Hold current beat'}
-            </span>
-          </button>
+            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+              {([
+                { bars: 0.125, label: '½ beat' },
+                { bars: 0.25, label: '1 beat' },
+                { bars: 0.5, label: '2 beats' },
+                { bars: 1, label: '1 bar' },
+                { bars: 2, label: '2 bars' },
+                { bars: 4, label: '4 bars' },
+                { bars: 8, label: '8 bars' },
+              ] as const).map(({ bars, label }) => {
+                const activeDeck = snapshot.activeDeck === 'A' ? snapshot.deckA : snapshot.deckB;
+                const active = activeDeck.isLooping && activeDeck.loopBars === bars;
+                return (
+                  <button
+                    key={bars}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onToggleLoop(bars)}
+                    className={`min-h-[40px] rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-[#38bdf8] bg-[#38bdf8]/20 text-sky-100'
+                        : 'border-white/[0.08] bg-[#0e1118] text-slate-300 hover:border-[#38bdf8]/50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <button
