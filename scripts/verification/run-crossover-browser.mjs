@@ -22,7 +22,7 @@ try {
       const sampleRate = 48000;
       const seconds = 2.0;
       const length = Math.floor(sampleRate * seconds);
-      const context = new OfflineAudioContext(1, length, sampleRate);
+      const context = new OfflineAudioContext(2, length, sampleRate);
       const input = context.createBuffer(1, length, sampleRate);
       const data = input.getChannelData(0);
       for (let i = 0; i < length; i++) data[i] = 0.2 * Math.sin(2 * Math.PI * frequency * i / sampleRate);
@@ -32,22 +32,42 @@ try {
       const lp2 = context.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = crossoverHz; lp2.Q.value = q;
       const hp1 = context.createBiquadFilter(); hp1.type = 'highpass'; hp1.frequency.value = crossoverHz; hp1.Q.value = q;
       const hp2 = context.createBiquadFilter(); hp2.type = 'highpass'; hp2.frequency.value = crossoverHz; hp2.Q.value = q;
+      const merger = context.createChannelMerger(2);
       const sum = context.createGain();
-      source.connect(lp1); lp1.connect(lp2); lp2.connect(sum);
-      source.connect(hp1); hp1.connect(hp2); hp2.connect(sum);
+      source.connect(lp1); lp1.connect(lp2); lp2.connect(merger, 0, 0); lp2.connect(sum);
+      source.connect(hp1); hp1.connect(hp2); hp2.connect(merger, 0, 1); hp2.connect(sum);
+      merger.connect(context.destination);
       sum.connect(context.destination);
       source.start(0);
       const rendered = await context.startRendering();
-      const output = rendered.getChannelData(0);
-      let inEnergy = 0, outEnergy = 0, count = 0;
+      const low = rendered.getChannelData(0);
+      const high = rendered.getChannelData(1);
+      let inEnergy = 0, lowEnergy = 0, highEnergy = 0, sumEnergy = 0, cross = 0, count = 0;
       const begin = Math.floor(1.25 * sampleRate), end = Math.floor(1.9 * sampleRate);
-      for (let i = begin; i < end; i++) { inEnergy += data[i] * data[i]; outEnergy += output[i] * output[i]; count++; }
-      const gainDb = 20 * Math.log10(Math.sqrt(outEnergy / count) / Math.sqrt(inEnergy / count));
-      measurements.push({ frequency, gainDb });
+      for (let i = begin; i < end; i++) {
+        inEnergy += data[i] * data[i];
+        lowEnergy += low[i] * low[i];
+        highEnergy += high[i] * high[i];
+        const combined = low[i] + high[i];
+        sumEnergy += combined * combined;
+        cross += low[i] * high[i];
+        count++;
+      }
+      const inputRms = Math.sqrt(inEnergy / count);
+      const lowRms = Math.sqrt(lowEnergy / count);
+      const highRms = Math.sqrt(highEnergy / count);
+      const summedRms = Math.sqrt(sumEnergy / count);
+      measurements.push({
+        frequency,
+        lowGainDb: 20 * Math.log10(lowRms / inputRms),
+        highGainDb: 20 * Math.log10(highRms / inputRms),
+        summedGainDb: 20 * Math.log10(summedRms / inputRms),
+        branchCorrelation: cross / Math.sqrt(lowEnergy * highEnergy),
+      });
     }
     return measurements;
   }, { q, crossoverHz });
-  const worst = Math.max(...result.map(x => Math.abs(x.gainDb)));
+  const worst = Math.max(...result.map(x => Math.abs(x.summedGainDb)));
   console.log(JSON.stringify({ crossoverHz, q, measurements: result, worstAbsoluteDeviationDb: worst }, null, 2));
   if (worst > 1.0) throw new Error('Summed LR4 crossover response deviates by more than 1.0 dB');
 } finally {
