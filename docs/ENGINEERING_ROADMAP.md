@@ -1004,3 +1004,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Delay-node range increased to four seconds to support the half-note division at slower tempos. Unsupported/out-of-range values are rejected rather than silently clamped; live changes glide over 25 ms on the audio clock to reduce abrupt delay-time discontinuity.
 - Added unit coverage for catalogue values, default compatibility, division arithmetic, slow-tempo bounds and invalid inputs, plus source guards for both production effect paths and UI binding. Full CI pending.
 - Feedback amount, echo-tail length and reverb decay/wet controls remain separate future controls; this change only makes delay time selectable.
+
+
+### Echo timing typecheck correction — 1 January 2027
+
+- The first CI run after the echo selector (53057153226) passed dependency installation but stopped at TypeScript because the app's initial/empty EngineSnapshot fixture had not been given the new echoDivision field. The production engine and selector wiring were otherwise included in the compile attempt.
+- Added the same default dotted-eighth division (1/8D) to the initial snapshot so the UI has a valid selected state before audio initialization. Fresh full CI is required; the echo control remains unverified until it passes.

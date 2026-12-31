@@ -68,6 +68,7 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
   activeDeck: 'A',
   crossfader: -1,
   filterValue: 0,
+  echoDivision: '1/8D',
   deckA: {
     trackId: null,
     positionSec: 0,
