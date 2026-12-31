@@ -187,7 +187,7 @@ export class DjAudioEngine {
     return this.levels.get(track.id) ?? track.gainTrim ?? 1;
   }
 
-  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null } | null = null;
+  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer> | null } | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -683,17 +683,16 @@ export class DjAudioEngine {
     if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
     const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
     if (this.keyLocked?.key === key) return;
-    const job = { key, rate, buffer: null as AudioBuffer | null };
+    const job = { key, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null };
     this.keyLocked = job;
-    keyLockedCopy(this.ensureContext(), buffer, {
+    job.promise = keyLockedCopy(this.ensureContext(), buffer, {
       entrySec: plan.mixInSec,
       rate,
       holdSec: (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1,
       glideSec: (8 * 240) / track.bpm,
-    }).then(
-      (copy) => {
-        job.buffer = copy;
-      },
+    });
+    void job.promise.then(
+      (copy) => { job.buffer = copy; },
       (err) => console.warn('Key lock unavailable', err)
     );
   }
@@ -1566,10 +1565,27 @@ export class DjAudioEngine {
     if (overlaps && (syncRate < 0.92 || syncRate > 1.08)) {
       syncRate = Math.min(1.08, Math.max(0.92, nominalRate));
     }
-    // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
-    const job = this.keyLocked;
-    const lockedBuf =
-      overlaps && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
+    // Key-lock rendering is part of transition readiness, not a best-effort background enhancement.
+    // Wait for the exact rate/entry/length job before scheduling the incoming source.
+    let job = this.keyLocked;
+    const needsKeyLock = overlaps && Math.abs(12 * Math.log2(syncRate || 1)) >= 0.3;
+    const key = `${toTrack.id} ${syncRate.toFixed(3)} ${entrySec.toFixed(1)} ${bars}`;
+    if (needsKeyLock && (!job || job.key !== key)) {
+      job = { key, rate: syncRate, buffer: null, promise: null };
+      this.keyLocked = job;
+      job.promise = keyLockedCopy(ctx, inBuf, {
+        entrySec, rate: syncRate,
+        holdSec: (bars * 240) / fromTrack.bpm + 0.1,
+        glideSec: (8 * 240) / toTrack.bpm,
+      });
+      void job.promise.then((copy) => { if (this.keyLocked === job) job!.buffer = copy; }, (err) => console.warn('Key lock unavailable', err));
+    }
+    if (needsKeyLock && job?.key === key && job.promise && !job.buffer) {
+      try { job.buffer = await job.promise; }
+      catch { this.setBanner('Key lock unavailable — transition will use pitch-shifted playback'); }
+      if (generation !== this.generation || !this.isPlaying) return;
+    }
+    const lockedBuf = needsKeyLock && job?.key === key ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
