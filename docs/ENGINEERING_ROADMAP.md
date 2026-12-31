@@ -801,3 +801,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The next CI run (`53051525268`) passed TypeScript checking and executed the echo-out schedule assertions successfully, then failed an existing key-lock end-of-file test. The fixture started at 179.8s in a 180s buffer, leaving only 0.7s after the 0.5s pre-roll. The production helper intentionally rejects windows of one second or less, so the test's optional `toSec` was undefined.
 - Corrected the fixture entry to 178s, preserving the intended end-of-file clamp assertion while satisfying the helper's documented minimum render-span guard. Commit: `269288c`.
 - This is a test-fixture correction; it does not relax the production minimum-span guard. Fresh CI is still required.
+
+
+### Echo-out integration assertion alignment — 1 January 2027
+
+- CI run `53051594797` passed typecheck and the echo-out schedule helper tests, plus the key-lock window tests after the EOF fixture correction. It then failed three older source guards that still expected hard-coded echo feedback literals (`0.62`, `0.05`, and `now + tail`) after production had been refactored to use the validated schedule's `feedbackStart`, `feedbackEnd`, and `tail` fields.
+- Updated those source guards to assert the schedule-driven production values instead of obsolete literals. Commit: `cf3c9c4`.
+- This is test alignment, not a production code change. Fresh CI is needed to verify all guards and the full build/browser render.
