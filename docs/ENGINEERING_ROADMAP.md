@@ -834,3 +834,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53052490255` on head `f88efe2e05044ff40a5bfd8625b8e61a3640f949` completed **success**: dependency install, TypeScript, unit tests, production build and Chromium production crossover render all passed.
 - Scope limitation: this verifies cache-key consistency and source wiring, not actual key-lock audio quality, cancellation under device interruption, render latency, or memory pressure. Those remain Stage 1 P0 items.
 - Stage 1 remains active; Stage 2 and Stage 3 are still gated on audio-engine P0 evidence.
+
+
+### Loop-roll abort source-boundary regression verification — 1 January 2027
+
+- The first CI run for the extracted stop-preservation seam exposed duplicate top-level test identifiers in the regression script. Renamed the new test-local identifiers; no production behavior or assertions were weakened.
+- CI run `53052603262` on commit `a87a9f8d1766ab2f3c9a4f1aae4d5ceeaf7a31e0` completed **success**: locked dependency installation, TypeScript, unit tests, production build, browser test runner, Chromium installation and production crossover render all passed.
+- The executable fake-source tests confirm the requested future stop time, invalid-clock and missing-source rejection, already-ended-source handling, and production cleanup ordering. They are still not a substitute for a real browser source-node abort lifecycle test or physical-device listening/performance validation.
+- Stage 1 remains active. Stage 2 detection and Stage 3 technique work remain gated until all Stage 1 P0 acceptance evidence is complete.
