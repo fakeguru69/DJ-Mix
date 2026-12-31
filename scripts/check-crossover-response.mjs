@@ -55,16 +55,20 @@ const loopBlock = source.slice(loopStart, loopEnd);
 assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.low)'), 'loop sources must feed the full-band deck path through the envelope');
 assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.crossover)'), 'loop sources must feed the bass crossover path through the envelope');
 assert.ok(loopBlock.includes('src.start(cycleStart, fromSec, bufferDurationSec)'), 'each loop cycle must be a bounded one-shot source rather than a hard-wrapped loop');
-assert.ok(loopBlock.includes('src.stop(sourceEnd)'), 'loop-cycle sources must remain alive through the scheduled overlap tail');
-assert.ok(loopBlock.includes('const hasFollowingCycle = cycleEnd < t1 - 1e-6 || allowHandoffOverlap;'),
-  'loop cycles must detect both internal repeats and stage-boundary handoffs');
-assert.ok(loopBlock.includes('const overlapSec = hasFollowingCycle ? Math.min(fadeSec, availableTailSec) : 0;'),
-  'loop cycles must overlap when a safe decoded-buffer tail is available');
-assert.ok(loopBlock.includes('const fadeOutStart = overlapSec > 0 ? cycleEnd : cycleEnd - fadeSec;'),
-  'loop-cycle fade-out must begin at the boundary when crossfading, or before it as a safe fallback');
-assert.ok(loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeDuration)') &&
-  loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeDuration)'),
-  'adjacent loop cycles must use scheduled equal-power overlap envelopes');
+assert.ok(loopBlock.includes('const hasPreviousCycle = cycleStart > t0 + 1e-6 || allowHandoffOverlap;'),
+  'loop-cycle sources must pre-roll across internal and stage boundaries');
+assert.ok(loopBlock.includes('const crossfadeSec = Math.min(fadeSec, fromSec / rate);'),
+  'loop-cycle pre-roll must remain inside the decoded buffer');
+assert.ok(loopBlock.includes('const sourceStart = hasPreviousCycle && crossfadeSec > 0 ? cycleStart - crossfadeSec : cycleStart;'),
+  'new loop cues must start before the nominal boundary when crossfading');
+assert.ok(loopBlock.includes('const sourceOffset = hasPreviousCycle && crossfadeSec > 0'),
+  'pre-rolled loop cues must offset their buffer start so the cue lands exactly on the musical boundary');
+assert.ok(loopBlock.includes('src.start(sourceStart, sourceOffset, bufferDurationSec)') &&
+  loopBlock.includes('src.stop(cycleEnd)'),
+  'pre-rolled one-shot sources must remain bounded by the nominal cycle end');
+assert.ok(loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeInCurve, sourceStart, fadeInDuration)') &&
+  loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration)'),
+  'adjacent loop cycles must use matching pre-boundary equal-power envelopes');
 assert.match(loopBlock, /src\.onended = \(\) => \{/,
   'scheduled loop sources must release their graph connections when playback ends');
 assert.ok(loopBlock.includes('this.loopSources.splice(index, 1);'),
@@ -151,8 +155,8 @@ const tightenStart = source.indexOf('const tightenLoop = (from: number, to: numb
 const tightenEnd = source.indexOf('holdOut();', tightenStart);
 assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'audio-clock loop tightening helper must exist');
 const tightenBlock = source.slice(tightenStart, tightenEnd);
-assert.ok(tightenBlock.includes('const maxFadeSec = Math.min(0.008, (longestLoopSec / rollRate) * 0.2)'),
-  'loop-roll cue selection must reserve enough decoded-buffer tail for overlap');
+assert.ok(tightenBlock.includes('const canOverlap = loopFrom / rollRate > 1e-6'),
+  'loop-roll stage handoffs must only overlap when there is enough pre-cue buffer material');
 assert.ok(tightenBlock.includes('canOverlap && index < schedule.length - 1'),
   'successive musical loop stages must overlap at their handoff when buffer bounds permit');
 assert.ok(tightenBlock.includes('const rollRate = this.rateAt(outDeck, from)'), 'loop roll must sample the future handoff rate');
