@@ -5,17 +5,16 @@ export interface BassCrossoverGraph {
   lowCut: ConstantSourceNode;
   crossover: BiquadFilterNode;
   bassLp: BiquadFilterNode;
-  bassMono: GainNode;
-  bassMerge: ChannelMergerNode;
 }
 
 /**
  * Connects the input to complementary LR4 low/high branches.
  *
  * Each branch is two cascaded 2nd-order Butterworth sections. Web Audio expresses lowpass/highpass Q in dB, so Butterworth Q is -3.0103 dB (linear Q=1/sqrt(2)).
- * The low branch is explicitly folded to mono before being duplicated to L/R,
- * matching the deck's existing bass routing policy. The caller owns downstream
- * gain nodes and must stop the ConstantSourceNode when disposing the graph.
+ * Both branches preserve stereo channels independently. Folding the low branch
+ * to mono can cancel anti-phase bass, so mono compatibility is handled downstream
+ * as an explicit product policy rather than silently inside the crossover. The
+ * caller owns downstream gain nodes and must stop the ConstantSourceNode when disposing the graph.
  */
 export function createBassCrossover(
   ctx: BaseAudioContext,
@@ -55,20 +54,10 @@ export function createBassCrossover(
   bassLp.frequency.value = splitHz;
   bassLp.Q.value = qDb;
 
-  const bassMono = ctx.createGain();
-  bassMono.channelCount = 1;
-  bassMono.channelCountMode = 'explicit';
-  bassMono.channelInterpretation = 'speakers';
-
-  const bassMerge = ctx.createChannelMerger(2);
 
   input.connect(body);
   input.connect(crossover);
   body.connect(body2);
   crossover.connect(bassLp);
-  bassLp.connect(bassMono);
-  bassMono.connect(bassMerge, 0, 0);
-  bassMono.connect(bassMerge, 0, 1);
-
-  return { body, body2, lowCut, crossover, bassLp, bassMono, bassMerge };
+  return { body, body2, lowCut, crossover, bassLp };
 }
