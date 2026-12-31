@@ -78,7 +78,7 @@ assert.equal(resolveKeyLockRenderWindow({
   durationSec: 180, sampleRate: 48000,
 }), null, 'too-short key-lock window must safely use the original buffer');
 assert.equal(resolveKeyLockRenderWindow({
-  entrySec: 179.8, rate: 1.06, holdSec: 10, glideSec: 20,
+  entrySec: 178, rate: 1.06, holdSec: 10, glideSec: 20,
   durationSec: 180, sampleRate: 48000,
 })?.toSec, 180, 'key-lock hold and glide must clamp at the decoded buffer end');
 assert.equal(resolveKeyLockRenderWindow({
