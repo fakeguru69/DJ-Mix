@@ -1765,6 +1765,10 @@ export class DjAudioEngine {
       // The record keeps playing. A drum hit repeats over the last bar, then both release on the 1.
       const rollFrom = Math.max(now, hitCtx - beatSec * 4);
       const slice = createForwardSlice(ctx, outBuffer, drumStart(fromTrack, startPos, outBeat.periodSec), outBeat.periodSec / 2);
+      // Replace, rather than layer over, the dry deck during the roll. Crossfade the
+      // first repeated slice in while the original deck is ducked to avoid a level spike.
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, rollFrom);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, rollFrom + 0.03);
       let cursor = rollFrom - now;
       while (cursor < hitPoint - 0.02) {
         const p = cursor / hitPoint;
@@ -1773,16 +1777,17 @@ export class DjAudioEngine {
         src.buffer = slice;
         src.playbackRate.value = outRate;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.85 * outLevel, now + cursor);
-        g.gain.setValueAtTime(0.0001, now + cursor + Math.min(div * 0.97, hitPoint - cursor));
+        const sliceStart = now + cursor;
+        g.gain.setValueAtTime(0.0001, sliceStart);
+        g.gain.linearRampToValueAtTime(0.85 * outLevel, sliceStart + 0.03);
+        g.gain.setValueAtTime(0.0001, sliceStart + Math.min(div * 0.97, hitPoint - cursor));
         src.connect(g);
         g.connect(this.liveFilter!);
-        src.start(now + cursor);
-        src.stop(now + cursor + div);
+        src.start(sliceStart);
+        src.stop(sliceStart + div);
         cursor += div;
       }
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
+      outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
       landAt(hitCtx);
     } else if (tech === 'fakeout_drop') {
       // One beat of silence, not a bar and a half, and the next record is the hit.
@@ -1941,8 +1946,10 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.6, now + 0.04);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
       this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
-      this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
-      this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
+      // Own the complete echo feedback envelope here; avoid a generic 0.2 event
+      // at transition start overriding the throw level before the tail is released.
+      this.delayFeedback!.gain.cancelScheduledValues(ctxNow);
+      this.delayFeedback!.gain.setValueAtTime(0.62, now);
       this.delayFeedback!.gain.linearRampToValueAtTime(0.05, now + tail);
       outDeck.nodes.delaySend.gain.setValueAtTime(0, throwAt);
       outDeck.nodes.delaySend.gain.linearRampToValueAtTime(1.3, throwAt + 0.02);
