@@ -67,6 +67,19 @@ void testMonoInputAndSplitRenderCalls() {
   check(mixer.renderedFrames() == 4);
 }
 
+void testFractionalPlaybackRateUsesLinearInterpolation() {
+  RealtimeMixer mixer;
+  std::array<float, 4> ramp{0.0F, 1.0F, 0.0F, 1.0F};
+  check(mixer.scheduleLoad(DeckId::A, {ramp.data(), ramp.size(), 1}, 0));
+  check(mixer.schedulePlay(DeckId::A, 0.0, 1.5, 1.0F, 0));
+
+  std::array<float, 6> output{};
+  mixer.render(output.data(), 3);
+  check(near(output[0], 0.0F) && near(output[1], 0.0F));
+  check(near(output[2], 0.5F) && near(output[3], 0.5F));
+  check(near(output[4], 0.0F) && near(output[5], 0.0F));
+}
+
 void testRejectsInvalidAndOutOfOrderCommands() {
   RealtimeMixer mixer;
   std::array<float, 2> samples{0.0F, 0.0F};
@@ -74,6 +87,11 @@ void testRejectsInvalidAndOutOfOrderCommands() {
   check(!mixer.schedulePlay(DeckId::A, 0.0, 0.0, 1.0F, 0));
   check(mixer.scheduleStop(DeckId::A, 10));
   check(!mixer.scheduleStop(DeckId::A, 9));
+
+  std::array<float, 2> silence{};
+  RealtimeMixer elapsed;
+  elapsed.render(silence.data(), 2);
+  check(!elapsed.scheduleStop(DeckId::A, 1));
 }
 
 void testBoundedCommandQueueReportsOverflow() {
@@ -89,6 +107,7 @@ void testBoundedCommandQueueReportsOverflow() {
 int main() {
   testScheduledTwoDeckEqualPowerCrossfade();
   testMonoInputAndSplitRenderCalls();
+  testFractionalPlaybackRateUsesLinearInterpolation();
   testRejectsInvalidAndOutOfOrderCommands();
   testBoundedCommandQueueReportsOverflow();
   std::cout << "native audio core tests passed\n";
