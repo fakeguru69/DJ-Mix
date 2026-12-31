@@ -40,7 +40,7 @@ jobs:
       - name: Install Chromium
         if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: npx playwright install --with-deps chromium
-      - name: Render transition-filter regression in Chromium
+      - name: Render audio regression suite in Chromium
         if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: node scripts/verification/run-crossover-browser.mjs
         env:
