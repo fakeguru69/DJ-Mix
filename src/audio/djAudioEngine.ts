@@ -18,7 +18,7 @@ import { keyLockedCopy } from './keyLock';
 import { buildKeyLockCacheKey } from './keyLockSchedule.js';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
-import { buildMasterPeakGuardCurve } from './masterOutput.js';
+import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -290,11 +290,11 @@ export class DjAudioEngine {
     liveFilter.Q.value = 0.7;
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -4;
-    compressor.knee.value = 4;
-    compressor.ratio.value = 12;
-    compressor.attack.value = 0.003;
-    compressor.release.value = 0.25;
+    compressor.threshold.value = MASTER_OUTPUT_CONFIG.compressorThresholdDb;
+    compressor.knee.value = MASTER_OUTPUT_CONFIG.compressorKneeDb;
+    compressor.ratio.value = MASTER_OUTPUT_CONFIG.compressorRatio;
+    compressor.attack.value = MASTER_OUTPUT_CONFIG.compressorAttackSec;
+    compressor.release.value = MASTER_OUTPUT_CONFIG.compressorReleaseSec;
 
     // Final oversampled soft-knee safety shaper. The compressor provides
     // musical gain control; this stage catches correlated deck/FX peaks that
@@ -302,7 +302,7 @@ export class DjAudioEngine {
     const peakGuard = ctx.createWaveShaper();
     const peakCurve = buildMasterPeakGuardCurve();
     peakGuard.curve = peakCurve;
-    peakGuard.oversample = '4x';
+    peakGuard.oversample = MASTER_OUTPUT_CONFIG.peakGuardOversample;
 
     const masterGain = ctx.createGain();
     masterGain.gain.value = 1;
@@ -335,7 +335,7 @@ export class DjAudioEngine {
 
     // Leave headroom so overlapping songs do not make the limiter pump
     const headroom = ctx.createGain();
-    headroom.gain.value = 0.75;
+    headroom.gain.value = MASTER_OUTPUT_CONFIG.headroomGain;
     liveFilter.connect(headroom);
     headroom.connect(compressor);
     compressor.connect(peakGuard);
