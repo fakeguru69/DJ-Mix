@@ -499,10 +499,12 @@ try {
 
   const masterSafety = await page.evaluate(async () => {
     async function renderMaster(sampleRate) {
-      const durationSec = 2;
+      const durationSec = 5;
+      const sourceDurationSec = 2;
       const frameCount = sampleRate * durationSec;
+      const sourceFrames = sampleRate * sourceDurationSec;
       const context = new OfflineAudioContext(2, frameCount, sampleRate);
-      const buffer = context.createBuffer(2, frameCount, sampleRate);
+      const buffer = context.createBuffer(2, sourceFrames, sampleRate);
       for (let channel = 0; channel < 2; channel++) {
         const samples = buffer.getChannelData(channel);
         for (let i = 0; i < samples.length; i++) {
@@ -518,6 +520,48 @@ try {
       liveFilter.type = 'allpass';
       liveFilter.frequency.value = 1000;
       liveFilter.Q.value = 0.7;
+      // Match the production tempo-synced feedback delay bus.
+      const delayNode = context.createDelay(2.0);
+      delayNode.delayTime.value = 0.375;
+      const delayFilter = context.createBiquadFilter();
+      delayFilter.type = 'bandpass';
+      delayFilter.frequency.value = 1100;
+      delayFilter.Q.value = 0.4;
+      const delayFeedback = context.createGain();
+      delayFeedback.gain.value = 0.56;
+      delayNode.connect(delayFilter);
+      delayFilter.connect(delayFeedback);
+      delayFeedback.connect(delayNode);
+      delayFilter.connect(liveFilter);
+
+      // Deterministic decaying stereo impulse for the shared convolution bus.
+      const reverbNode = context.createConvolver();
+      const impulseLength = Math.floor(sampleRate * 2.4);
+      const impulse = context.createBuffer(2, impulseLength, sampleRate);
+      let randomState = 0x6d2b79f5;
+      function random() {
+        randomState ^= randomState << 13;
+        randomState ^= randomState >>> 17;
+        randomState ^= randomState << 5;
+        return ((randomState >>> 0) / 4294967296) * 2 - 1;
+      }
+      for (let channel = 0; channel < 2; channel++) {
+        const samples = impulse.getChannelData(channel);
+        for (let i = 0; i < samples.length; i++) {
+          const t = i / sampleRate;
+          samples[i] = random() * Math.exp(-6 * t / 2.4) * (channel === 0 ? 1 : 0.93);
+        }
+      }
+      reverbNode.buffer = impulse;
+      const reverbHp = context.createBiquadFilter();
+      reverbHp.type = 'highpass';
+      reverbHp.frequency.value = 320;
+      const reverbWet = context.createGain();
+      reverbWet.gain.value = 0.75;
+      reverbNode.connect(reverbHp);
+      reverbHp.connect(reverbWet);
+      reverbWet.connect(liveFilter);
+
       const headroom = context.createGain();
       headroom.gain.value = 0.75;
       const compressor = context.createDynamicsCompressor();
@@ -551,23 +595,44 @@ try {
       compressor.connect(peakGuard);
       peakGuard.connect(masterGain);
       masterGain.connect(context.destination);
+
       for (let deck = 0; deck < 2; deck++) {
         const source = context.createBufferSource();
         source.buffer = buffer;
+        const delaySend = context.createGain();
+        delaySend.gain.value = 0.55;
+        const reverbSend = context.createGain();
+        reverbSend.gain.value = 0.45;
         source.connect(liveFilter);
+        source.connect(delaySend);
+        delaySend.connect(delayNode);
+        source.connect(reverbSend);
+        reverbSend.connect(reverbNode);
         source.start(0);
       }
       const rendered = await context.startRendering();
       let samplePeak = 0;
+      let tailPeak = 0;
+      const tailStart = Math.floor(sourceDurationSec * sampleRate);
       for (let channel = 0; channel < rendered.numberOfChannels; channel++) {
         const samples = rendered.getChannelData(channel);
-        for (let i = 0; i < samples.length; i++) samplePeak = Math.max(samplePeak, Math.abs(samples[i]));
+        for (let i = 0; i < samples.length; i++) {
+          const peak = Math.abs(samples[i]);
+          samplePeak = Math.max(samplePeak, peak);
+          if (i >= tailStart) tailPeak = Math.max(tailPeak, peak);
+        }
       }
-      return { sampleRate, samplePeak, peakDb: 20 * Math.log10(Math.max(1e-12, samplePeak)) };
+      return {
+        sampleRate,
+        samplePeak,
+        peakDb: 20 * Math.log10(Math.max(1e-12, samplePeak)),
+        tailPeak,
+        tailPeakDb: 20 * Math.log10(Math.max(1e-12, tailPeak)),
+      };
     }
     return { baseRate: await renderMaster(48000), oversampledRate: await renderMaster(192000) };
   });
-  console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS).`);
+  console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS); 48 kHz FX-tail peak ${masterSafety.baseRate.tailPeak.toFixed(4)} (${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS).`);
 
   assert.ok(Number.isFinite(masterSafety.baseRate.samplePeak) &&
     Number.isFinite(masterSafety.oversampledRate.samplePeak),
