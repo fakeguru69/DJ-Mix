@@ -38,8 +38,9 @@ void testScheduledTwoDeckEqualPowerCrossfade() {
 
   assert(near(output[0], 0.5F));
   assert(near(output[1], 0.5F));
-  assert(near(output[2], 0.5F * static_cast<float>(std::cos(RealtimeMixer::kCommandCapacity * 0.0))));
-  assert(near(output[4], 0.5F * 0.70710678F));
+  assert(near(output[2], 0.65328148F));
+  assert(near(output[4], 0.70710678F));
+  assert(near(output[6], 0.65328148F));
   assert(near(output[8], 0.5F));
   assert(near(output[9], 0.5F));
 }
