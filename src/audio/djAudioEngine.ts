@@ -2149,16 +2149,12 @@ export class DjAudioEngine {
       if (outDeck.source) {
         const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
-        outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
-        // Halve the loop halfway through
-        this.pendingTimers.push(
-          window.setTimeout(() => {
-            source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen / 2);
-          }, Math.max(0, lead + rawDur / 2) * 1000),
-        );
+        const loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
+        // Activate at the sample-clock time the original playhead reaches the loop boundary.
+        const loopAt = now + Math.max(0, (loopEnd - startPos) / Math.max(0.01, outRate));
+        this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen, loopAt);
+        // Tighten the loop with a second audio-clocked source handoff halfway through the move.
+        this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen / 2, loopAt + rawDur / 2);
       }
       startUnder();
       const swap = hitCtx;
