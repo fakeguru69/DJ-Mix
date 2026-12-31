@@ -25,10 +25,10 @@ Do not advance the priority order merely because a later area is more visible or
 - [x] Correct the misleading Web Audio Q comment.
 - [x] Add a deterministic mathematical response regression check for the cascaded low-pass/high-pass sections and their summed magnitude.
 - [x] Run TypeScript/build checks in CI: TypeScript, mathematical regression and production build passed on the latest completed run.
-- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Chromium's first OfflineAudioContext run exposed a 6.718 dB response error at 120 Hz; this is a real failing regression, not a pass. The test measurement window was tightened to exclude oscillator start/stop transients and diagnostics were added; rerun is pending. Physical-device and listening validation remain outstanding.
+- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Chromium OfflineAudioContext runs exposed a persistent +7.435 dB summed response at 120 Hz, with +1.414 dB on each branch and suspicious +2.741 dB at 60/240 Hz. This is a failing regression, not a pass. A second independent measurement approach still showed the anomaly. The harness now compares the rendered response with a same-context unfiltered reference and adds BiquadFilterNode.getFrequencyResponse() coefficient diagnostics; the latest run is pending. Physical-device and listening validation remain outstanding.
 
 ### A2. Bass and stereo integrity
-- [ ] Trace all programme and bass-source connections end-to-end.
+- [ ] Trace all programme and bass-source connections end-to-end. Loop/drop-tease source routing is repaired, but full effect/one-shot routing remains open.
 - [x] Added Chromium OfflineAudioContext anti-phase stereo preservation regression. Mono, correlated and partially correlated stereo listening/measurement cases remain outstanding.
 - [x] Removed forced mono fold-down from the bass crossover path to preserve stereo channel content; downstream mono-PA compatibility remains a separate mastering/system concern.
 - [ ] Measure bass level and cancellation before/after the routing decision.
@@ -41,7 +41,8 @@ Do not advance the priority order merely because a later area is more visible or
 ### A4. Audio-clock scheduling and effects
 - [ ] Replace wall-clock timers for audible event boundaries with AudioContext-clock scheduling.
 - [ ] Give each AudioParam automation envelope a single owner per event; cancel/hold prior automation before scheduling a new envelope.
-- [ ] Fix and test echo-tail feedback automation, sweep timing, slip-roll dry duplication and drop-tease fade.
+- [ ] Fix and test echo-tail feedback automation, slip-roll dry duplication and drop-tease fade.
+- [x] Replace immediate sweep filter-type mutation with stable parallel HP/LP branches and AudioParam gain automation. Rendered timing, phase, level and transition-peak validation remain outstanding.
 - [ ] Bound feedback and prove tails decay.
 - [ ] Test loop boundary clicks and scheduling under main-thread load/backgrounding.
 
@@ -53,8 +54,8 @@ Do not advance the priority order merely because a later area is more visible or
 
 ### A6. Lifecycle and phone performance
 - [ ] Verify AudioContext and OfflineAudioContext cleanup separately.
-- [ ] Make key-lock readiness explicit; never silently start at an unintended pitch while processing is pending.
-- [ ] Include all relevant parameters in processed-buffer cache keys.
+- [x] Make key-lock readiness explicit; transition awaits the matching render and discloses pitch-shifted fallback on render failure. Runtime cancellation, latency and fallback behaviour still need tests.
+- [x] Expand key-lock cache identity to include both tracks, rate, entry, bars, outgoing BPM, hold/glide timing and buffer format. Other processed-buffer caches still require audit.
 - [ ] Bound decoded audio, analysis buffers, worker memory and concurrent jobs.
 - [ ] Test suspend/resume, interruption, track changes and low-memory behaviour.
 
