@@ -13,7 +13,11 @@ export interface ManualMixerStage {
 }
 
 /** Production manual channel EQ/fader graph. Kept separate from transition automation. */
-export function createManualMixerStage(ctx: BaseAudioContext, initial: ManualMixerValues): ManualMixerStage {
+export function createManualMixerStage(
+  ctx: BaseAudioContext,
+  initial: ManualMixerValues,
+  transitionGain?: GainNode,
+): ManualMixerStage {
   const low = ctx.createBiquadFilter();
   low.type = 'lowshelf';
   low.frequency.value = 200;
@@ -35,6 +39,14 @@ export function createManualMixerStage(ctx: BaseAudioContext, initial: ManualMix
 
   low.connect(mid);
   mid.connect(high);
-  high.connect(channelGain);
+  // The production deck's transition/crossfader gain must be in series with
+  // the manual EQ and channel fader. Omitting it keeps the helper useful for
+  // isolated EQ tests, while production passes its real transition node.
+  if (transitionGain) {
+    high.connect(transitionGain);
+    transitionGain.connect(channelGain);
+  } else {
+    high.connect(channelGain);
+  }
   return { low, mid, high, channelGain };
 }
