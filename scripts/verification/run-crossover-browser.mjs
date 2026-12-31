@@ -394,7 +394,6 @@ try {
           if (hasFollowing) boundaries.push(cycleEnd);
           cycleStart = cycleEnd;
         }
-        }
       }
       const rendered = await context.startRendering();
       const output = rendered.getChannelData(0);
