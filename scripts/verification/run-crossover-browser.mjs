@@ -631,7 +631,26 @@ try {
 
   const rollSchedule = buildLoopRollSchedule(8, 0.5, 4);
   assert.ok(rollSchedule.length > 0, 'loop-roll diagnostic schedule must be valid');
-  const loopRoll = await page.evaluate(async (schedule) => {
+  const rollCycleConfigs = rollSchedule.map((stage, stageIndex) => {
+    const loopLengthSec = stage.beats * 0.5;
+    const cycles = [];
+    let cycleStart = stage.startOffsetSec;
+    while (cycleStart < stage.endOffsetSec - 1e-6) {
+      const cycleEnd = Math.min(stage.endOffsetSec, cycleStart + loopLengthSec);
+      const config = buildLoopRollCycleEnvelope({
+        fromSec: 1, rate: 1, cycleStart, cycleEnd,
+        t0: stage.startOffsetSec, t1: stage.endOffsetSec,
+        allowPreviousCycleOverlap: stageIndex > 0 && Math.abs(cycleStart - stage.startOffsetSec) < 1e-6,
+        allowFollowingCycleOverlap: stageIndex < rollSchedule.length - 1 &&
+          Math.abs(cycleEnd - stage.endOffsetSec) < 1e-6,
+      });
+      assert.ok(config, 'shared production helper must produce every repeated-cycle envelope');
+      cycles.push(config);
+      cycleStart = cycleEnd;
+    }
+    return cycles;
+  });
+  const loopRoll = await page.evaluate(async ({ schedule, cycleConfigs }) => {
     const sampleRate = 48000;
     const frameCount = sampleRate * 9;
     const beatSec = 0.5;
@@ -674,51 +693,24 @@ try {
           }
           continue;
         }
-        const fadeInCurve = Float32Array.from({ length: 17 }, (_, i) =>
-          Math.sin((i / 16) * Math.PI * 0.5)
-        );
-        const fadeOutCurve = Float32Array.from({ length: 17 }, (_, i) =>
-          Math.cos((i / 16) * Math.PI * 0.5)
-        );
-        let cycleStart = stage.startOffsetSec;
-        while (cycleStart < stage.endOffsetSec - 1e-6) {
-          const cycleEnd = Math.min(stage.endOffsetSec, cycleStart + loopLengthSec);
-          const cycleDuration = cycleEnd - cycleStart;
-          const hasPrevious = cycleStart > stage.startOffsetSec + 1e-6 || stageIndex > 0;
-          const hasFollowing = cycleEnd < stage.endOffsetSec - 1e-6 || stageIndex < schedule.length - 1;
-          const fadeSec = Math.min(0.008, loopLengthSec * 0.2, cycleDuration * 0.2);
-          const crossfadeSec = Math.min(fadeSec, cue);
-          const postRollSec = Math.min(0.004, loopLengthSec * 0.1, cycleDuration * 0.1);
-          const fadeInDuration = hasPrevious && crossfadeSec > 0 ? crossfadeSec + postRollSec : fadeSec;
-          const fadeOutDuration = hasFollowing && crossfadeSec > 0 ? crossfadeSec : fadeSec;
-          const sourceStart = hasPrevious && crossfadeSec > 0 ? cycleStart - crossfadeSec : cycleStart;
-          const sourceOffset = hasPrevious && crossfadeSec > 0 ? cue - crossfadeSec : cue;
-          const sourceDuration = cycleEnd - sourceStart;
-          const fadeOutStart = cycleEnd - fadeOutDuration;
-          const handoffFadeInCurve = Float32Array.from({ length: 33 }, (_, i) => {
-            const elapsed = (i / 32) * fadeInDuration;
-            if (crossfadeSec > 0 && elapsed <= crossfadeSec) {
-              return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5);
-            }
-            const progress = postRollSec > 0 ? Math.min(1, (elapsed - crossfadeSec) / postRollSec) : 1;
-            return 0.35 + 0.65 * Math.sin(progress * Math.PI * 0.5);
-          });
+        for (const config of cycleConfigs[stageIndex]) {
           const source = context.createBufferSource();
           source.buffer = buffer;
           const envelope = context.createGain();
-          envelope.gain.setValueAtTime(0, sourceStart);
+          envelope.gain.setValueAtTime(0, config.sourceStart);
           envelope.gain.setValueCurveAtTime(
-            hasPrevious && crossfadeSec > 0 ? handoffFadeInCurve : fadeInCurve,
-            sourceStart,
-            fadeInDuration
+            Float32Array.from(config.hasPreviousCycle ? config.handoffFadeInCurve : config.fadeInCurve),
+            config.sourceStart,
+            config.fadeInDuration
           );
-          envelope.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration);
+          envelope.gain.setValueCurveAtTime(
+            Float32Array.from(config.fadeOutCurve), config.fadeOutStart, config.fadeOutDuration
+          );
           source.connect(envelope);
           envelope.connect(context.destination);
-          source.start(sourceStart, sourceOffset, sourceDuration);
-          source.stop(cycleEnd);
-          if (hasFollowing) boundaries.push(cycleEnd);
-          cycleStart = cycleEnd;
+          source.start(config.sourceStart, config.sourceOffset, config.sourceDurationSec);
+          source.stop(config.sourceStart + config.sourceDurationSec / config.rate);
+          if (config.hasFollowingCycle) boundaries.push(config.cycleEnd ?? (config.sourceStart + config.sourceDurationSec / config.rate));
         }
       }
       const rendered = await context.startRendering();
@@ -751,7 +743,7 @@ try {
       };
     }
     return { hardWrap: await render(false), crossfaded: await render(true) };
-  }, rollSchedule);
+  }, { schedule: rollSchedule, cycleConfigs: rollCycleConfigs });
   console.log(`LOOP ROLL BASELINE: ${loopRoll.hardWrap.boundaryCount} boundaries; max sample jump ${loopRoll.hardWrap.maxBoundaryJump.toFixed(4)}.`);
   console.log(`LOOP ROLL CROSSFADE: ${loopRoll.crossfaded.boundaryCount} boundaries; max sample jump ${loopRoll.crossfaded.maxBoundaryJump.toFixed(4)}; min 8ms boundary-window RMS ${loopRoll.crossfaded.minBoundaryRms.toFixed(4)} vs steady median ${loopRoll.crossfaded.steadyMedianRms.toFixed(4)}; RMS ${loopRoll.crossfaded.rms.toFixed(4)}.`);
   assert.ok(loopRoll.crossfaded.minBoundaryRms > loopRoll.crossfaded.steadyMedianRms * 0.35,
