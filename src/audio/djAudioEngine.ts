@@ -1909,11 +1909,14 @@ export class DjAudioEngine {
     /** The last bar of the old song, halved again and again between two moments */
     const tightenLoop = (from: number, to: number) => {
       const beat = outBeat.periodSec; // source-buffer seconds per beat
-      // Keep the longest (4-beat) loop wholly inside the decoded buffer. Near
-      // track end, drumStart can otherwise choose a cue with a truncated loopEnd.
-      const maxLoopFrom = Math.max(0, outBuffer.duration - 4 * beat);
+      // A very short decoded buffer may not contain a 4-beat loop. Select
+      // the longest supported musical cycle and keep its full range in-bounds.
+      const maxLoopBeats = Math.min(4, outBuffer.duration / beat);
+      const schedule = buildLoopRollSchedule(to - from, beat / outRate, maxLoopBeats);
+      if (schedule.length === 0) return; // leave the original deck playing safely
+      const longestLoopSec = schedule[0].beats * beat;
+      const maxLoopFrom = Math.max(0, outBuffer.duration - longestLoopSec);
       const loopFrom = Math.min(drumStart(fromTrack, startPos, beat), maxLoopFrom);
-      const schedule = buildLoopRollSchedule(to - from, beat / outRate);
       schedule.forEach((stage) =>
         loopPlay(
           outBuffer,
