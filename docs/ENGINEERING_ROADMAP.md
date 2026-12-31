@@ -669,3 +669,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The completed run `53049374901` logged baseline initial-handoff metrics: adjacent-sample jump **0.1134**, 8 ms boundary-window RMS **0.1904**, and pre/post RMS **0.1670 / 0.1670**. That run predates the new explicit finite/peak/no-near-silence assertions in commit `76d3662`; these figures are observations, not evidence that the new assertions passed.
 - The harness is still a synthetic one-channel handoff model. It does not execute the production engine's abort ownership state machine or prove arbitrary real-track phase relationships. The next validation should reuse the production envelope logic rather than maintaining a separately coded approximation.
 - The latest commits `76d3662` and `b9e69e6` require a fresh CI result. Stage 1 remains active; detection and technique work remain gated.
+
+### Handoff regression measurements and discontinuity ceiling — 1 January 2027
+
+- Chromium run `53049491411` passed TypeScript, unit tests, production build, Chromium installation and browser audio regression for commit `3c75df2`.
+- Rendered synthetic loop-roll results: hard-wrap maximum adjacent-sample jump **0.2432**; crossfaded maximum **0.0903** (62.8% lower); minimum 8 ms boundary RMS **0.1153** versus steady median **0.1625**. Initial deck-to-roll handoff: jump **0.1134**, local peak **0.4663**, boundary RMS **0.1904**, pre/post RMS **0.1670 / 0.1670**.
+- The initial handoff test now asserts a sample-jump ceiling of **0.15** for this deterministic fixture, in addition to finite metrics, peak below 0.95 and a non-silent boundary window. This is a regression ceiling for this fixture, not a universal audibility threshold or proof of phase-safe operation on arbitrary music.
+- Commit `0acfa64` adds the new assertion. A fresh CI run is required. The prior successful run tested the preceding version and cannot validate this new threshold.
+- Master stress-render results from the preceding browser run: 48 kHz sample peak **0.9218 (-0.71 dBFS)**; 192 kHz oversampled peak **0.9129 (-0.79 dBFS)**; FX-tail peak **0.8973 (-0.94 dBFS)**. This synthetic stress case passes its configured headroom check but does not certify true-peak safety for arbitrary tracks or every effect combination.
+- Remaining Stage 1 gaps: make the browser harness consume the same production handoff-envelope logic; exercise real production abort ownership and cancellation; test representative decoded material, stereo/phase cases and phone-class performance. Stage 2 and 3 remain gated.
