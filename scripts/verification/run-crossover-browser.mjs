@@ -213,10 +213,13 @@ try {
     source.buffer = input;
     const lp1 = context.createBiquadFilter();
     const lp2 = context.createBiquadFilter();
+    // Match the production deck's Web Audio Q exactly. Q is expressed in
+    // dB resonance for BiquadFilterNode, not as a linear Butterworth factor.
+    const productionQ = 20 * Math.log10(Math.SQRT1_2);
     for (const node of [lp1, lp2]) {
       node.type = 'lowpass';
       node.frequency.value = 120;
-      node.Q.value = Math.SQRT1_2;
+      node.Q.value = productionQ;
     }
     source.connect(lp1);
     lp1.connect(lp2);
