@@ -69,6 +69,28 @@
     }
 
     const db = (gain) => 20 * Math.log10(Math.max(gain, 1e-12));
+
+    function staticResponseDb(frequency, type, stages = 1) {
+      const ctx = new OfflineAudioContext(1, 128, sampleRate);
+      const first = ctx.createBiquadFilter();
+      first.type = type;
+      first.frequency.value = splitHz;
+      first.Q.value = Math.SQRT1_2;
+      let outputNode = first;
+      if (stages === 2) {
+        const second = ctx.createBiquadFilter();
+        second.type = type;
+        second.frequency.value = splitHz;
+        second.Q.value = Math.SQRT1_2;
+        first.connect(second);
+        outputNode = second;
+      }
+      const frequencies = new Float32Array([frequency]);
+      const magnitudes = new Float32Array(1);
+      const phases = new Float32Array(1);
+      outputNode.getFrequencyResponse(frequencies, magnitudes, phases);
+      return db(magnitudes[0]);
+    }
     try {
       report('In-phase stereo: production stages, static reference filters, and summed response');
       let passed = true;
@@ -78,6 +100,10 @@
         const refHp2 = db(await renderTone(hz, 1, 'refHp2'));
         const refLp1 = db(await renderTone(hz, 1, 'refLp1'));
         const refLp2 = db(await renderTone(hz, 1, 'refLp2'));
+        const specHp1 = staticResponseDb(hz, 'highpass', 1);
+        const specHp2 = staticResponseDb(hz, 'highpass', 2);
+        const specLp1 = staticResponseDb(hz, 'lowpass', 1);
+        const specLp2 = staticResponseDb(hz, 'lowpass', 2);
         const ratio = hz / splitHz;
         // A single Butterworth biquad has magnitude 1/sqrt(1+x^4).
         // Two identical cascaded sections (LR4) therefore have magnitude 1/(1+x^4).
@@ -93,7 +119,7 @@
         const total = db(await renderTone(hz, 1, 'sum'));
         const ok = Math.abs(total) <= 1.0;
         passed &&= ok;
-        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | IN ${input.toFixed(2)} | REF HP1/2 ${refHp1.toFixed(2)}/${refHp2.toFixed(2)} | HP1/2 ${hp1.toFixed(2)}/${high.toFixed(2)} | HP ideal 1/2 ${expectedHp1.toFixed(2)}/${expectedHp2.toFixed(2)} | REF LP1/2 ${refLp1.toFixed(2)}/${refLp2.toFixed(2)} | LP1/2 ${lp1.toFixed(2)}/${lowRaw.toFixed(2)} | LP ideal 1/2 ${expectedLp1.toFixed(2)}/${expectedLp2.toFixed(2)} | SUM ${total.toFixed(2)} dB`);
+        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | IN ${input.toFixed(2)} | REF HP1/2 ${refHp1.toFixed(2)}/${refHp2.toFixed(2)} | SPEC HP1/2 ${specHp1.toFixed(2)}/${specHp2.toFixed(2)} | HP1/2 ${hp1.toFixed(2)}/${high.toFixed(2)} | HP ideal 1/2 ${expectedHp1.toFixed(2)}/${expectedHp2.toFixed(2)} | REF LP1/2 ${refLp1.toFixed(2)}/${refLp2.toFixed(2)} | SPEC LP1/2 ${specLp1.toFixed(2)}/${specLp2.toFixed(2)} | LP1/2 ${lp1.toFixed(2)}/${lowRaw.toFixed(2)} | LP ideal 1/2 ${expectedLp1.toFixed(2)}/${expectedLp2.toFixed(2)} | SUM ${total.toFixed(2)} dB`);
       }
 
       const antiPhase = db(await renderTone(60, -1, 'sum'));
