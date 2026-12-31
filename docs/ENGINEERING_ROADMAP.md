@@ -739,3 +739,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53050627915` passed dependency installation and TypeScript, then failed the unit-test script on a stale source assertion that still searched for the pre-extraction expression `pendingRoll.source.stop(...)`. Production now correctly calls `decision.source.stop(...)` after the shared decision helper has selected the original source.
 - Updated the assertion to follow the new production decision seam without changing runtime code or relaxing the behavioural check. Commit: `4e8753a`.
 - A fresh CI run is required. The failed run did not reach production build or browser rendering; do not count it as an audio-render failure or a pass.
+
+
+### Key-lock render-window validation — 1 January 2027
+
+- Added `resolveKeyLockRenderWindow()` to validate key-lock inputs before allocating an `OfflineAudioContext`. Invalid/non-finite entry, rate, hold, glide, duration or sample-rate values; entries outside the decoded buffer; and windows too short to render now return a safe no-render result.
+- Integrated the validated window into `keyLockedCopy()`, so offline context length and source slicing are derived from bounded sample positions rather than unchecked arithmetic.
+- Added regression cases for a valid bounded window, out-of-buffer entry, zero playback rate, negative hold duration, non-finite glide duration and too-short spans.
+- Commits: `238b427` (window helper), `de1c001` (production integration), `5c142a5` (tests).
+- This is input/allocation hardening, not proof of pitch-shift quality, phase continuity, key-lock timing accuracy or phone-class performance. Key-lock cache cancellation/staleness and render-cost limits remain open Stage 1 work.
+- The earlier unit-test failure in run `53050627915` was a stale source assertion after the abort decision seam refactor; updated in `4e8753a`. That run did not reach build or browser rendering. Fresh CI is required for both corrections.
