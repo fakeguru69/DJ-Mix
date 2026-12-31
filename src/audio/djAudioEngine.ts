@@ -2155,12 +2155,14 @@ export class DjAudioEngine {
         const loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
         // Activate at the sample-clock time the original playhead reaches the loop boundary.
         const loopAt = now + Math.max(0, (loopEnd - startPos) / Math.max(0.01, outRate));
-        this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen, loopAt);
-        // Tighten only at the next full-loop boundary after the halfway point. This
-        // avoids jumping to the shortened loop's start in the middle of a phrase.
-        const loopPeriodCtx = loopLen / Math.max(0.01, outRate);
-        const tightenAt = loopAt + Math.ceil((rawDur / 2) / loopPeriodCtx) * loopPeriodCtx;
-        this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen / 2, tightenAt);
+        if (loopAt < hitCtx) {
+          this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen, loopAt);
+          // Tighten only at the next full-loop boundary after the halfway point. This
+          // avoids jumping to the shortened loop's start in the middle of a phrase.
+          const loopPeriodCtx = loopLen / Math.max(0.01, outRate);
+          const tightenAt = loopAt + Math.ceil((rawDur / 2) / loopPeriodCtx) * loopPeriodCtx;
+          if (tightenAt < hitCtx) this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen / 2, tightenAt);
+        }
       }
       startUnder();
       const swap = hitCtx;
