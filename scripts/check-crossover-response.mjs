@@ -61,6 +61,21 @@ console.log('PASS: key-lock render windows reject invalid spans and remain insid
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.ok((source.match(/if \(this\.keyLocked === job\) this\.keyLocked = null;/g) ?? []).length >= 2,
   'failed key-lock prewarm and transition jobs must clear only their own current cache entry so a later attempt can retry');
+assert.match(source, /\(copy\) => \{ if \(this\.keyLocked === job\) job\.buffer = copy; \}/,
+  'a stale prewarm completion must not repopulate the current key-lock cache');
+assert.match(source, /trackId: track\.id/,
+  'prewarm key-lock jobs must retain the incoming track identity for invalidation');
+assert.match(source, /trackId: toTrack\.id/,
+  'transition key-lock jobs must retain the incoming track identity for invalidation');
+assert.match(source, /if \(this\.keyLocked\?\.trackId === trackId\) this\.keyLocked = null;/,
+  'removing a track must invalidate its pending or completed key-lock cache entry');
+assert.match(source, /this\.generation \+= 1;\s*this\.keyLocked = null;/,
+  'disposing the engine must invalidate pending key-lock work and transition continuations');
+assert.match(source, /if \(!keyLockFailed && this\.keyLocked !== job\) return;/,
+  'an invalidated successful render must not be used by a transition');
+assert.match(source, /keyLockFailed = true;[\s\S]{0,180}Key lock unavailable — transition will use pitch-shifted playback/,
+  'a genuine render failure must retain the explicit pitch-shift fallback banner');
+
 
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
 assert.ok(Math.abs(20 * Math.log10(Math.SQRT1_2) + 3.01029995664) < 1e-9, 'Butterworth Web Audio Q must be approximately -3.0103 dB');
