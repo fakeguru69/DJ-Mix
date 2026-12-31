@@ -531,8 +531,36 @@
         'Closed AudioContext did not reconcile playback with a reload instruction');
       interruptionEngine.dispose();
 
+      // A 12-second scheduling lead must not report the mix as audible or
+      // expose a running mix to the UI before the AudioContext clock reaches it.
+      const phaseEngine = new DjAudioEngine({
+        onSnapshot: () => undefined,
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => undefined,
+        onTrackAnalyzed: () => undefined,
+        getNextTransitionPlan: () => null,
+      });
+      const phaseInternals = phaseEngine;
+      phaseInternals.ctx = { state: 'running', currentTime: 10, close: async () => undefined };
+      phaseInternals.isTransitioning = true;
+      phaseInternals.transitionStartCtx = 12;
+      phaseInternals.transitionDurSec = 8;
+      phaseInternals.runningMix = { plan: {}, bars: 4, startPos: 32 };
+      const scheduledSnapshot = phaseEngine.getSnapshot();
+      assert(scheduledSnapshot.isTransitionScheduled && !scheduledSnapshot.isTransitioning,
+        'Future transition was exposed as already mixing');
+      assert(scheduledSnapshot.transitionProgress === 0 && phaseEngine.getRunningMix() === null,
+        'Scheduled transition exposed progress or running-mix data before its audio start');
+      phaseInternals.ctx.currentTime = 12;
+      const activeSnapshot = phaseEngine.getSnapshot();
+      assert(activeSnapshot.isTransitioning && !activeSnapshot.isTransitionScheduled,
+        'Transition did not become active at its AudioContext start time');
+      assert(activeSnapshot.transitionProgress === 0 && phaseEngine.getRunningMix()?.elapsedSec === 0,
+        'Transition start did not expose zero elapsed time at the audio-clock boundary');
+      phaseEngine.dispose();
+
       return {
-        passed: 48,
+        passed: 52,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
