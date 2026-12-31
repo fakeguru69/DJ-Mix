@@ -10,7 +10,7 @@ import type {
 import { ANALYSIS_VERSION } from './audioAnalyzer';
 import { decodeSong, measureSong } from './analyze';
 import { MixRecorder } from './mixRecorder';
-import { loadAudioBlob, saveAudioBlob } from './audioStorage';
+import { deleteAudioBlob, loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
@@ -788,7 +788,10 @@ export class DjAudioEngine {
 
         this.cacheBuffer(trackId, decoded);
         await saveAudioBlob(trackId, copyForDb, file.type || 'audio/mpeg');
-        if (this.disposed) break;
+        if (this.disposed) {
+          await deleteAudioBlob(trackId);
+          break;
+        }
         created.push(track);
       } catch {
         if (!this.disposed) failed.push(file.name);
