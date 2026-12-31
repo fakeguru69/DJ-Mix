@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildLoopRollSchedule } from '../src/audio/loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from '../src/audio/loopRollSchedule.js';
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
@@ -438,3 +438,22 @@ assert.deepEqual(buildLoopRollSchedule(0, 0.5), [], 'zero-length roll windows mu
 assert.deepEqual(buildLoopRollSchedule(0.2, 0.5), [], 'windows shorter than the minimum half-beat loop must be rejected');
 assert.deepEqual(buildLoopRollSchedule(Number.NaN, 0.5), [], 'non-finite timing must be rejected');
 console.log('PASS: loop-roll stages complete musical cycles, remain contiguous, and cover the hit window.');
+
+const productionHandoff = buildLoopRollCycleEnvelope({
+  fromSec: 1, rate: 1, cycleStart: 1.5, cycleEnd: 3.5,
+  t0: 1.5, t1: 3.5, allowHandoffOverlap: true,
+});
+assert.ok(productionHandoff, 'initial production loop-roll handoff envelope must be valid');
+assert.equal(productionHandoff.sourceStart, 1.492, 'handoff must pre-roll by the bounded 8 ms crossfade');
+assert.equal(productionHandoff.sourceOffset, 0.992, 'pre-roll must advance the decoded cue consistently');
+assert.equal(productionHandoff.fadeInDuration, 0.012, 'handoff fade-in includes the 4 ms post-roll');
+assert.equal(productionHandoff.handoffFadeInCurve.length, 33, 'handoff envelope resolution must remain stable');
+assert.ok(Math.abs(productionHandoff.handoffFadeInCurve[0]) < 1e-12 &&
+  Math.abs(productionHandoff.handoffFadeInCurve.at(-1) - 1) < 1e-12,
+  'handoff envelope must start at silence and reach unity');
+assert.equal(buildLoopRollCycleEnvelope({
+  fromSec: 0.001, rate: 1, cycleStart: 0, cycleEnd: 1,
+  t0: 0, t1: 1, allowHandoffOverlap: true,
+}), null, 'invalid negative source pre-roll must be rejected');
+console.log('PASS: production and Chromium share the same loop-roll handoff envelope helper.');
+
