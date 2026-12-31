@@ -173,7 +173,7 @@ const atCrossover = add(cascade('lowpass', fc), cascade('highpass', fc));
 const crossoverDb = 20 * Math.log10(magnitude(atCrossover));
 assert.ok(Math.abs(crossoverDb) < 0.05, `crossover sum should be approximately 0 dB, got ${crossoverDb.toFixed(3)} dB`);
 
-console.log('PASS: FLAT_Q uses linear Butterworth Q (sqrt(1/2)).');
+console.log('PASS: FLAT_Q uses Web Audio dB Butterworth resonance (-3.0103 dB).');
 console.log(`PASS: ideal cascaded LP4 + HP4 sum; max magnitude deviation ${maxSummedDeviationDb.toFixed(3)} dB over 0.1fc–10fc.`);
 console.log(`PASS: summed response at crossover is ${crossoverDb.toFixed(3)} dB.`);
 console.log('NOTE: browser/device AudioContext rendering and phase/stereo routing still require separate integration measurements.');

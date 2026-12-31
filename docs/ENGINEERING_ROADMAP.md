@@ -20,12 +20,12 @@ Do not advance the priority order merely because a later area is more visible or
 ## Stage 1 — Audio engine correctness (active)
 
 ### A1. Crossover filter Q and response
-- [x] Confirm the current code's `FLAT_Q` is incorrectly calculated in decibels.
-- [x] Use the linear Butterworth Q value `Math.SQRT1_2` for each second-order section.
+- [x] Correctly interpret Web Audio lowpass/highpass `BiquadFilterNode.Q` as a dB resonance value.
+- [x] Use `20 * Math.log10(Math.SQRT1_2)` (approximately -3.0103 dB) for each Butterworth second-order section.
 - [x] Correct the misleading Web Audio Q comment.
 - [x] Add a deterministic mathematical response regression check for the cascaded low-pass/high-pass sections and their summed magnitude.
 - [x] Run TypeScript/build checks in CI: TypeScript, mathematical regression and production build passed on the latest completed run.
-- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Chromium OfflineAudioContext runs exposed a persistent +7.435 dB summed response at 120 Hz, with +1.414 dB on each branch and suspicious +2.741 dB at 60/240 Hz. This is a failing regression, not a pass. CI run `53040849506` completed with TypeScript, unit tests, production build and Chromium installation passing, but the rendered browser test failed. It reports single-section LP and HP at +0.707 dB at 120 Hz and cascaded branches at +1.414 dB each; the summed response is +7.435 dB. The matching +0.707 dB single-section anomaly means the measurement harness or browser response extraction is not yet trustworthy. The next investigation must compare raw per-section `getFrequencyResponse()` dB/phase with an independently generated impulse/sine reference and validate the complex projection before touching production Q. Do not relax the ±0.35 dB limit. Physical-device and listening validation remain outstanding.
+- [x] Validate the standalone rendered Web Audio LP4/HP4 response and phase in Chromium OfflineAudioContext. On CI run `53042583802`, each cascaded branch measured -6.021 dB at 120 Hz; the complex sum was 0.000 dB, independent impulse DFT sum was 0.000 dB, and worst summed-response deviation was 0.000 dB across 0.1×–10× crossover (limit ±0.35 dB). Stereo anti-phase preservation also passed. Physical-device, listening and full production deck-graph validation remain outstanding.
 
 ### A2. Bass and stereo integrity
 - [ ] Trace all programme and bass-source connections end-to-end. Loop/drop-tease source routing is repaired, but full effect/one-shot routing remains open.
@@ -108,13 +108,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 ### Stage 1 — Audio engine repairs
 - Commits: `9385bf3` (roadmap), `9784264` (Q correction), `70a7783` (response regression), `eefddf0` (test path correction), `4cc6f03` (loop/tease routing), `50e593e` (routing regression assertions), `7bd4447` (Chromium crossover regression), `a6949dc` (roadmap update), `5b26d88` (stereo bass preservation), `b1d8431` (stereo browser regression), `2547d30` (mono-fold-down guard).
-- Regression script: `node scripts/check-crossover-response.mjs` (wired to `npm test`; CI passed this deterministic mathematical check). Chromium render script `scripts/verification/run-crossover-browser.mjs` currently fails at the measured response assertion (6.718 dB at 120 Hz). Commit `6bc6a14` changes the RMS measurement window and adds per-frequency diagnostics; the next CI run must establish whether the defect is in the test harness or actual Web Audio filter response. Do not mark crossover browser validation complete until it passes.
+- Regression script: `node scripts/check-crossover-response.mjs` (wired to `npm test`) and Chromium render script `scripts/verification/run-crossover-browser.mjs` both pass on `923ef27`. The standalone rendered cascade matches the expected Linkwitz–Riley 4th-order response; the production deck graph and physical devices still need validation.
 - Mathematical cross-check performed independently: ideal cascaded LP4 + HP4 response sums to approximately 0 dB across 0.1–10× crossover. This does not prove browser AudioContext rendering.
 - Loop and drop-tease routing: corrected both to feed the full-band path and crossover/bass path; source-level assertions added. Forced mono bass fold-down removed; Chromium anti-phase stereo preservation regression added. Remaining: rendered bass-level under varied stereo correlations and physical-device measurements.
-- Finding: `src/audio/djAudioEngine.ts` used `20 * Math.log10(Math.SQRT1_2)` as `BiquadFilterNode.Q`, despite Web Audio Q being linear.
+- Corrected finding: `BiquadFilterNode.Q` for lowpass/highpass is a dB resonance parameter; the earlier linear-Q interpretation was wrong. The correct Butterworth value is -3.0103 dB.
 - Latest relevant commit: `6bc6a14354498ebbe5f2532451f6cc6c31534030` (render-test measurement window/diagnostics).
 - Branch: `repair/audio-engine-stage-1`
-- Status: repair in progress; TypeScript, unit test and production build passed in CI, but Chromium render regression failed. Do not merge until the measured crossover failure is understood and browser regression passes.
+- Status: standalone Chromium crossover regression now passes on `923ef27`; Stage 1 remains active because production graph, device/listening, loudness, timing and lifecycle gates are still open.
 
 
 ### Key-lock readiness correction (commit `b7624b0`)
@@ -252,7 +252,7 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 ### Chromium Q sweep required after failed independent DFT (2027-01-01)
 - CI run `53042052562` completed with failure in `Render production crossover in Chromium`. TypeScript, unit tests and production build passed; Chromium installed successfully. Rendered sine projection, Web Audio coefficient response and independent impulse DFT all agree: at 120 Hz each single LP/HP section is +0.707 dB, each two-stage branch is +1.414 dB, and the summed crossover is +7.435 dB. Anti-phase stereo preservation passed.
-- Raw API values at 120 Hz report `frequency=120`, `Q=0.707106769`, and `|H|=1.084814` for both lowpass and highpass. This is not the expected Butterworth response. At other test frequencies the source-level diagnostic did not retain first-stage raw values; this is understood and does not affect the independent DFT.
+- Historical raw API values at 120 Hz (`Q=+0.707`, `|H|=1.084814`) were consistent with the Web Audio dB interpretation, not a browser defect. This diagnostic observation led to the corrected Q mapping in `923ef27`.
 - Added a diagnostic Q sweep (0.25 through 2.0) measuring single-stage rendered response, raw API magnitude and coefficient response. This maps the browser's actual response to Q before any production adjustment. The ±0.35 dB acceptance threshold and production Q remain unchanged.
 - `loop_roll` still has a wall-clock `setTimeout` that mutates `AudioBufferSourceNode.loopEnd`; do not replace it with a naive new source until exact source phase/start offset and overlap-free handoff are established. `tightenLoop()` is an existing audio-clock pre-scheduled pattern but its 4/2/1/0.5-beat cascade changes technique semantics and needs a separate safe design.
 - Stage 1 remains blocked. Detection and technique work stay gated behind audio acceptance.
@@ -263,7 +263,7 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added `onended` cleanup to disconnect each scheduled loop source and remove it from the retained collection.
 - Made bulk cancellation snapshot and clear the collection first, detach `onended`, then stop/disconnect each source. This avoids callback-driven array mutation during cancellation.
 - Added deterministic source guards. This is lifecycle hardening, not proof of click-free loop boundaries or phase-continuous `loop_roll`; those still require rendered browser tests and a separate handoff design.
-- The current Q-sweep CI remains pending at Chromium installation; do not change crossover Q until its measurements are available.
+- The Q-sweep CI completed successfully in run `53042583802`; it confirms -3.0103 dB is the Butterworth value and the corrected rendered crossover passes.
 
 
 ### Crossover Q semantics correction — authoritative Web Audio definition (2027-01-01)
@@ -272,3 +272,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Corrected production `FLAT_Q` to -3.0103 dB. The ideal RBJ regression continues to use the equivalent linear Butterworth factor `1/sqrt(2)` in its coefficient math; only the Web Audio parameter is expressed in dB.
 - Updated the browser test to use the correct dB Q and added negative/zero/positive Q sweep points. The sweep now compares one rendered stage against one coefficient stage, avoiding the earlier two-stage-vs-one-stage diagnostic mismatch.
 - This supersedes the previous roadmap statements and commit descriptions claiming that `Math.SQRT1_2` was the correct direct `BiquadFilterNode.Q` value. Do not loosen the ±0.35 dB gate.
+
+
+### Current Stage 1 checkpoint — crossover gate passed (2027-01-01)
+- Latest validated head at this checkpoint: `923ef27a9776bcf901332080224878816bec2f44`.
+- CI run `53042583802` completed successfully: TypeScript, unit tests, production build, Playwright/Chromium install and rendered crossover regression all passed.
+- Chromium measured LP4 and HP4 branches at -6.021 dB each at 120 Hz; their complex sum was 0.000 dB. Independent impulse DFT gave -6.021/-6.020 dB branches and 0.000 dB sum. Worst summed response across the measured 0.1×–10× sweep was 0.000 dB against the ±0.35 dB gate.
+- The earlier positive-Q diagnosis was incorrect and is explicitly superseded: Web Audio lowpass/highpass Q is dB. Production `FLAT_Q` is now -3.0103 dB. The mathematical RBJ model correctly uses the equivalent linear factor 0.7071 internally.
+- The loop-source lifecycle cleanup in `7a63b64` disconnects ended scheduled sources and avoids callback-driven mutation during bulk cancellation.
+- Remaining P0: full production deck graph response/phase, device listening and phone-class measurements; `loop_roll` still mutates `loopStart/loopEnd/loop` immediately during scheduling and uses a wall-clock timer to tighten `loopEnd`, so it is not yet AudioContext-clock safe. Do not begin Stage 2 until all Stage 1 P0 gates have reproducible evidence.
