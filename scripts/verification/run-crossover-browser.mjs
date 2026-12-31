@@ -8,6 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
+import { buildLoopRollSchedule } from '../../src/audio/loopRollSchedule.js';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to the installed Playwright module');
@@ -314,6 +315,54 @@ try {
     `Production deck graph summed response deviates by ${worstProduction.db.toFixed(3)} dB at ${worstProduction.frequency.toFixed(1)} Hz`);
   console.log(`PASS: rendered production deck graph crossover within ±0.35 dB (worst ${worstProduction.db.toFixed(3)} dB).`);
 
+
+  const rollSchedule = buildLoopRollSchedule(8, 0.5, 4);
+  assert.ok(rollSchedule.length > 0, 'loop-roll diagnostic schedule must be valid');
+  const loopRoll = await page.evaluate(async (schedule) => {
+    const sampleRate = 48000;
+    const frameCount = sampleRate * 9;
+    const beatSec = 0.5;
+    const cue = 1;
+    const context = new OfflineAudioContext(1, frameCount, sampleRate);
+    const buffer = context.createBuffer(1, sampleRate * 8, sampleRate);
+    const samples = buffer.getChannelData(0);
+    // Deterministic, transient-rich material with deliberately non-periodic
+    // loop endpoints to expose hard wrap discontinuities.
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / sampleRate;
+      const pulse = (i % 12000) < 80 ? 0.22 * Math.exp(-((i % 12000) / 22)) : 0;
+      samples[i] = 0.18 * Math.sin(2 * Math.PI * 73 * t) +
+        0.12 * Math.sin(2 * Math.PI * 311 * t) +
+        0.08 * Math.sin(2 * Math.PI * 1600 * t) + pulse;
+    }
+    for (const stage of schedule) {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.loopStart = cue;
+      source.loopEnd = cue + stage.beats * beatSec;
+      source.playbackRate.value = 1;
+      source.connect(context.destination);
+      source.start(stage.startOffsetSec, cue);
+      source.stop(stage.endOffsetSec);
+    }
+    const rendered = await context.startRendering();
+    const output = rendered.getChannelData(0);
+    const boundaryJumps = [];
+    for (const stage of schedule) {
+      const period = stage.beats * beatSec;
+      for (let at = stage.startOffsetSec + period; at <= stage.endOffsetSec + 1e-9; at += period) {
+        const frame = Math.min(output.length - 1, Math.max(1, Math.round(at * sampleRate)));
+        boundaryJumps.push(Math.abs(output[frame] - output[frame - 1]));
+      }
+    }
+    return {
+      boundaryCount: boundaryJumps.length,
+      maxBoundaryJump: Math.max(0, ...boundaryJumps),
+      rms: Math.sqrt(output.reduce((sum, value) => sum + value * value, 0) / output.length),
+    };
+  }, rollSchedule);
+  console.log(`LOOP ROLL BASELINE: ${loopRoll.boundaryCount} loop boundaries; max boundary sample jump ${loopRoll.maxBoundaryJump.toFixed(4)}; render RMS ${loopRoll.rms.toFixed(4)}.`);
   const stereo = await page.evaluate(async () => {
     const sampleRate = 48000;
     const frameCount = sampleRate;
