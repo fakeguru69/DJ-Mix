@@ -26,6 +26,8 @@ Do not advance creative technique breadth at the expense of the lower layers.
 - Added `scripts/mixlab/audio-transition-safety-check.ts` and `npm run test:audio-transition-safety` to guard slip-roll and echo automation.
 - Replaced immediate sweep filter-type mutation with stable parallel dry/low-pass/high-pass paths and audio-clock gain/frequency automation.
 - Added `scripts/mixlab/audio-sweep-scheduling-check.ts` and `npm run test:audio-sweep` to guard the scheduled sweep architecture.
+- Tightened key-lock cache identity to include rate, entry position, bar count, source BPM and target BPM; playback now requires an exact key match rather than accepting a track-ID prefix and loose rate tolerance.
+- Added `scripts/mixlab/key-lock-cache-check.ts` and `npm run test:key-lock-cache`.
 
 ### Not yet verified
 
@@ -84,6 +86,6 @@ Do not advance creative technique breadth at the expense of the lower layers.
 - Branch: `fix/audio-engine-detection-technique-staged`
 - Stage 1 has two audio-routing corrections and two focused regression checks committed.
 - Source-level verification confirms the old Q expression is gone; loop/tease sources feed both branches; slip-roll ducks its dry path; and echo-out owns its feedback envelope.
-- Build/lint and execution of all four regression commands are pending because this GitHub editing session does not provide a checked-out local runtime.
+- Build/lint and execution of all five regression commands are pending because this GitHub editing session does not provide a checked-out local runtime.
 - GitHub Actions returned no workflow runs for the latest push; no CI result is available.
 - No merge to `main` has been performed.
