@@ -963,3 +963,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 ### Key-lock render integrity verification status — 1 January 2027
 
 - Implementation commit `ec544adab39b140af6707e316020c30767ef1812` adds the production output validator and deterministic regression cases. The last full green workflow (`53056090677`) is on the parent commit and does not include this validator; a fresh CI run is required before this slice is marked verified.
+
+
+### Key-lock render integrity gate verified — 1 January 2027
+
+- Full CI run `53056280842` passed on commit `3d2a02a0728a4898f36205dd4e31ad7e353503bc`, including TypeScript, unit tests, production build and Chromium OfflineAudioContext verification. This run includes implementation commit `ec544adab39b140af6707e316020c30767ef1812`.
+- The production validator rejects key-lock render output unless channel count, exact sample length and sample rate match the requested offline render and every sample in every channel is finite/readable. Unit tests cover valid stereo output, channel/length/rate mismatch, NaN and inaccessible channel data.
+- Chromium master/transition/echo measurements remain consistent with the prior green run: integrated transition peak 0.7407 and max step 0.0687; master stress 48 kHz peak 0.8791, 192 kHz peak 0.8706, FX-tail peak 0.8584, reconstructed 4x true-peak estimate 0.8791. This is still a bounded synthetic test, not device or standards certification.
+- PR #5 remains open, draft and unmerged. Stage 1 remains active; detection and technique work are still gated on outstanding device/listening, key-lock lifecycle/quality, FX and transition acceptance evidence.
