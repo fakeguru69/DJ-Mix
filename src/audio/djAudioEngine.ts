@@ -141,9 +141,6 @@ function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
   levels.sort((a, b) => a - b);
   return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
 }
-/** Web Audio BiquadFilterNode.Q is linear. Two cascaded Butterworth sections per branch form an LR4 crossover. */
-const FLAT_Q = Math.SQRT1_2;
-
 /** The loudest sample near a cue, which is where a scratch has to grab. */
 function transientAt(buffer: AudioBuffer, aroundSec: number): number {
   const sr = buffer.sampleRate;
