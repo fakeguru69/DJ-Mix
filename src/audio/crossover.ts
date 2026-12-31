@@ -1,0 +1,71 @@
+/** Production Linkwitz-Riley 4th-order crossover used by each deck. */
+export interface BassCrossoverGraph {
+  body: BiquadFilterNode;
+  body2: BiquadFilterNode;
+  lowCut: ConstantSourceNode;
+  crossover: BiquadFilterNode;
+  bassLp: BiquadFilterNode;
+  bassMono: GainNode;
+  bassMerge: ChannelMergerNode;
+}
+
+/**
+ * Connects the input to complementary LR4 low/high branches.
+ *
+ * Each branch is two cascaded 2nd-order Butterworth sections (Q=1/sqrt(2)).
+ * The low branch is explicitly folded to mono before being duplicated to L/R,
+ * matching the deck's existing bass routing policy. The caller owns downstream
+ * gain nodes and must stop the ConstantSourceNode when disposing the graph.
+ */
+export function createBassCrossover(
+  ctx: BaseAudioContext,
+  input: AudioNode,
+  splitHz: number,
+): BassCrossoverGraph {
+  if (!Number.isFinite(splitHz) || splitHz <= 0 || splitHz >= ctx.sampleRate / 2) {
+    throw new RangeError('splitHz must be between 0 and the Nyquist frequency');
+  }
+
+  const q = Math.SQRT1_2;
+  const body = ctx.createBiquadFilter();
+  body.type = 'highpass';
+  body.frequency.value = splitHz;
+  body.Q.value = q;
+
+  const body2 = ctx.createBiquadFilter();
+  body2.type = 'highpass';
+  body2.frequency.value = splitHz;
+  body2.Q.value = q;
+
+  const lowCut = ctx.createConstantSource();
+  lowCut.offset.value = splitHz;
+  lowCut.connect(body.frequency);
+  lowCut.connect(body2.frequency);
+  lowCut.start();
+
+  const crossover = ctx.createBiquadFilter();
+  crossover.type = 'lowpass';
+  crossover.frequency.value = splitHz;
+  crossover.Q.value = q;
+
+  const bassLp = ctx.createBiquadFilter();
+  bassLp.type = 'lowpass';
+  bassLp.frequency.value = splitHz;
+  bassLp.Q.value = q;
+
+  const bassMono = ctx.createGain();
+  bassMono.channelCount = 1;
+  bassMono.channelCountMode = 'explicit';
+  bassMono.channelInterpretation = 'speakers';
+
+  const bassMerge = ctx.createChannelMerger(2);
+
+  input.connect(body);
+  body.connect(body2);
+  crossover.connect(bassLp);
+  bassLp.connect(bassMono);
+  bassMono.connect(bassMerge, 0, 0);
+  bassMono.connect(bassMerge, 0, 1);
+
+  return { body, body2, lowCut, crossover, bassLp, bassMono, bassMerge };
+}
