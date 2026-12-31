@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair"]
+    branches: ["main", "fix/audio-engine-staged-repair", "fix/audio-engine-stage-1-crossover"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, unit tests and production build
+    name: Typecheck, production build and audio regression
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -31,7 +31,7 @@ jobs:
       - name: Typecheck
         run: npm run lint
       - name: Unit tests
-        run: npm test --if-present
+        run: npm test
       - name: Production build
         run: npm run build
         env:
@@ -42,8 +42,32 @@ jobs:
       - name: Install Chromium
         if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: npx playwright install --with-deps chromium
-      - name: Render production crossover in Chromium
+      - name: Render audio regression suite in Chromium
         if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: node scripts/verification/run-crossover-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Install Mix Lab browser runner
+        run: |
+          python3 -m venv /tmp/mixlab-venv
+          /tmp/mixlab-venv/bin/pip install playwright==1.57.0
+          /tmp/mixlab-venv/bin/python -m playwright install chromium
+      - name: Render production-engine Mix Lab
+        run: |
+          npm run dev -- --port 3200 --host 127.0.0.1 > /tmp/mixlab-vite.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3200/scripts/mixlab/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail http://127.0.0.1:3200/scripts/mixlab/index.html >/dev/null
+          /tmp/mixlab-venv/bin/python scripts/mixlab/run.py stage34
+      - name: Retain Mix Lab reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mixlab-stage34-${{ github.run_id }}
+          path: |
+            reports/mixlab-stage34.md
+            reports/mixlab-stage34.json
+          if-no-files-found: warn
+          retention-days: 30

@@ -21,6 +21,9 @@ ok = sum(1 for x in r if not x['fails'])
 count = collections.Counter(f for x in r for f in x['fails'])
 lines = [f'# Mix lab: {label}', '', f'**{ok} of {len(r)} handovers pass every check** (score {round(100*ok/len(r))}).', '', '## Faults', '']
 lines += [f'- {k}: {v}' for k, v in count.most_common()] or ['- none']
+locked = sum(1 for x in r if x.get('keyLocked'))
+max_pitch = max((abs(x.get('pitchSemis', 0)) for x in r), default=0)
+lines += ['', '## Pitch preservation', '', f'- Production key-lock buffer used: {locked} of {len(r)} handovers', f'- Maximum residual pitch offset: {max_pitch:.2f} semitones']
 lines += ['', '## Moves used', ''] + [f'- {k}: {v}' for k, v in collections.Counter(x['tech'] for x in r).most_common()]
 lines += ['', '## Each handover', '', '| # | From | To | Move | Bars | Tempo % | Keys | Faults |', '|---|---|---|---|---|---|---|---|']
 lines += [f"| {x['n']} | {x['from']} | {x['to']} | {x['tech']} | {x['bars']} | {x['tempo']} | {x['keys']} | {', '.join(x['fails']) or 'ok'} |" for x in r]

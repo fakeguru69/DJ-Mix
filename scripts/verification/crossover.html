@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DJ-Mix audio regression</title></head>
+<body>
+  <pre id="result">RUNNING</pre>
+  <script type="module">
+    import { resetTransitionFilter, scheduleTransitionFilterSweep } from '/src/audio/transitionFilter.ts';
+    import { matchesKeyLockCache } from '/src/audio/keyLockCache.ts';
+    import { keyLockedCopy } from '/src/audio/keyLock.ts';
+    import { startKeyLockCopyJob } from '/src/audio/keyLockRetry.ts';
+    import { DjAudioEngine } from '/src/audio/djAudioEngine.ts';
+    import { createBassCrossover } from '/src/audio/crossover.ts';
+    import { createManualMixerStage } from '/src/audio/manualMixer.ts';
+    import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from '/src/audio/loopHandoff.ts';
+    import { schedulePlaybackRateGlide } from '/src/audio/playbackRate.ts';
+    import { startChopperGate, stopChopperGate } from '/src/audio/chopperGate.ts';
+    import { isKeyLockRetryBlocked } from '/src/audio/keyLockRetry.ts';
+    import { integratePlaybackRate } from '/src/audio/playbackRateCurve.ts';
+
+    const sampleRate = 48000;
+    const duration = 1;
+    const count = sampleRate * duration;
+
+    function makeToneBuffer(ctx, lowHz, highHz) {
+      const buffer = ctx.createBuffer(2, count, sampleRate);
+      for (let channel = 0; channel < 2; channel++) {
+        const data = buffer.getChannelData(channel);
+        const low = lowHz * (channel + 1);
+        const high = highHz * (channel + 1);
+        for (let i = 0; i < count; i++) {
+          const t = i / sampleRate;
+          data[i] = 0.25 * Math.sin(2 * Math.PI * low * t) + 0.25 * Math.sin(2 * Math.PI * high * t);
+        }
+      }
+      return buffer;
+    }
+
+    async function renderSweep(type, lowHz, highHz, sweep) {
+      const ctx = new OfflineAudioContext(2, count, sampleRate);
+      const source = ctx.createBufferSource();
+      source.buffer = makeToneBuffer(ctx, lowHz, highHz);
+      const input = ctx.createGain();
+      const dry = ctx.createBiquadFilter();
+      dry.type = 'allpass';
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.Q.value = Math.SQRT1_2;
+      hp.frequency.value = 80;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = Math.SQRT1_2;
+      lp.frequency.value = 20000;
+      const dryGain = ctx.createGain();
+      const hpGain = ctx.createGain();
+      const lpGain = ctx.createGain();
+      const output = ctx.createGain();
+      dryGain.gain.value = 1;
+      hpGain.gain.value = 0;
+      lpGain.gain.value = 0;
+      source.connect(input);
+      input.connect(dry); input.connect(hp); input.connect(lp);
+      dry.connect(dryGain); hp.connect(hpGain); lp.connect(lpGain);
+      dryGain.connect(output); hpGain.connect(output); lpGain.connect(output);
+      output.connect(ctx.destination);
+      const nodes = { filterDry: dry, filterHighpass: hp, filterLowpass: lp, filterDryGain: dryGain, filterHighpassGain: hpGain, filterLowpassGain: lpGain };
+      if (sweep) scheduleTransitionFilterSweep(nodes, type, type === 'highpass' ? 80 : 20000, type === 'highpass' ? 1200 : 500, 0, 0.25, 0.65);
+      source.start(0);
+      return { rendered: await ctx.startRendering(), nodes };
+    }
+
+    function amplitude(data, frequency, from, to) {
+      const start = Math.floor(from * sampleRate), end = Math.floor(to * sampleRate);
+      let sin = 0, cos = 0;
+      for (let i = start; i < end; i++) {
+        const angle = 2 * Math.PI * frequency * i / sampleRate;
+        sin += data[i] * Math.sin(angle);
+        cos += data[i] * Math.cos(angle);
+      }
+      const n = end - start;
+      return 2 * Math.hypot(sin, cos) / n;
+    }
+
+    function assert(condition, message) { if (!condition) throw new Error(message); }
+
+    const crossoverGrid = [40, 60, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000];
+
+    function makeCrossoverBuffer(ctx, antiPhase = false) {
+      const buffer = ctx.createBuffer(2, count, sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buffer.getChannelData(ch);
+        const polarity = antiPhase && ch === 1 ? -1 : 1;
+        for (let i = 0; i < count; i++) {
+          const t = i / sampleRate;
+          let sample = 0;
+          for (const frequency of crossoverGrid) sample += 0.025 * Math.sin(2 * Math.PI * frequency * t);
+          data[i] = sample * polarity;
+        }
+      }
+      return buffer;
+    }
+
+    async function renderCrossover(path, antiPhase = false) {
+      const ctx = new OfflineAudioContext(2, count, sampleRate);
+      const source = ctx.createBufferSource();
+      source.buffer = makeCrossoverBuffer(ctx, antiPhase);
+      if (path === 'direct') {
+        source.connect(ctx.destination);
+      } else {
+        const input = ctx.createGain();
+        source.connect(input);
+        const graph = createBassCrossover(ctx, input, 150);
+        if (path === 'low') graph.bassLp.connect(ctx.destination);
+        else if (path === 'high') graph.body2.connect(ctx.destination);
+        else {
+          const sum = ctx.createGain();
+          graph.bassLp.connect(sum);
+          graph.body2.connect(sum);
+          sum.connect(ctx.destination);
+        }
+      }
+      source.start(0);
+      return ctx.startRendering();
+    }
+
+    function correlation(a, b, from, to) {
+      const start = Math.floor(from * sampleRate), end = Math.floor(to * sampleRate);
+      let meanA = 0, meanB = 0;
+      for (let i = start; i < end; i++) { meanA += a[i]; meanB += b[i]; }
+      const n = end - start;
+      meanA /= n; meanB /= n;
+      let ab = 0, aa = 0, bb = 0;
+      for (let i = start; i < end; i++) {
+        const x = a[i] - meanA, y = b[i] - meanB;
+        ab += x * y; aa += x * x; bb += y * y;
+      }
+      return ab / Math.sqrt(aa * bb);
+    }
+
+    async function run() {
+      const hpBase = await renderSweep('highpass', 100, 4000, false);
+      const hpTest = await renderSweep('highpass', 100, 4000, true);
+      const lpBase = await renderSweep('lowpass', 200, 5000, false);
+      const lpTest = await renderSweep('lowpass', 200, 5000, true);
+
+      let preStartMaxDiff = 0;
+      for (let ch = 0; ch < 2; ch++) {
+        const base = hpBase.rendered.getChannelData(ch);
+        const test = hpTest.rendered.getChannelData(ch);
+        for (let i = Math.floor(0.05 * sampleRate); i < Math.floor(0.20 * sampleRate); i++) {
+          preStartMaxDiff = Math.max(preStartMaxDiff, Math.abs(base[i] - test[i]));
+        }
+      }
+      assert(preStartMaxDiff < 1e-7, 'Future-start sweep altered audio before t0 (max diff ' + preStartMaxDiff + ')');
+
+      const hpLowRatio = amplitude(hpTest.rendered.getChannelData(0), 100, 0.78, 0.96) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.78, 0.96);
+      const hpHighRatio = amplitude(hpTest.rendered.getChannelData(0), 4000, 0.78, 0.96) / amplitude(hpBase.rendered.getChannelData(0), 4000, 0.78, 0.96);
+      assert(hpLowRatio < 0.25, 'High-pass did not attenuate low tone enough: ' + hpLowRatio);
+      assert(hpHighRatio > 0.80 && hpHighRatio < 1.20, 'High-pass passband gain outside tolerance: ' + hpHighRatio);
+
+      const lpLowRatio = amplitude(lpTest.rendered.getChannelData(0), 200, 0.78, 0.96) / amplitude(lpBase.rendered.getChannelData(0), 200, 0.78, 0.96);
+      const lpHighRatio = amplitude(lpTest.rendered.getChannelData(0), 5000, 0.78, 0.96) / amplitude(lpBase.rendered.getChannelData(0), 5000, 0.78, 0.96);
+      assert(lpLowRatio > 0.80 && lpLowRatio < 1.20, 'Low-pass passband gain outside tolerance: ' + lpLowRatio);
+      assert(lpHighRatio < 0.25, 'Low-pass did not attenuate high tone enough: ' + lpHighRatio);
+
+      const resetCtx = new OfflineAudioContext(2, count, sampleRate);
+      const resetSource = resetCtx.createBufferSource();
+      resetSource.buffer = makeToneBuffer(resetCtx, 100, 4000);
+      const resetInput = resetCtx.createGain();
+      const resetDry = resetCtx.createBiquadFilter(); resetDry.type = 'allpass';
+      const resetHp = resetCtx.createBiquadFilter(); resetHp.type = 'highpass';
+      const resetLp = resetCtx.createBiquadFilter(); resetLp.type = 'lowpass';
+      const resetDryGain = resetCtx.createGain(), resetHpGain = resetCtx.createGain(), resetLpGain = resetCtx.createGain();
+      const resetOutput = resetCtx.createGain();
+      resetDryGain.gain.value = 1; resetHpGain.gain.value = 0; resetLpGain.gain.value = 0;
+      resetSource.connect(resetInput);
+      resetInput.connect(resetDry); resetInput.connect(resetHp); resetInput.connect(resetLp);
+      resetDry.connect(resetDryGain); resetHp.connect(resetHpGain); resetLp.connect(resetLpGain);
+      resetDryGain.connect(resetOutput); resetHpGain.connect(resetOutput); resetLpGain.connect(resetOutput);
+      resetOutput.connect(resetCtx.destination);
+      const resetNodes = { filterDry: resetDry, filterHighpass: resetHp, filterLowpass: resetLp, filterDryGain: resetDryGain, filterHighpassGain: resetHpGain, filterLowpassGain: resetLpGain };
+      scheduleTransitionFilterSweep(resetNodes, 'highpass', 80, 1500, 0, 0.1, 0.3);
+      resetTransitionFilter(resetNodes, 0.5);
+      resetSource.start(0);
+      const resetRender = await resetCtx.startRendering();
+      const resetLowRatio = amplitude(resetRender.getChannelData(0), 100, 0.75, 0.95) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.75, 0.95);
+      assert(resetLowRatio > 0.80, 'Reset did not restore neutral audible path: ' + resetLowRatio);
+
+      const retryRequestIdentity = { trackId: 'track-a', rate: 1.05, mixInSec: 12, bars: 8, holdSec: 15, glideSec: 16 };
+      const retryFailureEntry = { ...retryRequestIdentity, retryAt: 5000 };
+      assert(isKeyLockRetryBlocked(retryFailureEntry, retryRequestIdentity, 4999), 'Matching key-lock failure should respect its cooldown');
+      assert(!isKeyLockRetryBlocked(retryFailureEntry, retryRequestIdentity, 5000), 'Key-lock retry should become available at cooldown expiry');
+      assert(!isKeyLockRetryBlocked(retryFailureEntry, { ...retryRequestIdentity, rate: 1.04 }, 4999), 'Different key-lock request must not inherit another request failure');
+
+      const chopCtx = new OfflineAudioContext(1, sampleRate, sampleRate);
+      const chopBuffer = chopCtx.createBuffer(1, sampleRate, sampleRate);
+      const chopInput = chopBuffer.getChannelData(0);
+      for (let i = 0; i < chopInput.length; i++) chopInput[i] = 0.2 * Math.sin(2 * Math.PI * 440 * i / sampleRate);
+      const chopSource = chopCtx.createBufferSource();
+      const chopGain = chopCtx.createGain();
+      chopSource.buffer = chopBuffer;
+      chopSource.connect(chopGain);
+      chopGain.connect(chopCtx.destination);
+      const chopHandle = startChopperGate(chopCtx, chopGain.gain, 120, 0);
+      stopChopperGate(chopHandle, chopGain.gain, 0.5);
+      chopSource.start(0);
+      const chopRender = await chopCtx.startRendering();
+      function windowRms(samples, startSec, endSec) {
+        const first = Math.floor(startSec * sampleRate), last = Math.floor(endSec * sampleRate);
+        let sum = 0;
+        for (let i = first; i < last; i++) sum += samples[i] * samples[i];
+        return Math.sqrt(sum / (last - first));
+      }
+      const chopSamples = chopRender.getChannelData(0);
+      const chopOpenRms = windowRms(chopSamples, 0.02, 0.10);
+      const chopClosedRms = windowRms(chopSamples, 0.15, 0.22);
+      const chopRestoredRms = windowRms(chopSamples, 0.65, 0.90);
+      assert(chopOpenRms / chopClosedRms > 10, 'Chopper gate did not create a strong open/closed contrast: ' + chopOpenRms + ' / ' + chopClosedRms);
+      assert(chopRestoredRms / chopOpenRms > 0.9 && chopRestoredRms / chopOpenRms < 1.1, 'Chopper stop did not restore unity: ' + chopRestoredRms / chopOpenRms);
+
+      const rateCtx = new OfflineAudioContext(1, Math.floor(3.2 * sampleRate), sampleRate);
+      const rateBuffer = rateCtx.createBuffer(1, Math.floor(3.2 * sampleRate), sampleRate);
+      const rateInput = rateBuffer.getChannelData(0);
+      for (let i = 0; i < rateInput.length; i++) rateInput[i] = 0.2 * Math.sin(2 * Math.PI * 440 * i / sampleRate);
+      const rateSource = rateCtx.createBufferSource();
+      rateSource.buffer = rateBuffer;
+      rateSource.playbackRate.setValueAtTime(1.05, 0);
+      schedulePlaybackRateGlide(rateSource.playbackRate, 1.05, 1, 1.5, 1);
+      rateSource.connect(rateCtx.destination);
+      rateSource.start(0);
+      const rateRender = await rateCtx.startRendering();
+      function estimateFrequency(samples, startSec, durationSec) {
+        const first = Math.floor(startSec * sampleRate);
+        const last = Math.floor((startSec + durationSec) * sampleRate);
+        let crossings = 0;
+        for (let i = first + 1; i < last; i++) if (samples[i - 1] <= 0 && samples[i] > 0) crossings++;
+        return crossings / durationSec;
+      }
+      const rateBeforeGlide = estimateFrequency(rateRender.getChannelData(0), 0.4, 0.4);
+      const rateAfterGlide = estimateFrequency(rateRender.getChannelData(0), 2.65, 0.3);
+      assert(Math.abs(rateBeforeGlide - 462) < 8, 'Pre-glide playback rate was not held: ' + rateBeforeGlide);
+      assert(Math.abs(rateAfterGlide - 440) < 8, 'Audio-clock glide did not return to unity: ' + rateAfterGlide);
+
+      // Compare the playhead's analytical exponential-rate integral with an actual
+      // OfflineAudioContext render of the same BufferSource playbackRate automation.
+      const brakeDuration = 1.1;
+      const brakeCtx = new OfflineAudioContext(1, Math.floor(brakeDuration * sampleRate), sampleRate);
+      const brakeBuffer = brakeCtx.createBuffer(1, 2 * sampleRate, sampleRate);
+      const brakeData = brakeBuffer.getChannelData(0);
+      for (let i = 0; i < brakeData.length; i++) brakeData[i] = 0.2 * Math.sin(2 * Math.PI * 1 * i / sampleRate);
+      const brakeSource = brakeCtx.createBufferSource();
+      brakeSource.buffer = brakeBuffer;
+      brakeSource.loop = true;
+      brakeSource.playbackRate.setValueAtTime(1, 0);
+      brakeSource.playbackRate.exponentialRampToValueAtTime(0.08, 0.65);
+      brakeSource.playbackRate.exponentialRampToValueAtTime(1, 1.1);
+      brakeSource.connect(brakeCtx.destination);
+      brakeSource.start(0);
+      const brakeRender = await brakeCtx.startRendering();
+      const brakeCheckAt = 1.09;
+      const brakeSegments = [
+        { startAt: 0, endAt: 0.65, startRate: 1, endRate: 0.08, curve: 'exponential' },
+        { startAt: 0.65, endAt: 1.1, startRate: 0.08, endRate: 1, curve: 'exponential' },
+      ];
+      const integratedBrakePosition = integratePlaybackRate(1, brakeSegments, 0, brakeCheckAt);
+      const predictedBrakeSample = 0.2 * Math.sin(2 * Math.PI * 1 * integratedBrakePosition);
+      const renderedBrakeSample = brakeRender.getChannelData(0)[Math.floor(brakeCheckAt * sampleRate)];
+      assert(Math.abs(renderedBrakeSample - predictedBrakeSample) < 0.012,
+        'Exponential playhead integral disagrees with rendered source phase: ' + renderedBrakeSample + ' vs ' + predictedBrakeSample);
+
+      const loopCtx = new OfflineAudioContext(2, Math.floor(2.5 * sampleRate), sampleRate);
+      const loopBuffer = loopCtx.createBuffer(2, Math.floor(3 * sampleRate), sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = loopBuffer.getChannelData(ch);
+        for (let i = 0; i < data.length; i++) data[i] = 0.25 * Math.sin(2 * Math.PI * 100 * i / sampleRate);
+      }
+      const seamSourceBuffer = loopCtx.createBuffer(2, 2 * sampleRate, sampleRate);
+      const seamStart = Math.floor(0.2 * sampleRate);
+      const seamEnd = Math.floor(1.17 * sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = seamSourceBuffer.getChannelData(ch);
+        for (let i = 0; i < data.length; i++) data[i] = 0.2 * Math.sin(2 * Math.PI * 137 * i / sampleRate);
+      }
+      const seamLoopBuffer = createCrossfadedLoopBuffer(loopCtx, seamSourceBuffer, 0.2, 1.17, 12);
+      const seamInput = seamSourceBuffer.getChannelData(0);
+      const seamOutput = seamLoopBuffer.getChannelData(0);
+      const loopSeamBefore = Math.abs(seamInput[seamStart] - seamInput[seamEnd - 1]);
+      const loopSeamAfter = Math.abs(seamOutput[0] - seamOutput[seamOutput.length - 1]);
+      assert(loopSeamAfter < loopSeamBefore * 0.1, 'Crossfade did not sufficiently reduce loop seam discontinuity: ' + loopSeamBefore + ' -> ' + loopSeamAfter);
+      assert(Math.abs(seamLoopBuffer.duration - (0.97 - 0.012)) < 1 / sampleRate, 'Crossfaded loop duration is incorrect: ' + seamLoopBuffer.duration);
+
+      const originalLoopSource = loopCtx.createBufferSource();
+      const originalLoopGain = loopCtx.createGain();
+      originalLoopSource.buffer = loopBuffer;
+      originalLoopGain.gain.value = 1;
+      originalLoopSource.connect(originalLoopGain);
+      originalLoopGain.connect(loopCtx.destination);
+      originalLoopSource.start(0);
+      scheduleLoopHandoff(loopCtx, originalLoopSource, originalLoopGain, loopBuffer, loopCtx.destination, 0, 1, 1, 1);
+      const loopRender = await loopCtx.startRendering();
+      let loopHandoffMaxError = 0, loopHandoffPeak = 0;
+      const loopSamples = loopRender.getChannelData(0);
+      for (let i = Math.floor(0.9 * sampleRate); i < Math.floor(2.1 * sampleRate); i++) {
+        const expected = 0.25 * Math.sin(2 * Math.PI * 100 * i / sampleRate);
+        loopHandoffMaxError = Math.max(loopHandoffMaxError, Math.abs(loopSamples[i] - expected));
+        loopHandoffPeak = Math.max(loopHandoffPeak, Math.abs(loopSamples[i]));
+      }
+      assert(loopHandoffMaxError < 0.001, 'Loop handoff introduced an audible discontinuity: ' + loopHandoffMaxError);
+      assert(loopHandoffPeak < 0.26, 'Loop handoff created an unexpected peak: ' + loopHandoffPeak);
+
+      const directCrossover = await renderCrossover('direct');
+      const summedCrossover = await renderCrossover('sum');
+      const lowCrossover = await renderCrossover('low');
+      const highCrossover = await renderCrossover('high');
+      const antiPhaseLow = await renderCrossover('low', true);
+      const sumRatios = crossoverGrid.map(frequency =>
+        amplitude(summedCrossover.getChannelData(0), frequency, 0.5, 0.9) /
+        amplitude(directCrossover.getChannelData(0), frequency, 0.5, 0.9)
+      );
+      const sumDb = sumRatios.map(ratio => 20 * Math.log10(ratio));
+      assert(sumDb.every(db => db >= -1 && db <= 1), 'LR4 summed response outside ±1 dB: ' + JSON.stringify(sumDb));
+      const lowAtSplitDb = 20 * Math.log10(
+        amplitude(lowCrossover.getChannelData(0), 150, 0.5, 0.9) /
+        amplitude(directCrossover.getChannelData(0), 150, 0.5, 0.9)
+      );
+      const highAtSplitDb = 20 * Math.log10(
+        amplitude(highCrossover.getChannelData(0), 150, 0.5, 0.9) /
+        amplitude(directCrossover.getChannelData(0), 150, 0.5, 0.9)
+      );
+      assert(Math.abs(lowAtSplitDb + 6.02) < 0.5, 'LR4 low branch at split should be -6 dB: ' + lowAtSplitDb);
+      assert(Math.abs(highAtSplitDb + 6.02) < 0.5, 'LR4 high branch at split should be -6 dB: ' + highAtSplitDb);
+
+      const antiInput = makeCrossoverBuffer(new OfflineAudioContext(2, count, sampleRate), true);
+      const antiLeftInput = amplitude(antiInput.getChannelData(0), 60, 0.5, 0.9);
+      const antiRightInput = amplitude(antiInput.getChannelData(1), 60, 0.5, 0.9);
+      const antiLeftOutput = amplitude(antiPhaseLow.getChannelData(0), 60, 0.5, 0.9);
+      const antiRightOutput = amplitude(antiPhaseLow.getChannelData(1), 60, 0.5, 0.9);
+      const antiLeftRatio = antiLeftOutput / antiLeftInput;
+      const antiRightRatio = antiRightOutput / antiRightInput;
+      const antiCorrelation = correlation(antiPhaseLow.getChannelData(0), antiPhaseLow.getChannelData(1), 0.5, 0.9);
+      assert(antiLeftRatio > 0.89, 'Anti-phase left bass was attenuated: ' + antiLeftRatio);
+      assert(antiRightRatio > 0.89, 'Anti-phase right bass was attenuated: ' + antiRightRatio);
+      assert(antiCorrelation < -0.99, 'Low branch did not preserve anti-phase stereo: ' + antiCorrelation);
+
+      const keyLockEntry = {
+        trackId: 'track-1', rate: 1.03, mixInSec: 32.4, bars: 8,
+        holdSec: 16.1, glideSec: 16, buffer: {}
+      };
+      const keyLockRequest = {
+        trackId: 'track-1', rate: 1.035, mixInSec: 32.4, bars: 8,
+        holdSec: 16.1, glideSec: 16
+      };
+      assert(matchesKeyLockCache(keyLockEntry, keyLockRequest), 'Matching key-lock copy was rejected');
+      assert(matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, mixInSec: 32.43 }), 'A valid 30 ms beat-fit nudge should reuse the prepared copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, trackId: 'track-2' }), 'Wrong track reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, mixInSec: 32.44 }), 'Entry-position mismatch beyond beat-fit tolerance reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, mixInSec: 32.5 }), 'Wrong entry position reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, bars: 4 }), 'Wrong bar count reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, holdSec: 8.1 }), 'Wrong hold duration reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, glideSec: 8 }), 'Wrong glide duration reused key-lock copy');
+      assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, rate: 1.05 }), 'Mismatched playback rate reused key-lock copy');
+      assert(!matchesKeyLockCache({ ...keyLockEntry, buffer: null }, keyLockRequest), 'Unready key-lock copy was accepted');
+
+      // Exercise the real Signalsmith/OfflineAudioContext key-lock path, then
+      // inject a destination allocation failure to verify the engine's promise
+      // lifecycle handles a rejection from keyLockedCopy itself.
+      const keyCtx = new OfflineAudioContext(2, 1, sampleRate);
+      const keyBuffer = keyCtx.createBuffer(2, sampleRate * 3, sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = keyBuffer.getChannelData(ch);
+        for (let i = 0; i < data.length; i++) data[i] = 0.18 * Math.sin(2 * Math.PI * (ch ? 223 : 220) * i / sampleRate);
+      }
+      const keySpan = { entrySec: 0.25, rate: 1.05, holdSec: 1, glideSec: 1 };
+      const actualKeyRequest = { trackId: 'actual-keylock', rate: 1.05, mixInSec: 0.25, bars: 4, holdSec: 1, glideSec: 1 };
+      let activeKeyJob = null;
+      let keyFailure = null;
+      const rejectedKeyJob = { ...actualKeyRequest, buffer: null };
+      const failingOutputContext = { createBuffer() { throw new Error('injected destination allocation failure'); } };
+      const rejectedCopy = keyLockedCopy(failingOutputContext, keyBuffer, keySpan);
+      startKeyLockCopyJob(
+        rejectedKeyJob, actualKeyRequest, rejectedCopy,
+        () => activeKeyJob, job => { activeKeyJob = job; }, failure => { keyFailure = failure; },
+        () => 1000, 5000, () => undefined,
+      );
+      let actualCopyRejected = false;
+      await rejectedCopy.then(
+        () => { throw new Error('Expected keyLockedCopy destination allocation to reject'); },
+        () => { actualCopyRejected = true; },
+      );
+      await Promise.resolve();
+      assert(actualCopyRejected, 'Actual keyLockedCopy path did not propagate the injected failure');
+      assert(activeKeyJob === null && keyFailure?.retryAt === 6000, 'Actual keyLockedCopy rejection did not clear the job and record retry cooldown');
+
+      const retryKeyJob = { ...actualKeyRequest, buffer: null };
+      const retryKeyCopy = keyLockedCopy(new OfflineAudioContext(2, 1, sampleRate), keyBuffer, keySpan);
+      startKeyLockCopyJob(
+        retryKeyJob, actualKeyRequest, retryKeyCopy,
+        () => activeKeyJob, job => { activeKeyJob = job; }, failure => { keyFailure = failure; },
+        () => 6000, 5000, () => undefined,
+      );
+      const actualRetryBuffer = await retryKeyCopy;
+      await Promise.resolve();
+      assert(retryKeyJob.buffer === actualRetryBuffer && activeKeyJob === retryKeyJob && keyFailure === null,
+        'Actual keyLockedCopy retry did not populate the active cache job');
+
+      // Dispose while a real demo-buffer preparation is waiting on its async yield.
+      // The completion must not synthesize/cache audio or emit callbacks afterwards.
+      let engineSnapshots = 0;
+      let engineWaveforms = 0;
+      let engineAnalyses = 0;
+      const disposalEngine = new DjAudioEngine({
+        onSnapshot: () => { engineSnapshots++; },
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => { engineWaveforms++; },
+        onTrackAnalyzed: () => { engineAnalyses++; },
+        getNextTransitionPlan: () => null,
+      });
+      const disposalTrack = { id: 'dispose-test', title: 'Dispose test', source: 'demo', demoKey: 'unused-before-yield' };
+      const pendingPreparation = disposalEngine.ensureBuffer(disposalTrack);
+      const snapshotsBeforeDispose = engineSnapshots;
+      disposalEngine.dispose();
+      const disposedBuffer = await pendingPreparation;
+      assert(disposedBuffer === null, 'In-flight demo preparation should return null after disposal');
+      assert(engineWaveforms === 0 && engineAnalyses === 0, 'Disposed engine emitted late waveform or analysis callbacks');
+      assert(engineSnapshots === snapshotsBeforeDispose, 'Disposed engine emitted a late snapshot');
+      disposalEngine.dispose();
+      assert(await disposalEngine.ensureBuffer(disposalTrack) === null, 'Disposed engine accepted a new buffer request');
+
+      // A screen wake-lock request is asynchronous. If playback stops before
+      // the browser resolves it, the late lock must be released, not retained.
+      const priorWakeLockDescriptor = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+      let resolveWakeLock;
+      let lateWakeLockReleases = 0;
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: { request: () => new Promise(resolve => { resolveWakeLock = resolve; }) }
+      });
+      const wakeEngine = new DjAudioEngine({
+        onSnapshot: () => undefined,
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => undefined,
+        onTrackAnalyzed: () => undefined,
+        getNextTransitionPlan: () => null,
+      });
+      const wakeInternals = wakeEngine;
+      wakeInternals.isPlaying = true;
+      const pendingWakeLock = wakeInternals.requestWakeLock();
+      wakeInternals.isPlaying = false;
+      wakeInternals.stopLoopTicker();
+      resolveWakeLock({ release: async () => { lateWakeLockReleases++; } });
+      await pendingWakeLock;
+      assert(lateWakeLockReleases === 1 && wakeInternals.wakeLock === null,
+        'Wake lock resolving after pause was not immediately released');
+      wakeEngine.dispose();
+      if (priorWakeLockDescriptor) Object.defineProperty(navigator, 'wakeLock', priorWakeLockDescriptor);
+      else delete navigator.wakeLock;
+
+      // The browser can release a Screen Wake Lock when the document is
+      // hidden, even if the AudioContext keeps running. Foreground recovery
+      // should clear the stale sentinel and acquire a fresh one.
+      const visibleWakeDescriptor = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+      let visibleWakeRequests = 0;
+      let firstWakeReleaseListener = null;
+      let secondWakeReleases = 0;
+      const firstVisibleLock = {
+        release: async () => undefined,
+        addEventListener: (_type, listener) => { firstWakeReleaseListener = listener; }
+      };
+      const secondVisibleLock = {
+        release: async () => { secondWakeReleases++; },
+        addEventListener: () => undefined
+      };
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: { request: async () => (++visibleWakeRequests === 1 ? firstVisibleLock : secondVisibleLock) }
+      });
+      const visibleWakeEngine = new DjAudioEngine({
+        onSnapshot: () => undefined,
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => undefined,
+        onTrackAnalyzed: () => undefined,
+        getNextTransitionPlan: () => null,
+      });
+      const visibleWakeInternals = visibleWakeEngine;
+      visibleWakeInternals.isPlaying = true;
+      visibleWakeInternals.ctx = { state: 'running', close: async () => undefined };
+      visibleWakeInternals.handleAppVisibilityRestored();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assert(visibleWakeInternals.wakeLock === firstVisibleLock, 'Foreground recovery did not acquire the initial screen wake lock');
+      firstWakeReleaseListener();
+      assert(visibleWakeInternals.wakeLock === null, 'Browser release event did not clear the stale wake-lock sentinel');
+      visibleWakeInternals.handleAppVisibilityRestored();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assert(visibleWakeRequests === 2 && visibleWakeInternals.wakeLock === secondVisibleLock,
+        'Foreground recovery did not reacquire a released screen wake lock');
+      visibleWakeEngine.dispose();
+      assert(secondWakeReleases === 1, 'Disposal did not release the reacquired screen wake lock');
+      if (visibleWakeDescriptor) Object.defineProperty(navigator, 'wakeLock', visibleWakeDescriptor);
+      else delete navigator.wakeLock;
+
+      // A foreground app can also lose its audio session to a phone call or
+      // route interruption without a visibility change. Reconcile on the
+      // AudioContext statechange event itself.
+      const interruptionEngine = new DjAudioEngine({
+        onSnapshot: () => undefined,
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => undefined,
+        onTrackAnalyzed: () => undefined,
+        getNextTransitionPlan: () => null,
+      });
+      const interruptionInternals = interruptionEngine;
+      let contextStateListener = null;
+      let interruptionPauseCalls = 0;
+      const interruptionBanners = [];
+      const fakeAudioContext = {
+        state: 'running',
+        addEventListener: (_type, listener) => { contextStateListener = listener; },
+        close: async () => undefined
+      };
+      interruptionInternals.ctx = fakeAudioContext;
+      interruptionInternals.isPlaying = true;
+      interruptionInternals.pause = () => { interruptionPauseCalls++; interruptionInternals.isPlaying = false; };
+      interruptionInternals.setBanner = message => { interruptionBanners.push(message); };
+      interruptionInternals.watchContextState(fakeAudioContext);
+      fakeAudioContext.state = 'suspended';
+      contextStateListener();
+      assert(interruptionPauseCalls === 1 && interruptionBanners[0].includes('interrupted'),
+        'AudioContext suspension did not reconcile playback to paused with an interruption banner');
+      interruptionInternals.isPlaying = true;
+      fakeAudioContext.state = 'closed';
+      contextStateListener();
+      assert(interruptionPauseCalls === 2 && interruptionBanners[1].includes('Reload'),
+        'Closed AudioContext did not reconcile playback with a reload instruction');
+      interruptionEngine.dispose();
+
+      // A 12-second scheduling lead must not report the mix as audible or
+      // expose a running mix to the UI before the AudioContext clock reaches it.
+      const phaseEngine = new DjAudioEngine({
+        onSnapshot: () => undefined,
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => undefined,
+        onTrackAnalyzed: () => undefined,
+        getNextTransitionPlan: () => null,
+      });
+      const phaseInternals = phaseEngine;
+      phaseInternals.ctx = { state: 'running', currentTime: 10, close: async () => undefined };
+      phaseInternals.isTransitioning = true;
+      phaseInternals.transitionStartCtx = 12;
+      phaseInternals.transitionDurSec = 8;
+      phaseInternals.runningMix = { plan: {}, bars: 4, startPos: 32 };
+      const scheduledSnapshot = phaseEngine.getSnapshot();
+      assert(scheduledSnapshot.isTransitionScheduled && !scheduledSnapshot.isTransitioning,
+        'Future transition was exposed as already mixing');
+      assert(scheduledSnapshot.transitionProgress === 0 && phaseEngine.getRunningMix() === null,
+        'Scheduled transition exposed progress or running-mix data before its audio start');
+      phaseInternals.ctx.currentTime = 12;
+      const activeSnapshot = phaseEngine.getSnapshot();
+      assert(activeSnapshot.isTransitioning && !activeSnapshot.isTransitionScheduled,
+        'Transition did not become active at its AudioContext start time');
+      assert(activeSnapshot.transitionProgress === 0 && phaseEngine.getRunningMix()?.elapsedSec === 0,
+        'Transition start did not expose zero elapsed time at the audio-clock boundary');
+      phaseEngine.dispose();
+
+      // Exercise the exact manual mixer graph factory used by DjAudioEngine.
+      async function renderManualMixer(frequency, values, transitionGain = 1) {
+        const ctx = new OfflineAudioContext(2, count, sampleRate);
+        const buffer = ctx.createBuffer(2, count, sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = buffer.getChannelData(ch);
+          for (let i = 0; i < count; i++) data[i] = 0.2 * Math.sin(2 * Math.PI * frequency * i / sampleRate);
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        const transition = ctx.createGain();
+        transition.gain.value = transitionGain;
+        const stage = createManualMixerStage(ctx, values, transition);
+        source.connect(stage.low);
+        stage.channelGain.connect(ctx.destination);
+        source.start(0);
+        return ctx.startRendering();
+      }
+      const flatMixer = { low: 0, mid: 0, high: 0, volume: 1 };
+      const lowFlat = await renderManualMixer(100, flatMixer);
+      const lowBoost = await renderManualMixer(100, { ...flatMixer, low: 6 });
+      const lowCut = await renderManualMixer(100, { ...flatMixer, low: -6 });
+      const midFlat = await renderManualMixer(1000, flatMixer);
+      const midBoost = await renderManualMixer(1000, { ...flatMixer, mid: 6 });
+      const highFlat = await renderManualMixer(8000, flatMixer);
+      const highBoost = await renderManualMixer(8000, { ...flatMixer, high: 6 });
+      const faderHalf = await renderManualMixer(1000, { ...flatMixer, volume: 0.5 });
+      const transitionQuarterFaderHalf = await renderManualMixer(1000, { ...flatMixer, volume: 0.5 }, 0.25);
+      const transitionMuted = await renderManualMixer(1000, flatMixer, 0);
+      const measure = (rendered, hz) => amplitude(rendered.getChannelData(0), hz, 0.2, 0.9);
+      const manualLowBoostDb = 20 * Math.log10(measure(lowBoost, 100) / measure(lowFlat, 100));
+      const manualLowCutDb = 20 * Math.log10(measure(lowCut, 100) / measure(lowFlat, 100));
+      const manualMidBoostDb = 20 * Math.log10(measure(midBoost, 1000) / measure(midFlat, 1000));
+      const manualHighBoostDb = 20 * Math.log10(measure(highBoost, 8000) / measure(highFlat, 8000));
+      const manualFaderRatio = measure(faderHalf, 1000) / measure(midFlat, 1000);
+      const transitionAndFaderRatio = measure(transitionQuarterFaderHalf, 1000) / measure(midFlat, 1000);
+      const transitionMuteAmplitude = measure(transitionMuted, 1000);
+      assert(manualLowBoostDb > 4.5 && manualLowBoostDb < 7.5, 'Manual LOW +6 dB did not produce expected low-band boost: ' + manualLowBoostDb);
+      assert(manualLowCutDb < -4.5 && manualLowCutDb > -7.5, 'Manual LOW -6 dB did not produce expected low-band cut: ' + manualLowCutDb);
+      assert(manualMidBoostDb > 4.5 && manualMidBoostDb < 7.5, 'Manual MID +6 dB did not produce expected mid-band boost: ' + manualMidBoostDb);
+      assert(manualHighBoostDb > 4.5 && manualHighBoostDb < 7.5, 'Manual HIGH +6 dB did not produce expected high-band boost: ' + manualHighBoostDb);
+      assert(Math.abs(manualFaderRatio - 0.5) < 0.01, 'Channel fader was not linear at 50%: ' + manualFaderRatio);
+      assert(Math.abs(transitionAndFaderRatio - 0.125) < 0.01, 'Transition gain and channel fader did not multiply independently: ' + transitionAndFaderRatio);
+      assert(transitionMuteAmplitude < 1e-6, 'Transition gain at zero did not silence the complete manual mixer path: ' + transitionMuteAmplitude);
+
+      // Two independent deck graphs must not mute or EQ each other.
+      async function renderTwoDeckMixer({ transitionA = 1, transitionB = 1, volumeA = 1, volumeB = 1, lowA = 0, lowB = 0 } = {}) {
+        const ctx = new OfflineAudioContext(2, count, sampleRate);
+        const makeDeck = (frequency, low, volume, transitionValue) => {
+          const buffer = ctx.createBuffer(2, count, sampleRate);
+          for (let ch = 0; ch < 2; ch++) {
+            const data = buffer.getChannelData(ch);
+            for (let i = 0; i < count; i++) data[i] = 0.1 * Math.sin(2 * Math.PI * frequency * i / sampleRate);
+          }
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          const transition = ctx.createGain();
+          transition.gain.value = transitionValue;
+          const stage = createManualMixerStage(ctx, { low, mid: 0, high: 0, volume }, transition);
+          source.connect(stage.low);
+          stage.channelGain.connect(ctx.destination);
+          source.start(0);
+          return stage;
+        };
+        const deckA = makeDeck(100, lowA, volumeA, transitionA);
+        const deckB = makeDeck(8000, lowB, volumeB, transitionB);
+        const rendered = await ctx.startRendering();
+        return { rendered, deckA, deckB };
+      }
+      const twoDeckBaseline = await renderTwoDeckMixer();
+      const deckAMuted = await renderTwoDeckMixer({ transitionA: 0 });
+      const deckBMuted = await renderTwoDeckMixer({ transitionB: 0 });
+      const deckAEqBoosted = await renderTwoDeckMixer({ lowA: 6 });
+      const deckAFaderMuted = await renderTwoDeckMixer({ volumeA: 0 });
+      const deckABaseline = measure(twoDeckBaseline.rendered, 100);
+      const deckBBaseline = measure(twoDeckBaseline.rendered, 8000);
+      const deckAWhileAMuted = measure(deckAMuted.rendered, 100);
+      const deckBWhileAMuted = measure(deckAMuted.rendered, 8000);
+      const deckAWhileBMuted = measure(deckBMuted.rendered, 100);
+      const deckBWhileBMuted = measure(deckBMuted.rendered, 8000);
+      const deckAWhileEqChanged = measure(deckAEqBoosted.rendered, 100);
+      const deckBWhileEqChanged = measure(deckAEqBoosted.rendered, 8000);
+      const deckBWhileAFaderMuted = measure(deckAFaderMuted.rendered, 8000);
+      assert(deckAWhileAMuted < 1e-6 && Math.abs(deckBWhileAMuted / deckBBaseline - 1) < 0.01,
+        'Deck A transition mute affected Deck B or failed to mute Deck A');
+      assert(deckBWhileBMuted < 1e-6 && Math.abs(deckAWhileBMuted / deckABaseline - 1) < 0.01,
+        'Deck B transition mute affected Deck A or failed to mute Deck B');
+      assert(deckAWhileEqChanged / deckABaseline > 1.5 && Math.abs(deckBWhileEqChanged / deckBBaseline - 1) < 0.01,
+        'Deck A manual EQ did not remain independent from Deck B');
+      assert(deckBWhileAFaderMuted / deckBBaseline > 0.99 && deckBWhileAFaderMuted / deckBBaseline < 1.01,
+        'Deck A channel fader affected Deck B output');
+
+      // Exercise manual control persistence on the actual DjAudioEngine deck nodes.
+      let latestEngineSnapshot = null;
+      const engineCallbacks = {
+        onSnapshot: (snapshot) => { latestEngineSnapshot = snapshot; },
+        onTrackAdvanced: () => {},
+        onTrackWaveformReady: () => {},
+        getNextTransitionPlan: () => null,
+        onTrackAnalyzed: () => {},
+      };
+      const persistenceEngine = new DjAudioEngine(engineCallbacks);
+      persistenceEngine.setDeckEq('A', 'low', 6);
+      persistenceEngine.setDeckEq('A', 'mid', -4);
+      persistenceEngine.setDeckEq('A', 'high', 3);
+      persistenceEngine.setChannelVolume('A', 0.42);
+      persistenceEngine.setDeckEq('B', 'low', -5);
+      persistenceEngine.setDeckEq('B', 'mid', 2);
+      persistenceEngine.setDeckEq('B', 'high', -3);
+      persistenceEngine.setChannelVolume('B', 0.73);
+      assert(latestEngineSnapshot.deckA.eqLowDb === 6 && latestEngineSnapshot.deckA.channelVolume === 0.42 &&
+        latestEngineSnapshot.deckB.eqLowDb === -5 && latestEngineSnapshot.deckB.channelVolume === 0.73,
+        'Pre-audio-init manual controls were not emitted to the UI snapshot');
+      const preInitSnapshot = persistenceEngine.getSnapshot();
+      assert(preInitSnapshot.deckA.eqMidDb === -4 && preInitSnapshot.deckA.eqHighDb === 3 &&
+        preInitSnapshot.deckB.eqMidDb === 2 && preInitSnapshot.deckB.eqHighDb === -3,
+        'Pre-audio-init snapshot omitted manual MID/HIGH EQ values');
+      persistenceEngine.ensureContext();
+      await persistenceEngine.ctx.resume();
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const runtimeDeckA = persistenceEngine.deckA;
+      const runtimeDeckB = persistenceEngine.deckB;
+      assert(runtimeDeckA.nodes.manualLow.gain.value > 5.8 && runtimeDeckA.nodes.manualLow.gain.value < 6.2,
+        'Production engine did not apply Deck A manual LOW EQ');
+      assert(runtimeDeckA.nodes.manualMid.gain.value < -3.8 && runtimeDeckA.nodes.manualMid.gain.value > -4.2,
+        'Production engine did not apply Deck A manual MID EQ');
+      assert(runtimeDeckA.nodes.manualHigh.gain.value > 2.8 && runtimeDeckA.nodes.manualHigh.gain.value < 3.2,
+        'Production engine did not apply Deck A manual HIGH EQ');
+      assert(runtimeDeckA.nodes.channelGain.gain.value > 0.40 && runtimeDeckA.nodes.channelGain.gain.value < 0.44,
+        'Production engine did not apply Deck A channel volume');
+      assert(runtimeDeckB.nodes.manualLow.gain.value < -4.8 && runtimeDeckB.nodes.manualLow.gain.value > -5.2,
+        'Production engine did not apply Deck B manual LOW EQ');
+      assert(runtimeDeckB.nodes.manualMid.gain.value > 1.8 && runtimeDeckB.nodes.manualMid.gain.value < 2.2,
+        'Production engine did not apply Deck B manual MID EQ');
+      assert(runtimeDeckB.nodes.manualHigh.gain.value < -2.8 && runtimeDeckB.nodes.manualHigh.gain.value > -3.2,
+        'Production engine did not apply Deck B manual HIGH EQ');
+      assert(runtimeDeckB.nodes.channelGain.gain.value > 0.71 && runtimeDeckB.nodes.channelGain.gain.value < 0.75,
+        'Production engine did not apply Deck B channel volume');
+      persistenceEngine.resetDeckProcessing(runtimeDeckA, 0);
+      persistenceEngine.resetDeckProcessing(runtimeDeckB, 1);
+      assert(Math.abs(runtimeDeckA.nodes.manualLow.gain.value - 6) < 0.2 &&
+        Math.abs(runtimeDeckA.nodes.manualMid.gain.value + 4) < 0.2 &&
+        Math.abs(runtimeDeckA.nodes.manualHigh.gain.value - 3) < 0.2 &&
+        Math.abs(runtimeDeckA.nodes.channelGain.gain.value - 0.42) < 0.02,
+        'Deck A manual controls were reset by production processing reset');
+      assert(Math.abs(runtimeDeckB.nodes.manualLow.gain.value + 5) < 0.2 &&
+        Math.abs(runtimeDeckB.nodes.manualMid.gain.value - 2) < 0.2 &&
+        Math.abs(runtimeDeckB.nodes.manualHigh.gain.value + 3) < 0.2 &&
+        Math.abs(runtimeDeckB.nodes.channelGain.gain.value - 0.73) < 0.02,
+        'Deck B manual controls were reset by production processing reset');
+      persistenceEngine.setCrossfader(0);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      assert(Math.abs(runtimeDeckA.nodes.gain.gain.value - Math.SQRT1_2) < 0.03 &&
+        Math.abs(runtimeDeckB.nodes.gain.gain.value - Math.SQRT1_2) < 0.03,
+        'Production crossfader did not provide equal-power centre gains');
+      persistenceEngine.setCrossfader(-1);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      assert(runtimeDeckA.nodes.gain.gain.value > 0.98 && runtimeDeckB.nodes.gain.gain.value < 0.02,
+        'Production crossfader left endpoint did not isolate Deck A');
+      persistenceEngine.setCrossfader(1);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      assert(runtimeDeckB.nodes.gain.gain.value > 0.98 && runtimeDeckA.nodes.gain.gain.value < 0.02,
+        'Production crossfader right endpoint did not isolate Deck B');
+      persistenceEngine.dispose();
+
+      // Disposal during a pending local-file read must invalidate the import.
+      let releasePendingFileRead;
+      const delayedFile = {
+        name: 'delayed-import.mp3',
+        type: 'audio/mpeg',
+        arrayBuffer: () => new Promise((resolve) => { releasePendingFileRead = resolve; }),
+      };
+      const delayedImportEngine = new DjAudioEngine(engineCallbacks);
+      const pendingImport = delayedImportEngine.importLocalFiles([delayedFile]);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      delayedImportEngine.dispose();
+      assert(typeof releasePendingFileRead === 'function', 'Import did not reach the pending file-read stage');
+      releasePendingFileRead(new ArrayBuffer(8));
+      const cancelledImport = await pendingImport;
+      assert(cancelledImport.tracks.length === 0 && cancelledImport.failed.length === 0,
+        'Disposed engine continued or misreported an in-flight import');
+
+      return {
+        passed: 80,
+        checks: {
+          futureStartPreAudioMaxDifference: preStartMaxDiff,
+          highpassLowToneAmplitudeRatio: hpLowRatio,
+          highpassPassbandAmplitudeRatio: hpHighRatio,
+          lowpassPassbandAmplitudeRatio: lpLowRatio,
+          lowpassHighToneAmplitudeRatio: lpHighRatio,
+          neutralResetLowToneAmplitudeRatio: resetLowRatio,
+          lr4SummedResponseDb: sumDb,
+          lr4LowBranchAtSplitDb: lowAtSplitDb,
+          lr4HighBranchAtSplitDb: highAtSplitDb,
+          antiPhaseLowLeftAmplitudeRatio: antiLeftRatio,
+          antiPhaseLowRightAmplitudeRatio: antiRightRatio,
+          antiPhaseLowChannelCorrelation: antiCorrelation,
+          loopHandoffMaxError: loopHandoffMaxError,
+          loopHandoffPeak: loopHandoffPeak,
+          loopSeamBefore: loopSeamBefore,
+          loopSeamAfter: loopSeamAfter,
+          rateBeforeGlide: rateBeforeGlide,
+          rateAfterGlide: rateAfterGlide,
+          chopOpenRms: chopOpenRms,
+          chopClosedRms: chopClosedRms,
+          chopRestoredRms: chopRestoredRms,
+          manualLowBoostDb,
+          manualLowCutDb,
+          manualMidBoostDb,
+          manualHighBoostDb,
+          manualFaderRatio,
+          transitionAndFaderRatio,
+          transitionMuteAmplitude
+        }
+      };
+    }
+
+    run().then(result => {
+      document.querySelector('#result').textContent = JSON.stringify(result, null, 2);
+      window.__audioTestResult = { ok: true, result };
+    }).catch(error => {
+      document.querySelector('#result').textContent = error.stack || String(error);
+      window.__audioTestResult = { ok: false, error: String(error) };
+    });
+  </script>
+</body>
+</html>

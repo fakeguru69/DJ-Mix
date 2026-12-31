@@ -41,31 +41,46 @@ function playlist(ids: string[]): Playlist {
 }
 
 /** Plays one handover through the real engine into an offline context */
-export async function render(from: Track, to: Track, plan: ReturnType<typeof planTransition>, full: [AudioBuffer, AudioBuffer], use: [AudioBuffer | null, AudioBuffer | null], master: boolean, startSec: number, seconds: number) {
+export async function render(from: Track, to: Track, plan: ReturnType<typeof planTransition>, full: [AudioBuffer, AudioBuffer], use: [AudioBuffer | null, AudioBuffer | null], master: boolean, startSec: number, seconds: number, prepareLock = true) {
   const ctx = new OfflineAudioContext(1, Math.ceil(seconds * SR), SR);
   const silent = new AudioBuffer({ length: 1, sampleRate: SR });
   const swap = new Map<AudioBuffer, AudioBuffer>([[full[0], use[0] ?? silent], [full[1], use[1] ?? silent]]);
   const native = Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, 'buffer')!;
+  let keyLockBuffer: AudioBuffer | null = null;
+  let keyLockUsed = false;
   const make = ctx.createBufferSource.bind(ctx);
   ctx.createBufferSource = () => {
     const node = make();
-    Object.defineProperty(node, 'buffer', { set: (b: AudioBuffer) => native.set!.call(node, b && swap.has(b) ? swap.get(b)! : b), get: () => native.get!.call(node) });
+    Object.defineProperty(node, 'buffer', { set: (b: AudioBuffer) => { if (b && b === keyLockBuffer) keyLockUsed = true; native.set!.call(node, b && swap.has(b) ? swap.get(b)! : b); }, get: () => native.get!.call(node) });
     return node;
   };
   if (!master) ctx.createDynamicsCompressor = () => { const g = ctx.createGain() as unknown as Record<string, unknown>; for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) g[k] = { value: 0 }; return g as unknown as DynamicsCompressorNode; };
   ctx.resume = async () => {};
+  // OfflineAudioContext has no close(); the production engine's dispose() expects AudioContext.close().
+  Object.defineProperty(ctx, 'close', { value: async () => {} });
   const w = window as unknown as { AudioContext: unknown };
   const real = w.AudioContext;
   w.AudioContext = function () { return ctx; };
   let banner = '';
   const engine = new DjAudioEngine({ onSnapshot: () => {}, onTrackAdvanced: () => {}, onTrackWaveformReady: () => {}, onTrackAnalyzed: () => {}, getNextTransitionPlan: () => null } as never);
-  const e = engine as unknown as { cacheBuffer(id: string, b: AudioBuffer): void; runningMix: { plan: { mixInSec: number; syncRate: number; technique: string }; bars: number; startPos: number } | null; transitionStartCtx: number; transitionDurSec: number; activeTransition: string };
+  const e = engine as unknown as { cacheBuffer(id: string, b: AudioBuffer): void; getActiveDeck(): unknown; prepareKeyLock(active: unknown, track: Track, plan: ReturnType<typeof planTransition>, buffer: AudioBuffer): void; keyLocked: { trackId: string; buffer: AudioBuffer | null } | null; runningMix: { plan: { mixInSec: number; syncRate: number; technique: string }; bars: number; startPos: number } | null; transitionStartCtx: number; transitionDurSec: number; activeTransition: string };
   try {
     e.cacheBuffer(from.id, full[0]);
     e.cacheBuffer(to.id, full[1]);
     await engine.playTrack(from, startSec);
+    // Mirror the app's scheduler: prepare the pitch-corrected incoming buffer before executing the handover.
+    if (prepareLock && Math.abs(12 * Math.log2(plan.syncRate || 1)) >= 0.3) {
+      e.prepareKeyLock(e.getActiveDeck(), to, plan, full[1]);
+      const deadline = Date.now() + 30000;
+      while (Date.now() < deadline) {
+        if (e.keyLocked?.trackId === to.id && e.keyLocked.buffer) { keyLockBuffer = e.keyLocked.buffer; break; }
+        if (!e.keyLocked || e.keyLocked.trackId !== to.id) throw new Error(`Key-lock preparation was not retained for ${to.id}`);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      if (!keyLockBuffer) throw new Error(`Key-lock preparation timed out for ${to.id}`);
+    }
     await engine.executeTransition(to, plan, plan.mixOutSec);
-    const info = { start: e.transitionStartCtx, dur: e.transitionDurSec, tech: e.activeTransition, mix: e.runningMix, banner };
+    const info = { start: e.transitionStartCtx, dur: e.transitionDurSec, tech: e.activeTransition, mix: e.runningMix, keyLocked: keyLockUsed, banner };
     const audio = (await ctx.startRendering()).getChannelData(0).slice();
     return { audio, info };
   } finally {
@@ -119,7 +134,7 @@ export async function judge(order?: string[], save?: number[]) {
     const solo = async (deck: 0 | 1, stem: Stem) => {
       const use: [AudioBuffer | null, AudioBuffer | null] = [null, null];
       use[deck] = buf((deck ? sb : sa)[stem]);
-      return (await render(from, to, plan, full, use, false, startSec, seconds)).audio;
+      return (await render(from, to, plan, full, use, false, startSec, seconds, false)).audio;
     };
     const out = {} as Record<Stem, Float32Array>, inn = {} as Record<Stem, Float32Array>;
     for (const s of STEMS) { out[s] = await solo(0, s); inn[s] = await solo(1, s); }
@@ -142,7 +157,8 @@ export async function judge(order?: string[], save?: number[]) {
     }
     const heard = (d: Float32Array, ref: number, t: number, len = W) => ref > 0 && rms(d, at(t), len) > ref * 0.2;
     let twoSingers = 0, twoBass = 0, clash = 0, together = 0;
-    const semis = 12 * Math.log2(rate);
+    // A matching prepared stretch copy preserves the source key while tempo-matching.
+    const semis = main.info.keyLocked ? 0 : 12 * Math.log2(rate);
     for (let t = start; t < end + beat; t += beat) {
       const va = heard(out.vocal, refA.vocal, t), vb = heard(inn.vocal, refB.vocal, t);
       const ba = heard(out.bass, refA.bass, t), bb = heard(inn.bass, refB.bass, t);
@@ -214,7 +230,7 @@ export async function judge(order?: string[], save?: number[]) {
     if (Math.abs(semis) > 1.05) fails.push('pitch change over 1 semitone');
     if (overlapBlend && preview < beat * 4) fails.push('new song not heard before the swap');
     results.push({ n: n + 1, from: A.title, to: B.title, tech, bars: Math.round(span), tempo: +((B.bpm / A.bpm - 1) * 100).toFixed(1), keys: `${A.key}>${B.key}`,
-      singers: +(twoSingers / beat).toFixed(1), basses: +(twoBass / beat).toFixed(1), clash: +(clash / beat).toFixed(1), flamMs: Math.round(median(flams)), holeDb: +hole.toFixed(1), noKickBeats: +(noKick / beat).toFixed(1), stepDb: +step.toFixed(1), levelGapDb: +levelGap.toFixed(1),
+      keyLocked: main.info.keyLocked, pitchSemis: +semis.toFixed(2), singers: +(twoSingers / beat).toFixed(1), basses: +(twoBass / beat).toFixed(1), clash: +(clash / beat).toFixed(1), flamMs: Math.round(median(flams)), holeDb: +hole.toFixed(1), noKickBeats: +(noKick / beat).toFixed(1), stepDb: +step.toFixed(1), levelGapDb: +levelGap.toFixed(1),
       offOut: +offPhrase(A, outBar + span).toFixed(1), offIn: +offPhrase(B, inBar + span).toFixed(1), oldQ, newQ, fails });
     if (save?.includes(n + 1)) {
       const a = main.audio.slice(at(start - 16 * beat), at(end + 16 * beat));

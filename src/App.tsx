@@ -59,6 +59,7 @@ function nextDifferent(queue: string[], map: Record<string, Track>, current: Tra
 const INITIAL_SNAPSHOT: EngineSnapshot = {
   isPlaying: false,
   isTransitioning: false,
+  isTransitionScheduled: false,
   activeTransition: null,
   activeTransitionLabel: null,
   transitionProgress: 0,
@@ -77,6 +78,10 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
     loopBars: 4,
     playbackRate: 1,
     gain: 1,
+    eqLowDb: 0,
+    eqMidDb: 0,
+    eqHighDb: 0,
+    channelVolume: 1,
     role: 'idle',
   },
   deckB: {
@@ -88,6 +93,10 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
     loopBars: 4,
     playbackRate: 1,
     gain: 0,
+    eqLowDb: 0,
+    eqMidDb: 0,
+    eqHighDb: 0,
+    channelVolume: 1,
     role: 'idle',
   },
   lastMoveBanner: null,
@@ -283,6 +292,23 @@ export default function App() {
     };
   }, []);
 
+  // AudioContext may be suspended by the OS while the app is backgrounded.
+  // Reconcile the visible playback state on return, but leave resumption to
+  // the user's Play gesture where mobile browsers require one.
+  useEffect(() => {
+    const recoverForegroundState = () => {
+      if (document.visibilityState === 'visible') {
+        engineRef.current?.handleAppVisibilityRestored();
+      }
+    };
+    document.addEventListener('visibilitychange', recoverForegroundState);
+    window.addEventListener('pageshow', recoverForegroundState);
+    return () => {
+      document.removeEventListener('visibilitychange', recoverForegroundState);
+      window.removeEventListener('pageshow', recoverForegroundState);
+    };
+  }, []);
+
   const activeTrack =
     (currentTrackId ? trackMap[currentTrackId] : null) ??
     (queue[0] ? trackMap[queue[0]] : null) ??
@@ -298,6 +324,7 @@ export default function App() {
   }, [activeTrack, queue, trackMap, activePlaylist, nextPreset]);
 
   const activeDeckSnap = snapshot.activeDeck === 'A' ? snapshot.deckA : snapshot.deckB;
+  const transitionBusy = snapshot.isTransitioning || snapshot.isTransitionScheduled;
 
   // Remember the song that is actually loaded, so re-ordering never swaps it out
   useEffect(() => {
@@ -307,7 +334,7 @@ export default function App() {
   useEffect(() => {
     const track = waiting[0];
     const engine = engineRef.current;
-    if (!track || !engine || analysisBusyRef.current || snapshot.isTransitioning) return;
+    if (!track || !engine || analysisBusyRef.current || transitionBusy) return;
     analysisBusyRef.current = true;
     const run = ++analysisRunRef.current;
     setAnalysisSeconds(0);
@@ -321,7 +348,7 @@ export default function App() {
       analysisBusyRef.current = false;
       setAnalysisTick((n) => n + 1);
     });
-  }, [waiting[0]?.id, analysisTick, snapshot.isTransitioning]);
+  }, [waiting[0]?.id, analysisTick, transitionBusy]);
 
   const skipAnalysis = useCallback((trackId: string) => {
     analysisFailedRef.current.set(trackId, 'skipped');
@@ -338,7 +365,7 @@ export default function App() {
 
   useEffect(() => {
     const track = toHear[0];
-    if (!track || !allAnalysed || listenBusyRef.current || snapshot.isTransitioning) return;
+    if (!track || !allAnalysed || listenBusyRef.current || transitionBusy) return;
     const died = timesDied(track.id);
     if (died >= 2) {
       listenFailedRef.current.add(track.id);
@@ -368,7 +395,7 @@ export default function App() {
       }
       setListenTick((n) => n + 1);
     });
-  }, [toHear[0]?.id, allAnalysed, listenTick, snapshot.isTransitioning]);
+  }, [toHear[0]?.id, allAnalysed, listenTick, transitionBusy]);
 
   const incomingDeckSnap = snapshot.activeDeck === 'A' ? snapshot.deckB : snapshot.deckA;
   const incomingTrack =
@@ -783,6 +810,8 @@ export default function App() {
               onSkipToDrop={() => engineRef.current?.skipToDrop()}
               onFilterChange={(v) => engineRef.current?.setLiveFilter(v)}
               onCrossfaderChange={(v) => engineRef.current?.setCrossfader(v)}
+              onDeckEqChange={(deck, band, db) => engineRef.current?.setDeckEq(deck, band, db)}
+              onChannelVolumeChange={(deck, volume) => engineRef.current?.setChannelVolume(deck, volume)}
               onStartScrub={() => engineRef.current?.startScrub()}
               onScrubMove={(v) => engineRef.current?.scrubMove(v)}
               onEndScrub={() => engineRef.current?.endScrub()}
@@ -803,6 +832,8 @@ export default function App() {
             <span className="block text-xs text-slate-300">
               {snapshot.isTransitioning
                 ? 'Mixing now'
+                : snapshot.isTransitionScheduled
+                ? 'Mix scheduled'
                 : snapshot.countdownSec !== null
                 ? `Mix in ${Math.ceil(snapshot.countdownSec)} seconds`
                 : 'Open the player'}
@@ -848,7 +879,7 @@ export default function App() {
           preset={nextPreset}
           onChange={setNextPreset}
           positionSec={activeDeckSnap.positionSec}
-          disabled={snapshot.isTransitioning}
+          disabled={transitionBusy}
           onPickStyle={() => setSheet('style')}
           onJumpToMix={() => void handleJumpToMix()}
           onMixNow={() => void handleMixNow()}
@@ -864,7 +895,7 @@ export default function App() {
           preset={nextPreset}
           onChange={setNextPreset}
           planFor={planWith}
-          disabled={snapshot.isTransitioning}
+          disabled={transitionBusy}
           onClose={closeSheet}
         />
       )}

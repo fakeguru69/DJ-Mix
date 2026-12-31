@@ -539,17 +539,28 @@ function autoBlendBars(
 export type SetStage = 'warmup' | 'build' | 'peak' | 'closing';
 
 export const STAGE_LABELS: Record<SetStage, string> = {
-  warmup: 'Up',
-  build: 'Up',
-  peak: 'Up',
-  closing: 'Up',
+  warmup: 'Warm-up',
+  build: 'Build',
+  peak: 'Peak',
+  closing: 'Closing',
 };
 
-/** The stage a song belongs to. A short listen has no warm-up and no closing stretch. */
+/**
+ * Position in an arc-ordered set determines the broad energy stage.
+ * Short queues do not have enough tracks to establish a meaningful warm-up
+ * and closing arc, so they stay in the neutral peak stage.
+ */
 export function setStage(queue: string[], trackId: string, mode: OrderMode): SetStage | undefined {
+  if (mode !== 'arc') return undefined;
   const i = queue.indexOf(trackId);
-  if (mode !== 'arc' || i < 0) return undefined;
-  return 'peak';
+  if (i < 0 || queue.length === 0) return undefined;
+  if (queue.length < 8) return 'peak';
+
+  const progress = i / Math.max(1, queue.length - 1);
+  if (progress < 0.2) return 'warmup';
+  if (progress < 0.55) return 'build';
+  if (progress < 0.85) return 'peak';
+  return 'closing';
 }
 
 export function planTransition(

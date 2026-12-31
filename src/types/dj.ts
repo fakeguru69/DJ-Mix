@@ -195,12 +195,19 @@ export interface DeckSnapshot {
   loopBars: number;
   playbackRate: number;
   gain: number;
+  eqLowDb: number;
+  eqMidDb: number;
+  eqHighDb: number;
+  channelVolume: number;
   role: 'playing' | 'incoming' | 'outgoing' | 'idle';
 }
 
 export interface EngineSnapshot {
   isPlaying: boolean;
+  /** True only while the scheduled transition is audible. */
   isTransitioning: boolean;
+  /** Audio graph is scheduled and controls are locked, but the mix has not started yet. */
+  isTransitionScheduled: boolean;
   activeTransition: TransitionTechnique | null;
   activeTransitionLabel: string | null;
   transitionProgress: number; // 0..1
