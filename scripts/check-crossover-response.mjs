@@ -291,8 +291,8 @@ assert.ok(peakGuardStart >= 0 && peakGuardEnd > peakGuardStart, 'production over
 const peakGuardBlock = source.slice(peakGuardStart, peakGuardEnd);
 assert.match(peakGuardBlock, /MASTER_OUTPUT_CONFIG\.peakGuardOversample/, 'production peak guard must use shared oversampling settings');
 assert.match(peakGuardBlock, /buildMasterPeakGuardCurve\(\)/, 'production master must use the shared peak-guard transfer curve');
-assert.match(masterOutputSource, /kneeStart = 0\.75/,'shared peak guard must preserve its soft-knee start');
-assert.match(masterOutputSource, /ceiling = 0\.90/,'shared peak guard must preserve a below-full-scale ceiling');
+assert.match(masterOutputSource, /peakGuardKneeStart: 0\.72/,'shared peak guard must use the conservative soft-knee start');
+assert.match(masterOutputSource, /peakGuardCeiling: 0\.86/,'shared peak guard must use the conservative curve ceiling');
 assert.match(masterOutputSource, /headroomGain: 0\.75/, 'shared master headroom must remain 0.75');
 assert.match(masterOutputSource, /compressorThresholdDb: -4/, 'shared compressor threshold must remain -4 dB');
 assert.match(masterOutputSource, /compressorKneeDb: 4/, 'shared compressor knee must remain 4 dB');
