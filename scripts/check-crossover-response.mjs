@@ -48,6 +48,10 @@ assert.ok(rollStart >= 0 && rollEnd > rollStart, 'loop_roll branch must exist');
 assert.match(source.slice(rollStart, rollEnd), /outDeck\.source\.loop = true;/, 'loop_roll must arm its first loop boundary on the audio source');
 
 assert.match(source, /job\.buffer = await job\.promise/, 'transition must await key-lock rendering before using a corrected buffer');
+assert.match(source, /const key = \[track\.id, sourceTrack\?\.id/, 'prewarm key-lock cache key must include both incoming and outgoing tracks');
+assert.match(source, /const key = \[toTrack\.id, fromTrack\.id/, 'transition key-lock cache key must include both incoming and outgoing tracks');
+assert.match(source, /sourceBpm\.toPrecision\(8\)/, 'prewarm key-lock identity must include outgoing tempo');
+assert.match(source, /fromTrack\.bpm\.toPrecision\(8\)/, 'transition key-lock identity must include outgoing tempo');
 assert.match(source, /Key lock unavailable — transition will use pitch-shifted playback/, 'key-lock fallback must be disclosed rather than silently treated as locked');
 assert.match(source, /sweepHighpass: BiquadFilterNode/, 'deck must have a dedicated highpass sweep branch');
 assert.match(source, /sweepLowpass: BiquadFilterNode/, 'deck must have a dedicated lowpass sweep branch');
