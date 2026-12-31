@@ -10,8 +10,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
-assert.match(source, /const FLAT_Q = Math\.SQRT1_2;/, 'crossover Q must be linear Butterworth Q');
-assert.doesNotMatch(source, /const FLAT_Q\s*=\s*20\s*\*\s*Math\.log10/, 'Q must not be converted to decibels');
+assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
+assert.ok(Math.abs(20 * Math.log10(Math.SQRT1_2) + 3.01029995664) < 1e-9, 'Butterworth Web Audio Q must be approximately -3.0103 dB');
 
 const loopStart = source.indexOf('const loopPlay = (');
 const loopEnd = source.indexOf('this.loopSources.push(src);', loopStart);

@@ -264,3 +264,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Made bulk cancellation snapshot and clear the collection first, detach `onended`, then stop/disconnect each source. This avoids callback-driven array mutation during cancellation.
 - Added deterministic source guards. This is lifecycle hardening, not proof of click-free loop boundaries or phase-continuous `loop_roll`; those still require rendered browser tests and a separate handoff design.
 - The current Q-sweep CI remains pending at Chromium installation; do not change crossover Q until its measurements are available.
+
+
+### Crossover Q semantics correction — authoritative Web Audio definition (2027-01-01)
+- The earlier diagnosis that `BiquadFilterNode.Q` for lowpass/highpass is linear was incorrect. The Web Audio API specification and MDN define this parameter as a resonance value in dB for these filter types. See [MDN Q property](https://developer.mozilla.org/en-US/docs/Web/API/BiquadFilterNode/Q) and [Web Audio API specification](https://www.w3.org/TR/webaudio/).
+- Chromium's measured Q sweep confirmed the mapping: `Q=+0.707` produces a +0.707 dB single-section response, while the Butterworth target requires `Q=20*log10(1/sqrt(2))=-3.0103 dB`.
+- Corrected production `FLAT_Q` to -3.0103 dB. The ideal RBJ regression continues to use the equivalent linear Butterworth factor `1/sqrt(2)` in its coefficient math; only the Web Audio parameter is expressed in dB.
+- Updated the browser test to use the correct dB Q and added negative/zero/positive Q sweep points. The sweep now compares one rendered stage against one coefficient stage, avoiding the earlier two-stage-vs-one-stage diagnostic mismatch.
+- This supersedes the previous roadmap statements and commit descriptions claiming that `Math.SQRT1_2` was the correct direct `BiquadFilterNode.Q` value. Do not loosen the ±0.35 dB gate.

@@ -18,7 +18,8 @@ try {
   const result = await page.evaluate(async () => {
     const sampleRate = 48000;
     const crossoverHz = 120;
-    const q = Math.SQRT1_2;
+    // Web Audio lowpass/highpass Q is a resonance value in dB.
+    const q = 20 * Math.log10(Math.SQRT1_2);
     const ratios = [0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2, 3, 5, 7.5, 10];
 
     // Render each branch in its own mono context. Estimate its complex gain
@@ -71,12 +72,12 @@ try {
       return { re: sinCoefficient, im: cosCoefficient };
     }
     const magnitude = (z) => Math.hypot(z.re, z.im);
-    function coefficientBranch(type, frequency, qValue = q) {
+    function coefficientBranch(type, frequency, qValue = q, stages = 2) {
       const context = new OfflineAudioContext(1, 128, sampleRate);
       const frequencies = new Float32Array([frequency]);
       let result = { re: 1, im: 0 };
       let firstStage;
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < stages; i++) {
         const filter = context.createBiquadFilter();
         filter.type = type;
         filter.frequency.value = crossoverHz;
@@ -179,11 +180,11 @@ try {
     // curve instead of assuming the Web Audio Q mapping. This is diagnostic;
     // production values and the ±0.35 dB gate remain unchanged.
     const qSweep = [];
-    for (const qValue of [0.25, 0.353553, 0.5, 0.57735, 0.70710678, 0.840896, 1, 1.414214, 2]) {
+    for (const qValue of [-6, -3.01029995664, -1, 0, 0.25, 0.353553, 0.5, 0.70710678, 1, 1.414214, 2]) {
       const lp = await renderBranch('lowpass', crossoverHz, 1, qValue);
       const hp = await renderBranch('highpass', crossoverHz, 1, qValue);
-      const clp = coefficientBranch('lowpass', crossoverHz, qValue);
-      const chp = coefficientBranch('highpass', crossoverHz, qValue);
+      const clp = coefficientBranch('lowpass', crossoverHz, qValue, 1);
+      const chp = coefficientBranch('highpass', crossoverHz, qValue, 1);
       qSweep.push({ q: qValue, lpDb: 20 * Math.log10(Math.max(1e-12, magnitude(lp))), hpDb: 20 * Math.log10(Math.max(1e-12, magnitude(hp))), rawLp: clp.firstStage?.magnitude, rawHp: chp.firstStage?.magnitude, coefficientLpDb: 20 * Math.log10(Math.max(1e-12, magnitude(clp))), coefficientHpDb: 20 * Math.log10(Math.max(1e-12, magnitude(chp))) });
     }
     const impulseLow = await renderImpulseBranch('lowpass', crossoverHz);
