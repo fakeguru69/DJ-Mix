@@ -44,6 +44,8 @@ jobs:
         run: npm run test:key-lock-cache
       - name: Backspin gain regression
         run: npm run test:backspin-gain
+      - name: Deterministic reverb regression
+        run: npm run test:reverb-determinism
       - name: Production build
         run: npm run build
         env:
