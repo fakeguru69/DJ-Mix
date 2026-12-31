@@ -15,7 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
-import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision } from './loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
@@ -928,11 +928,7 @@ export class DjAudioEngine {
         // AudioBufferSourceNode.stop() may be rescheduled before the source
         // has ended. Move the pending stop out of the way so abort-before-roll
         // leaves the original outgoing source playing.
-        try {
-          decision.source.stop(now + 86400);
-        } catch {
-          // The source may already have ended independently.
-        }
+        preserveLoopRollOriginalSource(decision.source, now);
       } else if (decision.kind === 'resume-roll') {
         // The original source has handed off. Resume the selected managed
         // cycle at its exact buffer position before cleaning up.
