@@ -49,6 +49,8 @@ interface ActiveDeckState {
   id: 'A' | 'B';
   nodes: DeckNodes;
   source: AudioBufferSourceNode | null;
+  /** Per-source gain allows an audio-clocked handoff to a scheduled loop without timer callbacks. */
+  sourceGain: GainNode | null;
   bassSource: AudioBufferSourceNode | null;
   buffer: AudioBuffer | null;
   track: Track | null;
@@ -367,6 +369,7 @@ export class DjAudioEngine {
       id,
       nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
       source: null,
+      sourceGain: null,
       bassSource: null,
       buffer: null,
       track: null,
@@ -470,6 +473,10 @@ export class DjAudioEngine {
         // already stopped
       }
       deck.source = null;
+    }
+    if (deck.sourceGain) {
+      deck.sourceGain.disconnect();
+      deck.sourceGain = null;
     }
     if (deck.bassSource) {
       try {
@@ -700,12 +707,16 @@ export class DjAudioEngine {
       src.loopStart = safeOffset;
       src.loopEnd = loopEnd;
     }
-    // One playhead. The filters, not a second copy of the file, split the bass.
-    src.connect(deck.nodes.low);
-    src.connect(deck.nodes.crossover);
+    // One playhead. A per-source gain supports sample-clocked replacement/loop handoffs.
+    const sourceGain = ctx.createGain();
+    sourceGain.gain.setValueAtTime(1, startAt);
+    src.connect(sourceGain);
+    sourceGain.connect(deck.nodes.low);
+    sourceGain.connect(deck.nodes.crossover);
     src.start(startAt, safeOffset);
 
     deck.source = src;
+    deck.sourceGain = sourceGain;
     deck.bassSource = null;
     deck.buffer = buffer;
     deck.track = track;
@@ -767,6 +778,52 @@ export class DjAudioEngine {
     this.isTransitioning = false;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
+  }
+
+  /** Replace the outgoing playhead with a phrase-aligned loop using AudioContext time, not wall-clock timers. */
+  private scheduleDeckLoop(deck: ActiveDeckState, buffer: AudioBuffer, loopFrom: number, loopLength: number, atCtx: number): void {
+    if (!this.ctx || !deck.source || !deck.sourceGain) return;
+    const ctx = this.ctx;
+    const startAt = Math.max(ctx.currentTime, atCtx);
+    const loopStart = Math.max(0, Math.min(buffer.duration - 0.01, loopFrom));
+    const loopEnd = Math.max(loopStart + 0.01, Math.min(buffer.duration, loopStart + loopLength));
+    const loopSource = ctx.createBufferSource();
+    const loopGain = ctx.createGain();
+    loopSource.buffer = buffer;
+    loopSource.playbackRate.setValueAtTime(deck.playbackRate, startAt);
+    loopSource.loop = true;
+    loopSource.loopStart = loopStart;
+    loopSource.loopEnd = loopEnd;
+    loopGain.gain.setValueAtTime(0.0001, startAt);
+    loopGain.gain.linearRampToValueAtTime(1, startAt + 0.02);
+    loopSource.connect(loopGain);
+    loopGain.connect(deck.nodes.low);
+    loopGain.connect(deck.nodes.crossover);
+    loopSource.start(startAt, loopStart);
+
+    const oldGain = deck.sourceGain;
+    oldGain.gain.cancelScheduledValues(startAt);
+    oldGain.gain.setValueAtTime(Math.max(0.0001, oldGain.gain.value), startAt);
+    oldGain.gain.linearRampToValueAtTime(0.0001, startAt + 0.02);
+    try {
+      deck.source.stop(startAt + 0.021);
+    } catch {
+      // The old source may already have a scheduled stop.
+    }
+    deck.source.onended = null;
+    deck.source.disconnect();
+    oldGain.disconnect();
+
+    deck.source = loopSource;
+    deck.sourceGain = loopGain;
+    deck.startedAtCtx = startAt;
+    deck.startOffset = loopStart;
+    deck.playbackRate = deck.playbackRate;
+    deck.rampStartCtx = 0;
+    deck.rampEndCtx = 0;
+    deck.isPlaying = true;
+    deck.isLooping = true;
+    deck.loopBars = loopLength / ((60 / (deck.track?.bpm ?? 120)) * 4);
   }
 
   private stopLoopSources(): void {
@@ -2075,11 +2132,8 @@ export class DjAudioEngine {
       if (tech === 'loop_bridge' && outDeck.source) {
         const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
-        outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        // switch looping on only once the loop region has been reached
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
+        // Start the replacement loop on the audio clock; never toggle source.loop from setTimeout.
+        this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen, now);
       }
       startUnder();
       const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
