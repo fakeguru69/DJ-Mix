@@ -8,6 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { buildLoopRollSchedule } from '../src/audio/loopRollSchedule.js';
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
@@ -248,3 +249,41 @@ assert.ok(abortStart >= 0 && abortEnd > abortStart, 'abort helper must exist');
 const abortBlock = source.slice(abortStart, abortEnd);
 assert.ok(abortBlock.includes('restore.source.loop = restore.loop;') && abortBlock.includes('restore.source.loopStart = restore.loopStart;') && abortBlock.includes('restore.source.loopEnd = restore.loopEnd;'), 'aborting a loop technique must restore all prior loop settings');
 assert.ok(abortBlock.includes('this.getActiveDeck()?.source === restore.source'), 'abort must only restore the same still-active source');
+
+
+const rollCases = [
+  { availableBeats: 8, expected: [4, 2, 1, 0.5] },
+  { availableBeats: 4, expected: [2, 1, 0.5] },
+  { availableBeats: 2, expected: [1, 0.5] },
+];
+for (const testCase of rollCases) {
+  const beatSec = 0.5;
+  const schedule = buildLoopRollSchedule(testCase.availableBeats * beatSec, beatSec);
+  assert.deepEqual(schedule.map((stage) => stage.beats), testCase.expected,
+    `loop roll should select a complete descending cycle sequence for ${testCase.availableBeats} beats`);
+  assert.equal(schedule[0].startOffsetSec, 0, 'loop roll must start exactly at the handoff');
+  assert.ok(Math.abs(schedule.at(-1).endOffsetSec - testCase.availableBeats * beatSec) < 1e-9,
+    'final roll stage must reach the transition hit without a silent gap');
+  for (let i = 1; i < schedule.length; i += 1) {
+    assert.ok(Math.abs(schedule[i - 1].endOffsetSec - schedule[i].startOffsetSec) < 1e-9,
+      'loop-roll stages must be contiguous with no timing gap or overlap');
+    assert.ok(Math.abs((schedule[i - 1].endOffsetSec - schedule[i - 1].startOffsetSec) -
+      schedule[i - 1].beats * beatSec) < 1e-9,
+      'each non-final stage must complete one full loop cycle');
+  }
+  assert.ok(schedule.at(-1).endOffsetSec > schedule.at(-1).startOffsetSec,
+    'final shortest loop must remain active through the hit');
+}
+assert.deepEqual(buildLoopRollSchedule(0, 0.5), [], 'zero-length roll windows must be rejected');
+assert.deepEqual(buildLoopRollSchedule(0.2, 0.5), [], 'windows shorter than the minimum half-beat loop must be rejected');
+assert.deepEqual(buildLoopRollSchedule(Number.NaN, 0.5), [], 'non-finite timing must be rejected');
+
+const tightenStart = source.indexOf('const tightenLoop = (from: number, to: number) => {');
+const tightenEnd = source.indexOf('};', tightenStart);
+assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'tightenLoop helper must exist');
+const tightenBlock = source.slice(tightenStart, tightenEnd);
+assert.ok(tightenBlock.includes('buildLoopRollSchedule(to - from, beat / outRate)'),
+  'production loop-roll must use the tested musical-cycle scheduler');
+assert.ok(tightenBlock.includes('stage.startOffsetSec') && tightenBlock.includes('stage.endOffsetSec'),
+  'production loop-roll must schedule the computed contiguous stage boundaries');
+console.log('PASS: loop-roll stages complete musical cycles, remain contiguous, and cover the hit window.');
