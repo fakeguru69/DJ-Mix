@@ -180,11 +180,11 @@
       const resetLowRatio = amplitude(resetRender.getChannelData(0), 100, 0.75, 0.95) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.75, 0.95);
       assert(resetLowRatio > 0.80, 'Reset did not restore neutral audible path: ' + resetLowRatio);
 
-      const keyLockRequest = { trackId: 'track-a', rate: 1.05, mixInSec: 12, bars: 8, holdSec: 15, glideSec: 16 };
-      const keyLockFailure = { ...keyLockRequest, retryAt: 5000 };
-      assert(isKeyLockRetryBlocked(keyLockFailure, keyLockRequest, 4999), 'Matching key-lock failure should respect its cooldown');
-      assert(!isKeyLockRetryBlocked(keyLockFailure, keyLockRequest, 5000), 'Key-lock retry should become available at cooldown expiry');
-      assert(!isKeyLockRetryBlocked(keyLockFailure, { ...keyLockRequest, rate: 1.04 }, 4999), 'Different key-lock request must not inherit another request failure');
+      const retryRequestIdentity = { trackId: 'track-a', rate: 1.05, mixInSec: 12, bars: 8, holdSec: 15, glideSec: 16 };
+      const retryFailureEntry = { ...retryRequestIdentity, retryAt: 5000 };
+      assert(isKeyLockRetryBlocked(retryFailureEntry, retryRequestIdentity, 4999), 'Matching key-lock failure should respect its cooldown');
+      assert(!isKeyLockRetryBlocked(retryFailureEntry, retryRequestIdentity, 5000), 'Key-lock retry should become available at cooldown expiry');
+      assert(!isKeyLockRetryBlocked(retryFailureEntry, { ...retryRequestIdentity, rate: 1.04 }, 4999), 'Different key-lock request must not inherit another request failure');
 
       const chopCtx = new OfflineAudioContext(1, sampleRate, sampleRate);
       const chopBuffer = chopCtx.createBuffer(1, sampleRate, sampleRate);
