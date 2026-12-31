@@ -526,6 +526,12 @@ GitHub Actions run #296 at commit `d9ebba588ad0441cb54aad8327ff7ce4dfc679df` pas
 - Disposal is idempotent and prevents a second cleanup pass from touching an already-closed context.
 - No new runtime dependency or real-time DSP work was added.
 
+### CI validation
+GitHub Actions run #306 at commit `c4cd8bdbb2f93d151605e391af5ad672df0cf265` passed:
+[GitHub Actions run #52975249175](https://github.com/fakeguru69/DJ-Mix/actions/runs/52975249175)
+- TypeScript check and production Vite build: passed.
+- Node unit tests: **18 passed, 0 failed**.
+- Chromium OfflineAudioContext regression: **34 assertions passed**.
+
 ### Validation boundary
-- This change needs the current CI typecheck and production build.
-- There is not yet an engine-level test that unmounts during a real decode/key-lock promise and asserts that no callback or source is created afterward. That remains a targeted lifecycle integration test; physical-device memory and interruption testing is still required.
+There is not yet an engine-level test that unmounts during a real decode/key-lock promise and asserts that no callback or source is created afterward. That remains a targeted lifecycle integration test; physical-device memory and interruption testing is still required.
