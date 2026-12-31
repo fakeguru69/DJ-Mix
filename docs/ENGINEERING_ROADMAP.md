@@ -328,3 +328,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Re-inspection confirms `loop_roll` still uses `window.setTimeout` to mutate `AudioBufferSourceNode.loopEnd`. This remains an unresolved P0 timing defect. Abort rollback prevents persistent loop-state leakage, but it does not make the mid-transition loop tightening audio-clock-safe or phase-continuous.
 - Do not replace that timer with an immediate restart or a blind loop-source jump. A safe implementation must derive the outgoing source's exact audio-clock playback position (including its rate ramp), schedule the replacement source at a future `AudioContext.currentTime`, preserve phase/loop-boundary semantics, crossfade only enough to avoid a click, and cancel/restore safely on abort. Add OfflineAudioContext rendered boundary and cancellation tests before accepting it.
 - The existing Chromium crossover test is still an isolated filter-path regression. Full production deck graph response/phase/stereo and transition-level measurements remain open. No Stage 2 or Stage 3 work is authorised until Stage 1 P0 evidence is complete.
+
+
+### CI refresh — 1 January 2027
+
+- Latest workflow run `53043492720` on commit `0060f1a`: dependency installation, TypeScript, unit tests, and production build have passed. Chromium installation is in progress; the rendered browser crossover check has not yet run. Do not describe the full workflow as passing until that final check succeeds.
+- The cancelled run `53043469500` did not validate the test-selector correction because a newer push superseded it. The current run is the authoritative validation attempt.
+- Code review reconfirmed that the current `loop_roll` changes `loopEnd` from a wall-clock callback. The current deck position helper integrates the linear playback-rate ramp, but a correct source handoff also needs to account for loop wrapping and source scheduling. No unsafe replacement has been committed. Keep this as a P0 blocker and require a rendered regression covering the handoff, cancellation, and boundary clicks.
