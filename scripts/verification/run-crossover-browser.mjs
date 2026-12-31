@@ -371,25 +371,29 @@ try {
         while (cycleStart < stage.endOffsetSec - 1e-6) {
           const cycleEnd = Math.min(stage.endOffsetSec, cycleStart + loopLengthSec);
           const cycleDuration = cycleEnd - cycleStart;
+          const hasPrevious = cycleStart > stage.startOffsetSec + 1e-6 || stageIndex > 0;
           const hasFollowing = cycleEnd < stage.endOffsetSec - 1e-6 || stageIndex < schedule.length - 1;
           const fadeSec = Math.min(0.008, loopLengthSec * 0.2, cycleDuration * 0.2);
-          const overlapSec = hasFollowing ? fadeSec : 0;
-          const fadeDuration = overlapSec > 0 ? overlapSec : fadeSec;
-          const sourceDuration = overlapSec > 0 ? loopLengthSec + overlapSec : cycleDuration;
-          const sourceEnd = cycleEnd + overlapSec;
-          const fadeOutStart = overlapSec > 0 ? cycleEnd : cycleEnd - fadeSec;
+          const crossfadeSec = Math.min(fadeSec, cue);
+          const fadeInDuration = hasPrevious && crossfadeSec > 0 ? crossfadeSec : fadeSec;
+          const fadeOutDuration = hasFollowing && crossfadeSec > 0 ? crossfadeSec : fadeSec;
+          const sourceStart = hasPrevious && crossfadeSec > 0 ? cycleStart - crossfadeSec : cycleStart;
+          const sourceOffset = hasPrevious && crossfadeSec > 0 ? cue - crossfadeSec : cue;
+          const sourceDuration = cycleEnd - sourceStart;
+          const fadeOutStart = cycleEnd - fadeOutDuration;
           const source = context.createBufferSource();
           source.buffer = buffer;
           const envelope = context.createGain();
-          envelope.gain.setValueAtTime(0, cycleStart);
-          envelope.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeDuration);
-          envelope.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeDuration);
+          envelope.gain.setValueAtTime(0, sourceStart);
+          envelope.gain.setValueCurveAtTime(fadeInCurve, sourceStart, fadeInDuration);
+          envelope.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration);
           source.connect(envelope);
           envelope.connect(context.destination);
-          source.start(cycleStart, cue, sourceDuration);
-          source.stop(sourceEnd);
+          source.start(sourceStart, sourceOffset, sourceDuration);
+          source.stop(cycleEnd);
           if (hasFollowing) boundaries.push(cycleEnd);
           cycleStart = cycleEnd;
+        }
         }
       }
       const rendered = await context.startRendering();
