@@ -2208,17 +2208,7 @@ export class DjAudioEngine {
           inDeck.bassSource.playbackRate.linearRampToValueAtTime(1, t + glide);
         }
       }
-      for (const branch of [inDeck.nodes.filterDryGain, inDeck.nodes.filterHighpassGain, inDeck.nodes.filterLowpassGain]) {
-        branch.gain.cancelScheduledValues(t);
-      }
-      inDeck.nodes.filterDryGain.gain.setValueAtTime(1, t);
-      inDeck.nodes.filterHighpassGain.gain.setValueAtTime(0, t);
-      inDeck.nodes.filterLowpassGain.gain.setValueAtTime(0, t);
-      for (const node of [inDeck.nodes.filterDry, inDeck.nodes.filterHighpass, inDeck.nodes.filterLowpass]) {
-        node.frequency.cancelScheduledValues(t);
-      }
-      inDeck.nodes.filterHighpass.frequency.setValueAtTime(80, t);
-      inDeck.nodes.filterLowpass.frequency.setValueAtTime(20000, t);
+      resetTransitionFilter(inDeck.nodes, t);
       inDeck.nodes.vocal.gain.cancelScheduledValues(t);
       inDeck.nodes.vocal.gain.setValueAtTime(1, t);
       inDeck.nodes.crossover.frequency.cancelScheduledValues(t);
