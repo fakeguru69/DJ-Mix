@@ -1,0 +1,29 @@
+name: Native audio core spike
+
+on:
+  push:
+    branches: ["spike/native-audio-core"]
+    paths:
+      - "native/audio-core/**"
+      - ".github/workflows/native-audio-core.yml"
+  pull_request:
+    paths:
+      - "native/audio-core/**"
+      - ".github/workflows/native-audio-core.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-audio-core:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S native/audio-core -B build/native-audio-core -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/native-audio-core --parallel 2
+      - name: Test
+        run: ctest --test-dir build/native-audio-core --output-on-failure
