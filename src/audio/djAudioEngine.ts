@@ -38,6 +38,10 @@ interface DeckNodes {
   /** Vocal and melody. Held at zero on the incoming deck until the handoff. */
   vocal: GainNode;
   filter: BiquadFilterNode;
+  /** Fixed-type parallel path for scheduled transition sweeps. */
+  sweepFilter: BiquadFilterNode;
+  filterDryGain: GainNode;
+  sweepGain: GainNode;
   gain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
@@ -336,6 +340,14 @@ export class DjAudioEngine {
     filter.type = 'allpass';
     filter.frequency.value = 1000;
     filter.Q.value = 0.9;
+    const filterDryGain = ctx.createGain();
+    filterDryGain.gain.value = 1;
+    const sweepFilter = ctx.createBiquadFilter();
+    sweepFilter.type = 'highpass';
+    sweepFilter.frequency.value = 20;
+    sweepFilter.Q.value = Math.SQRT1_2;
+    const sweepGain = ctx.createGain();
+    sweepGain.gain.value = 0;
 
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
@@ -356,7 +368,12 @@ export class DjAudioEngine {
     high.connect(vocal);
     vocal.connect(filter);
     bass.connect(filter);
-    filter.connect(gain);
+    filter.connect(filterDryGain);
+    filterDryGain.connect(gain);
+    vocal.connect(sweepFilter);
+    bass.connect(sweepFilter);
+    sweepFilter.connect(sweepGain);
+    sweepGain.connect(gain);
     gain.connect(this.liveFilter!);
 
     // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
@@ -367,7 +384,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, sweepFilter, filterDryGain, sweepGain, gain, bass, delaySend, reverbSend },
       source: null,
       sourceGain: null,
       bassSource: null,
@@ -446,6 +463,14 @@ export class DjAudioEngine {
     deck.nodes.filter.type = 'allpass';
     deck.nodes.filter.frequency.cancelScheduledValues(now);
     deck.nodes.filter.Q.value = 0.9;
+    deck.nodes.filterDryGain.gain.cancelScheduledValues(now);
+    deck.nodes.filterDryGain.gain.setValueAtTime(1, now);
+    deck.nodes.sweepGain.gain.cancelScheduledValues(now);
+    deck.nodes.sweepGain.gain.setValueAtTime(0, now);
+    deck.nodes.sweepFilter.type = 'highpass';
+    deck.nodes.sweepFilter.frequency.cancelScheduledValues(now);
+    deck.nodes.sweepFilter.frequency.setValueAtTime(20, now);
+    deck.nodes.sweepFilter.Q.value = Math.SQRT1_2;
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.lowCut.offset.cancelScheduledValues(now);
     deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
@@ -1727,10 +1752,23 @@ export class DjAudioEngine {
     };
     /** Sweeps a deck filter; `from` must be a setting that is inaudible or intended */
     const sweep = (deck: ActiveDeckState, type: BiquadFilterType, from: number, to: number, t0: number, t1: number) => {
-      deck.nodes.filter.type = type;
-      deck.nodes.filter.frequency.setValueAtTime(from, ctxNow);
-      deck.nodes.filter.frequency.setValueAtTime(from, t0);
-      deck.nodes.filter.frequency.exponentialRampToValueAtTime(to, t1);
+      // Filter type is not an AudioParam. Configure a parallel path now, then
+      // schedule the audible handoff and frequency ramp using AudioParams.
+      const filter = deck.nodes.sweepFilter;
+      const dry = deck.nodes.filterDryGain.gain;
+      const wet = deck.nodes.sweepGain.gain;
+      const start = Math.max(ctxNow, t0);
+      const end = Math.max(start + 0.01, t1);
+      filter.type = type;
+      filter.frequency.cancelScheduledValues(ctxNow);
+      filter.frequency.setValueAtTime(Math.max(10, from), start);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(10, to), end);
+      dry.cancelScheduledValues(ctxNow);
+      wet.cancelScheduledValues(ctxNow);
+      dry.setValueAtTime(dry.value, start);
+      wet.setValueAtTime(wet.value, start);
+      dry.linearRampToValueAtTime(0, start + 0.015);
+      wet.linearRampToValueAtTime(1, start + 0.015);
     };
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
