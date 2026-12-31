@@ -749,3 +749,6 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commits: `238b427` (window helper), `de1c001` (production integration), `5c142a5` (tests).
 - This is input/allocation hardening, not proof of pitch-shift quality, phase continuity, key-lock timing accuracy or phone-class performance. Key-lock cache cancellation/staleness and render-cost limits remain open Stage 1 work.
 - The earlier unit-test failure in run `53050627915` was a stale source assertion after the abort decision seam refactor; updated in `4e8753a`. That run did not reach build or browser rendering. Fresh CI is required for both corrections.
+
+
+- Additional key-lock boundary cases in `04df593`: a long hold/glide near end-of-file clamps to the decoded duration; non-finite entry and invalid sample rate are rejected. These cases are part of the next CI run, not yet verified.
