@@ -465,3 +465,20 @@ The tests validate the cache matcher and promise lifecycle; they do not yet prov
 - Add explicit visibility/page lifecycle telemetry and recovery messaging when an AudioContext is suspended by the OS.
 - Verify background playback and scheduled transitions on actual Android WebView/Capacitor and iOS WKWebView devices. The current project manifest does not declare `@capacitor/app` or a native app-state listener; do not assume a browser visibility event covers native app lifecycle transitions.
 - Test screen lock, app switching, incoming calls/audio focus changes, Bluetooth route changes, and returning from background. Never silently claim that the engine can resume audio without a user gesture if the platform requires one.
+
+
+## Stage 22 — foreground recovery after mobile audio interruption (2026-12-31)
+
+### Source finding
+- The engine's `isPlaying` flag could remain true after the OS/browser suspended or closed its AudioContext in the background. On return, the UI could still show Pause even though no audio was running. Tapping the button would call the ordinary pause path rather than clearly reconciling the interrupted state.
+- Automatically calling `AudioContext.resume()` from a visibility event is not reliable: mobile browsers may require a user activation. Do not assume a foreground event is a valid playback gesture.
+
+### Change
+- Added `DjAudioEngine.handleAppVisibilityRestored()`. If the engine believes it is playing but its AudioContext is not running, it safely stops/reset the active source, preserves the playhead through the normal pause path, clears transition scheduling, and updates the snapshot to paused.
+- The banner distinguishes an ordinary suspended context (tap Play to resume) from a closed context (reload the app to recreate the audio engine).
+- `App.tsx` listens for `visibilitychange` and `pageshow`, and calls the engine recovery method only when the document is visible. Listeners are removed on component cleanup.
+- No automatic resume is attempted. The next Play button interaction remains the explicit user gesture that can resume a suspended context.
+
+### Validation boundary
+- Source and type/build CI validation are required; no real OS interruption has been simulated here.
+- This web-level recovery does not keep audio alive while backgrounded, configure a native audio background mode, or handle every native audio-focus/route event. Android WebView and iOS WKWebView device testing remains mandatory.
