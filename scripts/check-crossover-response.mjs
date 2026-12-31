@@ -67,7 +67,7 @@ const tightenStart = source.indexOf('const tightenLoop = (from: number, to: numb
 const tightenEnd = source.indexOf('holdOut();', tightenStart);
 assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'audio-clock loop tightening helper must exist');
 const tightenBlock = source.slice(tightenStart, tightenEnd);
-assert.match(tightenBlock, /\[4, 2, 1, 0\.5\]/, 'loop roll must contract through 4, 2, 1 and half-beat segments');
+assert.match(tightenBlock, /buildLoopRollSchedule\(to - from, beat \/ outRate\)/, 'loop roll must use the tested musical-cycle scheduler');
 assert.match(tightenBlock, /outDeck\.source\?\.stop\(from\)/, 'original deck source must stop at the first scheduled roll segment');
 assert.match(tightenBlock, /loopPlay\(outBuffer, outDeck/, 'roll segments must use the managed loop-source helper');
 
