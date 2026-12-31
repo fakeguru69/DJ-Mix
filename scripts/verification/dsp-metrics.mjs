@@ -65,3 +65,62 @@ export function windowedRms(samples, windowSize, hopSize = windowSize) {
   }
   return result;
 }
+
+
+function sinc(x) {
+  if (Math.abs(x) < 1e-12) return 1;
+  const p = Math.PI * x;
+  return Math.sin(p) / p;
+}
+
+/**
+ * Estimate inter-sample peak using windowed-sinc reconstruction.
+ * Intended for offline regression diagnostics; do not run on the real-time audio thread.
+ * The default 4x factor is useful for catching inter-sample overs, but this is not
+ * claimed to be the exact ITU-R BS.1770 Annex 2 filter implementation.
+ */
+export function oversampledPeakLinear(samples, factor = 4, radius = 16) {
+  if (!samples || samples.length === 0) throw new RangeError("samples must not be empty");
+  if (!Number.isInteger(factor) || factor < 2 || factor > 16) {
+    throw new RangeError("factor must be an integer from 2 to 16");
+  }
+  if (!Number.isInteger(radius) || radius < 4 || radius > 64) {
+    throw new RangeError("radius must be an integer from 4 to 64");
+  }
+  for (const sample of samples) {
+    if (!Number.isFinite(sample)) throw new TypeError("samples must be finite");
+  }
+
+  let peak = 0;
+  const weights = new Float64Array(radius * 2);
+  for (let i = 0; i < samples.length; i++) {
+    for (let phase = 0; phase < factor; phase++) {
+      const fraction = phase / factor;
+      let weightSum = 0;
+      let value = 0;
+      let weightIndex = 0;
+      for (let offset = -radius + 1; offset <= radius; offset++) {
+        const distance = fraction - offset;
+        let weight = 0;
+        if (Math.abs(distance) < radius) {
+          const window = 0.5 + 0.5 * Math.cos(Math.PI * distance / radius);
+          weight = sinc(distance) * window;
+        }
+        weights[weightIndex++] = weight;
+        weightSum += weight;
+      }
+      if (Math.abs(weightSum) < 1e-12) continue;
+      weightIndex = 0;
+      for (let offset = -radius + 1; offset <= radius; offset++) {
+        const index = Math.max(0, Math.min(samples.length - 1, i + offset));
+        value += samples[index] * (weights[weightIndex++] / weightSum);
+      }
+      peak = Math.max(peak, Math.abs(value));
+    }
+  }
+  return peak;
+}
+
+export function oversampledPeakDbfs(samples, factor = 4, radius = 16, floorDb = -120) {
+  return linearToDb(oversampledPeakLinear(samples, factor, radius), floorDb);
+}
