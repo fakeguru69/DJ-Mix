@@ -343,3 +343,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - This correction improves fidelity of the stereo-path regression; it does not upgrade the isolated crossover experiment into a full production deck graph test. A production-topology render, full deck routing, and device validation remain outstanding.
 - The loop-roll wall-clock `setTimeout` mutation remains a P0 defect. A source handoff must preserve exact phase through the current playback-rate ramp, schedule entirely on the audio clock, and be cancellable without leaving a second source or altered loop state. No runtime workaround has been merged without rendered evidence.
 - Stage ordering remains strict: finish Stage 1 audio acceptance before starting Stage 2 detection; Stage 3 technique work follows Stage 2.
+
+
+### CI execution reliability — 1 January 2027
+
+- Run `53043716102` repeatedly remained in the Chromium installation step after typecheck, unit tests, and production build had passed. The log endpoint did not return usable job output, so the exact stall cause is not confirmed.
+- Commit `a484930` removes Playwright's `--with-deps` apt/system-package bootstrap from the browser-install step and adds a 20-minute job timeout. This makes the browser stage less dependent on a long apt operation and prevents an indefinitely running validation job. If Chromium launch later reports missing system libraries, restore only the specific required dependency installation.
+- The current browser test measures a standalone two-stage LP/HP crossover and a separate anti-phase stereo path. It does not yet instantiate the complete production deck graph, including the EQ, vocal, sweep, gain, send and master routing. This remains a distinct Stage 1 integration-test requirement.
+- Code review identified a coverage hole: the static loop-roll regression currently verifies that looping is enabled, but does not assert that the wall-clock `setTimeout` mutation has been eliminated. The runtime still contains that timer; it remains a P0 defect and must not be marked complete by the current test.
+- Do not proceed to detection or technique upgrades until loop-roll scheduling, full production routing, loudness/true-peak, FX overlap, key-lock readiness, and device performance gates have rendered or device-backed evidence.
