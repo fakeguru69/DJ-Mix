@@ -11,7 +11,7 @@ Do not rewrite the audio engine wholesale and do not introduce WASM merely becau
 
 **Crossover status (verified 2026-12-31):** The production LR4 crossover now passes the rendered Chromium OfflineAudioContext test at commit `37f0107e3323545123a97206f38c94f5ce4dedeb` (GitHub Actions run [#76](https://github.com/fakeguru69/DJ-Mix/actions/runs/52958162297)). Typecheck, all six unit tests, production build, browser runner installation, Chromium installation, and the rendered response test all completed successfully. Across 40 Hz–8 kHz, the in-phase summed response stayed within the ±1 dB criterion; at the 150 Hz split, each single stage measured approximately -3.01 dB, each two-stage branch -6.02 dB, and the combined output approximately 0.00 dB. The root cause was a Web Audio parameter-unit misunderstanding: for `lowpass` and `highpass`, `BiquadFilterNode.Q` is interpreted in dB, so a Butterworth section requires `20 * log10(1 / sqrt(2))` (approximately -3.0103 dB), not the linear value `sqrt(1/2)`. See the [Web Audio specification](https://www.w3.org/TR/webaudio/#BiquadFilterNode) and [MDN Q documentation](https://developer.mozilla.org/en-US/docs/Web/API/BiquadFilterNode/Q).
 
-**Remaining crossover limitation:** the low branch is still deliberately folded to mono. The same rendered test measured approximately -32.06 dB for a 60 Hz anti-phase stereo input after this fold. That is a distinct channel-combination policy issue, not a failure of the in-phase LR4 magnitude response. Do not conflate the two. Before changing the production topology, define the intended stereo/mono compatibility policy and add tests for in-phase, anti-phase, partially correlated, and mono sources. Chromium CI is not a substitute for testing target Android/iOS browser engines and real devices.
+**Stereo-preservation status (verified 2026-12-31):** the low branch no longer folds left/right to mono. The production graph preserves stereo through the low-pass branch and routes that branch directly to the deck bass gain. The anti-phase 60 Hz rendered test measured -0.22 dB on the low branch and -0.00 dB for the complete crossover, meeting the current >= -1 dB acceptance threshold. This verifies that the previous destructive mono-sum cancellation is absent in the tested Chromium graph. It does not establish mono-compatibility, perceived bass-image quality, or correct behaviour on every mobile browser/device. Those remain separate product and device-validation questions.
 
 ## 1. Real-time architecture for a phone
 
@@ -77,18 +77,21 @@ A test that measures only the final sum cannot identify which branch is wrong. A
 The current graph in `src/audio/crossover.ts` uses:
 - two cascaded high-pass `BiquadFilterNode` nodes;
 - two cascaded low-pass `BiquadFilterNode` nodes;
-- Q = `Math.SQRT1_2`;
+- Butterworth Q expressed in Web Audio's dB convention: `20 * Math.log10(Math.SQRT1_2)`, approximately -3.0103 dB per section;
 - a `ConstantSourceNode` to modulate the high-pass frequency AudioParams;
-- an explicit mono bass fold followed by a two-channel merger.
+- independent stereo low- and high-frequency branches, with no mono fold in the crossover.
 
-The browser CI measurements at the current diagnostic commit reported:
-- HP at 150 Hz: +1.41 dB;
-- LP at 150 Hz: +1.41 dB;
-- combined response at 150 Hz: +7.43 dB;
-- combined response at 120 Hz: +6.42 dB;
-- combined response at 180 Hz: +6.72 dB.
+The rendered Chromium verification passed on commit `f34a404799b38b4e1ae2320f66929598fc498406`, GitHub Actions run [#52958804642](https://github.com/fakeguru69/DJ-Mix/actions/runs/52958804642):
+- Typecheck passed.
+- All six unit tests passed.
+- Production build passed.
+- Browser runner and Chromium installation passed.
+- Production crossover OfflineAudioContext render passed at 40, 75, 120, 140, 150, 160, 180, 220, 300, 1000 and 8000 Hz.
+- At the 150 Hz split, both single Butterworth stages measured -3.01 dB and both two-stage LR4 branches measured -6.02 dB.
+- The in-phase summed response measured approximately 0.00 dB across the tested grid, within the +/-1 dB acceptance criterion.
+- With a 60 Hz anti-phase stereo input, the low branch measured -0.22 dB and the complete crossover measured -0.00 dB. The anti-phase stereo preservation assertion passed.
 
-These values do not match the expected LR4 branch behaviour. The new diagnostic commit `f88afb05de2f7de20e8e0216ff9e432851105a53` adds a low-pass measurement before the mono fold to distinguish the filter from the channel-mixing stage. Its CI run was queued at the time of this document's creation; its result must be reviewed before making a production DSP change.
+The earlier +7.43 dB combined response and approximately -32 dB anti-phase result were from the prior incorrect Q configuration and mono-fold topology. They are historical diagnostics, not current behaviour.
 
 ### 2.3 TPT versus cascaded biquads
 
@@ -103,14 +106,16 @@ Decision:
 
 ### 2.4 Stereo bass fold is a product decision, not a free optimisation
 
-The current mono fold can cancel low-frequency content when left and right channels contain opposing polarity or phase. The anti-phase diagnostic at 60 Hz measured -30.34 dB after the mono fold. This is a genuine consequence of summing anti-phase channels, not a filter defect.
+The previous mono fold cancelled opposing-polarity bass. The current production graph instead preserves stereo through the low-pass branch. The rendered anti-phase test now measures -0.22 dB on the low branch and -0.00 dB for the full crossover at 60 Hz, rather than the prior approximately -30 dB collapse.
 
-Do not silently assume mono bass is safe for all source material. Evaluate three policies:
-- **Mono sum:** maximum mono compatibility and a stable centred bass image, but can cancel anti-phase material.
-- **One-channel / mid extraction:** not a transparent solution; may discard content and should not be used without explicit product rationale.
-- **Stereo low band:** preserves stereo phase content but changes the bass routing and centre-image behaviour.
+This is a deliberate topology choice, not proof that stereo bass is universally preferable. Preserve the following follow-up checks:
+- Measure inter-channel correlation and phase on a diverse real-world music corpus.
+- Check mono fold-down compatibility at the master/output stage and on common playback systems.
+- Measure peak and true-peak changes with wide-stereo low-frequency material.
+- Verify centre-image stability and bass localisation perceptually.
+- Add test cases for partially correlated, uncorrelated, mono, and polarity-inverted material.
 
-Measure correlation, inter-channel phase, mono compatibility, and peak levels on a diverse real-world music corpus before selecting a policy. If mono fold remains the chosen design, add a defined anti-phase handling policy and user-facing rationale.
+Do not reintroduce an implicit mono fold inside the crossover. If a mono-compatible bass mode is later required, implement it as an explicit selectable/output policy with defined handling for anti-phase content.
 
 ## 3. Filter modulation and gain automation
 
@@ -176,8 +181,8 @@ Record device model, OS, browser, sample rate, output route, buffer/quantum info
 
 ## 6. Prioritised implementation sequence
 
-1. **Crossover proof:** finish branch-isolated and phase-aware browser diagnostics; resolve the +7.43 dB anomaly without changing acceptance thresholds.
-2. **Stereo policy:** decide mono versus stereo bass based on measured real music and anti-phase tests.
+1. **Crossover proof:** retain the passing production-graph response and anti-phase regression tests; expand frequency/phase coverage and verify on mobile browser engines.
+2. **Stereo policy:** validate the current stereo low branch against real music, master mono fold-down, and perceptual bass-image requirements.
 3. **Audio-clock correctness:** replace wall-clock timers for loop activation, loop shortening, and other audible events.
 4. **Signal-path integrity:** ensure every transition/effect source passes through intended deck gain, EQ, headroom, and output protection.
 5. **Rendered effect tests:** echo, reverb, slip roll, backspin, sweeps, and loop boundaries.
