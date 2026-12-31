@@ -28,7 +28,7 @@ export async function keyLockedCopy(ctx: BaseAudioContext, buffer: AudioBuffer, 
     entrySec, rate, holdSec, glideSec,
     durationSec: buffer.duration, sampleRate: sr,
   });
-  if (!window) return buffer;
+  if (!window) throw new RangeError('Key-lock render window is invalid or too short');
   const { fromSec: from, holdEndSec: holdEnd, toSec: to, firstSample: firstSample, lengthSamples: length } = window;
 
   const offline = new OfflineAudioContext(channels, length, sr);
