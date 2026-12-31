@@ -15,7 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
-import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from './loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState } from './loopRollSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -922,22 +922,22 @@ export class DjAudioEngine {
       } else {
         // The original source has handed off. Resume the most recently started
         // managed roll source at its exact buffer position before cleaning up.
-        const current = this.loopSources
-          .filter((managed) => managed.deck === pendingRoll.deck &&
-            managed.startAt <= now && managed.stopAt > now)
-          .sort((a, b) => b.startAt - a.startAt)[0];
+        const current = findActiveLoopRollSource(this.loopSources, pendingRoll.deck, now);
         const track = pendingRoll.deck.track;
         const buffer = pendingRoll.deck.buffer;
         if (track && buffer) {
-          loopRollResume = {
-            deck: pendingRoll.deck,
-            buffer,
-            track,
-            offset: current
-              ? current.offset + Math.max(0, now - current.startAt) * current.rate
-              : this.getDeckPosition(pendingRoll.deck),
-            rate: current?.rate ?? pendingRoll.deck.playbackRate,
-          };
+          const resume = getLoopRollResumeState(
+            current, now, this.getDeckPosition(pendingRoll.deck), pendingRoll.deck.playbackRate
+          );
+          if (resume) {
+            loopRollResume = {
+              deck: pendingRoll.deck,
+              buffer,
+              track,
+              offset: resume.offset,
+              rate: resume.rate,
+            };
+          }
         }
       }
     }
