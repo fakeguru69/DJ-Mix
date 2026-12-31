@@ -755,14 +755,19 @@ export class DjAudioEngine {
     const failed: string[] = [];
 
     for (const file of list) {
+      if (this.disposed) break;
       this.loadingLabel = `Analyzing ${file.name}…`;
       this.emitSnapshot(true);
       await new Promise((r) => setTimeout(r, 30));
+      if (this.disposed) break;
       try {
         const rawBuf = await file.arrayBuffer();
+        if (this.disposed) break;
         const copyForDb = rawBuf.slice(0);
         const decoded = await decodeSong(ctx, rawBuf);
+        if (this.disposed) break;
         const analysis = await measureSong(decoded);
+        if (this.disposed) break;
         const trackId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
         const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/_+/g, ' ').trim();
