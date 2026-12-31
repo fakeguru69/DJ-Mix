@@ -562,5 +562,13 @@ GitHub Actions run #312 at commit `412cfb1b3bfd843c876f14857c6ed91ee14871e3` pas
 - Verifies the pending preparation resolves to `null`, no waveform/analysis callbacks or late snapshots are emitted, repeated disposal is harmless, and new buffer requests are rejected after disposal.
 - This covers a real engine-level post-disposal race, not just the pure helper or source inspection. It does not yet simulate unmount during a long file decode or Signalsmith time-stretch operation.
 
-### Validation
-- Browser assertion count increased from 37 to 41. Await CI before treating this stage as passing.
+### CI validation
+GitHub Actions run #318 at commit `387295f7cae502a6ac59eda10826a05cdb8f2359` passed:
+[GitHub Actions run #52975932188](https://github.com/fakeguru69/DJ-Mix/actions/runs/52975932188)
+- TypeScript check and production Vite build: passed.
+- Node unit tests: **18 passed, 0 failed**.
+- Chromium OfflineAudioContext / engine lifecycle regression: **41 assertions passed**.
+- The real engine preparation race returned `null` after disposal; no late callback/snapshot was emitted; repeated disposal and post-disposal buffer requests behaved as expected.
+
+### Validation boundary
+This uses the actual engine with its asynchronous demo-track preparation path. It does not yet simulate unmount during a long user-file decode or a real Signalsmith stretch operation.
