@@ -394,3 +394,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - P0 acceptance work: add post-master stereo peak and oversampled true-peak measurement in the render harness; test worst-case two-deck correlated/anti-correlated programme material plus delay/reverb tails and automation; then design a bounded ceiling stage only if measurements demonstrate it is required. A compressor threshold alone is not evidence of a ceiling.
 - Current CI run `53044036976` is associated with commit `8ee0b26`; check its final browser-render result before claiming the newest roadmap revision is green. The previous completed run `53043872479` is green for the same source and workflow before the two newest roadmap-only commits.
 - No detector or technique work has started. Stage 1 remains the active gate.
+
+
+### CI branch coverage correction — 1 January 2027
+
+- Added `repair/audio-engine-stage-1` to the CI workflow's push branch filters. Previously, this working branch relied on pull-request events to run CI; direct branch pushes did not independently trigger the workflow.
+- This is workflow coverage only, not an audio-engine fix or a Stage 1 acceptance pass. The new workflow revision must complete its own CI run.
+- The loop-roll issue remains open: changing `AudioBufferSourceNode.loopEnd` from a wall-clock timeout is not audio-clock scheduled. Do not claim it is phase-safe. A correct replacement needs a source-level handoff with phase-continuity, gain-envelope, cancellation and rendered regression coverage; avoid a timer-removal-only patch that silently removes the roll-tightening behaviour.
+- Production graph test remains a separate gap: current browser regression renders a separately assembled filter chain, not the engine's actual deck graph. Extract a shared graph builder before treating it as integration coverage.
+- Stage order unchanged: finish audio P0 evidence first; detection and technique work remain gated.
