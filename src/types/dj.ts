@@ -216,6 +216,7 @@ export interface EngineSnapshot {
   crossfader: number; // -1 (A) to +1 (B)
   filterValue: number; // -1 (LPF) to +1 (HPF)
   echoDivision: EchoDivision;
+  echoFeedback: number;
   loopRollRate: LoopRollRate;
   deckA: DeckSnapshot;
   deckB: DeckSnapshot;

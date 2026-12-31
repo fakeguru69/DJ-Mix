@@ -14,6 +14,7 @@ import {
 import { QUICK_MIX_TRIGGERS, SCRATCH_PATTERNS } from '../data/djCatalog';
 import { DJ_LOOP_LENGTHS } from '../audio/loopLength.js';
 import { ECHO_DIVISIONS } from '../audio/echoDivision.js';
+import { resolveEchoFeedback } from '../audio/echoDivision.js';
 import { LOOP_ROLL_RATES } from '../audio/loopRollSchedule.js';
 import type {
   EchoDivision,
@@ -34,6 +35,7 @@ interface PerformancePanelProps {
   onLivePad: (pad: 'echo_freeze' | 'fakeout_cut' | 'slip_roll' | 'stab' | 'chopper' | 'vinyl_brake_hold') => void;
   onToggleLoop: (bars: number) => void;
   onEchoDivisionChange: (division: EchoDivision) => void;
+  onEchoFeedbackChange: (feedback: number) => void;
   onLoopRollRateChange: (rate: LoopRollRate) => void;
   onSkipToDrop: () => void;
   onFilterChange: (val: number) => void;
@@ -53,6 +55,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
   onLivePad,
   onToggleLoop,
   onEchoDivisionChange,
+  onEchoFeedbackChange,
   onLoopRollRateChange,
   onSkipToDrop,
   onFilterChange,
@@ -244,6 +247,31 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
                 );
               })}
             </div>
+          </div>
+          <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="echo-out-feedback" className="text-xs font-semibold text-slate-100">Echo Out Feedback</label>
+              <span className="text-[11px] tabular-nums text-slate-400">{Math.round(snapshot.echoFeedback * 100)}%</span>
+            </div>
+            <input
+              id="echo-out-feedback"
+              type="range"
+              min="20"
+              max="78"
+              step="1"
+              value={Math.round(snapshot.echoFeedback * 100)}
+              onChange={(event) => {
+                const value = resolveEchoFeedback(Number(event.target.value) / 100);
+                if (value !== null) onEchoFeedbackChange(value);
+              }}
+              aria-label="Echo Out feedback"
+              className="w-full accent-sky-400"
+            />
+            <div className="flex justify-between text-[10px] text-slate-500">
+              <span>Short tail</span>
+              <span>Longer tail</span>
+            </div>
+            <p className="text-[10px] text-slate-500">Applies to the next Echo Out; kept below unity for feedback-loop stability.</p>
           </div>
           <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
             <div className="flex items-center justify-between gap-2">

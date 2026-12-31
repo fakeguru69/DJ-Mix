@@ -1045,3 +1045,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Verified in that run: echo divisions (½, ¼, ⅛, dotted ⅛, triplet ⅛ and 1/16) are shared between UI and production Echo Freeze/Echo Out; Slip Roll starting subdivision (¼, ⅛, 1/16) is used by the production one-shot schedule and applies to the next activation.
 - The first CI attempt on the Slip Roll selector failed only because of an apostrophe in a single-quoted test assertion; fixed in commit `4a30b739`. The corrected run above is green.
 - Follow-up browser regression: added real OfflineAudioContext impulse renders for every echo division, measuring the first delay-node output peak against the expected sample (±2 samples), and aligned the echo-out fixture's maximum delay range with production's four-second delay node. This new browser coverage requires its own fresh CI run.
+
+
+### Selectable echo division browser render verified — 1 January 2027
+
+- Full CI run `53057862651` passed on commit `5f98bb9a55c85aaa128e958d33df5e5821dc17c7`: TypeScript, unit tests, production build and Chromium OfflineAudioContext render all succeeded.
+- Added real OfflineAudioContext impulse renders for all six supported echo divisions. Each measured delay-node peak landed within two samples of its requested 48 kHz delay. The browser fixture now uses the production four-second delay range.
+- New Echo Out feedback control: adjustable 20–78% in one-percent steps, default 62% to preserve the existing transition, with validation below unity and explicit next-Echo-Out activation semantics. Echo Freeze remains on its established 72% feedback gesture; this slider is deliberately scoped to Echo Out rather than silently changing that live pad's sound.
+- Feedback range/rounding tests and production/UI wiring guards added. Fresh full CI required; this control is not yet verified.

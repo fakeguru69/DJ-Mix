@@ -22,3 +22,10 @@ export function resolveEchoDelaySeconds(beatSec, division, maxDelaySec = 4) {
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > maxDelaySec) return null;
   return seconds;
 }
+
+
+/** Keep the feedback loop below unity with margin; this is the Echo Out control range. */
+export function resolveEchoFeedback(value) {
+  if (!Number.isFinite(value) || value < 0.2 || value > 0.78) return null;
+  return Math.round(value * 100) / 100;
+}

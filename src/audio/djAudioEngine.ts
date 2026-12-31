@@ -20,7 +20,7 @@ import { keyLockedCopy } from './keyLock';
 import { buildKeyLockCacheKey } from './keyLockSchedule.js';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource, isLoopRollRate, resolveLoopRollSubdivisionSec } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
-import { isEchoDivision, resolveEchoDelaySeconds } from './echoDivision.js';
+import { isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from './echoDivision.js';
 import { formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from './loopLength.js';
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
 
@@ -194,6 +194,7 @@ export class DjAudioEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private delayNode: DelayNode | null = null;
   private echoDivision: EchoDivision = '1/8D';
+  private echoFeedback = 0.62;
   private loopRollRate: LoopRollRate = '1/8';
   private delayFeedback: GainNode | null = null;
   private delayFilter: BiquadFilterNode | null = null;
@@ -1132,6 +1133,15 @@ export class DjAudioEngine {
     if (!isLoopRollRate(rate)) return;
     // A roll is scheduled as a finite set of one-shots; changes apply to the next activation.
     this.loopRollRate = rate;
+    this.emitSnapshot(true);
+  }
+
+  public setEchoFeedback(value: number): void {
+    const feedback = resolveEchoFeedback(value);
+    if (feedback === null) return;
+    // Applies to the next Echo Out activation; changing a running feedback
+    // envelope mid-tail would create a discontinuity in the scheduled gesture.
+    this.echoFeedback = feedback;
     this.emitSnapshot(true);
   }
 
@@ -2367,7 +2377,7 @@ export class DjAudioEngine {
         this.setBanner('Echo-out unavailable — invalid timing');
         return;
       }
-      const { throwAt, tailEnd: tail, feedbackStart, feedbackHoldUntil, feedbackEnd, sendPeak, sendPeakAt, sendEnd } = echoSchedule;
+      const { throwAt, tailEnd: tail, feedbackHoldUntil, feedbackEnd, sendPeak, sendPeakAt, sendEnd } = echoSchedule;
       this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.bass.gain.setValueAtTime(1, now);
@@ -2375,12 +2385,12 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.6, now + 0.04);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
       this.delayNode!.delayTime.setValueAtTime(echoDelaySec, throwAt);
-      this.delayFeedback!.gain.setValueAtTime(feedbackStart, throwAt);
+      this.delayFeedback!.gain.setValueAtTime(this.echoFeedback, throwAt);
       // The shared transition setup schedules generic feedback=0.2 at now.
       // Reassert echo_out's intended feedback at transition start so that
       // generic automation cannot suppress the first two bars of the echo tail.
-      this.delayFeedback!.gain.setValueAtTime(feedbackStart, now);
-      this.delayFeedback!.gain.setValueAtTime(feedbackStart, feedbackHoldUntil);
+      this.delayFeedback!.gain.setValueAtTime(this.echoFeedback, now);
+      this.delayFeedback!.gain.setValueAtTime(this.echoFeedback, feedbackHoldUntil);
       this.delayFeedback!.gain.linearRampToValueAtTime(feedbackEnd, tail);
       outDeck.nodes.delaySend.gain.setValueAtTime(0, throwAt);
       outDeck.nodes.delaySend.gain.linearRampToValueAtTime(sendPeak, sendPeakAt);
@@ -2722,6 +2732,7 @@ export class DjAudioEngine {
       crossfader: this.crossfader,
       filterValue: this.filterValue,
       echoDivision: this.echoDivision,
+      echoFeedback: this.echoFeedback,
       loopRollRate: this.loopRollRate,
       deckA: toSnap(this.deckA),
       deckB: toSnap(this.deckB),

@@ -783,6 +783,7 @@ export default function App() {
               onLivePad={(pad) => void engineRef.current?.triggerLiveFxPad(pad)}
               onToggleLoop={(bars) => engineRef.current?.toggleLoop(bars)}
               onEchoDivisionChange={(division) => engineRef.current?.setEchoDivision(division)}
+              onEchoFeedbackChange={(feedback) => engineRef.current?.setEchoFeedback(feedback)}
               onLoopRollRateChange={(rate) => engineRef.current?.setLoopRollRate(rate)}
               onSkipToDrop={() => engineRef.current?.skipToDrop()}
               onFilterChange={(v) => engineRef.current?.setLiveFilter(v)}

@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
 import { buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
-import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds } from '../src/audio/echoDivision.js';
+import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from '../src/audio/echoDivision.js';
 import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
 import { DJ_LOOP_LENGTHS, formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from '../src/audio/loopLength.js';
 
@@ -119,6 +119,25 @@ assert.match(rollPanelSource, /LOOP_ROLL_RATES\.map/,
   'performance panel must expose selectable slip-roll start rates');
 assert.match(rollPanelSource, /snapshot\.loopRollRate === value/,
   "slip-roll selector must display the engine's selected start rate");
+
+
+assert.equal(resolveEchoFeedback(0.62), 0.62, 'default Echo Out feedback must preserve the previous 62% value');
+assert.equal(resolveEchoFeedback(0.2), 0.2, 'minimum supported Echo Out feedback must be accepted');
+assert.equal(resolveEchoFeedback(0.78), 0.78, 'maximum supported Echo Out feedback must be accepted');
+assert.equal(resolveEchoFeedback(0.785), 0.79, 'feedback precision must be normalized to one-percent steps');
+assert.equal(resolveEchoFeedback(0.19), null, 'feedback below the safe range must be rejected');
+assert.equal(resolveEchoFeedback(0.79), null, 'feedback above the safe range must be rejected');
+assert.equal(resolveEchoFeedback(Number.NaN), null, 'non-finite feedback must be rejected');
+const feedbackEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.match(feedbackEngineSource, /setValueAtTime\(this\.echoFeedback, throwAt\)/,
+  'Echo Out must use the user-selected feedback at the throw');
+assert.match(feedbackEngineSource, /setValueAtTime\(this\.echoFeedback, feedbackHoldUntil\)/,
+  'Echo Out must hold the selected feedback through the configured hold window');
+const feedbackPanelSource = await readFile(new URL('../src/components/PerformancePanel.tsx', import.meta.url), 'utf8');
+assert.match(feedbackPanelSource, /onEchoFeedbackChange\(value\)/,
+  'Echo Out feedback slider must update the engine setting');
+assert.match(feedbackPanelSource, /min="20"[\s\S]{0,80}max="78"/,
+  'Echo Out feedback UI must expose only the bounded feedback range');
 
 const echo = resolveEchoOutSchedule({
   now: 20, contextNow: 19.5, outgoingBeatSec: 0.5, incomingBeatSec: 0.48,
