@@ -20,64 +20,63 @@ try {
     const crossoverHz = 120;
     const q = Math.SQRT1_2;
     const ratios = [0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2, 3, 5, 7.5, 10];
-    const measurements = [];
 
-    for (const ratio of ratios) {
-      const frequency = crossoverHz * ratio;
-      const frameCount = sampleRate;
-      const context = new OfflineAudioContext(2, frameCount, sampleRate);
+    // Render each branch in its own mono context. Estimate its complex gain
+    // with sine/cosine projection rather than RMS of a short low-frequency
+    // window, then add the complex gains to preserve relative phase.
+    async function renderBranch(type, frequency) {
+      const context = new OfflineAudioContext(1, sampleRate, sampleRate);
       const oscillator = context.createOscillator();
       oscillator.type = 'sine';
       oscillator.frequency.value = frequency;
-
-      const lp1 = context.createBiquadFilter();
-      const lp2 = context.createBiquadFilter();
-      for (const node of [lp1, lp2]) {
-        node.type = 'lowpass';
-        node.frequency.value = crossoverHz;
-        node.Q.value = q;
+      let tail = oscillator;
+      for (let i = 0; i < 2; i++) {
+        const filter = context.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = crossoverHz;
+        filter.Q.value = q;
+        tail.connect(filter);
+        tail = filter;
       }
-      const hp1 = context.createBiquadFilter();
-      const hp2 = context.createBiquadFilter();
-      for (const node of [hp1, hp2]) {
-        node.type = 'highpass';
-        node.frequency.value = crossoverHz;
-        node.Q.value = q;
-      }
-
-      // Keep the branches on separate output channels. This avoids relying on
-      // Web Audio's implicit input summing and lets the test report each branch.
-      const merger = context.createChannelMerger(2);
-      oscillator.connect(lp1);
-      lp1.connect(lp2);
-      lp2.connect(merger, 0, 0);
-      oscillator.connect(hp1);
-      hp1.connect(hp2);
-      hp2.connect(merger, 0, 1);
-      merger.connect(context.destination);
-
+      tail.connect(context.destination);
       oscillator.start(0);
       oscillator.stop(0.95);
       const rendered = await context.startRendering();
-      const low = rendered.getChannelData(0);
-      const high = rendered.getChannelData(1);
-      const start = Math.floor(sampleRate * 0.2);
-      const end = Math.floor(sampleRate * 0.9);
-      let energy = 0;
-      let lowEnergy = 0;
-      let highEnergy = 0;
-      for (let i = start; i < end; i++) {
-        const combined = low[i] + high[i];
-        energy += combined * combined;
-        lowEnergy += low[i] * low[i];
-        highEnergy += high[i] * high[i];
+      const samples = rendered.getChannelData(0);
+      const first = Math.floor(sampleRate * 0.2);
+      const last = Math.floor(sampleRate * 0.9);
+      let sinProjection = 0;
+      let cosProjection = 0;
+      let sinEnergy = 0;
+      let cosEnergy = 0;
+      for (let i = first; i < last; i++) {
+        const phase = (2 * Math.PI * frequency * i) / sampleRate;
+        const sin = Math.sin(phase);
+        const cos = Math.cos(phase);
+        sinProjection += samples[i] * sin;
+        cosProjection += samples[i] * cos;
+        sinEnergy += sin * sin;
+        cosEnergy += cos * cos;
       }
-      const count = end - start;
-      const rms = Math.sqrt(energy / count);
-      const lowRms = Math.sqrt(lowEnergy / count);
-      const highRms = Math.sqrt(highEnergy / count);
-      const db = 20 * Math.log10(Math.max(1e-12, rms / Math.SQRT1_2));
-      measurements.push({ ratio, frequency, db, lowDb: 20 * Math.log10(Math.max(1e-12, lowRms / Math.SQRT1_2)), highDb: 20 * Math.log10(Math.max(1e-12, highRms / Math.SQRT1_2)) });
+      const count = last - first;
+      return {
+        re: (2 * cosProjection) / count,
+        im: (2 * sinProjection) / count,
+      };
+    }
+    const magnitude = (z) => Math.hypot(z.re, z.im);
+    const measurements = [];
+    for (const ratio of ratios) {
+      const frequency = crossoverHz * ratio;
+      const low = await renderBranch('lowpass', frequency);
+      const high = await renderBranch('highpass', frequency);
+      const sum = { re: low.re + high.re, im: low.im + high.im };
+      const db = 20 * Math.log10(Math.max(1e-12, magnitude(sum)));
+      measurements.push({
+        ratio, frequency, db,
+        lowDb: 20 * Math.log10(Math.max(1e-12, magnitude(low))),
+        highDb: 20 * Math.log10(Math.max(1e-12, magnitude(high))),
+      });
     }
     return measurements;
   });
