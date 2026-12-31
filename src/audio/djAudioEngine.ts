@@ -1,5 +1,6 @@
 import { TECHNIQUES } from '../data/djCatalog';
 import type {
+  EchoDivision,
   DeckSnapshot,
   EngineSnapshot,
   ScratchPattern,
