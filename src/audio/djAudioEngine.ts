@@ -204,7 +204,7 @@ export class DjAudioEngine {
     return this.levels.get(track.id) ?? track.gainTrim ?? 1;
   }
 
-  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer> | null } | null = null;
+  private keyLocked: { key: string; trackId: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer> | null } | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -791,7 +791,7 @@ export class DjAudioEngine {
     // rate and entry point can require a different render when the outgoing BPM changes.
     const key = [track.id, sourceTrack?.id ?? 'unknown', rate.toPrecision(8), plan.mixInSec.toPrecision(8), plan.bars, sourceBpm.toPrecision(8), holdSec.toPrecision(8), glideSec.toPrecision(8), buffer.sampleRate, buffer.length].join('|');
     if (this.keyLocked?.key === key) return;
-    const job = { key, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null };
+    const job = { key, trackId: track.id, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null };
     this.keyLocked = job;
     job.promise = keyLockedCopy(this.ensureContext(), buffer, {
       entrySec: plan.mixInSec,
@@ -800,7 +800,7 @@ export class DjAudioEngine {
       glideSec,
     });
     void job.promise.then(
-      (copy) => { job.buffer = copy; },
+      (copy) => { if (this.keyLocked === job) job.buffer = copy; },
       (err) => {
         if (this.keyLocked === job) this.keyLocked = null;
         console.warn('Key lock unavailable', err);
@@ -810,6 +810,8 @@ export class DjAudioEngine {
 
   public removeTrackCache(trackId: string): void {
     this.bufferCache.delete(trackId);
+    // A render for a removed incoming track must not be reused by a later mix.
+    if (this.keyLocked?.trackId === trackId) this.keyLocked = null;
   }
 
   private startDeckPlayback(
@@ -1816,7 +1818,7 @@ export class DjAudioEngine {
     const glideSec = (8 * 240) / toTrack.bpm;
     const key = [toTrack.id, fromTrack.id, syncRate.toPrecision(8), entrySec.toPrecision(8), bars, fromTrack.bpm.toPrecision(8), holdSec.toPrecision(8), glideSec.toPrecision(8), inBuf.sampleRate, inBuf.length].join('|');
     if (needsKeyLock && (!job || job.key !== key)) {
-      job = { key, rate: syncRate, buffer: null, promise: null };
+      job = { key, trackId: toTrack.id, rate: syncRate, buffer: null, promise: null };
       this.keyLocked = job;
       job.promise = keyLockedCopy(ctx, inBuf, {
         entrySec, rate: syncRate,
@@ -1835,8 +1837,9 @@ export class DjAudioEngine {
       try { job.buffer = await job.promise; }
       catch { this.setBanner('Key lock unavailable — transition will use pitch-shifted playback'); }
       if (generation !== this.generation || !this.isPlaying) return;
+      if (!this.keyLocked || this.keyLocked !== job) return;
     }
-    const lockedBuf = needsKeyLock && job?.key === key ? job.buffer : null;
+    const lockedBuf = needsKeyLock && this.keyLocked === job && job?.key === key ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
@@ -2649,6 +2652,10 @@ export class DjAudioEngine {
   }
 
   public dispose(): void {
+    // Invalidate any transition awaiting an offline key-lock render. The render
+    // itself may finish later, but it must not repopulate this engine's cache.
+    this.generation += 1;
+    this.keyLocked = null;
     this.stopLoopTicker();
     this.clearScheduledTimers();
     this.stopLoopSources();
