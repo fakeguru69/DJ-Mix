@@ -77,7 +77,7 @@ export function assessMix(f: MixFacts): MixCheck {
     // One audible singer. The incoming vocal is removed until the handover, so a
     // tucked overlap is legal. Two full vocals, with nothing holding one back, is not.
     if (f.vocalClashBars >= 2 && !f.vocalHeld) add('Vocals', 'bad', 'Both songs are singing and neither is held back');
-    else if (f.vocalClashBars >= 1) add('Vocals', 'care', 'One singer. The next vocal is turned down until the old song hands over');
+    else if (f.vocalClashBars >= 1) add('Vocals', 'care', 'Some singing overlaps: the next song’s middle range, where voices sit, is held low until the old song hands over');
     else add('Vocals', 'good', 'One singer. The other record is drums or hats');
   } else if (!f.resetsBeat) {
     const bassLeft = avgBars(f.from, 'barBass', f.mixOutSec - (240 / f.from.bpm) * 2, f.mixOutSec);

@@ -28,7 +28,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Scratch',
     category: 'Scratch',
     defaultBars: 2,
-    summary: 'Rhythmic chirp/flare/crab micro-buffer scratch teaser cutting straight into beat 1.',
+    summary: 'A short scratch of the next song over the last bar, then it drops on the 1.',
     supportsScratch: true,
     wildnessMin: 'club',
   },
@@ -38,7 +38,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Backspin',
     category: 'Scratch',
     defaultBars: 2,
-    summary: 'Accelerated reversed-platter whip with bandpass sweep leading into a cold drop.',
+    summary: 'The old record is spun back over the last two beats, then the next song lands.',
     wildnessMin: 'club',
   },
   slip_roll: {
@@ -47,7 +47,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Slip Roll',
     category: 'Scratch',
     defaultBars: 2,
-    summary: 'Progressive 1/4 → 1/8 → 1/16 → 1/32 beat-repeat roll before slamming the next track.',
+    summary: 'Over the last bar a drum hit repeats faster and faster in place of the song, then the next track.',
     wildnessMin: 'club',
   },
   fakeout_drop: {
@@ -56,7 +56,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Fake-Out',
     category: 'Drop',
     defaultBars: 4,
-    summary: 'Builds peak tension, cuts dead silent for 1.5 beats, then slams the incoming drop + sub boom.',
+    summary: 'Builds tension, goes silent for one beat, then the next drop.',
     wildnessMin: 'club',
   },
   drop_swap: {
@@ -83,7 +83,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Double Drop',
     category: 'Drop',
     defaultBars: 8,
-    summary: 'Stacks both drops simultaneously with smart EQ carving for compatible tempos and keys.',
+    summary: 'Both drops play together, then the bass changes over and the old song leaves. Matching tempo and key only.',
     wildnessMin: 'showcase',
   },
   spiral_riser: {
@@ -92,7 +92,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Spiral FX',
     category: 'FX Combo',
     defaultBars: 4,
-    summary: 'Accelerating pitch-echo feedback plus filtered noise rise snapping clean on beat 1.',
+    summary: 'An echo that speeds up plus a short noise rise, snapping clean on the 1.',
     wildnessMin: 'club',
   },
   space_drop: {
@@ -101,7 +101,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Space Drop',
     category: 'FX Combo',
     defaultBars: 4,
-    summary: 'High-passed cavernous reverb wash fades dry drums away before launching Deck B.',
+    summary: 'The old song is thinned and washed in reverb, then the next drop answers.',
     wildnessMin: 'smooth',
   },
   dub_brake: {
@@ -110,7 +110,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Dub Brake',
     category: 'FX Combo',
     defaultBars: 2,
-    summary: 'Turntable power-down brake paired with rhythmic ping-pong echo trail into the next groove.',
+    summary: 'The last beat is caught in an echo while the record brakes; the echo rings into the next song.',
     wildnessMin: 'club',
   },
   bass_swap: {
@@ -128,7 +128,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Echo',
     category: 'Bridge',
     defaultBars: 2,
-    summary: 'A cut on the 1, then one short echo of the last hit. It repeats a sung line, so it is not the automatic choice.',
+    summary: 'The last beat is thrown into an echo that rings over the next song’s first bars. Used when two songs cannot be blended.',
     wildnessMin: 'smooth',
   },
   vinyl_brake: {
@@ -137,7 +137,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Brake',
     category: 'Bridge',
     defaultBars: 2,
-    summary: 'Exponential turntable pitch-down halt dropping cold into the incoming track’s punch.',
+    summary: 'The record slows to a stop over the last bar, then the next song.',
     wildnessMin: 'club',
   },
   loop_bridge: {
@@ -146,7 +146,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Loop Bridge',
     category: 'Bridge',
     defaultBars: 4,
-    summary: 'Locks a crisp outgoing groove loop to buy smooth mixing space when tracks end fast.',
+    summary: 'The old song holds one bar of drums in a loop while the next song comes up.',
     wildnessMin: 'smooth',
   },
   harmonic_fade: {
@@ -155,7 +155,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Harmonic',
     category: 'Club',
     defaultBars: 8,
-    summary: 'Same key only. The old melody leads until the phrase, then leaves within a bar. Not two hooks at full level.',
+    summary: 'Same or neighbouring key: a smooth volume blend, bass changing over half way.',
     wildnessMin: 'smooth',
   },
   filter_blend: {
@@ -164,7 +164,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Filter',
     category: 'Club',
     defaultBars: 8,
-    summary: 'Opens the next song from a filtered sound while the old one thins out upwards.',
+    summary: 'Like a bass swap, but the old song is filtered away, thinner and thinner, as it leaves.',
     wildnessMin: 'smooth',
   },
   loop_build: {
@@ -173,7 +173,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Loop Build',
     category: 'Drop',
     defaultBars: 8,
-    summary: 'Loops the current groove shorter and shorter with rising tension, then goes straight into the next drop.',
+    summary: 'The last bar of drums loops shorter and shorter over four bars, then the drop.',
     wildnessMin: 'club',
   },
   loop_tighten: {
@@ -200,7 +200,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Cut',
     category: 'Bridge',
     defaultBars: 1,
-    summary: 'Clean hard cut on the first beat of a new phrase. No effects.',
+    summary: 'A clean cut on the 1. Used when the tempos cannot be matched.',
     wildnessMin: 'smooth',
   },
   breakdown_swap: {
@@ -209,7 +209,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Breakdown',
     category: 'Club',
     defaultBars: 8,
-    summary: 'Bring the next track in during a quiet breakdown so the kicks do not clash.',
+    summary: 'Takes the old bass away early to make a breakdown, then the new bass lands on the 1.',
     wildnessMin: 'smooth',
   },
   loop_roll: {
@@ -227,7 +227,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Long EQ',
     category: 'Club',
     defaultBars: 16,
-    summary: 'Extended bass swap that also hands over mids and highs gradually.',
+    summary: 'A staged blend: highs first, then the middles change over, then the bass, then the old highs go.',
     wildnessMin: 'smooth',
   },
   phrase_fade: {
@@ -236,7 +236,7 @@ export const TECHNIQUES: Record<TransitionTechnique, TechniqueMeta> = {
     shortLabel: 'Fade',
     category: 'Bridge',
     defaultBars: 8,
-    summary: 'Soft volume crossfade aligned to a phrase boundary.',
+    summary: 'A simple crossfade over one phrase, with the bass changing over half way.',
     wildnessMin: 'smooth',
   },
 };

@@ -52,7 +52,7 @@ export const keySure = (t: Track): boolean => !t.key2 || t.key2 === t.musicalKey
 export const keyText = (t: Track): string => (keySure(t) ? t.musicalKey : `${t.musicalKey}?`);
 
 /** A pair with an unsure key counts as neither matching nor clashing: no long melodic overlap */
-function keyDistance(a: Track, b: Track): ReturnType<typeof getCamelotDistance> & { unsure?: boolean } {
+export function keyDistance(a: Track, b: Track): ReturnType<typeof getCamelotDistance> & { unsure?: boolean } {
   const cam = getCamelotDistance(a.musicalKey, b.musicalKey);
   if (keySure(a) && keySure(b)) return cam;
   return { ...cam, steps: Math.max(1, cam.steps), signedShift: 0, isSmooth: false, label: 'Key not certain', unsure: true };
@@ -410,6 +410,11 @@ export interface Handover {
   score: number;
 }
 
+/** A song taken away before about a minute (32 bars) sounds skipped. It costs, but less than cutting a singer off. */
+function shortStay(lengthMode: LengthMode, stay: number, bar: number): number {
+  return lengthMode === 'quick' ? 0 : (-3 * Math.max(0, 31 * bar - stay)) / (8 * bar);
+}
+
 /**
  * Plans a blend backwards from the moment the new song takes over, the way a DJ counts.
  * Both songs reach the first beat of one of their 8-bar phrases together: the old one
@@ -423,6 +428,8 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
   const startF = Math.max(firstPhrase(from), entrySec ?? 0);
   const startT = firstPhrase(to);
   const after = (bars: number, end: number) => phraseBoundaries(from).filter((e) => e >= startF + (bars - 1) * barF && e <= end);
+  // a song plays at least 16 bars before it is taken away (less only when there is no room left);
+  // staying under about a minute also costs points, see shortStay
   let exits = after(16, Math.min(from.duration - barF, from.duration * 0.82));
   // entered late in the song: leave on whatever phrase is still left
   if (!exits.length) exits = after(8, from.duration - barF);
@@ -469,7 +476,7 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
           (barAverage(from, from.barEnergy, outSec - 4 * barF, outSec + 2 * barF) < 0.45 ? -5 : 0) +
           (at(to, to.barVocal, inSec) > SUNG ? -2 : 0) +
           // the old voice must have finished when the song is taken away, or it is heard cut off
-          (from.voiceMapped ? -14 : -1) * last +
+          (from.voiceMapped ? -22 : -1) * last +
           (last > SUNG && next > SUNG ? -8 : 0) + // the line runs straight on over the change
           (from.voiceMapped ? -3 : 0) * (sungOut / bars) + // mix over the groove rather than over the singer
           (isSectionChange(from, exit) ? 3 : 0) +
@@ -477,6 +484,7 @@ export function chooseHandover(from: Track, to: Track, wantBars: MixBars, length
           (at(to, to.barBass, inSec + bars * barT) < 0.25 ? -6 : 0) +
           14 * Math.min(0, barAverage(to, to.barEnergy, inSec + bars * barT, inSec + (bars + 4) * barT) - barAverage(from, from.barEnergy, exit - 4 * barF, exit) + 0.1) +
           -Math.abs(exit - target) / (8 * barF) * 0.8 +
+          shortStay(lengthMode, exit - startF, barF) +
           -((inSec - startT) / (8 * barT)) * 0.6 +
           (bars >= wantBars ? 0 : -1.5);
         if (!best || score > best.score) best = { outSec, inSec, bars, overlap, score };
@@ -505,11 +513,12 @@ export function chooseEchoExit(from: Track, lengthMode: LengthMode, entrySec?: n
     const last = barAverage(from, from.barVocal, exit - bar, exit);
     const next = barAverage(from, from.barVocal, exit, exit + bar);
     return (
-      -8 * last +
+      -14 * last +
       (isSectionChange(from, exit) ? 3 : 0) +
       (last > SUNG && next > SUNG ? -3 : 0) +
       (barAverage(from, from.barEnergy, exit - 4 * bar, exit) < 0.45 ? -5 : 0) -
-      (Math.abs(exit - target) / (8 * bar)) * 0.8
+      (Math.abs(exit - target) / (8 * bar)) * 0.8 +
+      shortStay(lengthMode, exit - start, bar)
     );
   };
   return exits.length ? exits.reduce((a, b) => (score(b) > score(a) ? b : a)) : null;

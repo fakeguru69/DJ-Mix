@@ -105,13 +105,22 @@ Measured in the mix lab, each song's level against its level on its own, per qua
 
 ## Every move played and measured (2026-12-31)
 
-`python3 scripts/mixlab/audit.py` plays each move on one matched pair of synthetic songs and shows each song's level against its own level. It judges levels only, not how an effect sounds.
+`python3 scripts/mixlab/audit.py` plays each move on one matched pair of synthetic songs and shows each song's level against its own level. `tools.py` checks the controls (bass, mid, high, filter, echo, reverb, manual brake and loop, limiter, key lock) and `trace.py` shows every move beat by beat. They judge levels and timing, not how an effect sounds.
 
-- Do what they describe: bass_swap, drop_swap, drop_tease, fakeout_drop, spiral_riser, space_drop.
-- Next song barely heard until the end: loop_tighten, loop_roll, breakdown_swap, phrase_fade.
-- Leaving song gone half way, next song late: harmonic_fade, long_eq_blend (same code), loop_bridge, intro_loop.
-- Echo too quiet to hear: echo_out, and the echo trail of dub_brake (measures like vinyl_brake).
-- Description not true: filter_blend (hardly differs from bass_swap), double_drop (no real stack), phrase_cut (a one-bar fade), loop_build (gets quieter, not bigger).
-- Effect needs ears: scratch_cut, backspin, slip_roll, vinyl_brake.
+Faults found and fixed:
 
-Auto only uses bass_swap, filter_blend and echo_out.
+- Loops and the drop tease played without bass.
+- The echo died after one beat; the reverb was too quiet to hear.
+- The mid control only cut a narrow note.
+- The next song was turned down during a bass swap whenever voices might clash.
+- Filter sweeps changed the sound before the move began.
+- Slip roll played on top of the song instead of replacing it.
+- The manual brake and loop went off the beat; the crossfader ignored matched loudness.
+- Backspin, scratch and brake moves ran at the wrong length or time.
+
+Still open:
+
+- The mid control is not a full cut (about 10 dB at 300 Hz, 26 dB at 1 kHz).
+- Scratch, backspin, brakes and key lock need a person to listen.
+- Auto still mostly uses bass swap, filter blend and echo out.
+- On the 19 test changes, 7 pass every check (the previous live version passes 5). This test does not use key lock, so it may overstate clashing notes.
