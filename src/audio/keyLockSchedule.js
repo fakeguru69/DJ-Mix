@@ -42,3 +42,29 @@ export function buildKeyLockCacheKey({
     sampleRate, bufferLength,
   ].join('|');
 }
+
+
+/**
+ * Validate the offline stretcher result before copying it into a full-track
+ * buffer. Worklet/WASM failures must not silently turn into NaNs or a
+ * partially-rendered key-locked deck.
+ */
+export function isValidKeyLockRenderOutput(rendered, expectedChannels, expectedLength, expectedSampleRate) {
+  if (!rendered ||
+      !Number.isInteger(expectedChannels) || expectedChannels < 1 ||
+      !Number.isInteger(expectedLength) || expectedLength < 1 ||
+      !Number.isFinite(expectedSampleRate) || expectedSampleRate <= 0 ||
+      rendered.numberOfChannels !== expectedChannels ||
+      rendered.length !== expectedLength ||
+      rendered.sampleRate !== expectedSampleRate ||
+      typeof rendered.getChannelData !== 'function') return false;
+  for (let channel = 0; channel < expectedChannels; channel++) {
+    let samples;
+    try { samples = rendered.getChannelData(channel); } catch { return false; }
+    if (!samples || samples.length !== expectedLength) return false;
+    for (let i = 0; i < samples.length; i++) {
+      if (!Number.isFinite(samples[i])) return false;
+    }
+  }
+  return true;
+}

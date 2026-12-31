@@ -5,7 +5,7 @@
  * original key. Positions in the copy are the same as in the song, so no timing changes.
  */
 import SignalsmithStretch from 'signalsmith-stretch';
-import { resolveKeyLockRenderWindow } from './keyLockSchedule.js';
+import { isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from './keyLockSchedule.js';
 
 export interface KeyLockSpan {
   /** where the song is entered, in song seconds */
@@ -57,6 +57,10 @@ export async function keyLockedCopy(ctx: BaseAudioContext, buffer: AudioBuffer, 
     // buffers until the worklet/context is collected.
     try { await stretchWithBufferRelease.dropBuffers?.(); } catch { /* best-effort release after render failure */ }
     try { stretch.disconnect(); } catch { /* node may already be detached */ }
+  }
+
+  if (!isValidKeyLockRenderOutput(shifted, channels, length, sr)) {
+    throw new Error('Key-lock stretcher returned an invalid or non-finite render');
   }
 
   const out = ctx.createBuffer(channels, buffer.length, sr);

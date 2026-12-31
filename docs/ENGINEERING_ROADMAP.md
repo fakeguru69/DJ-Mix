@@ -950,3 +950,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The revised dual-deck + delay/reverb stress render measured 48 kHz sample peak 0.8791 (-1.12 dBFS), 192 kHz sample peak 0.8706 (-1.20 dBFS), FX-tail peak 0.8584 (-1.33 dBFS), and 4x windowed-sinc reconstruction estimate 0.8791 (-1.12 dBTP). All are below the test's 0.90 ceiling. Integrated transition render peak measured 0.7407; max sample step 0.0687.
 - The test now renders the shared production curve and shared compressor/oversampling settings. This closes the specific regression observed in the previous 0.9218 peak render, but is not certification as a standards-compliant limiter or proof for every programme signal, browser or device. Phone-class listening/performance and broader full-programme loudness/true-peak evidence remain outstanding.
 - Stage 1 remains active. Do not begin detection or technique work until all audio P0 gates (including device validation, key-lock lifecycle, FX timing/peak safety, loop/abort recovery and transition quality) have reproducible evidence.
+
+
+### Key-lock render integrity gate — 1 January 2027
+
+- Added a production-side post-render integrity check for the Signalsmith/OfflineAudioContext result before it is copied into the full-track playback buffer. It verifies exact channel count, sample count, sample rate, readable channel data and finite values across every rendered sample.
+- A malformed, truncated, mismatched-rate or NaN/Infinity render now fails explicitly and follows the existing transition fallback banner instead of silently injecting corrupt samples into playback.
+- Added deterministic positive and negative tests for valid stereo output, channel/length/sample-rate mismatches, non-finite samples and unreadable channels, plus a source guard that confirms production calls the validator before copying.
+- This validates render integrity, not audio quality: key-lock transient preservation, phase coherence, CPU/memory cost and cancellation of stale in-flight WASM renders remain open Stage 1 P0 work. Detection and DJ-technique stages remain blocked.

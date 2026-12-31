@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
-import { buildKeyLockCacheKey, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
+import { buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { DJ_LOOP_LENGTHS, formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from '../src/audio/loopLength.js';
 
@@ -117,8 +117,38 @@ assert.match(browserAudioVerification, /Math\.abs\(integratedTransitionSafety\.t
 const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
 assert.ok(keyLockSource.includes('resolveKeyLockRenderWindow('),
   'production key-lock renderer must validate and bound its offline render window');
+assert.ok(keyLockSource.includes('isValidKeyLockRenderOutput(shifted, channels, length, sr)'),
+  'production key-lock renderer must reject malformed or non-finite offline output before copying it');
 assert.match(keyLockSource, /finally \{[\s\S]{0,900}stretchWithBufferRelease\.dropBuffers\?\.\(\)[\s\S]{0,300}stretch\.disconnect\(\)/,
   'key-lock renderer must release Signalsmith input buffers and disconnect its worklet after success or failure');
+
+const validKeyLockOutput = {
+  numberOfChannels: 2,
+  length: 4,
+  sampleRate: 48000,
+  getChannelData: (channel) => channel === 0
+    ? new Float32Array([0, 0.25, -0.25, 0])
+    : new Float32Array([0, 0.1, -0.1, 0]),
+};
+assert.equal(isValidKeyLockRenderOutput(validKeyLockOutput, 2, 4, 48000), true,
+  'stereo finite output with the expected sample format must be accepted');
+assert.equal(isValidKeyLockRenderOutput(validKeyLockOutput, 1, 4, 48000), false,
+  'key-lock output with the wrong channel count must be rejected');
+assert.equal(isValidKeyLockRenderOutput(validKeyLockOutput, 2, 5, 48000), false,
+  'key-lock output with the wrong rendered length must be rejected');
+assert.equal(isValidKeyLockRenderOutput(validKeyLockOutput, 2, 4, 44100), false,
+  'key-lock output with a mismatched sample rate must be rejected');
+assert.equal(isValidKeyLockRenderOutput({
+  ...validKeyLockOutput,
+  getChannelData: (channel) => channel === 0
+    ? new Float32Array([0, 0.25, Number.NaN, 0])
+    : new Float32Array([0, 0.1, -0.1, 0]),
+}, 2, 4, 48000), false, 'non-finite stretcher samples must be rejected');
+assert.equal(isValidKeyLockRenderOutput({
+  ...validKeyLockOutput,
+  getChannelData: () => { throw new Error('detached channel'); },
+}, 2, 4, 48000), false, 'unreadable stretcher channels must be rejected');
+
 const keyWindow = resolveKeyLockRenderWindow({
   entrySec: 12, rate: 1.06, holdSec: 8, glideSec: 16,
   durationSec: 180, sampleRate: 48000,
