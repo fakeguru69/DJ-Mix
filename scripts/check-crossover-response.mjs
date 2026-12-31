@@ -13,6 +13,20 @@ const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.me
 assert.match(source, /const FLAT_Q = Math\.SQRT1_2;/, 'crossover Q must be linear Butterworth Q');
 assert.doesNotMatch(source, /const FLAT_Q\s*=\s*20\s*\*\s*Math\.log10/, 'Q must not be converted to decibels');
 
+const loopStart = source.indexOf('const loopPlay = (');
+const loopEnd = source.indexOf('this.loopSources.push(src);', loopStart);
+assert.ok(loopStart >= 0 && loopEnd > loopStart, 'loopPlay helper must exist');
+const loopBlock = source.slice(loopStart, loopEnd);
+assert.ok(loopBlock.includes('src.connect(deck.nodes.low);'), 'loop sources must feed the full-band deck path');
+assert.ok(loopBlock.includes('src.connect(deck.nodes.crossover);'), 'loop sources must feed the bass crossover path');
+
+const teaseStart = source.indexOf("} else if (tech === 'drop_tease') {");
+const teaseEnd = source.indexOf("} else if (tech === 'drop_swap') {", teaseStart);
+assert.ok(teaseStart >= 0 && teaseEnd > teaseStart, 'drop_tease branch must exist');
+const teaseBlock = source.slice(teaseStart, teaseEnd);
+assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.low);'), 'drop tease must feed full-band path');
+assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.crossover);'), 'drop tease must feed bass crossover path');
+
 const Q = Math.SQRT1_2;
 const fc = 1000;
 const sampleRate = 48000;
