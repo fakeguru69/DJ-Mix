@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DJ-Mix audio regression</title></head>
+<body>
+  <pre id="result">RUNNING</pre>
+  <script type="module">
+    import { resetTransitionFilter, scheduleTransitionFilterSweep } from '/src/audio/transitionFilter.ts';
+
+    const sampleRate = 48000;
+    const duration = 1;
+    const count = sampleRate * duration;
+
+    function makeToneBuffer(ctx, lowHz, highHz) {
+      const buffer = ctx.createBuffer(2, count, sampleRate);
+      for (let channel = 0; channel < 2; channel++) {
+        const data = buffer.getChannelData(channel);
+        const low = lowHz * (channel + 1);
+        const high = highHz * (channel + 1);
+        for (let i = 0; i < count; i++) {
+          const t = i / sampleRate;
+          data[i] = 0.25 * Math.sin(2 * Math.PI * low * t) + 0.25 * Math.sin(2 * Math.PI * high * t);
+        }
+      }
+      return buffer;
+    }
+
+    async function renderSweep(type, lowHz, highHz, sweep) {
+      const ctx = new OfflineAudioContext(2, count, sampleRate);
+      const source = ctx.createBufferSource();
+      source.buffer = makeToneBuffer(ctx, lowHz, highHz);
+      const input = ctx.createGain();
+      const dry = ctx.createBiquadFilter();
+      dry.type = 'allpass';
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.Q.value = Math.SQRT1_2;
+      hp.frequency.value = 80;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = Math.SQRT1_2;
+      lp.frequency.value = 20000;
+      const dryGain = ctx.createGain();
+      const hpGain = ctx.createGain();
+      const lpGain = ctx.createGain();
+      const output = ctx.createGain();
+      dryGain.gain.value = 1;
+      hpGain.gain.value = 0;
+      lpGain.gain.value = 0;
+      source.connect(input);
+      input.connect(dry); input.connect(hp); input.connect(lp);
+      dry.connect(dryGain); hp.connect(hpGain); lp.connect(lpGain);
+      dryGain.connect(output); hpGain.connect(output); lpGain.connect(output);
+      output.connect(ctx.destination);
+      const nodes = { filterDry: dry, filterHighpass: hp, filterLowpass: lp, filterDryGain: dryGain, filterHighpassGain: hpGain, filterLowpassGain: lpGain };
+      if (sweep) scheduleTransitionFilterSweep(nodes, type, type === 'highpass' ? 80 : 20000, type === 'highpass' ? 1200 : 500, 0, 0.25, 0.65);
+      source.start(0);
+      return { rendered: await ctx.startRendering(), nodes };
+    }
+
+    function amplitude(data, frequency, from, to) {
+      const start = Math.floor(from * sampleRate), end = Math.floor(to * sampleRate);
+      let sin = 0, cos = 0;
+      for (let i = start; i < end; i++) {
+        const angle = 2 * Math.PI * frequency * i / sampleRate;
+        sin += data[i] * Math.sin(angle);
+        cos += data[i] * Math.cos(angle);
+      }
+      const n = end - start;
+      return 2 * Math.hypot(sin, cos) / n;
+    }
+
+    function assert(condition, message) { if (!condition) throw new Error(message); }
+
+    async function run() {
+      const hpBase = await renderSweep('highpass', 100, 4000, false);
+      const hpTest = await renderSweep('highpass', 100, 4000, true);
+      const lpBase = await renderSweep('lowpass', 200, 5000, false);
+      const lpTest = await renderSweep('lowpass', 200, 5000, true);
+
+      let preStartMaxDiff = 0;
+      for (let ch = 0; ch < 2; ch++) {
+        const base = hpBase.rendered.getChannelData(ch);
+        const test = hpTest.rendered.getChannelData(ch);
+        for (let i = Math.floor(0.05 * sampleRate); i < Math.floor(0.20 * sampleRate); i++) {
+          preStartMaxDiff = Math.max(preStartMaxDiff, Math.abs(base[i] - test[i]));
+        }
+      }
+      assert(preStartMaxDiff < 1e-7, 'Future-start sweep altered audio before t0 (max diff ' + preStartMaxDiff + ')');
+
+      const hpLowRatio = amplitude(hpTest.rendered.getChannelData(0), 100, 0.78, 0.96) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.78, 0.96);
+      const hpHighRatio = amplitude(hpTest.rendered.getChannelData(0), 4000, 0.78, 0.96) / amplitude(hpBase.rendered.getChannelData(0), 4000, 0.78, 0.96);
+      assert(hpLowRatio < 0.25, 'High-pass did not attenuate low tone enough: ' + hpLowRatio);
+      assert(hpHighRatio > 0.80, 'High-pass damaged passband tone: ' + hpHighRatio);
+
+      const lpLowRatio = amplitude(lpTest.rendered.getChannelData(0), 200, 0.78, 0.96) / amplitude(lpBase.rendered.getChannelData(0), 200, 0.78, 0.96);
+      const lpHighRatio = amplitude(lpTest.rendered.getChannelData(0), 5000, 0.78, 0.96) / amplitude(lpBase.rendered.getChannelData(0), 5000, 0.78, 0.96);
+      assert(lpLowRatio > 0.80, 'Low-pass damaged passband tone: ' + lpLowRatio);
+      assert(lpHighRatio < 0.25, 'Low-pass did not attenuate high tone enough: ' + lpHighRatio);
+
+      const resetCtx = new OfflineAudioContext(2, count, sampleRate);
+      const dry = resetCtx.createBiquadFilter(); dry.type = 'allpass';
+      const hp = resetCtx.createBiquadFilter(); hp.type = 'highpass';
+      const lp = resetCtx.createBiquadFilter(); lp.type = 'lowpass';
+      const dryGain = resetCtx.createGain(), hpGain = resetCtx.createGain(), lpGain = resetCtx.createGain();
+      const resetNodes = { filterDry: dry, filterHighpass: hp, filterLowpass: lp, filterDryGain: dryGain, filterHighpassGain: hpGain, filterLowpassGain: lpGain };
+      scheduleTransitionFilterSweep(resetNodes, 'highpass', 80, 1500, 0, 0.1, 0.3);
+      resetTransitionFilter(resetNodes, 0.5);
+      assert(Math.abs(dryGain.gain.value - 1) < 1e-12 && hpGain.gain.value === 0 && lpGain.gain.value === 0, 'Reset did not restore neutral branch gains');
+
+      return {
+        passed: 5,
+        checks: {
+          futureStartPreAudioMaxDifference: preStartMaxDiff,
+          highpassLowToneAmplitudeRatio: hpLowRatio,
+          highpassPassbandAmplitudeRatio: hpHighRatio,
+          lowpassPassbandAmplitudeRatio: lpLowRatio,
+          lowpassHighToneAmplitudeRatio: lpHighRatio,
+          neutralResetGainState: true
+        }
+      };
+    }
+
+    run().then(result => {
+      document.querySelector('#result').textContent = JSON.stringify(result, null, 2);
+      window.__audioTestResult = { ok: true, result };
+    }).catch(error => {
+      document.querySelector('#result').textContent = error.stack || String(error);
+      window.__audioTestResult = { ok: false, error: String(error) };
+    });
+  </script>
+</body>
+</html>
