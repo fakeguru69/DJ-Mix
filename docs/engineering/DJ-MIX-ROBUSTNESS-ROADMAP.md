@@ -27,6 +27,8 @@ Do not advance creative technique breadth at the expense of the lower layers.
 - Replaced immediate sweep filter-type mutation with stable parallel dry/low-pass/high-pass paths and audio-clock gain/frequency automation.
 - Added `scripts/mixlab/audio-sweep-scheduling-check.ts` and `npm run test:audio-sweep` to guard the scheduled sweep architecture.
 - Tightened key-lock cache identity to include rate, entry position, bar count, source BPM and target BPM; playback now requires an exact key match rather than accepting a track-ID prefix and loose rate tolerance.
+- Corrected backspin effect gain staging: the generated reverse-buffer effect now receives the calibrated outgoing deck level instead of bypassing deck normalization at a fixed gain.
+- Added `scripts/mixlab/backspin-gain-check.ts` and `npm run test:backspin-gain`.
 - Added `scripts/mixlab/key-lock-cache-check.ts` and `npm run test:key-lock-cache`.
 
 ### Not yet verified
