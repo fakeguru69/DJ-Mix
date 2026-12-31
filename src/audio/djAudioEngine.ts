@@ -1912,7 +1912,10 @@ export class DjAudioEngine {
         const hasFollowingCycle = cycleEnd < t1 - 1e-6 || allowHandoffOverlap;
         const fadeSec = Math.min(0.008, cycleDuration * 0.2, cycleCtxDuration * 0.2);
         const crossfadeSec = Math.min(fadeSec, fromSec / rate);
-        const fadeInDuration = hasPreviousCycle && crossfadeSec > 0 ? crossfadeSec : fadeSec;
+        const postRollSec = Math.min(0.004, cycleDuration * 0.1, cycleCtxDuration * 0.1);
+        const fadeInDuration = hasPreviousCycle && crossfadeSec > 0
+          ? crossfadeSec + postRollSec
+          : fadeSec;
         const fadeOutDuration = hasFollowingCycle && crossfadeSec > 0 ? crossfadeSec : fadeSec;
         const sourceStart = hasPreviousCycle && crossfadeSec > 0 ? cycleStart - crossfadeSec : cycleStart;
         const sourceOffset = hasPreviousCycle && crossfadeSec > 0
@@ -1921,12 +1924,24 @@ export class DjAudioEngine {
         const bufferDurationSec = (cycleEnd - sourceStart) * rate;
         if (bufferDurationSec <= 0 || fadeInDuration <= 0 || fadeOutDuration <= 0) break;
         const fadeOutStart = cycleEnd - fadeOutDuration;
+        const handoffFadeInCurve = Float32Array.from({ length: 33 }, (_, i) => {
+          const elapsed = (i / 32) * fadeInDuration;
+          if (crossfadeSec > 0 && elapsed <= crossfadeSec) {
+            return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5);
+          }
+          const progress = postRollSec > 0 ? Math.min(1, (elapsed - crossfadeSec) / postRollSec) : 1;
+          return 0.35 + 0.65 * Math.sin(progress * Math.PI * 0.5);
+        });
         const src = ctx.createBufferSource();
         src.buffer = buffer;
         src.playbackRate.value = rate;
         const gainNode = ctx.createGain();
         gainNode.gain.setValueAtTime(0, sourceStart);
-        gainNode.gain.setValueCurveAtTime(fadeInCurve, sourceStart, fadeInDuration);
+        gainNode.gain.setValueCurveAtTime(
+          hasPreviousCycle && crossfadeSec > 0 ? handoffFadeInCurve : fadeInCurve,
+          sourceStart,
+          fadeInDuration
+        );
         gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration);
         // Match normal deck playback: feed both the full-band EQ path and the
         // dedicated low-frequency crossover path, otherwise loop effects lose bass.
