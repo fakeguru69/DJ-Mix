@@ -889,3 +889,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Full CI run 53054457171 on commit 411e323acfa6b44ff700a94d6462e41efb4711e5 completed **success**: locked dependencies, TypeScript, unit tests, production build, browser runner, Chromium and all browser renders passed.
 - Scope limitation: this is a mono synthetic transition fixture with ungated 400 ms windows, not an integrated BS.1770-6 loudness meter or a real production mix recording. Stereo programme loudness, absolute LUFS targets, gated integration, real tracks and physical-device validation remain open.
 - Stage 1 remains active. Do not begin Stage 2 or Stage 3 until the remaining audio P0 gates are closed.
+
+
+### Shared production master peak-guard curve — 1 January 2027
+
+- Extracted the production waveshaper transfer curve into src/audio/masterOutput.js. DJAudioEngine now constructs its live peak guard from buildMasterPeakGuardCurve(); the Chromium dual-deck/FX stress render imports that exact function and receives the generated Float32 curve rather than rebuilding a lookalike. Unit-test guards require both production and browser verification to use the shared helper and preserve the intended knee/ceiling values.
+- Full CI run 53054645543 on commit 4588f1a18d0a219e0fc6858360eebe37084c3592 completed **success**: locked install, TypeScript, unit tests, production build, Chromium install and browser render passed.
+- Stress render remained unchanged after sharing the production curve: 48 kHz sample peak 0.9218 (-0.71 dBFS), 192 kHz sample peak 0.9129 (-0.79 dBFS), FX-tail sample peak 0.8973 (-0.94 dBFS), 4x windowed-sinc true-peak estimate 0.9218 (-0.71 dBTP). The ±3 LU bass-swap comparison also passed in the synthetic K-weighted fixture (0.27 LU difference).
+- This improves test fidelity for the nonlinear peak guard, but the rest of the offline stress graph still mirrors production routing and values; it is not yet a direct instantiation of DJAudioEngine's private graph. True-peak algorithm conformance, integrated stereo/gated LUFS, real track material, device listening and phone performance remain open.
+- Stage 1 remains active. Stage 2 detection and Stage 3 technique remain gated until all audio P0 acceptance evidence is complete.
