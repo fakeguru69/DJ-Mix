@@ -179,6 +179,14 @@ At minimum:
 
 Record device model, OS, browser, sample rate, output route, buffer/quantum information where available, CPU, memory, thermal state, glitches, and latency. Browser desktop CI is necessary but does not certify mobile real-time performance.
 
+## 2026-12-31 follow-up: audio-clocked loop bridge handoff
+
+The transition engine now has a per-deck source gain and a dedicated `scheduleDeckLoop()` handoff for `loop_bridge`. Instead of toggling `AudioBufferSourceNode.loop` from a wall-clock `setTimeout`, it schedules a replacement looping source at the planned `AudioContext` time, routes it through the same deck low/EQ and crossover branches, and crossfades source gains over 20 ms. The outgoing source is stopped just after the crossfade and disconnected from its `onended` callback. This makes the bridge's loop-entry boundary independent of JavaScript timer throttling.
+
+**Verification boundary:** commit `cfa286fa80c2999bdd4a8d01ed312bc49822330a`, GitHub Actions run [#52959470884](https://github.com/fakeguru69/DJ-Mix/actions/runs/52959470884), passed TypeScript checking, all six existing unit tests, production build, Chromium installation, and the existing production crossover browser test. These checks establish compilation and no crossover regression; they do **not** measure loop handoff continuity, transient peaks, phase discontinuity, or mobile timing. A dedicated rendered loop-transition harness is still required before calling this loop repair acoustically verified.
+
+The related `loop_roll` path still uses wall-clock timers to enable looping and shorten the loop region halfway through the transition. Do not treat it as fixed by the `loop_bridge` change. The next implementation should use separately pre-scheduled loop-source segments with source-specific gain envelopes and sample-clock handoffs, rather than mutating `loopEnd` from a timer. Its phase alignment and crossfade must be measured in OfflineAudioContext/Chromium before acceptance.
+
 ## 6. Prioritised implementation sequence
 
 1. **Crossover proof:** retain the passing production-graph response and anti-phase regression tests; expand frequency/phase coverage and verify on mobile browser engines.
