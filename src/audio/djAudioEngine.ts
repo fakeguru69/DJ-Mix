@@ -36,7 +36,15 @@ interface DeckNodes {
   high: BiquadFilterNode;
   /** Vocal and melody. Held at zero on the incoming deck until the handoff. */
   vocal: GainNode;
-  filter: BiquadFilterNode;
+  /** Parallel fixed-type transition filters; filter is their summed output. */
+  filterInput: GainNode;
+  filterDry: BiquadFilterNode;
+  filterHighpass: BiquadFilterNode;
+  filterLowpass: BiquadFilterNode;
+  filterDryGain: GainNode;
+  filterHighpassGain: GainNode;
+  filterLowpassGain: GainNode;
+  filter: GainNode;
   gain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
@@ -353,10 +361,28 @@ export class DjAudioEngine {
     high.frequency.value = 4600;
     high.gain.value = 0;
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'allpass';
-    filter.frequency.value = 1000;
-    filter.Q.value = 0.9;
+    // Filter types are fixed at graph construction. Transition changes are made by
+    // audio-clock gain crossfades, because BiquadFilterNode.type is not an AudioParam.
+    const filterInput = ctx.createGain();
+    const filterDry = ctx.createBiquadFilter();
+    filterDry.type = 'allpass';
+    filterDry.frequency.value = 1000;
+    filterDry.Q.value = 0.9;
+    const filterHighpass = ctx.createBiquadFilter();
+    filterHighpass.type = 'highpass';
+    filterHighpass.frequency.value = 80;
+    filterHighpass.Q.value = 0.9;
+    const filterLowpass = ctx.createBiquadFilter();
+    filterLowpass.type = 'lowpass';
+    filterLowpass.frequency.value = 20000;
+    filterLowpass.Q.value = 0.9;
+    const filterDryGain = ctx.createGain();
+    filterDryGain.gain.value = 1;
+    const filterHighpassGain = ctx.createGain();
+    filterHighpassGain.gain.value = 0;
+    const filterLowpassGain = ctx.createGain();
+    filterLowpassGain.gain.value = 0;
+    const filter = ctx.createGain();
 
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
@@ -386,8 +412,17 @@ export class DjAudioEngine {
     body2.connect(mid);
     mid.connect(high);
     high.connect(vocal);
-    vocal.connect(filter);
-    bass.connect(filter);
+    vocal.connect(filterInput);
+    bass.connect(filterInput);
+    filterInput.connect(filterDry);
+    filterInput.connect(filterHighpass);
+    filterInput.connect(filterLowpass);
+    filterDry.connect(filterDryGain);
+    filterHighpass.connect(filterHighpassGain);
+    filterLowpass.connect(filterLowpassGain);
+    filterDryGain.connect(filter);
+    filterHighpassGain.connect(filter);
+    filterLowpassGain.connect(filter);
     filter.connect(gain);
     gain.connect(this.liveFilter!);
 
@@ -399,7 +434,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filterInput, filterDry, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filter, gain, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -474,9 +509,17 @@ export class DjAudioEngine {
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.mid.gain.cancelScheduledValues(now);
     deck.nodes.high.gain.cancelScheduledValues(now);
-    deck.nodes.filter.type = 'allpass';
-    deck.nodes.filter.frequency.cancelScheduledValues(now);
-    deck.nodes.filter.Q.value = 0.9;
+    for (const branch of [deck.nodes.filterDryGain, deck.nodes.filterHighpassGain, deck.nodes.filterLowpassGain]) {
+      branch.gain.cancelScheduledValues(now);
+    }
+    deck.nodes.filterDryGain.gain.setValueAtTime(1, now);
+    deck.nodes.filterHighpassGain.gain.setValueAtTime(0, now);
+    deck.nodes.filterLowpassGain.gain.setValueAtTime(0, now);
+    for (const node of [deck.nodes.filterDry, deck.nodes.filterHighpass, deck.nodes.filterLowpass]) {
+      node.frequency.cancelScheduledValues(now);
+    }
+    deck.nodes.filterHighpass.frequency.setValueAtTime(80, now);
+    deck.nodes.filterLowpass.frequency.setValueAtTime(20000, now);
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.lowCut.offset.cancelScheduledValues(now);
     deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
@@ -1704,11 +1747,26 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
     };
     /** Sweeps a deck filter; `from` must be a setting that is inaudible or intended */
-    const sweep = (deck: ActiveDeckState, type: BiquadFilterType, from: number, to: number, t0: number, t1: number) => {
-      deck.nodes.filter.type = type;
-      deck.nodes.filter.frequency.setValueAtTime(from, ctxNow);
-      deck.nodes.filter.frequency.setValueAtTime(from, t0);
-      deck.nodes.filter.frequency.exponentialRampToValueAtTime(to, t1);
+    const sweep = (deck: ActiveDeckState, type: 'highpass' | 'lowpass', from: number, to: number, t0: number, t1: number) => {
+      const target = type === 'highpass' ? deck.nodes.filterHighpass : deck.nodes.filterLowpass;
+      const targetGain = type === 'highpass' ? deck.nodes.filterHighpassGain : deck.nodes.filterLowpassGain;
+      const dryGain = deck.nodes.filterDryGain;
+      const otherGain = type === 'highpass' ? deck.nodes.filterLowpassGain : deck.nodes.filterHighpassGain;
+      const start = Math.max(ctxNow, t0);
+      const end = Math.max(start + 0.01, t1);
+      target.frequency.cancelScheduledValues(ctxNow);
+      target.frequency.setValueAtTime(from, start);
+      target.frequency.exponentialRampToValueAtTime(to, end);
+      dryGain.gain.cancelScheduledValues(ctxNow);
+      targetGain.gain.cancelScheduledValues(ctxNow);
+      otherGain.gain.cancelScheduledValues(ctxNow);
+      dryGain.gain.setValueAtTime(1, ctxNow);
+      targetGain.gain.setValueAtTime(0, ctxNow);
+      otherGain.gain.setValueAtTime(0, ctxNow);
+      dryGain.gain.setValueAtTime(1, start);
+      targetGain.gain.setValueAtTime(0, start);
+      dryGain.gain.linearRampToValueAtTime(0, end);
+      targetGain.gain.linearRampToValueAtTime(1, end);
     };
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
@@ -2177,8 +2235,17 @@ export class DjAudioEngine {
           inDeck.bassSource.playbackRate.linearRampToValueAtTime(1, t + glide);
         }
       }
-      inDeck.nodes.filter.type = 'allpass';
-      inDeck.nodes.filter.frequency.cancelScheduledValues(t);
+      for (const branch of [inDeck.nodes.filterDryGain, inDeck.nodes.filterHighpassGain, inDeck.nodes.filterLowpassGain]) {
+        branch.gain.cancelScheduledValues(t);
+      }
+      inDeck.nodes.filterDryGain.gain.setValueAtTime(1, t);
+      inDeck.nodes.filterHighpassGain.gain.setValueAtTime(0, t);
+      inDeck.nodes.filterLowpassGain.gain.setValueAtTime(0, t);
+      for (const node of [inDeck.nodes.filterDry, inDeck.nodes.filterHighpass, inDeck.nodes.filterLowpass]) {
+        node.frequency.cancelScheduledValues(t);
+      }
+      inDeck.nodes.filterHighpass.frequency.setValueAtTime(80, t);
+      inDeck.nodes.filterLowpass.frequency.setValueAtTime(20000, t);
       inDeck.nodes.vocal.gain.cancelScheduledValues(t);
       inDeck.nodes.vocal.gain.setValueAtTime(1, t);
       inDeck.nodes.crossover.frequency.cancelScheduledValues(t);
