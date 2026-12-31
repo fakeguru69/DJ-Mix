@@ -791,7 +791,8 @@ export class DjAudioEngine {
         if (this.disposed) break;
         created.push(track);
       } catch {
-        failed.push(file.name);
+        if (!this.disposed) failed.push(file.name);
+        else break;
       }
     }
 
