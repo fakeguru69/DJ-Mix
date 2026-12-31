@@ -61,6 +61,7 @@ export function createBassCrossover(
   const bassMerge = ctx.createChannelMerger(2);
 
   input.connect(body);
+  input.connect(crossover);
   body.connect(body2);
   crossover.connect(bassLp);
   bassLp.connect(bassMono);
