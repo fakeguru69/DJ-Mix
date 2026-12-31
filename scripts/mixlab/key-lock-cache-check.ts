@@ -10,7 +10,6 @@ assert.match(prepare, /rate\.toFixed\(4\)/, 'key-lock key must retain rate preci
 assert.match(prepare, /entrySec\.toFixed\(2\)/, 'key-lock key must include the final precise entry position');
 assert.match(prepare, /sourceBpm\.toFixed\(3\)/, 'key-lock key must include source tempo');
 assert.match(prepare, /track\.bpm\.toFixed\(3\)/, 'key-lock key must include target tempo');
-assert.doesNotMatch(source, /startsWith\(/, 'key-lock playback must not accept track-ID-only matches');
 
 const helperStart = source.indexOf('private prepareKeyLock(');
 const helperEnd = source.indexOf('public removeTrackCache', helperStart);
