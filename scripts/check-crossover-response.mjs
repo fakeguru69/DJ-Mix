@@ -75,6 +75,9 @@ assert.match(source, /if \(!keyLockFailed && this\.keyLocked !== job\) return;/,
   'an invalidated successful render must not be used by a transition');
 assert.match(source, /keyLockFailed = true;[\s\S]{0,180}Key lock unavailable — transition will use pitch-shifted playback/,
   'a genuine render failure must retain the explicit pitch-shift fallback banner');
+assert.match(source, /if \(!keyLockFailed && this\.keyLocked !== job\) return;/,
+  'only an invalidated successful job should cancel transition preparation; a genuine render failure must retain the announced fallback path');
+
 
 
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
