@@ -123,6 +123,7 @@ The production crossover now preserves left and right low-frequency channels ind
 | P0 | Stereo bass/polarity | Stereo-preserving low branch; synthetic anti-phase render passed | Partial-phase, one-sided, real-music, mono-output and device tests pending |
 | P0 | Loudness/true peak | Not started | BS.1770 loudness and oversampled true-peak checks |
 | P1 | Key-lock readiness/cache correctness | Cache identity repair and synthetic matcher tests passed | Async readiness, time-stretch quality, memory and device tests pending |
+| P1 | Effect automation and playhead accuracy | Confirmed audit findings; no source change yet | Audio-clocked chopper gate and exponential-rate position integration tests |
 | P1 | Audio lifecycle/disposal | Deck source disconnect hardened for already-stopped sources; full lifecycle/disposal tests not started | Live/offline context lifecycle and repeated handoff/disposal tests |
 | P1 | Vocal phrase analysis | Not started | Ground-truth vocal phrase precision/recall |
 | P1 | Kick vs sustained bass analysis | Not started | Separate onset/kick and bass-energy validation |
@@ -321,3 +322,23 @@ The rate glide helper is rendered in isolation and used by the production transi
 ## Stage 14 — idempotent deck source cleanup (2026-12-31)
 
 `stopDeckSource()` previously placed `source.stop()` and `source.disconnect()` in the same `try` block. If `stop()` threw because a source had already ended or had a scheduled stop, execution skipped the disconnect. The current source and retired-source cleanup now use separate guarded stop/disconnect operations; retired gain nodes are also disconnected independently. This is source-level cleanup hardening. The Stage 13 CI run #199 passed after this change was committed, including TypeScript, production build, six Node tests and 26 browser assertions. A dedicated repeated-stop/disposal test remains to be added.
+
+
+## Stage 15 — remaining playback-rate and FX timer audit (open)
+
+Continued source review found two concrete follow-up defects; no source change is included in this stage.
+
+### 15.1 Vinyl-brake playhead integration
+- The live `vinyl_brake_hold` pad schedules two exponential playback-rate ramps (unity to 0.08, then back to unity) directly on `active.source.playbackRate`.
+- `getDeckPosition()` currently integrates only the deck's stored constant/linear-ramp metadata. The live pad does not update that metadata, and a pair of exponential ramps cannot be represented exactly by the existing single linear-ramp fields.
+- Result: the displayed playhead and any planning that reads it can diverge from the actual source position during/after the brake. The size of the error has not yet been measured.
+- The `vinyl_brake`/`dub_brake` transition techniques also schedule an exponential slowdown on the outgoing source; these should be included in a general rate-curve audit even though that deck is subsequently muted/stopped.
+- Proposed repair: represent scheduled playback-rate segments explicitly (linear and exponential), integrate them in source-seconds for `getDeckPosition()`, and make `rateAt()` use the same curve model. Add OfflineAudioContext tests for the exact source timeline and end-position error.
+
+### 15.2 Trans Chopper timer
+- The live chopper pad uses `window.setInterval()` at a nominal 1/16-note interval and calls `setTargetAtTime()` from the main thread.
+- This makes gate timing sensitive to main-thread load/background throttling. It also modulates `deck.nodes.gain`, which is the same gain used by transition automation, so an automatic transition can compete with the effect envelope unless the effect is explicitly stopped first.
+- Proposed repair: give the chopper its own deck gain stage and schedule a sample-accurate gate using AudioParam automation or an oscillator-driven control signal. Ensure stop/transition/pause/dispose cancels the effect and restores unity. Add a rendered rhythm/level test and a transition-interruption test.
+
+### Priority
+Address the playhead/rate-curve model before adding more speed effects. Replace the chopper timer before claiming that all live FX are audio-clock deterministic. These findings are confirmed from source inspection, but no rendered/device impact is claimed until measured.
