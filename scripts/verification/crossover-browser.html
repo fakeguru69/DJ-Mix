@@ -34,6 +34,7 @@
       sum.channelCountMode = 'explicit';
       if (branch === 'high' || branch === 'sum') graph.body2.connect(sum);
       if (branch === 'low' || branch === 'sum') graph.bassMerge.connect(sum);
+      if (branch === 'lowRaw') graph.bassLp.connect(sum);
       sum.connect(ctx.destination);
       osc.start(0);
       const rendered = await ctx.startRendering();
@@ -57,10 +58,11 @@
       for (const hz of [40, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000]) {
         const high = db(await renderTone(hz, 1, 'high'));
         const low = db(await renderTone(hz, 1, 'low'));
+        const lowRaw = db(await renderTone(hz, 1, 'lowRaw'));
         const total = db(await renderTone(hz, 1, 'sum'));
         const ok = Math.abs(total) <= 1.0;
         passed &&= ok;
-        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | HP ${high.toFixed(2)} dB | LP ${low.toFixed(2)} dB | SUM ${total.toFixed(2)} dB`);
+        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | HP ${high.toFixed(2)} dB | LP raw ${lowRaw.toFixed(2)} dB | LP mono ${low.toFixed(2)} dB | SUM ${total.toFixed(2)} dB`);
       }
 
       const antiPhase = db(await renderTone(60, -1, 'sum'));
