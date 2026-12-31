@@ -52,7 +52,7 @@ The first Chromium stereo diagnostic failed because its test-only output merger 
 
 The key-lock cache currently compares the playback render key against the planned entry/rate values, while the actual transition recalculates the entry point and sync rate from local beat fitting. The pre-rendered buffer can therefore miss the exact key and silently fall back to the original, pitch-shifted source. Manual transitions also do not reliably request the same pre-render path as automatic transitions.
 
-This is now an explicit audio-engine blocker. The fix must:
+This was addressed in the current branch with a shared in-flight render promise and exact final render parameters. The fix now:
 - Derive the render key from the final transition entry position and sync rate.
 - Share an in-flight render promise between automatic prewarming and manual execution.
 - Await or explicitly resolve the render before scheduling the audible transition.
