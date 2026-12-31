@@ -472,11 +472,8 @@ try {
       const samples = buffer.getChannelData(0);
       for (let i = 0; i < samples.length; i++) {
         const t = i / sampleRate;
-        const pulsePhase = i % Math.floor(sampleRate * 0.25);
-        const pulse = pulsePhase < 24 ? 0.16 * Math.exp(-pulsePhase / 8) : 0;
         samples[i] = 0.22 * Math.sin(2 * Math.PI * 60 * t + phase) +
-          0.22 * Math.sin(2 * Math.PI * 997 * t + phase * 0.7) +
-          0.16 * Math.sin(2 * Math.PI * 8000 * t + phase * 1.3) + pulse;
+          0.22 * Math.sin(2 * Math.PI * 997 * t + phase * 0.7);
       }
       const source = context.createBufferSource();
       source.buffer = buffer;
