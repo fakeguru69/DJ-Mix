@@ -63,12 +63,24 @@ assert.match(rollBlock, /tightenLoop\(now \+ rawDur \/ 2, hitCtx\)/,
   'loop_roll must schedule the shrinking roll segments on the AudioContext clock');
 assert.doesNotMatch(rollBlock, /setTimeout|loopEnd\s*=/,
   'loop_roll must not mutate loopEnd from a wall-clock timer');
+
+assert.deepEqual(buildLoopRollSchedule(4, 0.5, 2).map((stage) => stage.beats), [2, 1, 0.5],
+  'short buffers must use the longest supported loop cycle');
+assert.deepEqual(buildLoopRollSchedule(4, 0.5, 1).map((stage) => stage.beats), [1, 0.5],
+  'buffers shorter than two beats must fall back to a one-beat maximum loop');
+assert.deepEqual(buildLoopRollSchedule(4, 0.5, 0.5).map((stage) => stage.beats), [0.5],
+  'half-beat buffers must use only a half-beat loop');
+assert.deepEqual(buildLoopRollSchedule(4, 0.5, 0.25), [],
+  'buffers shorter than a half-beat loop must reject roll scheduling');
+
 const tightenStart = source.indexOf('const tightenLoop = (from: number, to: number) => {');
 const tightenEnd = source.indexOf('holdOut();', tightenStart);
 assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'audio-clock loop tightening helper must exist');
 const tightenBlock = source.slice(tightenStart, tightenEnd);
 assert.match(tightenBlock, /buildLoopRollSchedule\(to - from, beat \/ outRate\)/, 'loop roll must use the tested musical-cycle scheduler');
-assert.ok(tightenBlock.includes('outBuffer.duration - 4 * beat'), 'longest loop range must remain inside the decoded track buffer');
+assert.ok(tightenBlock.includes('Math.min(4, outBuffer.duration / beat)'), 'loop length must adapt to short decoded buffers');
+assert.ok(tightenBlock.includes('if (schedule.length === 0) return;'), 'invalid or too-short loop windows must leave the original deck playing');
+assert.ok(tightenBlock.includes('outBuffer.duration - longestLoopSec'), 'selected loop range must remain inside the decoded track buffer');
 assert.match(tightenBlock, /outDeck\.source\?\.stop\(from\)/, 'original deck source must stop at the first scheduled roll segment');
 assert.match(tightenBlock, /loopPlay\(outBuffer, outDeck/, 'roll segments must use the managed loop-source helper');
 
