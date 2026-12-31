@@ -2,6 +2,16 @@
  * Shared master peak-guard curve. Keep production and OfflineAudioContext
  * verification on the same transfer curve so a test cannot silently drift.
  */
+export const MASTER_OUTPUT_CONFIG = Object.freeze({
+  headroomGain: 0.75,
+  compressorThresholdDb: -4,
+  compressorKneeDb: 4,
+  compressorRatio: 12,
+  compressorAttackSec: 0.003,
+  compressorReleaseSec: 0.25,
+  peakGuardOversample: '4x',
+});
+
 export function buildMasterPeakGuardCurve(length = 65536, kneeStart = 0.75, ceiling = 0.90) {
   if (!Number.isInteger(length) || length < 2 ||
       !Number.isFinite(kneeStart) || !Number.isFinite(ceiling) ||
