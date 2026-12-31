@@ -316,6 +316,81 @@ try {
   console.log(`PASS: rendered production deck graph crossover within ±0.35 dB (worst ${worstProduction.db.toFixed(3)} dB).`);
 
 
+
+  const sweepSafety = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const durationSec = 1.8;
+    async function render(type, fromHz, toHz) {
+      const context = new OfflineAudioContext(1, Math.floor(sampleRate * durationSec), sampleRate);
+      const buffer = context.createBuffer(1, Math.floor(sampleRate * durationSec), sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / sampleRate;
+        samples[i] = 0.3 * Math.sin(2 * Math.PI * 997 * t);
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const filter = context.createBiquadFilter();
+      filter.type = 'allpass';
+      filter.frequency.value = 1000;
+      filter.Q.value = 0.9;
+      const dry = context.createGain();
+      dry.gain.setValueAtTime(1, 0);
+      dry.gain.linearRampToValueAtTime(0, 0.01);
+      const branch = context.createBiquadFilter();
+      branch.type = type;
+      branch.frequency.setValueAtTime(fromHz, 0);
+      branch.frequency.exponentialRampToValueAtTime(toHz, 1.5);
+      branch.Q.value = 20 * Math.log10(Math.SQRT1_2);
+      const wet = context.createGain();
+      wet.gain.setValueAtTime(0, 0);
+      wet.gain.linearRampToValueAtTime(1, 0.01);
+      source.connect(filter);
+      filter.connect(dry);
+      filter.connect(branch);
+      branch.connect(wet);
+      dry.connect(context.destination);
+      wet.connect(context.destination);
+      source.start(0);
+      const rendered = await context.startRendering();
+      const output = rendered.getChannelData(0);
+      let peak = 0;
+      let maxStep = 0;
+      let startEnergy = 0;
+      let endEnergy = 0;
+      const startFirst = Math.floor(sampleRate * 0.03);
+      const startLast = Math.floor(sampleRate * 0.08);
+      const endFirst = Math.floor(sampleRate * 1.55);
+      const endLast = Math.floor(sampleRate * 1.7);
+      for (let i = 1; i < output.length; i++) {
+        peak = Math.max(peak, Math.abs(output[i]));
+        if (i >= Math.floor(sampleRate * 0.005) && i <= Math.floor(sampleRate * 0.02)) {
+          maxStep = Math.max(maxStep, Math.abs(output[i] - output[i - 1]));
+        }
+        if (i >= startFirst && i < startLast) startEnergy += output[i] * output[i];
+        if (i >= endFirst && i < endLast) endEnergy += output[i] * output[i];
+      }
+      return {
+        peak,
+        maxStep,
+        startRms: Math.sqrt(startEnergy / (startLast - startFirst)),
+        endRms: Math.sqrt(endEnergy / (endLast - endFirst)),
+      };
+    }
+    return {
+      highpass: await render('highpass', 20, 8000),
+      lowpass: await render('lowpass', 20000, 80),
+    };
+  });
+  console.log(`SWEEP: HP peak ${sweepSafety.highpass.peak.toFixed(4)}, handoff step ${sweepSafety.highpass.maxStep.toFixed(4)}, RMS ${sweepSafety.highpass.startRms.toFixed(4)}→${sweepSafety.highpass.endRms.toFixed(4)}; LP peak ${sweepSafety.lowpass.peak.toFixed(4)}, handoff step ${sweepSafety.lowpass.maxStep.toFixed(4)}, RMS ${sweepSafety.lowpass.startRms.toFixed(4)}→${sweepSafety.lowpass.endRms.toFixed(4)}.`);
+  assert.ok(sweepSafety.highpass.peak < 0.97 && sweepSafety.lowpass.peak < 0.97,
+    'parallel sweep paths must remain below full scale');
+  assert.ok(sweepSafety.highpass.maxStep < 0.12 && sweepSafety.lowpass.maxStep < 0.12,
+    'dry-to-filtered sweep branch handoff must not create a discontinuous sample step');
+  assert.ok(sweepSafety.highpass.endRms < sweepSafety.highpass.startRms * 0.5 &&
+    sweepSafety.lowpass.endRms < sweepSafety.lowpass.startRms * 0.5,
+    'high-pass and low-pass sweep automation must reach their intended attenuation endpoints');
+
   const rollSchedule = buildLoopRollSchedule(8, 0.5, 4);
   assert.ok(rollSchedule.length > 0, 'loop-roll diagnostic schedule must be valid');
   const loopRoll = await page.evaluate(async (schedule) => {
