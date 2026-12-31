@@ -35,6 +35,17 @@ assert.equal(resolveLoopWindow(0, 100, 0, 1), null,
   'loop window must reject invalid BPM');
 assert.equal(resolveLoopWindow(0, 100, 120, 3), null,
   'loop window must reject unsupported lengths');
+for (const option of DJ_LOOP_LENGTHS) {
+  const window = resolveLoopWindow(0, 100, 120, option.bars);
+  assert.ok(window, `supported loop length ${option.label} must resolve`);
+  assert.ok(Math.abs(window.durationSec - option.bars * 2) < 1e-9,
+    `loop length ${option.label} must resolve to the expected duration at 120 BPM`);
+}
+assert.ok(Math.abs(resolveLoopWindow(0, 100, 128, 1).durationSec - 1.875) < 1e-9,
+  'one-bar loop must follow non-round track tempos without rounding its duration');
+assert.equal(Object.isFrozen(DJ_LOOP_LENGTHS), true,
+  'UI and engine loop-length options must not be mutated at runtime');
+
 
 const loopEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.match(loopEngineSource, /resolveLoopWindow\(pos, active\.buffer\.duration, active\.track\.bpm, bars\)/,
