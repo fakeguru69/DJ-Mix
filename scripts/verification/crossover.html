@@ -605,8 +605,55 @@
       assert(Math.abs(transitionAndFaderRatio - 0.125) < 0.01, 'Transition gain and channel fader did not multiply independently: ' + transitionAndFaderRatio);
       assert(transitionMuteAmplitude < 1e-6, 'Transition gain at zero did not silence the complete manual mixer path: ' + transitionMuteAmplitude);
 
+      // Two independent deck graphs must not mute or EQ each other.
+      async function renderTwoDeckMixer({ transitionA = 1, transitionB = 1, volumeA = 1, volumeB = 1, lowA = 0, lowB = 0 } = {}) {
+        const ctx = new OfflineAudioContext(2, count, sampleRate);
+        const makeDeck = (frequency, low, volume, transitionValue) => {
+          const buffer = ctx.createBuffer(2, count, sampleRate);
+          for (let ch = 0; ch < 2; ch++) {
+            const data = buffer.getChannelData(ch);
+            for (let i = 0; i < count; i++) data[i] = 0.1 * Math.sin(2 * Math.PI * frequency * i / sampleRate);
+          }
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          const transition = ctx.createGain();
+          transition.gain.value = transitionValue;
+          const stage = createManualMixerStage(ctx, { low, mid: 0, high: 0, volume }, transition);
+          source.connect(stage.low);
+          stage.channelGain.connect(ctx.destination);
+          source.start(0);
+          return stage;
+        };
+        const deckA = makeDeck(100, lowA, volumeA, transitionA);
+        const deckB = makeDeck(8000, lowB, volumeB, transitionB);
+        const rendered = await ctx.startRendering();
+        return { rendered, deckA, deckB };
+      }
+      const twoDeckBaseline = await renderTwoDeckMixer();
+      const deckAMuted = await renderTwoDeckMixer({ transitionA: 0 });
+      const deckBMuted = await renderTwoDeckMixer({ transitionB: 0 });
+      const deckAEqBoosted = await renderTwoDeckMixer({ lowA: 6 });
+      const deckAFaderMuted = await renderTwoDeckMixer({ volumeA: 0 });
+      const deckABaseline = measure(twoDeckBaseline.rendered, 100);
+      const deckBBaseline = measure(twoDeckBaseline.rendered, 8000);
+      const deckAWhileAMuted = measure(deckAMuted.rendered, 100);
+      const deckBWhileAMuted = measure(deckAMuted.rendered, 8000);
+      const deckAWhileBMuted = measure(deckBMuted.rendered, 100);
+      const deckBWhileBMuted = measure(deckBMuted.rendered, 8000);
+      const deckAWhileEqChanged = measure(deckAEqBoosted.rendered, 100);
+      const deckBWhileEqChanged = measure(deckAEqBoosted.rendered, 8000);
+      const deckBWhileAFaderMuted = measure(deckAFaderMuted.rendered, 8000);
+      assert(deckAWhileAMuted < 1e-6 && Math.abs(deckBWhileAMuted / deckBBaseline - 1) < 0.01,
+        'Deck A transition mute affected Deck B or failed to mute Deck A');
+      assert(deckBWhileBMuted < 1e-6 && Math.abs(deckAWhileBMuted / deckABaseline - 1) < 0.01,
+        'Deck B transition mute affected Deck A or failed to mute Deck B');
+      assert(deckAWhileEqChanged / deckABaseline > 1.5 && Math.abs(deckBWhileEqChanged / deckBBaseline - 1) < 0.01,
+        'Deck A manual EQ did not remain independent from Deck B');
+      assert(deckBWhileAFaderMuted / deckBBaseline > 0.99 && deckBWhileAFaderMuted / deckBBaseline < 1.01,
+        'Deck A channel fader affected Deck B output');
+
       return {
-        passed: 59,
+        passed: 63,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
