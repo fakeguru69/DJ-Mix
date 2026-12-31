@@ -64,6 +64,12 @@ try {
         const lowSplit = ctx.createChannelSplitter(2);
         const sumL = ctx.createGain();
         const sumR = ctx.createGain();
+        for (const sum of [sumL, sumR]) {
+          sum.channelCount = 1;
+          sum.channelCountMode = 'explicit';
+          sum.channelInterpretation = 'discrete';
+        }
+        const output = ctx.createChannelMerger(2);
         source.connect(hp1);
         hp1.connect(hp2);
         hp2.connect(highSplit);
@@ -74,8 +80,9 @@ try {
         highSplit.connect(sumR, 1);
         lowSplit.connect(sumL, 0);
         lowSplit.connect(sumR, 1);
-        sumL.connect(ctx.destination, 0, 0);
-        sumR.connect(ctx.destination, 0, 0);
+        sumL.connect(output, 0, 0);
+        sumR.connect(output, 0, 1);
+        output.connect(ctx.destination);
         source.start();
         const rendered = await ctx.startRendering();
         const start = sampleRate;
