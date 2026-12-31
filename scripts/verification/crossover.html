@@ -8,6 +8,7 @@
     import { matchesKeyLockCache } from '/src/audio/keyLockCache.ts';
     import { keyLockedCopy } from '/src/audio/keyLock.ts';
     import { startKeyLockCopyJob } from '/src/audio/keyLockRetry.ts';
+    import { DjAudioEngine } from '/src/audio/djAudioEngine.ts';
     import { createBassCrossover } from '/src/audio/crossover.ts';
     import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from '/src/audio/loopHandoff.ts';
     import { schedulePlaybackRateGlide } from '/src/audio/playbackRate.ts';
@@ -400,8 +401,31 @@
       assert(retryKeyJob.buffer === actualRetryBuffer && activeKeyJob === retryKeyJob && keyFailure === null,
         'Actual keyLockedCopy retry did not populate the active cache job');
 
+      // Dispose while a real demo-buffer preparation is waiting on its async yield.
+      // The completion must not synthesize/cache audio or emit callbacks afterwards.
+      let engineSnapshots = 0;
+      let engineWaveforms = 0;
+      let engineAnalyses = 0;
+      const disposalEngine = new DjAudioEngine({
+        onSnapshot: () => { engineSnapshots++; },
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => { engineWaveforms++; },
+        onTrackAnalyzed: () => { engineAnalyses++; },
+        getNextTransitionPlan: () => null,
+      });
+      const disposalTrack = { id: 'dispose-test', title: 'Dispose test', source: 'demo', demoKey: 'unused-before-yield' };
+      const pendingPreparation = disposalEngine.ensureBuffer(disposalTrack);
+      const snapshotsBeforeDispose = engineSnapshots;
+      disposalEngine.dispose();
+      const disposedBuffer = await pendingPreparation;
+      assert(disposedBuffer === null, 'In-flight demo preparation should return null after disposal');
+      assert(engineWaveforms === 0 && engineAnalyses === 0, 'Disposed engine emitted late waveform or analysis callbacks');
+      assert(engineSnapshots === snapshotsBeforeDispose, 'Disposed engine emitted a late snapshot');
+      disposalEngine.dispose();
+      assert(await disposalEngine.ensureBuffer(disposalTrack) === null, 'Disposed engine accepted a new buffer request');
+
       return {
-        passed: 37,
+        passed: 41,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
