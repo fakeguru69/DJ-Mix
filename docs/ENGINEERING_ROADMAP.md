@@ -583,3 +583,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - **Verified CI:** run `53047748775` passed TypeScript, unit tests, production build, Chromium setup, production crossover, loop-roll boundary/level, loop-abort and master stress tests. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53047748775).
 - Remaining Stage 1 P0 work is unchanged: full real-track transition renders/listening, abort timing across real transitions, FX-tail and peak interaction, standards-based true-peak measurement, loudness continuity under dynamic EQ/sweep, and phone-class CPU/memory/underrun testing.
 - Stage order remains unchanged: Stage 1 audio engine first; Stage 2 detection and Stage 3 DJ technique remain blocked.
+
+### Abort-recovery verification checkpoint — 1 January 2027
+
+- The abort-recovery runtime and its new static/browser checks have now passed CI together.
+- **Verified CI:** run `53047748775` passed TypeScript, unit tests, production build, Chromium installation, production crossover render, loop-roll boundary/level regression, master stress test, and the two abort scheduling simulations. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53047748775).
+- Rendered abort checks measured 0.2828 RMS for both the original source after its scheduled stop was moved and the resumed source after a simulated loop handoff.
+- Qualification: the test confirms the AudioBufferSourceNode stop-reschedule semantics and the buffer-position resume calculation. It does not yet simulate every abort race against the full DJAudioEngine transition state machine on physical mobile devices.
