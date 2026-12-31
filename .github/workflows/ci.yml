@@ -61,5 +61,3 @@ jobs:
           done
           curl --fail http://127.0.0.1:3200/scripts/mixlab/index.html >/dev/null
           /tmp/mixlab-venv/bin/python scripts/mixlab/run.py stage34
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ~/.cache/ms-playwright
