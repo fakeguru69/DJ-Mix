@@ -12,7 +12,7 @@ export interface BassCrossoverGraph {
 /**
  * Connects the input to complementary LR4 low/high branches.
  *
- * Each branch is two cascaded 2nd-order Butterworth sections (Q=1/sqrt(2)).
+ * Each branch is two cascaded 2nd-order Butterworth sections. Web Audio expresses lowpass/highpass Q in dB, so Butterworth Q is -3.0103 dB (linear Q=1/sqrt(2)).
  * The low branch is explicitly folded to mono before being duplicated to L/R,
  * matching the deck's existing bass routing policy. The caller owns downstream
  * gain nodes and must stop the ConstantSourceNode when disposing the graph.
@@ -26,18 +26,18 @@ export function createBassCrossover(
     throw new RangeError('splitHz must be between 0 and the Nyquist frequency');
   }
 
-  const q = Math.SQRT1_2;
+  const qDb = 20 * Math.log10(Math.SQRT1_2);
   const body = ctx.createBiquadFilter();
   body.type = 'highpass';
   // The ConstantSourceNode below supplies the live cutoff value. Keep the
   // AudioParam intrinsic value at zero or the cutoff is doubled (base + offset).
   body.frequency.value = 0;
-  body.Q.value = q;
+  body.Q.value = qDb;
 
   const body2 = ctx.createBiquadFilter();
   body2.type = 'highpass';
   body2.frequency.value = 0;
-  body2.Q.value = q;
+  body2.Q.value = qDb;
 
   const lowCut = ctx.createConstantSource();
   lowCut.offset.value = splitHz;
@@ -48,12 +48,12 @@ export function createBassCrossover(
   const crossover = ctx.createBiquadFilter();
   crossover.type = 'lowpass';
   crossover.frequency.value = splitHz;
-  crossover.Q.value = q;
+  crossover.Q.value = qDb;
 
   const bassLp = ctx.createBiquadFilter();
   bassLp.type = 'lowpass';
   bassLp.frequency.value = splitHz;
-  bassLp.Q.value = q;
+  bassLp.Q.value = qDb;
 
   const bassMono = ctx.createGain();
   bassMono.channelCount = 1;
