@@ -1362,6 +1362,9 @@ export class DjAudioEngine {
     const now = ctx.currentTime;
     const beat = 60 / active.track.bpm;
 
+    // Do not let a previously running gate leak into a different live pad.
+    if (active.chopperGate && pad !== 'chopper') this.stopDeckChopper(active);
+
     if (pad === 'echo_freeze') {
       this.activePad = 'echo_freeze';
       this.delayNode!.delayTime.setValueAtTime(beat * 0.75, now);
