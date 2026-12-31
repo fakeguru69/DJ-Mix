@@ -787,3 +787,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53051268342` failed in the unit-test step after TypeScript passed. The exact failure was Node ESM `ERR_MODULE_NOT_FOUND`: the test imports `src/audio/echoOutSchedule.js`, but the first helper commit had created only a `.ts` file. The production TypeScript import itself typechecked; the failure was the standalone Node test's module-resolution contract.
 - Corrected the helper to be a real JavaScript module at the imported `.js` path and removed the redundant `.ts` copy. Commits: `ef97025` (create JS module), `5705926` (remove TS duplicate).
 - This is a test harness packaging correction, not a passing test result. A fresh CI run must confirm the unit test, build and browser render stages.
+
+
+### Echo-out JavaScript/TypeScript boundary correction — 1 January 2027
+
+- Fresh run `53051457953` confirmed the Node module-resolution fix but failed at TypeScript checking: the new `.js` helper still contained TypeScript `interface` declarations and parameter/return annotations. TypeScript correctly rejected those constructs in a JavaScript file.
+- Removed TypeScript-only syntax from `src/audio/echoOutSchedule.js` while retaining the runtime validation and exported function. Commit: `2370520`.
+- The previous CI failure was a real source-format issue, not a test failure. The next full CI run must pass typecheck before the echo-out unit assertions can run. Do not treat either correction as verified until then.
