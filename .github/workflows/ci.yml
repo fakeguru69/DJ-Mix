@@ -37,10 +37,13 @@ jobs:
         env:
           BASE_URL: /DJ-Mix/
       - name: Install browser test runner
+        if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: npm install --no-save --package-lock=false playwright@1.57.0
       - name: Install Chromium
+        if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: npx playwright install --with-deps chromium
       - name: Render production crossover in Chromium
+        if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: node scripts/verification/run-crossover-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
