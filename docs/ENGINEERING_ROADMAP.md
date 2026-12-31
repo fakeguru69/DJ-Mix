@@ -861,3 +861,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Verification pending: these commits have not yet produced a CI run. The latest successful run remains 53053177607 on the prior roadmap-only commit; do not treat the new render as passed until it runs in Chromium.
 - Scope limitation: this is a deterministic render of the production schedule and a graph matching the production delay/feedback topology, not an instantiated private DJAudioEngine graph. It does not replace device listening, full-mix loudness/true-peak verification, or phone-class performance tests.
 - Stage 1 remains active. Do not begin Stage 2 detection or Stage 3 technique work until the remaining audio-engine P0 acceptance evidence is complete.
+
+
+### Echo-out rendered-tail measurement correction — 1 January 2027
+
+- Fixed the browser regression's final-tail window: the previous range began exactly at tailEnd and therefore measured zero samples. The late window now ends at 4.1s and the final window measures 4.1s through the scheduled tail end. The test rejects a zero-length/silent final window and requires continued decay.
+- Corrected the missing browser-script import for resolveEchoOutSchedule(). The first CI attempt failed at browser execution with ReferenceError; TypeScript, unit tests and build had passed. The import fix passed the full workflow in run 53053828591.
+- Final-window correction and its unit-test guard passed full CI run 53053937178 on commit 698310f5e7a38d8e9fab395e4e3943346ed94920: dependency install, TypeScript, unit tests, production build, Chromium install and browser render all succeeded.
+- Rendered echo-tail RMS/peak: early 0.05948 / 0.1772; late 0.00053 / 0.0016; final 0.00004 / 0.0002. This confirms the fixture contains a non-empty, decaying tail, but the final tail is very quiet. These are synthetic OfflineAudioContext measurements, not perceptual loudness or a physical-device result.
+- Existing synthetic master stress fixture measured 48 kHz sample peak 0.9218 (-0.71 dBFS), 192 kHz sample peak 0.9129 (-0.79 dBFS), 48 kHz FX-tail peak 0.8973 (-0.94 dBFS), and a 4x windowed-sinc estimate 0.9218 (-0.71 dBTP). The fixture uses a modeled graph and does not yet prove true-peak safety of the instantiated production master chain. LUFS and device validation remain open.
+- Stage 1 remains active; Stage 2 detection and Stage 3 technique remain gated. Next audio priorities: production-graph fidelity for FX-tail and master tests, LUFS/true-peak validation against actual production routing, key-lock CPU/memory/cancellation policy, and device/listening evidence.
