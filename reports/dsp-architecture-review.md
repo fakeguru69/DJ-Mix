@@ -193,6 +193,8 @@ Transition sweeps no longer change the audible deck filter's `BiquadFilterNode.t
 
 **Verification boundary:** code commit `733314363cbfb7c610c8dedec8b381854a804fbd`, GitHub Actions run [#52959949131](https://github.com/fakeguru69/DJ-Mix/actions/runs/52959949131), passed typecheck, all six unit tests, production build, and the Chromium crossover regression test. The existing browser harness exercises the crossover, not the transition sweep path; therefore this is a compile/regression check, not an acoustic validation of sweep timing, response, click-free handoff, or FX-send behaviour. Add a dedicated rendered sweep test before accepting this stage as DSP-verified.
 
+The sweep-path change also routes both FX sends from the dry/sweep crossfade gains rather than from the always-on all-pass path. This prevents the audible transition path and the echo/reverb send path from diverging during a sweep. Commit `c5607c129663733c32927aafa5d495fadc0edf84` passed both push CI run [#52960168617](https://github.com/fakeguru69/DJ-Mix/actions/runs/52960168617) and PR CI run [#52960174068](https://github.com/fakeguru69/DJ-Mix/actions/runs/52960174068): typecheck, six unit tests, production build, and Chromium crossover regression. Neither run includes a rendered sweep test, so the sweep remains pending acoustic acceptance.
+
 ## 6. Prioritised implementation sequence
 
 1. **Crossover proof:** retain the passing production-graph response and anti-phase regression tests; expand frequency/phase coverage and verify on mobile browser engines.
