@@ -942,3 +942,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 - The first CI run for the tighter curve stopped in unit tests before browser rendering because the source guard still asserted the former default knee/ceiling literals (`0.75` / `0.90`). The production module had moved these values into `MASTER_OUTPUT_CONFIG` (`0.72` / `0.86`), so this was a stale test expectation.
 - Updated the source guards to assert the shared configuration fields. Fresh CI is required; the stricter OfflineAudioContext peak gate has not yet been exercised against the revised curve.
+
+
+### Conservative master peak guard verified — 1 January 2027
+
+- Full CI run `53055916440` passed on commit `8e150a9833efe5dc04c4fbb9a2952783428cd7b5`: TypeScript, unit tests, production build and Chromium OfflineAudioContext render all succeeded.
+- The revised dual-deck + delay/reverb stress render measured 48 kHz sample peak 0.8791 (-1.12 dBFS), 192 kHz sample peak 0.8706 (-1.20 dBFS), FX-tail peak 0.8584 (-1.33 dBFS), and 4x windowed-sinc reconstruction estimate 0.8791 (-1.12 dBTP). All are below the test's 0.90 ceiling. Integrated transition render peak measured 0.7407; max sample step 0.0687.
+- The test now renders the shared production curve and shared compressor/oversampling settings. This closes the specific regression observed in the previous 0.9218 peak render, but is not certification as a standards-compliant limiter or proof for every programme signal, browser or device. Phone-class listening/performance and broader full-programme loudness/true-peak evidence remain outstanding.
+- Stage 1 remains active. Do not begin detection or technique work until all audio P0 gates (including device validation, key-lock lifecycle, FX timing/peak safety, loop/abort recovery and transition quality) have reproducible evidence.
