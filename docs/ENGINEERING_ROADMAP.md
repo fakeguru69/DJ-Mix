@@ -412,3 +412,6 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - On the latest observed run pair for `143f395`, both jobs had passed dependency installation, TypeScript, unit tests and production build; both were still installing Playwright when last inspected. Their final result was not yet confirmed.
 - The current source audit still finds the loop-roll midpoint `setTimeout` mutating `loopEnd`. This remains an unresolved Stage 1 defect; no phase-safe handoff has been implemented. Existing static tests do not prove the timer is absent or that a rendered roll is phase-continuous.
 - Stage 1 continues to block detection and DJ-technique work. No runtime changes are being presented as completed in this update.
+
+
+- Follow-up correction: GitHub's push-event `github.ref` includes the `refs/heads/` prefix, while a pull-request event's `head.ref` is the short branch name. The concurrency fallback now uses `github.ref_name` so both events use the same branch key. This fixes the mismatch in the first concurrency edit.
