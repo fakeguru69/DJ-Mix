@@ -328,18 +328,14 @@ The rate glide helper is rendered in isolation and used by the production transi
 
 Continued source review found two concrete follow-up defects; no source change is included in this stage.
 
-### 15.1 Vinyl-brake playhead integration
-- The live `vinyl_brake_hold` pad schedules two exponential playback-rate ramps (unity to 0.08, then back to unity) directly on `active.source.playbackRate`.
-- `getDeckPosition()` currently integrates only the deck's stored constant/linear-ramp metadata. The live pad does not update that metadata, and a pair of exponential ramps cannot be represented exactly by the existing single linear-ramp fields.
-- Result: the displayed playhead and any planning that reads it can diverge from the actual source position during/after the brake. The size of the error has not yet been measured.
-- The `vinyl_brake`/`dub_brake` transition techniques also schedule an exponential slowdown on the outgoing source; these should be included in a general rate-curve audit even though that deck is subsequently muted/stopped.
-- Proposed repair: represent scheduled playback-rate segments explicitly (linear and exponential), integrate them in source-seconds for `getDeckPosition()`, and make `rateAt()` use the same curve model. Add OfflineAudioContext tests for the exact source timeline and end-position error.
+### 15.1 Vinyl-brake playhead integration (resolved in Stage 18)
+The live-pad and transition-brake rate curves are now recorded as explicit linear/exponential segments and integrated by the playhead model. See Stage 18 for implementation and rendered regression evidence.
 
 ### 15.2 Trans Chopper timer (resolved in Stage 16)
 The source audit finding was confirmed and repaired in Stage 16 below. The original `setInterval()` gate and shared deck-gain automation have been removed.
 
 ### Priority
-Address the playhead/rate-curve model before adding more speed effects. Replace the chopper timer before claiming that all live FX are audio-clock deterministic. These findings are confirmed from source inspection, but no rendered/device impact is claimed until measured.
+The playhead/rate-curve model and chopper timer have been repaired in Stages 16 and 18. Continue validating the remaining audio-clock and mobile lifecycle behaviours; synthetic renders do not replace device testing.
 
 
 ## Stage 16 — audio-rate Trans Chopper gate (2026-12-31)
@@ -388,3 +384,27 @@ Validation boundary: these tests exercise the retry policy helper, not an inject
 Proposed repair: measure actual timer throttling and AudioContext continuity on supported Android/iOS devices, then decide whether to increase preparation lookahead, precompute a transition schedule earlier, or use an audio-clock/statechange-driven orchestration model. Do not replace the ticker blindly: the planner and buffer/key-lock preparation are asynchronous and must remain off the real-time render callback.
 
 The background auto-transition risk remains open and is not covered by the 31-assertion suite.
+
+
+## Stage 18 — exact playback-rate curve and vinyl-brake playhead (2026-12-31)
+
+### Production changes
+- Added `src/audio/playbackRateCurve.ts`, a dependency-free piecewise playback-rate model supporting linear and exponential segments.
+- `playbackRateAt()` evaluates the same curve used by the AudioParam schedule. `integratePlaybackRate()` integrates source-time exactly over constant, linear and exponential intervals. The exponential integral uses the closed-form integral of `r(t) = r0 * exp(k t)` rather than treating the ramp as linear.
+- `replacePlaybackRateSegments()` preserves completed history, truncates an in-flight segment at the cancellation time and replaces only future automation. `remainingPlaybackRateSegments()` carries still-active/future automation across a loop source handoff.
+- `getDeckPosition()` now uses the same absolute rate timeline as `rateAt()`. Scheduled loop positions derive elapsed source-time from the shared deck timeline, avoiding a second, potentially divergent copy of rate metadata.
+- The live `vinyl_brake_hold` pad records both exponential ramps (current rate → 8% → current rate). It no longer assumes the deck must start at exactly 1.0x, so it preserves a non-unity current rate if triggered while a normalization glide is still active.
+- The outgoing `vinyl_brake` and `dub_brake` transition slowdown is also recorded in the same rate timeline; prior scheduled automation before the brake start is preserved.
+- Updated the Node test command to load the TypeScript helper through the existing `tsx` dev dependency; no new runtime dependency was added.
+
+### Regression evidence
+GitHub Actions run #259 at source commit `3fe255f3b70c4a34e6559499d130c138afadc28f` passed:
+[GitHub Actions run #52972223219](https://github.com/fakeguru69/DJ-Mix/actions/runs/52972223219)
+- TypeScript check: passed.
+- Node unit tests: **12 passed, 0 failed** (six existing plus six playback-rate curve tests).
+- Production Vite build: passed.
+- Chromium OfflineAudioContext regression: **32 assertions passed**.
+- Browser render compares the analytical exponential-rate integral against the actual rendered AudioBufferSource phase at 48 kHz; the assertion tolerance is 0.012 normalized sample amplitude.
+
+### Validation boundary
+The regression validates the curve math and its correspondence to a synthetic rendered source. It does not yet prove exact playhead behaviour through a full production deck transition, repeated loop handoffs during a brake, source cancellation, or real-device audio interruptions. Those remain integration/device tests.
