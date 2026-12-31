@@ -25,10 +25,12 @@ try {
     // with sine/cosine projection rather than RMS of a short low-frequency
     // window, then add the complex gains to preserve relative phase.
     async function renderBranch(type, frequency, stages = 2) {
-      // Capture the unfiltered oscillator and filtered branch in the same
-      // OfflineAudioContext. Their complex ratio removes oscillator phase and
-      // any finite-window amplitude bias from the transfer measurement.
-      const context = new OfflineAudioContext(2, sampleRate, sampleRate);
+      // Render the filtered oscillator directly to a mono destination. The
+      // oscillator amplitude is exactly 1, so a sine/cosine least-squares fit
+      // of the steady-state output gives the complex transfer directly.
+      // Avoid ChannelMergerNode: it is unnecessary here and obscures channel
+      // routing while diagnosing a one-channel filter response.
+      const context = new OfflineAudioContext(1, sampleRate, sampleRate);
       const oscillator = context.createOscillator();
       oscillator.type = 'sine';
       oscillator.frequency.value = frequency;
@@ -41,45 +43,32 @@ try {
         tail.connect(filter);
         tail = filter;
       }
-      const merger = context.createChannelMerger(2);
-      oscillator.connect(merger, 0, 0);
-      tail.connect(merger, 0, 1);
-      merger.connect(context.destination);
+      tail.connect(context.destination);
       oscillator.start(0);
       oscillator.stop(0.95);
       const rendered = await context.startRendering();
-      const input = rendered.getChannelData(0);
-      const output = rendered.getChannelData(1);
+      const output = rendered.getChannelData(0);
       const first = Math.floor(sampleRate * 0.2);
       const last = Math.floor(sampleRate * 0.9);
-      function project(samples) {
-        let sinProjection = 0;
-        let cosProjection = 0;
-        let sinEnergy = 0;
-        let cosEnergy = 0;
-        let sinCos = 0;
-        for (let i = first; i < last; i++) {
-          const phase = (2 * Math.PI * frequency * i) / sampleRate;
-          const sin = Math.sin(phase);
-          const cos = Math.cos(phase);
-          sinProjection += samples[i] * sin;
-          cosProjection += samples[i] * cos;
-          sinEnergy += sin * sin;
-          cosEnergy += cos * cos;
-          sinCos += sin * cos;
-        }
-        const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
-        const sinCoefficient = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
-        const cosCoefficient = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
-        return { re: sinCoefficient, im: cosCoefficient };
+      let sinProjection = 0;
+      let cosProjection = 0;
+      let sinEnergy = 0;
+      let cosEnergy = 0;
+      let sinCos = 0;
+      for (let i = first; i < last; i++) {
+        const phase = (2 * Math.PI * frequency * i) / sampleRate;
+        const sin = Math.sin(phase);
+        const cos = Math.cos(phase);
+        sinProjection += output[i] * sin;
+        cosProjection += output[i] * cos;
+        sinEnergy += sin * sin;
+        cosEnergy += cos * cos;
+        sinCos += sin * cos;
       }
-      const reference = project(input);
-      const measured = project(output);
-      const denominator = reference.re * reference.re + reference.im * reference.im;
-      return {
-        re: (measured.re * reference.re + measured.im * reference.im) / denominator,
-        im: (measured.im * reference.re - measured.re * reference.im) / denominator,
-      };
+      const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+      const sinCoefficient = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+      const cosCoefficient = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+      return { re: sinCoefficient, im: cosCoefficient };
     }
     const magnitude = (z) => Math.hypot(z.re, z.im);
     function coefficientBranch(type, frequency) {
