@@ -94,7 +94,6 @@ void RealtimeMixer::apply(const Command& command) noexcept {
       deck.playing = false;
       break;
     case CommandType::Play:
-      if (deck.buffer.samples != nullptr && sourceFrame /* placeholder */) {}
       deck.sourceFrame = command.sourceFrame;
       deck.rate = command.rate;
       deck.gain = command.gain;
