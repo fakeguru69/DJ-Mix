@@ -35,6 +35,7 @@ const setting = 'min-h-[40px] rounded-2xl border border-white/[0.12] bg-[#171b24
 export function PlayerView(p: Props) {
   const { snapshot, track, next, plan, cues } = p;
   const verdict = plan ? VERDICTS[plan.check.verdict] : null;
+  const transitionBusy = snapshot.isTransitioning || snapshot.isTransitionScheduled;
 
   if (!track) {
     return (
@@ -50,6 +51,8 @@ export function PlayerView(p: Props) {
 
   const status = snapshot.isTransitioning
     ? `Mixing: ${snapshot.activeTransitionLabel ?? ''} · ${Math.round(snapshot.transitionProgress * 100)}%`
+    : snapshot.isTransitionScheduled
+    ? `Mix scheduled: ${snapshot.activeTransitionLabel ?? ''}`
     : plan
     ? `${snapshot.countdownSec !== null ? `Mix in ${formatTime(Math.ceil(snapshot.countdownSec))}` : `Mix at ${formatTime(plan.mixOutSec)}`} · ${TECHNIQUES[plan.technique].label}`
     : 'Add another song to mix into';
@@ -83,7 +86,7 @@ export function PlayerView(p: Props) {
       <div className="space-y-1 rounded-2xl bg-[#171b24] p-2.5">
         <div className="flex items-baseline justify-between gap-2 text-xs">
           <span className="min-w-0 truncate font-bold text-slate-100">{status}</span>
-          {verdict && !snapshot.isTransitioning && <span className={`shrink-0 font-bold ${verdict.color}`}>{verdict.label}</span>}
+          {verdict && !transitionBusy && <span className={`shrink-0 font-bold ${verdict.color}`}>{verdict.label}</span>}
         </div>
         <WaveformCanvas
           track={track}
@@ -100,7 +103,7 @@ export function PlayerView(p: Props) {
           <button
             type="button"
             onClick={p.onForward}
-            disabled={snapshot.isTransitioning}
+            disabled={transitionBusy}
             className="h-8 rounded-full px-3 text-[13px] font-bold text-[#ff7a5c] disabled:opacity-40"
           >
             +10s
@@ -141,7 +144,7 @@ export function PlayerView(p: Props) {
         {[
           { name: 'Order', value: p.orderLabel, go: p.onOrder, off: false },
           { name: 'Song length', value: p.lengthLabel, go: p.onOrder, off: false },
-          { name: 'Next mix', value: p.styleLabel, go: p.onStyle, off: !plan },
+          { name: 'Next mix', value: p.styleLabel, go: p.onStyle, off: !plan || transitionBusy },
         ].map((b) => (
           <button key={b.name} type="button" onClick={b.go} disabled={b.off} className={setting}>
             <span className="block text-[11px] text-slate-400">{b.name}</span>
@@ -167,7 +170,7 @@ export function PlayerView(p: Props) {
         <button
           type="button"
           onClick={p.onMixNow}
-          disabled={!plan || snapshot.isTransitioning}
+          disabled={!plan || transitionBusy}
           className="h-14 w-[92px] rounded-full border border-[#38bdf8] text-sm font-bold text-[#38bdf8] disabled:opacity-40"
         >
           Mix now
