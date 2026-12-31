@@ -958,3 +958,8 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - A malformed, truncated, mismatched-rate or NaN/Infinity render now fails explicitly and follows the existing transition fallback banner instead of silently injecting corrupt samples into playback.
 - Added deterministic positive and negative tests for valid stereo output, channel/length/sample-rate mismatches, non-finite samples and unreadable channels, plus a source guard that confirms production calls the validator before copying.
 - This validates render integrity, not audio quality: key-lock transient preservation, phase coherence, CPU/memory cost and cancellation of stale in-flight WASM renders remain open Stage 1 P0 work. Detection and DJ-technique stages remain blocked.
+
+
+### Key-lock render integrity verification status — 1 January 2027
+
+- Implementation commit `ec544adab39b140af6707e316020c30767ef1812` adds the production output validator and deterministic regression cases. The last full green workflow (`53056090677`) is on the parent commit and does not include this validator; a fresh CI run is required before this slice is marked verified.
