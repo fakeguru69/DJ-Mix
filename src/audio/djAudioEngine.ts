@@ -446,8 +446,7 @@ export class DjAudioEngine {
     filterLowpassGain.connect(filter);
     filter.connect(chopper);
     chopper.connect(manualLow);
-    manualLow.connect(manualMid);
-    manualMid.connect(manualHigh);
+    // The shared manual mixer factory already connects LOW -> MID -> HIGH -> channelGain.
     manualHigh.connect(gain);
     gain.connect(channelGain);
     channelGain.connect(this.liveFilter!);
