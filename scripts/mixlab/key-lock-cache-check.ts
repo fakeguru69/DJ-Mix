@@ -7,7 +7,7 @@ const prepareEnd = source.indexOf('public removeTrackCache', prepareStart);
 assert.ok(prepareStart >= 0 && prepareEnd > prepareStart, 'key-lock preparation must exist');
 const prepare = source.slice(prepareStart, prepareEnd);
 assert.match(prepare, /rate\.toFixed\(4\)/, 'key-lock key must retain rate precision');
-assert.match(prepare, /plan\.mixInSec\.toFixed\(2\)/, 'key-lock key must include precise entry position');
+assert.match(prepare, /entrySec\.toFixed\(2\)/, 'key-lock key must include the final precise entry position');
 assert.match(prepare, /sourceBpm\.toFixed\(3\)/, 'key-lock key must include source tempo');
 assert.match(prepare, /track\.bpm\.toFixed\(3\)/, 'key-lock key must include target tempo');
 const useStart = source.indexOf('const expectedKeyLockKey');
