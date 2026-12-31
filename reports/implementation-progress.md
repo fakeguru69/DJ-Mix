@@ -41,6 +41,40 @@ Last updated: 2026-12-31
 4. **Stereo bass path:** source currently explicitly sums the low-frequency path to mono before duplicating it to stereo. Opposite-polarity and partially correlated bass can cancel. Needs controlled stereo tests and an intentional design decision; do not change blindly.
 5. **Build/test automation:** package scripts expose build and lint, but no dedicated test script was found in the inspected package manifest. Add deterministic audio graph/regression tests and a rendered OfflineAudioContext suite.
 
+
+## Stage 5 investigation — filter sweep architecture (2026-12-31)
+
+### Confirmed call-site scope
+The transition-local `sweep()` helper is called for five transitions:
+- `fakeout_drop`: high-pass sweep, scheduled to begin before the blackout.
+- `filter_blend`: high-pass sweep beginning at the handover midpoint.
+- `space_drop`: high-pass sweep from transition start.
+- `dub_brake` / `vinyl_brake`: low-pass sweep from transition start.
+- The remaining high-pass call is in the filter-blend/exit path.
+
+The helper currently assigns `deck.nodes.filter.type` immediately, then schedules frequency at `ctxNow` and `t0`. Web Audio does not expose filter `type` as an AudioParam, so assigning it cannot be scheduled for a future audio-clock time. The existing deck graph uses one serial filter node for the combined body and bass signal and feeds both the master path and post-filter FX sends from it.
+
+### Safe implementation design — not yet coded
+Avoid trying to defer `BiquadFilterNode.type` with a JavaScript timer. Instead, preserve a stable graph with parallel filter branches:
+1. Keep the current all-pass path as the neutral/default path.
+2. Add dedicated high-pass and low-pass biquad nodes, with their types fixed once during graph construction.
+3. Feed the same pre-filter deck mix into all three branches.
+4. Give each branch an explicit gain stage and sum those branches before the existing deck output gain and FX sends.
+5. For a sweep, schedule the target filter's frequency and Q on the AudioContext clock; schedule the branch-gain crossfade at `t0` and completion at `t1`.
+6. At transition reset/abort, cancel branch gain and frequency automation and restore the neutral all-pass branch at the current audio time.
+7. Ensure post-filter delay/reverb sends receive the same summed signal as the audible deck path; avoid accidentally duplicating sends or changing their gain structure.
+
+### Required regression tests before calling Stage 5 complete
+- Future-start test: output before `t0` must match neutral baseline within tolerance.
+- Start/end timing: branch crossfade begins at `t0` and reaches target by `t1` within one render quantum.
+- Both sweep directions and filter types: high-pass rise, low-pass fall, cancellation and overlapping/replaced sweeps.
+- FX routing: delay/reverb send receives one correctly summed signal, not parallel duplicates.
+- Transition reset: a subsequent ordinary transition starts with a neutral filter and no stale automation.
+- Peak and RMS: no material gain jump during crossfade; check stereo render.
+
+### Implementation decision
+No source change was made in this investigation. The filter node is embedded in the deck graph and is also reset elsewhere; a safe parallel-path change must update the node type, construction, routing, reset and disposal paths together. A one-line helper edit would only hide the scheduling defect or introduce an audible discontinuity. Keep Stage 5 open until the graph-level change and rendered tests are implemented.
+
 ## Overall implementation plan
 
 | Priority | Workstream | Status | Exit evidence |
