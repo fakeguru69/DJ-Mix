@@ -38,6 +38,18 @@ assert.ok(sweepBlock.includes('branch.frequency.exponentialRampToValueAtTime(to,
   sweepBlock.includes('selected.linearRampToValueAtTime(1, start + 0.01)'),
   'production sweep must automate filter frequency and crossfade dry/filtered branches over 10 ms');
 
+const bassSwapStart = source.indexOf("} else if (tech === 'bass_swap' || tech === 'filter_blend') {");
+const bassSwapEnd = source.indexOf('// Blends get their impact on the bar where the bass changes over', bassSwapStart);
+assert.ok(bassSwapStart >= 0 && bassSwapEnd > bassSwapStart, 'production bass-swap transition block must exist');
+const bassSwapBlock = source.slice(bassSwapStart, bassSwapEnd);
+assert.ok(bassSwapBlock.includes('inDeck.nodes.bass.gain.setValueAtTime(0.005, now)') &&
+  bassSwapBlock.includes('inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap)') &&
+  bassSwapBlock.includes('outDeck.nodes.bass.gain.setValueAtTime(1, now)') &&
+  bassSwapBlock.includes('outDeck.nodes.bass.gain.linearRampToValueAtTime(0.005, swap)'),
+  'production bass swap must use complementary outgoing/incoming bass gain ramps');
+assert.ok(bassSwapBlock.includes('const x = beatSec * 0.5;') &&
+  bassSwapBlock.includes('inDeck.nodes.lowCut.offset.exponentialRampToValueAtTime(BASS_HZ, swap)'),
+  'production bass swap must time the crossover handoff and incoming kick release on the scheduled beat');
 const deckSourceStart = source.indexOf('private startDeckPlayback(');
 const deckSourceEnd = source.indexOf('private startLoopTicker()', deckSourceStart);
 assert.ok(deckSourceStart >= 0 && deckSourceEnd > deckSourceStart, 'production deck source starter must exist');
