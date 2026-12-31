@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair"]
+    branches: ["main", "fix/**"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -32,6 +32,12 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test --if-present
+      - name: Crossover Q regression
+        run: npm run test:crossover
+      - name: Audio routing regression
+        run: npm run test:audio-routing
+      - name: Audio transition safety regression
+        run: npm run test:audio-transition-safety
       - name: Production build
         run: npm run build
         env:
