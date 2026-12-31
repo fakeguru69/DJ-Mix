@@ -169,7 +169,7 @@ The test uses deterministic synthetic tones at 48 kHz and measures sinusoidal am
 ### CI integration and status
 - Updated `.github/workflows/ci.yml` so pushes to this repair branch run CI as well as pull requests to `main`.
 - The existing workflow conditionally installs Playwright/Chromium and runs the browser render when the runner script exists; this condition now resolves true. The runner uses Vite's development server to load the production helper source module, while the production bundle is checked separately by the build step.
-- Previous run #124 completed successfully for dependency install, TypeScript check and production build, but the browser steps were skipped because the runner did not yet exist. The `npm test --if-present` step is not a real unit-test suite because no `test` script exists in `package.json`.
+- Previous run #124 completed successfully for dependency install, TypeScript check and production build, but the browser steps were skipped because the runner did not yet exist. At that point there was no Node test script; Stage 11 adds a real dependency-free PCM metric suite.
 - PR run #130 completed successfully for the initial six-check filter suite. Run #127 was superseded/cancelled during the first attempt while Chromium was being installed. The later PR run #142 completed successfully on the key-lock repair head: dependency install, TypeScript check, production build, Playwright/Chromium installation and the 14-assertion OfflineAudioContext/cache-matcher browser suite all passed.
 - Browser render measurements: pre-start maximum sample difference = 0; high-pass low-tone amplitude ratio = 0.00694; high-pass passband ratio = 1.0493; low-pass passband ratio = 1.0900; low-pass high-tone ratio = 0.00935; reset low-tone ratio = 1.0000. These are synthetic 48 kHz test tones, not commercial music. The passband checks now bound gain to 0.80–1.20.
 - There is no Node `test` script in `package.json`; the CI workflow no longer includes a no-op `npm test --if-present` step. The browser regression is the actual automated audio test in this stage.
@@ -250,3 +250,23 @@ PR run #166 completed successfully at commit `a8c66495cdbb7d241c4ee6b9d7e811bce9
 
 ### Validation boundary
 The loop test proves the helper's source scheduling and gain crossfade for an exactly periodic synthetic signal. It does not prove phase-safe loops on arbitrary music, loop-point selection quality, transition abort/replacement under every timing race, or the full `loop_bridge`/`loop_roll` path on physical devices. Keep these as open validation gates.
+
+
+## Stage 11 — reusable PCM metrics and Node unit tests (2026-12-31)
+
+### Test primitives
+- Added `scripts/verification/dsp-metrics.mjs` with sample peak, RMS, linear-to-dB, dBFS peak/RMS, stereo correlation and windowed RMS helpers.
+- Added six dependency-free Node tests covering normalized PCM measurements, finite silence floor, in-phase/anti-phase correlation, undefined constant-channel correlation, deterministic RMS windows and invalid-input rejection.
+- Added `npm test` (`node --test scripts/verification/*.test.mjs`) and restored a real CI Unit tests step. The earlier no-op `npm test --if-present` step was intentionally removed; this is now a genuine automated test command.
+
+### Validation
+PR CI run #176 completed successfully at commit `c1a3e679a9c7ee37d430fc7a2a52b4f8df7a90b2`:
+[GitHub Actions run #52966356465](https://github.com/fakeguru69/DJ-Mix/actions/runs/52966356465)
+
+- TypeScript check: passed.
+- Node unit tests: 6 passed, 0 failed.
+- Production build: passed.
+- Chromium OfflineAudioContext suite: 22 assertions passed.
+
+### Measurement limitations
+These helpers report sample peak and ordinary RMS only. They are not BS.1770 integrated/short-term/momentary LUFS and are not oversampled true-peak/dBTP measurements. Do not use them as substitutes for those metrics; add reference-vector-tested implementations in a later loudness/true-peak stage.
