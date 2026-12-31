@@ -3,24 +3,22 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DJ-Mix crossover DSP verification</title></head>
 <body>
   <h1>Production crossover DSP verification</h1>
-  <p>Runs the exported production crossover graph in the browser's OfflineAudioContext. Open this file through the Vite dev server, not as file://.</p>
+  <p>Runs the exported production crossover graph in the browser's OfflineAudioContext. Open through the Vite dev server, not file://.</p>
   <pre id="results">Running…</pre>
   <script type="module">
     import { createBassCrossover } from '../../src/audio/crossover.ts';
 
     const output = document.querySelector('#results');
     const lines = [];
-    const report = (s) => { lines.push(s); output.textContent = lines.join('\n'); };
+    const report = (s) => { lines.push(s); output.textContent = lines.join('\\n'); };
     const sampleRate = 48000;
     const splitHz = 150;
 
-    async function renderTone(frequency, polarity = 1) {
-      const duration = 2;
-      const ctx = new OfflineAudioContext(2, sampleRate * duration, sampleRate);
+    async function renderTone(frequency, polarity = 1, branch = 'sum') {
+      const ctx = new OfflineAudioContext(2, sampleRate * 2, sampleRate);
       const osc = ctx.createOscillator();
       osc.type = 'sine';
       osc.frequency.value = frequency;
-
       const stereo = ctx.createChannelMerger(2);
       const left = ctx.createGain();
       const right = ctx.createGain();
@@ -34,19 +32,17 @@
       const sum = ctx.createGain();
       sum.channelCount = 2;
       sum.channelCountMode = 'explicit';
-      graph.body2.connect(sum);
-      graph.bassMerge.connect(sum);
+      if (branch === 'high' || branch === 'sum') graph.body2.connect(sum);
+      if (branch === 'low' || branch === 'sum') graph.bassMerge.connect(sum);
       sum.connect(ctx.destination);
-
       osc.start(0);
       const rendered = await ctx.startRendering();
       const start = Math.floor(sampleRate * 1.5);
-      const end = rendered.length;
       let square = 0;
       let count = 0;
       for (let ch = 0; ch < 2; ch++) {
         const data = rendered.getChannelData(ch);
-        for (let i = start; i < end; i++) {
+        for (let i = start; i < rendered.length; i++) {
           square += data[i] * data[i];
           count++;
         }
@@ -54,26 +50,26 @@
       return Math.sqrt(square / count) / (1 / Math.sqrt(2));
     }
 
+    const db = (gain) => 20 * Math.log10(Math.max(gain, 1e-12));
     try {
-      report('In-phase stereo: total crossover output relative to unity');
+      report('In-phase stereo: branch and summed response relative to unity');
       let passed = true;
-      for (const hz of [40, 75, 120, 150, 180, 300, 1000, 8000]) {
-        const gain = await renderTone(hz, 1);
-        const db = 20 * Math.log10(Math.max(gain, 1e-12));
-        const ok = Math.abs(db) <= 1.0;
+      for (const hz of [40, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000]) {
+        const high = db(await renderTone(hz, 1, 'high'));
+        const low = db(await renderTone(hz, 1, 'low'));
+        const total = db(await renderTone(hz, 1, 'sum'));
+        const ok = Math.abs(total) <= 1.0;
         passed &&= ok;
-        report(`${ok ? 'PASS' : 'FAIL'}  ${String(hz).padStart(4)} Hz  ${db.toFixed(2)} dB`);
+        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | HP ${high.toFixed(2)} dB | LP ${low.toFixed(2)} dB | SUM ${total.toFixed(2)} dB`);
       }
 
-      const antiPhase = await renderTone(60, -1);
-      const antiDb = 20 * Math.log10(Math.max(antiPhase, 1e-12));
+      const antiPhase = db(await renderTone(60, -1, 'sum'));
       report('');
-      report(`Anti-phase 60 Hz stereo input after mono bass fold: ${antiDb.toFixed(2)} dB`);
-      report('This is a diagnostic, not a pass condition: mono bass summing can cancel anti-phase low-frequency content.');
-
+      report(`Anti-phase 60 Hz stereo input after mono bass fold: ${antiPhase.toFixed(2)} dB`);
+      report('Diagnostic only: mono bass summing can cancel anti-phase low-frequency content.');
       report('');
       report(passed ? 'IN-PHASE CROSSOVER: PASS' : 'IN-PHASE CROSSOVER: FAIL');
-      report('Note: this harness measures rendered sample RMS, not LUFS or true peak.');
+      report('Measurements are rendered sample RMS, not LUFS or true peak.');
     } catch (error) {
       report('HARNESS ERROR: ' + (error instanceof Error ? error.stack : String(error)));
     }
