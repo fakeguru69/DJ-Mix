@@ -784,7 +784,12 @@ export class DjAudioEngine {
   private prepareKeyLock(active: ActiveDeckState, track: Track, plan: TransitionPlan, buffer: AudioBuffer): void {
     const rate = plan.syncRate;
     // under about a third of a semitone nobody hears it, so the song is left untouched
-    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
+    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) {
+      // No pitch correction is needed; release any older prepared copy rather
+      // than retaining a full-track duplicate after the plan has changed.
+      this.keyLocked = null;
+      return;
+    }
     const sourceTrack = active.track;
     const sourceBpm = sourceTrack?.bpm ?? track.bpm;
     const holdSec = (plan.bars * 240) / sourceBpm + 0.1;
@@ -803,7 +808,10 @@ export class DjAudioEngine {
       sampleRate: buffer.sampleRate,
       bufferLength: buffer.length,
     });
-    if (!key) return;
+    if (!key) {
+      this.keyLocked = null;
+      return;
+    }
     if (this.keyLocked?.key === key) return;
     const job = { key, trackId: track.id, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null };
     this.keyLocked = job;
@@ -1824,6 +1832,12 @@ export class DjAudioEngine {
     // Wait for the exact rate/entry/length job before scheduling the incoming source.
     let job = this.keyLocked;
     const needsKeyLock = overlaps && Math.abs(12 * Math.log2(syncRate || 1)) >= 0.3;
+    if (!needsKeyLock) {
+      // A previous prewarm is irrelevant to this transition. Drop its full-track
+      // copy so it cannot occupy memory until another key-lock job is prepared.
+      this.keyLocked = null;
+      job = null;
+    }
     let keyLockFailed = false;
     const holdSec = (bars * 240) / fromTrack.bpm + 0.1;
     const glideSec = (8 * 240) / toTrack.bpm;
