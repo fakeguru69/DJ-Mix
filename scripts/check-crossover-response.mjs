@@ -37,7 +37,9 @@ assert.equal(resolveLoopWindow(0, 100, 120, 3), null,
   'loop window must reject unsupported lengths');
 
 const loopEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
-assert.match(loopEngineSource, /resolveLoopWindow\\(pos, active\\.buffer\\.duration, active\\.track\\.bpm, bars\\)/,\n  'engine must reject loops that would be truncated at the end of the track');\nassert.match(loopEngineSource, /!isSupportedLoopLength\(bars\)/,
+assert.match(loopEngineSource, /resolveLoopWindow\\(pos, active\\.buffer\\.duration, active\\.track\\.bpm, bars\\)/,
+  'engine must reject loops that would be truncated at the end of the track');
+assert.match(loopEngineSource, /!isSupportedLoopLength\(bars\)/,
   'engine must reject unsupported loop lengths before restarting playback');
 assert.match(loopEngineSource, /Locked \$\{formatLoopLength\(bars\)\} loop/,
   'engine loop banner must report the selected beat/bar length');
