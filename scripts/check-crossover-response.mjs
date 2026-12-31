@@ -57,7 +57,18 @@ assert.match(source.slice(bridgeStart, bridgeEnd), /outDeck\.source\.loop = true
 const rollStart = source.indexOf("} else if (tech === 'loop_roll') {");
 const rollEnd = source.indexOf("} else {", rollStart);
 assert.ok(rollStart >= 0 && rollEnd > rollStart, 'loop_roll branch must exist');
-assert.match(source.slice(rollStart, rollEnd), /outDeck\.source\.loop = true;/, 'loop_roll must arm its first loop boundary on the audio source');
+const rollBlock = source.slice(rollStart, rollEnd);
+assert.match(rollBlock, /tightenLoop\(now \+ rawDur \/ 2, hitCtx\)/,
+  'loop_roll must schedule the shrinking roll segments on the AudioContext clock');
+assert.doesNotMatch(rollBlock, /setTimeout|loopEnd\s*=/,
+  'loop_roll must not mutate loopEnd from a wall-clock timer');
+const tightenStart = source.indexOf('const tightenLoop = (from: number, to: number) => {');
+const tightenEnd = source.indexOf('holdOut();', tightenStart);
+assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'audio-clock loop tightening helper must exist');
+const tightenBlock = source.slice(tightenStart, tightenEnd);
+assert.match(tightenBlock, /\[4, 2, 1, 0\.5\]/, 'loop roll must contract through 4, 2, 1 and half-beat segments');
+assert.match(tightenBlock, /outDeck\.source\?\.stop\(from\)/, 'original deck source must stop at the first scheduled roll segment');
+assert.match(tightenBlock, /loopPlay\(outBuffer, outDeck/, 'roll segments must use the managed loop-source helper');
 
 assert.match(source, /job\.buffer = await job\.promise/, 'transition must await key-lock rendering before using a corrected buffer');
 assert.match(source, /const key = \[track\.id, sourceTrack\?\.id/, 'prewarm key-lock cache key must include both incoming and outgoing tracks');
