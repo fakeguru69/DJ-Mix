@@ -15,6 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
+import { resetTransitionFilter, scheduleTransitionFilterSweep } from './transitionFilter';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -509,17 +510,7 @@ export class DjAudioEngine {
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.mid.gain.cancelScheduledValues(now);
     deck.nodes.high.gain.cancelScheduledValues(now);
-    for (const branch of [deck.nodes.filterDryGain, deck.nodes.filterHighpassGain, deck.nodes.filterLowpassGain]) {
-      branch.gain.cancelScheduledValues(now);
-    }
-    deck.nodes.filterDryGain.gain.setValueAtTime(1, now);
-    deck.nodes.filterHighpassGain.gain.setValueAtTime(0, now);
-    deck.nodes.filterLowpassGain.gain.setValueAtTime(0, now);
-    for (const node of [deck.nodes.filterDry, deck.nodes.filterHighpass, deck.nodes.filterLowpass]) {
-      node.frequency.cancelScheduledValues(now);
-    }
-    deck.nodes.filterHighpass.frequency.setValueAtTime(80, now);
-    deck.nodes.filterLowpass.frequency.setValueAtTime(20000, now);
+    resetTransitionFilter(deck.nodes, now);
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.lowCut.offset.cancelScheduledValues(now);
     deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
@@ -1748,25 +1739,7 @@ export class DjAudioEngine {
     };
     /** Sweeps a deck filter; `from` must be a setting that is inaudible or intended */
     const sweep = (deck: ActiveDeckState, type: 'highpass' | 'lowpass', from: number, to: number, t0: number, t1: number) => {
-      const target = type === 'highpass' ? deck.nodes.filterHighpass : deck.nodes.filterLowpass;
-      const targetGain = type === 'highpass' ? deck.nodes.filterHighpassGain : deck.nodes.filterLowpassGain;
-      const dryGain = deck.nodes.filterDryGain;
-      const otherGain = type === 'highpass' ? deck.nodes.filterLowpassGain : deck.nodes.filterHighpassGain;
-      const start = Math.max(ctxNow, t0);
-      const end = Math.max(start + 0.01, t1);
-      target.frequency.cancelScheduledValues(ctxNow);
-      target.frequency.setValueAtTime(from, start);
-      target.frequency.exponentialRampToValueAtTime(to, end);
-      dryGain.gain.cancelScheduledValues(ctxNow);
-      targetGain.gain.cancelScheduledValues(ctxNow);
-      otherGain.gain.cancelScheduledValues(ctxNow);
-      dryGain.gain.setValueAtTime(1, ctxNow);
-      targetGain.gain.setValueAtTime(0, ctxNow);
-      otherGain.gain.setValueAtTime(0, ctxNow);
-      dryGain.gain.setValueAtTime(1, start);
-      targetGain.gain.setValueAtTime(0, start);
-      dryGain.gain.linearRampToValueAtTime(0, end);
-      targetGain.gain.linearRampToValueAtTime(1, end);
+      scheduleTransitionFilterSweep(deck.nodes, type, from, to, ctxNow, t0, t1);
     };
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
