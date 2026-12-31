@@ -13,7 +13,8 @@
     "cap:android": "npm run build && npx cap sync android && npx cap open android",
     "cap:ios": "npm run build && npx cap sync ios && npx cap open ios",
     "test:crossover": "tsx scripts/mixlab/crossover-q-check.ts",
-    "test:audio-routing": "tsx scripts/mixlab/audio-routing-check.ts"
+    "test:audio-routing": "tsx scripts/mixlab/audio-routing-check.ts",
+    "test:audio-transition-safety": "tsx scripts/mixlab/audio-transition-safety-check.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
