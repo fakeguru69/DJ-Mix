@@ -735,7 +735,8 @@ export class DjAudioEngine {
     const rate = plan.syncRate;
     // under about a third of a semitone nobody hears it, so the song is left untouched
     if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
-    const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
+    const sourceBpm = active.track?.bpm ?? track.bpm;
+    const key = [track.id, rate.toFixed(4), plan.mixInSec.toFixed(2), plan.bars, sourceBpm.toFixed(3), track.bpm.toFixed(3)].join('|');
     if (this.keyLocked?.key === key) return;
     const job = { key, rate, buffer: null as AudioBuffer | null };
     this.keyLocked = job;
@@ -1622,8 +1623,17 @@ export class DjAudioEngine {
     }
     // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
     const job = this.keyLocked;
-    const lockedBuf =
-      overlaps && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
+    const expectedKeyLockKey = [
+      toTrack.id,
+      syncRate.toFixed(4),
+      entrySec.toFixed(2),
+      plan.bars,
+      fromTrack.bpm.toFixed(3),
+      toTrack.bpm.toFixed(3),
+    ].join('|');
+    // A corrected buffer is valid only for the exact entry/rate/phrase parameters
+    // used to render it. A merely matching track ID can reuse the wrong time-warp.
+    const lockedBuf = overlaps && job?.buffer && job.key === expectedKeyLockKey ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
