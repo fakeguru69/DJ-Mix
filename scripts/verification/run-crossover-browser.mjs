@@ -657,6 +657,8 @@ try {
   console.log(`K-WEIGHTED 400ms WINDOWS (ungated): before/swap/after ${integratedTransitionSafety.beforeLkfs.toFixed(2)}/${integratedTransitionSafety.transitionLkfs.toFixed(2)}/${integratedTransitionSafety.afterLkfs.toFixed(2)} LKFS.`);
   assert.ok([integratedTransitionSafety.beforeLkfs, integratedTransitionSafety.transitionLkfs, integratedTransitionSafety.afterLkfs].every(Number.isFinite),
     'K-weighted transition loudness windows must be finite');
+  assert.ok(Math.abs(integratedTransitionSafety.transitionLkfs - integratedTransitionSafety.beforeLkfs) <= 3,
+    `K-weighted 400 ms bass-swap loudness must remain within ±3 LU of the pre-swap window (before ${integratedTransitionSafety.beforeLkfs.toFixed(2)} LKFS, swap ${integratedTransitionSafety.transitionLkfs.toFixed(2)} LKFS)`);
   assert.ok(integratedTransitionSafety.peak < 0.97,
     'integrated dual-deck crossover/sweep/bass-swap transition must remain below full scale');
   assert.ok(integratedTransitionSafety.maxStep < 0.3,
