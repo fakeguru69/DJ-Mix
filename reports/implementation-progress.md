@@ -102,6 +102,41 @@ In `src/audio/djAudioEngine.ts`:
 
 The branch change is committed, but it is not yet proven perceptually or by rendered regression tests.
 
+
+## Stage 6 — stereo bass and polarity audit (2026-12-31)
+
+### Confirmed current implementation
+In `createDeckState()`, the low-frequency path is:
+
+`crossover (stereo) → bassLp (stereo) → bassMono (explicit mono, speakers interpretation) → channel merger (duplicate mono to L/R) → bass gain → shared filter input`.
+
+This intentionally folds the low band to mono before it reaches the deck mix. A stereo-to-mono speaker downmix combines the two input channels; content with opposing polarity/correlation can therefore be attenuated or cancelled before the bass is duplicated back to stereo. Duplicating the resulting mono signal cannot recover information already cancelled by the fold-down.
+
+### Engineering decision: do not change the production graph yet
+There are two distinct design goals that must not be conflated:
+1. Preserve stereo low-frequency information for stereo playback.
+2. Guarantee a stable mono-compatible sub signal for club/mono playback.
+
+Simply deleting the mono fold solves neither goal universally: a downstream mono sub sum can still cancel anti-phase material. Conversely, retaining the current fold can remove legitimate stereo low-frequency energy. Selecting the louder channel or applying a phase-dependent correction would introduce its own image, pumping, or distortion risks and needs explicit design/testing.
+
+### Required adversarial test corpus
+Before selecting a policy, render the existing graph and candidate alternatives with:
+- Identical in-phase L/R low-frequency sine and kick transients.
+- Right channel polarity inverted (anti-phase).
+- Partial phase offsets across several frequencies, not just a single 180° test tone.
+- One-sided low-frequency content (left-only and right-only).
+- Uncorrelated stereo bass/noise and realistic correlated stereo music.
+- Stereo and mono output monitoring, with peak/RMS and low-band energy measured separately.
+
+Measure input-to-output low-band level, inter-channel correlation, mono fold-down level, transient peak, crest factor and unintended modulation. Compare at the actual crossover/bass low-pass settings and at multiple sample rates.
+
+### Candidate policies to compare
+- **Current mono sum:** predictable centred sub, but vulnerable to cancellation in anti-correlated material.
+- **Preserve stereo low band:** retains source image, but mono compatibility remains the playback system's responsibility.
+- **Controlled mono-compatible fold:** use a defined correlation/phase policy with a documented threshold and transition smoothing; this requires analysis and validation and must not be improvised per sample.
+
+No production source change is made in this stage. The current behaviour is a real design trade-off, not yet enough evidence to justify a particular replacement. Stage 6 remains open pending renders and a chosen product policy.
+
 ## Overall implementation plan
 
 | Priority | Workstream | Status | Exit evidence |
@@ -111,7 +146,7 @@ The branch change is committed, but it is not yet proven perceptually or by rend
 | P0 | Echo feedback ownership | Source committed; validation pending | Echo tail peak/RMS and decay report |
 | P0 | Backspin gain staging | Source committed; validation pending | Rendered gain-trim matrix |
 | P0 | Filter sweep scheduling | Source implemented; validation pending | Future-start, crossfade, reset, FX and mobile CPU tests |
-| P0 | Stereo bass/polarity | Not started | Normal, anti-phase and partially correlated stereo tests |
+| P0 | Stereo bass/polarity | Audited; policy and renders pending | In-phase, anti-phase, partial-phase, one-sided and realistic stereo corpus |
 | P0 | Loudness/true peak | Not started | BS.1770 loudness and oversampled true-peak checks |
 | P1 | Key-lock readiness/cache correctness | Not started | Delayed-worker and cache-key regression tests |
 | P1 | Audio lifecycle/disposal | Not started | Live/offline context lifecycle tests |
