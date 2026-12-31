@@ -52,6 +52,10 @@ assert.match(browserAudioVerification, /new OfflineAudioContext\(1, Math\.ceil\(
   'echo-out regression must use a real browser OfflineAudioContext render');
 assert.match(browserAudioVerification, /echoTail\.lateTail\.rms < echoTail\.earlyTail\.rms/,
   'echo-out regression must verify that the rendered feedback tail decays');
+assert.match(browserAudioVerification, /finalTail: measure\(4\.1, schedule\.tailEnd\)/,
+  'echo-out regression must measure a non-empty final tail window');
+assert.match(browserAudioVerification, /echoTail\.finalTail\.rms > 1e-8/,
+  'echo-out regression must reject a zero-length or silent final-tail measurement');
 
 
 const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
