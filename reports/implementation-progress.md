@@ -546,5 +546,9 @@ There is not yet an engine-level test that unmounts during a real decode/key-loc
 - The second call runs the same key-lock operation with a valid OfflineAudioContext destination and verifies that the successful AudioBuffer populates the current cache job and clears the failure state.
 - This exercises real time-stretch initialization/rendering and promise rejection/recovery, but it does not force a genuine WASM worker crash or low-memory failure.
 
-### Validation
-- Chromium suite assertion count increased from 34 to 37. Await CI before treating the integration test as passing.
+### CI validation
+GitHub Actions run #312 at commit `412cfb1b3bfd843c876f14857c6ed91ee14871e3` passed:
+[GitHub Actions run #52975618850](https://github.com/fakeguru69/DJ-Mix/actions/runs/52975618850)
+- TypeScript check and production Vite build: passed.
+- Node unit tests: **18 passed, 0 failed**.
+- Chromium OfflineAudioContext regression: **37 assertions passed**, including actual Signalsmith key-lock rejection and successful retry.
