@@ -413,11 +413,10 @@ export class DjAudioEngine {
     // Independent manual EQ sits after transition processing so transition automation
     // cannot overwrite the user's mixer settings. This is the same graph exercised by
     // the OfflineAudioContext manual-mixer regression tests.
-    const manualMixer = createManualMixerStage(ctx, this.manualControls[id]);
-    const { low: manualLow, mid: manualMid, high: manualHigh, channelGain } = manualMixer;
-
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
+    const manualMixer = createManualMixerStage(ctx, this.manualControls[id], gain);
+    const { low: manualLow, mid: manualMid, high: manualHigh, channelGain } = manualMixer;
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
@@ -446,9 +445,8 @@ export class DjAudioEngine {
     filterLowpassGain.connect(filter);
     filter.connect(chopper);
     chopper.connect(manualLow);
-    // The shared manual mixer factory already connects LOW -> MID -> HIGH -> channelGain.
-    manualHigh.connect(gain);
-    gain.connect(channelGain);
+    // The shared factory connects LOW -> MID -> HIGH -> transition gain -> channel fader.
+    // Keep one series path: no parallel route may bypass transition/crossfader automation.
     channelGain.connect(this.liveFilter!);
 
     // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
