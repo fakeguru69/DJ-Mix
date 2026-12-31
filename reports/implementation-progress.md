@@ -502,5 +502,10 @@ No real OS interruption has been simulated. CI validates compilation and the exi
 - This is a practical oversampled peak estimate, **not** a standards-certified ITU-R BS.1770 Annex 2 true-peak meter. Its finite windowed-sinc reconstruction is not the exact specified filter design.
 - Do not use it to claim EBU R128 / BS.1770 compliance or as a broadcast delivery certification. A standards-conformant meter requires the specified oversampling filter and validation vectors. The master limiter/clipping policy remains open.
 
-### Validation
-- Added two Node tests. Await CI for typecheck, build and the full regression suite.
+### CI validation
+GitHub Actions run #296 at commit `d9ebba588ad0441cb54aad8327ff7ce4dfc679df` passed:
+[GitHub Actions run #52974749987](https://github.com/fakeguru69/DJ-Mix/actions/runs/52974749987)
+- TypeScript check and production Vite build: passed.
+- Node unit tests: **18 passed, 0 failed**.
+- Chromium OfflineAudioContext regression: **34 assertions passed**.
+- The inter-sample test confirms a 0.7071 sample peak can conceal a reconstructed peak above 0.98.
