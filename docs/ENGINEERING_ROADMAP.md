@@ -606,3 +606,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - **Measured estimate:** 0.9218 (−0.71 dBTP) on the synthetic dual-deck plus delay/reverb render. The 192 kHz rerender measured 0.9129 (−0.79 dBFS), and the 48 kHz post-source tail sample peak was 0.8973 (−0.94 dBFS).
 - Qualification: this is a deterministic windowed-sinc 4× reconstruction estimate, not a certified ITU-R BS.1770 meter implementation or a labelled programme-material evaluation set. It is a useful regression guard, not final broadcast-grade true-peak certification.
 - **Verified CI:** run `53048087483` passed TypeScript, unit tests, production build and all Chromium render checks with the 4× reconstruction estimate and FX-tail stress test. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53048087483).
+
+### Parallel sweep handoff render — 1 January 2027
+
+- Added Chromium OfflineAudioContext renders for both production parallel sweep modes: high-pass 20→8,000 Hz and low-pass 20,000→80 Hz. The harness uses the same stable dry/filtered parallel topology and 10 ms complementary gain automation as the production sweep helper.
+- Static checks now tie the browser harness to the production deck graph and require separate dry/high-pass/low-pass branches converging at the deck gain, with exponential cutoff automation and the 10 ms dry-to-filtered gain handoff.
+- **Measured results:** high-pass sweep peak 0.3025, handoff maximum sample step 0.0391, RMS 0.2120→0.0027; low-pass sweep peak 0.3003, handoff maximum sample step 0.0391, RMS 0.2119→0.0014. Both stayed below full scale and reached the intended attenuation endpoint without a measured handoff discontinuity.
+- Scope: this validates the isolated sweep branch and handoff, not a complete transition combining two real tracks, dynamic EQ, bass swap, key lock and FX tails simultaneously.
+- **Verified CI:** run `53048301426` passed TypeScript, unit tests, production build and all Chromium render checks including both sweep modes. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53048301426).
+- Remaining Stage 1 P0: integrated dual-deck transition renders under concurrent sweep/EQ/bass/FX automation, true-peak programme evaluation, phone-class realtime performance and listening tests. Stage 2 and Stage 3 remain blocked.
