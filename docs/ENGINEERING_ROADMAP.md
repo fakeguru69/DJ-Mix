@@ -133,3 +133,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - `loop_bridge` and `loop_roll` now enable `AudioBufferSourceNode.loop` immediately after setting loopStart/loopEnd, allowing the Web Audio render thread to handle the first loop boundary instead of relying on a delayed `window.setTimeout` callback.
 - `loop_roll` still changes `loopEnd` halfway through via a wall-clock callback. This remains a known timing weakness because `loopEnd` is not an AudioParam; a future robust implementation needs a pre-scheduled replacement source/crossfade or another audio-clock-safe strategy.
 - Verification: pending CI. No claim of audible click-free loop behavior until rendered boundary tests exist.
+
+### Regression coverage extension (commit `8fa182b`)
+- Added source-level guards proving loop_bridge and loop_roll arm their initial loop boundary directly on the Web Audio source.
+- Added source-level guards proving transition execution awaits key-lock rendering and explicitly discloses fallback when key-lock rendering fails.
+- These checks protect the intended control-flow invariants; they do not replace browser-rendered timing tests, physical-device tests, or listening tests.
+- Verification: pending CI on latest branch head.
