@@ -187,7 +187,9 @@ assert.ok(tightenBlock.includes('          rollRate,'), 'loop sources must use t
 assert.ok(tightenBlock.includes('Math.min(4, outBuffer.duration / beat)'), 'loop length must adapt to short decoded buffers');
 assert.ok(tightenBlock.includes('if (schedule.length === 0) return;'), 'invalid or too-short loop windows must leave the original deck playing');
 assert.ok(tightenBlock.includes('outBuffer.duration - longestLoopSec'), 'selected loop range must remain inside the decoded track buffer');
-assert.match(tightenBlock, /outDeck\.source\?\.stop\(from\)/, 'original deck source must stop at the first scheduled roll segment');
+assert.ok(tightenBlock.includes('this.pendingLoopRollStop = { deck: outDeck, source: outDeck.source, stopAt: from }'),
+  'loop-roll must retain ownership of the original source stop so abort can restore it');
+assert.match(tightenBlock, /outDeck\.source\.stop\(from\)/, 'original deck source must stop at the first scheduled roll segment');
 assert.match(tightenBlock, /loopPlay\(\s*outBuffer,\s*outDeck/, 'roll segments must use the managed loop-source helper');
 
 assert.match(source, /job\.buffer = await job\.promise/, 'transition must await key-lock rendering before using a corrected buffer');
