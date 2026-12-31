@@ -1063,6 +1063,86 @@ try {
     `delay/reverb tails must retain at least 0.26 dB sample-peak headroom (48 kHz ${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.tailPeakDb.toFixed(2)} dBFS)`);
   console.log('PASS: dual-deck plus delay/reverb-tail stress render retains at least 0.26 dB sample-peak headroom at 48 kHz and 192 kHz.');
 
+  // Render the production echo-out feedback/send schedule in a real
+  // OfflineAudioContext. The schedule values come from the same production
+  // helper used by djAudioEngine; the graph mirrors its shared delay/filter/
+  // feedback bus so tail persistence and bounded feedback are measured.
+  const echoTailSchedule = resolveEchoOutSchedule({
+    now: 1,
+    contextNow: 0.8,
+    outgoingBeatSec: 0.5,
+    incomingBeatSec: 0.5,
+  });
+  assert.ok(echoTailSchedule, 'production echo-out schedule must be valid for the rendered tail fixture');
+  const echoTail = await page.evaluate(async (schedule) => {
+    const sampleRate = 48000;
+    const durationSec = schedule.tailEnd + 0.5;
+    const context = new OfflineAudioContext(1, Math.ceil(sampleRate * durationSec), sampleRate);
+    const buffer = context.createBuffer(1, sampleRate * 0.5, sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / sampleRate;
+      const envelope = Math.min(1, t / 0.015, (0.5 - t) / 0.015);
+      samples[i] = 0.2 * Math.sin(2 * Math.PI * 440 * t) * Math.max(0, envelope);
+    }
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const send = context.createGain();
+    send.gain.setValueAtTime(0, schedule.throwAt);
+    send.gain.linearRampToValueAtTime(schedule.sendPeak, schedule.sendPeakAt);
+    send.gain.setValueAtTime(schedule.sendPeak, 1);
+    send.gain.linearRampToValueAtTime(0.0001, schedule.sendEnd);
+    const delay = context.createDelay(2);
+    delay.delayTime.setValueAtTime(0.375, schedule.throwAt);
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1100;
+    filter.Q.value = 0.4;
+    const feedback = context.createGain();
+    feedback.gain.setValueAtTime(schedule.feedbackStart, schedule.throwAt);
+    feedback.gain.setValueAtTime(schedule.feedbackStart, 1);
+    feedback.gain.setValueAtTime(schedule.feedbackStart, schedule.feedbackHoldUntil);
+    feedback.gain.linearRampToValueAtTime(schedule.feedbackEnd, schedule.tailEnd);
+    source.connect(send);
+    send.connect(delay);
+    delay.connect(filter);
+    filter.connect(feedback);
+    feedback.connect(delay);
+    filter.connect(context.destination);
+    source.start(0.5);
+    source.stop(1);
+    const rendered = await context.startRendering();
+    const output = rendered.getChannelData(0);
+    function measure(startSec, endSec) {
+      const first = Math.max(0, Math.floor(startSec * sampleRate));
+      const last = Math.min(output.length, Math.floor(endSec * sampleRate));
+      let energy = 0;
+      let peak = 0;
+      for (let i = first; i < last; i++) {
+        energy += output[i] * output[i];
+        peak = Math.max(peak, Math.abs(output[i]));
+      }
+      return { rms: Math.sqrt(energy / Math.max(1, last - first)), peak };
+    }
+    return {
+      earlyTail: measure(1.5, 2.5),
+      lateTail: measure(3.5, 4.8),
+      finalTail: measure(4.8, schedule.tailEnd),
+    };
+  }, echoTailSchedule);
+  console.log(`ECHO OUT RENDER: early tail RMS ${echoTail.earlyTail.rms.toFixed(5)} peak ${echoTail.earlyTail.peak.toFixed(4)}; late tail RMS ${echoTail.lateTail.rms.toFixed(5)} peak ${echoTail.lateTail.peak.toFixed(4)}; final tail RMS ${echoTail.finalTail.rms.toFixed(5)} peak ${echoTail.finalTail.peak.toFixed(4)}.`);
+  assert.ok(
+    [echoTail.earlyTail, echoTail.lateTail, echoTail.finalTail].every((window) =>
+      Number.isFinite(window.rms) && Number.isFinite(window.peak)),
+    'echo-out rendered tail measurements must be finite'
+  );
+  assert.ok(echoTail.earlyTail.rms > 0.0001 && echoTail.lateTail.rms > 0.00001,
+    'echo-out feedback must produce an audible decaying tail beyond the source/send window');
+  assert.ok(echoTail.lateTail.rms < echoTail.earlyTail.rms,
+    'echo-out tail energy must decay after its two-bar feedback hold');
+  assert.ok(echoTail.earlyTail.peak < 0.8 && echoTail.lateTail.peak < 0.8,
+    'echo-out feedback render must remain bounded and avoid runaway peaks');
+
   const stereo = await page.evaluate(async () => {
     const sampleRate = 48000;
     const frameCount = sampleRate;
