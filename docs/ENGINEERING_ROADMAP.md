@@ -624,3 +624,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - This validates the isolated complementary bass-gain envelope with deterministic same-frequency signals. It does not yet establish phase-safe bass swaps between arbitrary real tracks or measure low-frequency loudness across complete transitions.
 - **Verified CI:** run `53048468786` passed TypeScript, unit tests, production build and all Chromium render checks including sweep and bass-swap validation. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53048468786).
 - Stage 1 remains active; integrated transition and device-level validation still block Stage 2 and Stage 3.
+
+### Integrated dual-deck transition render — 1 January 2027
+
+- Added a combined OfflineAudioContext render using two production-style deck graphs: cascaded crossover/EQ branches, parallel sweep branches, complementary bass swap automation and the master compressor/oversampled peak guard. This complements the separate FX-tail stress render and isolates the transition's simultaneous sweep/bass operations.
+- The first integrated run failed its sample-step guard (0.3542) because the synthetic test included deliberately abrupt pulse and 8 kHz components in the measured window. That did not isolate the bass-swap discontinuity. The test signal was revised to a deterministic 60 Hz + 997 Hz mix while retaining the two-deck, crossover, sweep and bass-swap graph. The threshold was not relaxed.
+- **Measured integrated result:** peak 0.7542; maximum sample step 0.0687; RMS before/swap/after 0.3838 / 0.3777 / 0.2627. No near-silent gap or runaway peak occurred during the combined handoff.
+- This is still a synthetic graph render; it does not substitute for transitions between actual decoded songs, arbitrary phase relationships, or listening/device tests.
+- **Verified CI:** run `53048699613` passed TypeScript, unit tests, production build and all Chromium render checks, including the integrated dual-deck transition. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53048699613).
+- Stage 1 P0 remaining: real-track transition and phase evaluation, combined FX/sweep/bass stress on the exact production transition scheduler, standards-grade true-peak validation on programme material, phone-class real-time performance and physical listening. Stage 2 and Stage 3 remain blocked.
