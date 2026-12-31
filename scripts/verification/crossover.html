@@ -710,6 +710,19 @@
         Math.abs(runtimeDeckB.nodes.manualHigh.gain.value + 3) < 0.2 &&
         Math.abs(runtimeDeckB.nodes.channelGain.gain.value - 0.73) < 0.02,
         'Deck B manual controls were reset by production processing reset');
+      persistenceEngine.setCrossfader(0);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      assert(Math.abs(runtimeDeckA.nodes.gain.gain.value - Math.SQRT1_2) < 0.03 &&
+        Math.abs(runtimeDeckB.nodes.gain.gain.value - Math.SQRT1_2) < 0.03,
+        'Production crossfader did not provide equal-power centre gains');
+      persistenceEngine.setCrossfader(-1);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      assert(runtimeDeckA.nodes.gain.gain.value > 0.98 && runtimeDeckB.nodes.gain.gain.value < 0.02,
+        'Production crossfader left endpoint did not isolate Deck A');
+      persistenceEngine.setCrossfader(1);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      assert(runtimeDeckB.nodes.gain.gain.value > 0.98 && runtimeDeckA.nodes.gain.gain.value < 0.02,
+        'Production crossfader right endpoint did not isolate Deck B');
       persistenceEngine.dispose();
 
       // Disposal during a pending local-file read must invalidate the import.
@@ -730,7 +743,7 @@
         'Disposed engine continued or misreported an in-flight import');
 
       return {
-        passed: 77,
+        passed: 80,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
