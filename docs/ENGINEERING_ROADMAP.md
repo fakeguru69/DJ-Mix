@@ -186,3 +186,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added source-level regression guards for the backspin gain relationship and slip-roll release envelope. These are source assertions only; rendered peak, loudness, roll-end click and FX overlap tests remain necessary.
 - Current commits from this increment: `2b7de6a` (audio fixes), `f77e421` (regression guards). CI for these commits has not yet run. Do not mark either change fully validated until CI and rendered tests pass.
 - Stage order unchanged: finish audio-engine P0 correctness and rendered validation first; only then advance to detection robustness, followed by DJ technique robustness.
+
+
+### Regression-guard harness correction (commit `80f7a69`; 2027-01-01)
+- CI run `53040567412` on head `0cb4fdf6f5a7e8ab740cc71ff2833befd07f58b8`: TypeScript passed; unit tests failed because two newly added source guards over-escaped their regular expressions and therefore did not match the actual source text. Production build and Chromium render were skipped by the workflow after the test failure.
+- Corrected the new guards to use direct source-string checks. This is a test-harness correction, not a change to audio behaviour.
+- The corrected guard commit is `80f7a69`. Its CI has not yet completed. The crossover browser failure from run `53040241429` remains unresolved and is still a Stage 1 gate.
+- Echo audit also found shared feedback automation in live echo_freeze, transition defaults, spiral_riser, dub_brake and echo_out. In particular, the generic transition feedback value of 0.2 is scheduled at the same transition start that echo_out later expects to control with its own tail envelope. Before changing it, map event ordering and add a rendered feedback-envelope/tail test; do not make a speculative global change.
