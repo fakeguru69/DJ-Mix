@@ -43,6 +43,10 @@ assert.match(source.slice(rollStart, rollEnd), /outDeck\.source\.loop = true;/, 
 
 assert.match(source, /job\.buffer = await job\.promise/, 'transition must await key-lock rendering before using a corrected buffer');
 assert.match(source, /Key lock unavailable — transition will use pitch-shifted playback/, 'key-lock fallback must be disclosed rather than silently treated as locked');
+assert.match(source, /sweepHighpass: BiquadFilterNode/, 'deck must have a dedicated highpass sweep branch');
+assert.match(source, /sweepLowpass: BiquadFilterNode/, 'deck must have a dedicated lowpass sweep branch');
+assert.match(source, /selected\.linearRampToValueAtTime\(1, start \+ 0\.01\)/, 'sweep branch must fade in on the audio clock');
+assert.doesNotMatch(source, /deck\.nodes\.filter\.type = type/, 'sweep must not mutate BiquadFilterNode.type immediately');
 
 const Q = Math.SQRT1_2;
 const fc = 1000;
