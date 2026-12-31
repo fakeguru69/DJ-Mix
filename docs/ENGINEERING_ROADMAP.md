@@ -495,3 +495,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Static regression checks now require the future-rate sample and verify the same rate is passed to the scheduler and source playback.
 - Commits: `b30d670` (runtime) and `41e5fce` (regression).
 - This does not solve rate automation that changes after the handoff, nor does it establish sample-phase continuity at loop boundaries. Those still need rendered tests and explicit audio-clock handling.
+
+### Future-rate loop-roll scheduling and CI repair — 1 January 2027
+
+- Loop-roll now samples the outgoing deck playback rate at the scheduled handoff (`this.rateAt(outDeck, from)`) and uses that value consistently for the loop source playback rate and scheduler beat duration. This avoids planning the loop cycles using a stale rate sampled earlier in the transition.
+- The first CI run after this change exposed duplicate block-scoped declarations in the regression script. Consolidated the assertions; TypeScript then passed.
+- The next unit-test run exposed two stale source assertions: one did not include the scheduler's new `maxLoopBeats` argument, and another assumed the `loopPlay` call was on one line. Both assertions now match the actual production signature and multiline call structure.
+- Commits: `b30d670` (future-rate runtime), `41e5fce` (first test alignment), `6741405` (remove duplicate declarations), `314b89f` (buffer-aware scheduler signature), `cf9403e` (multiline helper assertion).
+- **Verified CI:** run `53045331835` passed TypeScript, unit tests, production build, Playwright installation, Chromium installation and the Chromium OfflineAudioContext crossover regression. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53045331835).
+- Scope limitation: this green run validates the crossover render harness and scheduler/static regression suite. It does not yet render the complete production deck graph or prove loop-roll phase continuity, click-free loop boundaries, abort-under-load behaviour, master true-peak safety, FX-tail headroom or phone-class performance.
+- Stage 1 remains active. Stage 2 detection and Stage 3 DJ technique work remain blocked until the remaining Stage 1 P0 gates have reproducible evidence.
