@@ -794,3 +794,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Fresh run `53051457953` confirmed the Node module-resolution fix but failed at TypeScript checking: the new `.js` helper still contained TypeScript `interface` declarations and parameter/return annotations. TypeScript correctly rejected those constructs in a JavaScript file.
 - Removed TypeScript-only syntax from `src/audio/echoOutSchedule.js` while retaining the runtime validation and exported function. Commit: `2370520`.
 - The previous CI failure was a real source-format issue, not a test failure. The next full CI run must pass typecheck before the echo-out unit assertions can run. Do not treat either correction as verified until then.
+
+
+### Key-lock EOF fixture correction — 1 January 2027
+
+- The next CI run (`53051525268`) passed TypeScript checking and executed the echo-out schedule assertions successfully, then failed an existing key-lock end-of-file test. The fixture started at 179.8s in a 180s buffer, leaving only 0.7s after the 0.5s pre-roll. The production helper intentionally rejects windows of one second or less, so the test's optional `toSec` was undefined.
+- Corrected the fixture entry to 178s, preserving the intended end-of-file clamp assertion while satisfying the helper's documented minimum render-span guard. Commit: `269288c`.
+- This is a test-fixture correction; it does not relax the production minimum-span guard. Fresh CI is still required.
