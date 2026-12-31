@@ -522,6 +522,8 @@ GitHub Actions run #296 at commit `d9ebba588ad0441cb54aad8327ff7ce4dfc679df` pas
 - `dispose()` now increments the generation token before cleanup, resets preparing/initializing/playback/transition state, clears key-lock and warm-up references, stops sources, clears the buffer cache and closes the context.
 - It explicitly clears the banner timeout and resets the banner state.
 - Both prewarm timeouts are now stored in the engine's managed timer list, so transition abort and disposal cancel them with the existing cleanup path.
+- Added a disposed-state guard to snapshot/banner emission, loop ticker startup, play/transition entry points, and async buffer loading/analysis continuations. If decode or analysis completes after unmount, it no longer repopulates the cache or invokes React callbacks.
+- Disposal is idempotent and prevents a second cleanup pass from touching an already-closed context.
 - No new runtime dependency or real-time DSP work was added.
 
 ### Validation boundary
