@@ -688,3 +688,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53049762703` was cancelled during Node setup while a newer commit was pushed; no tests ran in that attempt. The preceding run `53049600819` passed on the prior roadmap commit, not this refactor. **The shared-helper refactor remains unverified until CI completes on the latest branch head.**
 - Scope qualification: the initial-handoff browser test now consumes the exact production helper, but the repeated-cycle render still has a separately authored cycle simulation, and the abort test remains a scheduling simulation rather than a call through the production engine's abort state machine.
 - Next Stage 1 work: bind repeated-cycle render configurations to the shared helper too; then extract/test the loop-source ownership and abort-resume state machine. Continue into real decoded-track transition renders, integrated FX/transition loudness and phase tests, phone-class performance and listening/device checks. Stage 2 and Stage 3 remain gated.
+
+### Shared-envelope CI diagnosis — 1 January 2027
+
+- CI run `53049815534` reached TypeScript successfully, then failed the unit-test script before build/browser steps. The failure was a stale source-level assertion that still expected the old inline envelope calculation and the old `bufferDurationSec` variable after those calculations had deliberately moved into the shared helper. It was not a TypeScript or runtime-render failure.
+- Updated the source-level regression to require the shared helper call, bounded one-shot start/stop, and application of the helper's fade curves and durations. Commit: `42f72e1`.
+- A fresh CI run is required; no result is claimed for this correction. Keep Stage 1 active and do not advance to detection or technique work.
