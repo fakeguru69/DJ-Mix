@@ -1936,6 +1936,11 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.6, now + 0.04);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
+      // This transition owns the shared delay feedback envelope. Cancel later
+      // automation first so a generic transition envelope cannot overwrite the
+      // throw level or shorten the intended tail.
+      this.delayNode!.delayTime.cancelScheduledValues(throwAt);
+      this.delayFeedback!.gain.cancelScheduledValues(throwAt);
       this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
       this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
       this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
