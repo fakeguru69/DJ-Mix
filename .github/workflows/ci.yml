@@ -40,6 +40,8 @@ jobs:
         run: npm run test:audio-transition-safety
       - name: Audio sweep scheduling regression
         run: npm run test:audio-sweep
+      - name: Key-lock cache regression
+        run: npm run test:key-lock-cache
       - name: Production build
         run: npm run build
         env:
