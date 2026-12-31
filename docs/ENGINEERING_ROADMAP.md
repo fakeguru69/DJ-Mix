@@ -352,3 +352,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The current browser test measures a standalone two-stage LP/HP crossover and a separate anti-phase stereo path. It does not yet instantiate the complete production deck graph, including the EQ, vocal, sweep, gain, send and master routing. This remains a distinct Stage 1 integration-test requirement.
 - Code review identified a coverage hole: the static loop-roll regression currently verifies that looping is enabled, but does not assert that the wall-clock `setTimeout` mutation has been eliminated. The runtime still contains that timer; it remains a P0 defect and must not be marked complete by the current test.
 - Do not proceed to detection or technique upgrades until loop-roll scheduling, full production routing, loudness/true-peak, FX overlap, key-lock readiness, and device performance gates have rendered or device-backed evidence.
+
+
+### Verified browser CI result — 1 January 2027
+
+- Workflow run `53043716102` on commit `db50d44` completed successfully. Confirmed steps: locked dependency install, TypeScript, unit tests, production build, Playwright setup, Chromium installation, and the Chromium OfflineAudioContext crossover/stereo regression.
+- This is the first confirmed green run for the browser-rendered regression after the earlier cancelled attempts. It validates the standalone crossover experiment and anti-phase stereo preservation check only; it is not proof of the full deck graph, physical-device behaviour, loop-roll safety, loudness/true-peak, or FX interaction.
+- Commit `a484930` then tightened CI by replacing `playwright install --with-deps` with `playwright install chromium` and adding a 20-minute job timeout, because the previous install step appeared to stall. That workflow-file change still needs its own CI run; do not attribute the `db50d44` green result to the later workflow change.
+- Stage 1 remains active. Stage 2 and Stage 3 remain blocked pending the outstanding audio acceptance evidence.
