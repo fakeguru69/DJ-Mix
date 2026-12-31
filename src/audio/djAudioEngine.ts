@@ -23,11 +23,12 @@ import { schedulePlaybackRateGlide } from './playbackRate';
 import { integratePlaybackRate, playbackRateAt, remainingPlaybackRateSegments, replacePlaybackRateSegments, type PlaybackRateSegment } from './playbackRateCurve';
 import { type ChopperGate, startChopperGate, stopChopperGate } from './chopperGate';
 import { isKeyLockRetryBlocked, startKeyLockCopyJob, type KeyLockFailure, type KeyLockRequestIdentity } from './keyLockRetry';
+import { isWithinTransitionLookahead } from './autoTransitionScheduler';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
-/** Schedule mixes this far ahead so they survive slow or background timers */
-const LOOKAHEAD_SEC = 3;
+/** Schedule audio well ahead of the transition to tolerate mobile timer throttling. */
+const LOOKAHEAD_SEC = 12;
 
 interface DeckNodes {
   low: BiquadFilterNode;
@@ -1585,7 +1586,7 @@ export class DjAudioEngine {
     }
     if (this.loadingLabel?.startsWith('Preparing ')) this.loadingLabel = null;
     this.prepareKeyLock(active, next.nextTrack, next.plan, cached);
-    if (pos >= this.fireAtSec(active, next.plan.mixOutSec) - LOOKAHEAD_SEC) {
+    if (isWithinTransitionLookahead(pos, this.fireAtSec(active, next.plan.mixOutSec), LOOKAHEAD_SEC)) {
       void this.executeTransition(next.nextTrack, next.plan, this.fireAtSec(active, next.plan.mixOutSec));
     }
   }
