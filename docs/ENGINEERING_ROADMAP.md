@@ -153,3 +153,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Reworked the harness to render each branch independently in mono OfflineAudioContexts, estimate its complex gain by sine/cosine least-squares projection (including finite-window cross terms), and sum the complex responses so phase is preserved.
 - This is a measurement-method correction, not a fix to the crossover. The response tolerance remains unchanged. Next: run CI on the new harness; if the rendered result still fails, inspect actual Web Audio filter coefficients/response and the production deck crossover topology before changing audio parameters.
 - Stage gate remains closed: do not claim crossover or Stage 1 complete until rendered response and listening/device checks pass.
+
+### Crossover follow-up: isolate transfer measurement (commit `4cb2c20`)
+- The phase-aware independent-branch test still failed: LP and HP each measured +1.414 dB at 120 Hz, and the summed response was +7.435 dB. The out-of-band readings also showed a suspicious +2.741 dB at 60 Hz and 240 Hz. This is not consistent with the expected passive low-pass/high-pass response and is not being accepted as a valid crossover result.
+- Updated the browser harness to capture the unfiltered oscillator and filtered output simultaneously in separate channels of the same OfflineAudioContext, then calculate the complex transfer ratio. This removes reference oscillator phase and finite-window normalization as possible causes of the previous measurement artefact.
+- The updated harness still needs a fresh Chromium CI run. If it continues to report an impossible response, inspect the channel-merger/output channel layout and use BiquadFilterNode.getFrequencyResponse as an independent browser-side coefficient check before touching production EQ values.
+- No production crossover parameter has been changed in response to the anomalous measurement. Stage 1 remains blocked on a valid rendered response.
