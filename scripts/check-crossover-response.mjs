@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState } from '../src/audio/loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision } from '../src/audio/loopRollSchedule.js';
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
@@ -124,10 +124,11 @@ assert.ok(abortStart >= 0 && abortEnd > abortStart, 'transition abort handler mu
 const abortBlock = source.slice(abortStart, abortEnd);
 assert.ok(abortBlock.includes('pendingRoll.source.stop(now + 86400)'),
   'abort before loop-roll handoff must reschedule the original source stop');
-assert.ok(abortBlock.includes('findActiveLoopRollSource(this.loopSources, pendingRoll.deck, now)'),
-  'abort after loop-roll handoff must locate the currently audible managed cycle through the shared helper');
-assert.ok(abortBlock.includes('getLoopRollResumeState('),
-  'abort recovery must derive its resume position through the shared deterministic helper');
+assert.ok(abortBlock.includes('resolveLoopRollAbortDecision('),
+  'production abort must use the shared executable before/after-handoff decision seam');
+assert.ok(abortBlock.includes("decision.kind === 'restore-original'") &&
+  abortBlock.includes("decision.kind === 'resume-roll'"),
+  'production abort must execute both decision branches returned by the shared seam');
 assert.ok(abortBlock.includes('this.startDeckPlayback(') && abortBlock.includes('loopRollResume.rate'),
   'abort after handoff must restart the outgoing deck at the recovered position');
 assert.ok(abortBlock.includes('restore.source.loop = restore.loop;') &&
@@ -468,6 +469,28 @@ assert.deepEqual(getLoopRollResumeState(null, 1.75, 9, 1),
   { offset: 9, rate: 1 }, 'abort before a managed source is audible must retain the deck-position fallback');
 assert.equal(getLoopRollResumeState(activeLoopSources[1], 1.4, 0, 1), null,
   'abort recovery must reject a clock time before the selected source starts');
-console.log('PASS: production loop-roll abort source selection and resume-position helpers are deterministic.');
+
+const pendingRoll = { deck: activeDeck, source: { id: 'original' }, stopAt: 2 };
+assert.deepEqual(resolveLoopRollAbortDecision({
+  pendingRoll, activeDeck, now: 1.5, sources: activeLoopSources,
+  fallbackOffset: 9, fallbackRate: 1,
+}), { kind: 'restore-original', source: pendingRoll.source },
+'before-handoff abort must choose to preserve and reschedule the original source');
+assert.deepEqual(resolveLoopRollAbortDecision({
+  pendingRoll, activeDeck, now: 1.75, sources: activeLoopSources,
+  fallbackOffset: 9, fallbackRate: 1,
+}), { kind: 'resume-roll', deck: activeDeck, offset: 8.3125, rate: 1.25 },
+'after-handoff abort must choose the latest audible loop cycle and exact resume position');
+assert.deepEqual(resolveLoopRollAbortDecision({
+  pendingRoll, activeDeck: {}, now: 1.75, sources: activeLoopSources,
+  fallbackOffset: 9, fallbackRate: 1,
+}), { kind: 'ignore' },
+'abort must not take ownership of a loop-roll belonging to a non-active deck');
+assert.deepEqual(resolveLoopRollAbortDecision({
+  pendingRoll, activeDeck, now: 2.6, sources: activeLoopSources,
+  fallbackOffset: 9, fallbackRate: 1,
+}), { kind: 'resume-roll', deck: activeDeck, offset: 9, rate: 1 },
+'after all managed cycles expire, abort must use the deck-position fallback');
+console.log('PASS: production loop-roll abort branch decisions and resume positions are deterministic.');
 
 
