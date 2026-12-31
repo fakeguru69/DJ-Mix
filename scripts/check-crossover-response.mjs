@@ -11,8 +11,31 @@ import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
 import { buildKeyLockCacheKey, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
+import { DJ_LOOP_LENGTHS, formatLoopLength, isSupportedLoopLength } from '../src/audio/loopLength.js';
 
 
+
+
+assert.deepEqual(DJ_LOOP_LENGTHS.map((option) => option.bars), [0.125, 0.25, 0.5, 1, 2, 4, 8],
+  'DJ loop controls must expose half-beat through eight-bar lengths');
+assert.equal(formatLoopLength(0.125), '½ beat', 'half-beat loop label must be human-readable');
+assert.equal(formatLoopLength(0.25), '1 beat', 'one-beat loop label must be human-readable');
+assert.equal(formatLoopLength(0.5), '2 beats', 'two-beat loop label must be human-readable');
+assert.equal(isSupportedLoopLength(4), true, 'four-bar loop must be supported');
+assert.equal(isSupportedLoopLength(0), false, 'zero-length loop must be rejected');
+assert.equal(isSupportedLoopLength(-1), false, 'negative loop length must be rejected');
+assert.equal(isSupportedLoopLength(Number.NaN), false, 'non-finite loop length must be rejected');
+assert.equal(isSupportedLoopLength(3), false, 'arbitrary unsupported loop length must be rejected');
+const loopEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.match(loopEngineSource, /!isSupportedLoopLength\(bars\)/,
+  'engine must reject unsupported loop lengths before restarting playback');
+assert.match(loopEngineSource, /Locked \$\{formatLoopLength\(bars\)\} loop/,
+  'engine loop banner must report the selected beat/bar length');
+const performancePanelSource = await readFile(new URL('../src/components/PerformancePanel.tsx', import.meta.url), 'utf8');
+assert.match(performancePanelSource, /DJ_LOOP_LENGTHS\.map/,
+  'performance panel must render the shared loop length choices');
+assert.match(performancePanelSource, /activeDeck\.isLooping && activeDeck\.loopBars === bars/,
+  'performance panel must reflect the actual active deck loop length');
 
 const echoSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.ok(echoSource.includes('resolveEchoOutSchedule({'),
