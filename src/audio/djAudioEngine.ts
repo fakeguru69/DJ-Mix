@@ -1928,7 +1928,7 @@ export class DjAudioEngine {
         gainNode.gain.setValueAtTime(0, sourceStart);
         gainNode.gain.setValueCurveAtTime(fadeInCurve, sourceStart, fadeInDuration);
         gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration);
-       // Match normal deck playback: feed both the full-band EQ path and the
+        // Match normal deck playback: feed both the full-band EQ path and the
         // dedicated low-frequency crossover path, otherwise loop effects lose bass.
         src.connect(gainNode);
         gainNode.connect(deck.nodes.low);
