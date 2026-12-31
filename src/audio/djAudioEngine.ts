@@ -1911,22 +1911,22 @@ export class DjAudioEngine {
         if (cycleCtxDuration <= 0) break;
         const hasFollowingCycle = cycleEnd < t1 - 1e-6 || allowHandoffOverlap;
         const availableTailSec = Math.max(0, (buffer.duration - fromSec - loopLength) / rate);
-        const fadeSec = Math.min(0.008, cycleDuration * 0.2, cycleCtxDuration * 0.2,
-          hasFollowingCycle ? availableTailSec : cycleCtxDuration * 0.2);
-        const overlapSec = hasFollowingCycle ? fadeSec : 0;
-        const bufferDurationSec = hasFollowingCycle
+        const fadeSec = Math.min(0.008, cycleDuration * 0.2, cycleCtxDuration * 0.2);
+        const overlapSec = hasFollowingCycle ? Math.min(fadeSec, availableTailSec) : 0;
+        const bufferDurationSec = overlapSec > 0
           ? Math.min(buffer.duration - fromSec, loopLength + overlapSec * rate)
           : Math.min(buffer.duration - fromSec, cycleCtxDuration * rate);
         if (bufferDurationSec <= 0 || fadeSec <= 0) break;
-        const sourceEnd = hasFollowingCycle ? cycleEnd + overlapSec : cycleEnd;
-        const fadeOutStart = hasFollowingCycle ? cycleEnd : cycleEnd - fadeSec;
+        const sourceEnd = cycleEnd + overlapSec;
+        const fadeOutStart = overlapSec > 0 ? cycleEnd : cycleEnd - fadeSec;
+        const fadeDuration = overlapSec > 0 ? overlapSec : fadeSec;
         const src = ctx.createBufferSource();
         src.buffer = buffer;
         src.playbackRate.value = rate;
         const gainNode = ctx.createGain();
         gainNode.gain.setValueAtTime(0, cycleStart);
-        gainNode.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeSec);
-        gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeSec);
+        gainNode.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeDuration);
+        gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeDuration);
         // Match normal deck playback: feed both the full-band EQ path and the
         // dedicated low-frequency crossover path, otherwise loop effects lose bass.
         src.connect(gainNode);
