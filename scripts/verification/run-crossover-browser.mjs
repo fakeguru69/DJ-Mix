@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from '../../src/audio/loopRollSchedule.js';
+import { resolveEchoOutSchedule } from '../../src/audio/echoOutSchedule.js';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to the installed Playwright module');
