@@ -801,7 +801,10 @@ export class DjAudioEngine {
     });
     void job.promise.then(
       (copy) => { job.buffer = copy; },
-      (err) => console.warn('Key lock unavailable', err)
+      (err) => {
+        if (this.keyLocked === job) this.keyLocked = null;
+        console.warn('Key lock unavailable', err);
+      }
     );
   }
 
@@ -1820,7 +1823,13 @@ export class DjAudioEngine {
         holdSec,
         glideSec,
       });
-      void job.promise.then((copy) => { if (this.keyLocked === job) job!.buffer = copy; }, (err) => console.warn('Key lock unavailable', err));
+      void job.promise.then(
+        (copy) => { if (this.keyLocked === job) job!.buffer = copy; },
+        (err) => {
+          if (this.keyLocked === job) this.keyLocked = null;
+          console.warn('Key lock unavailable', err);
+        }
+      );
     }
     if (needsKeyLock && job?.key === key && job.promise && !job.buffer) {
       try { job.buffer = await job.promise; }
