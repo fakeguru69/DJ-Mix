@@ -1062,6 +1062,10 @@ export class DjAudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
     osc.connect(g);
     g.connect(this.liveFilter);
+    osc.onended = () => {
+      osc.disconnect();
+      g.disconnect();
+    };
     osc.start(now);
     osc.stop(now + 1.1);
   }
@@ -1092,6 +1096,11 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
+    src.onended = () => {
+      src.disconnect();
+      bp.disconnect();
+      g.disconnect();
+    };
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
@@ -1120,6 +1129,11 @@ export class DjAudioEngine {
     src.connect(hp);
     hp.connect(g);
     g.connect(this.liveFilter);
+    src.onended = () => {
+      src.disconnect();
+      hp.disconnect();
+      g.disconnect();
+    };
     src.start(now);
     src.stop(now + durSec + 0.04);
   }
@@ -1150,6 +1164,11 @@ export class DjAudioEngine {
       src.connect(hp);
       hp.connect(g);
       g.connect(this.liveFilter);
+      src.onended = () => {
+        src.disconnect();
+        hp.disconnect();
+        g.disconnect();
+      };
       src.start(t);
       src.stop(t + 0.09);
       cursor += Math.max(0.05, step);
@@ -1198,6 +1217,11 @@ export class DjAudioEngine {
       src.connect(hp);
       hp.connect(g);
       g.connect(this.liveFilter!);
+      src.onended = () => {
+        src.disconnect();
+        hp.disconnect();
+        g.disconnect();
+      };
       src.start(t);
       src.stop(t + dur + 0.02);
     };
@@ -1257,6 +1281,11 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
+    src.onended = () => {
+      src.disconnect();
+      bp.disconnect();
+      g.disconnect();
+    };
     src.start(now);
     src.stop(now + durSec + 0.05);
   }

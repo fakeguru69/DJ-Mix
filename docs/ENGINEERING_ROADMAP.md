@@ -281,3 +281,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The earlier positive-Q diagnosis was incorrect and is explicitly superseded: Web Audio lowpass/highpass Q is dB. Production `FLAT_Q` is now -3.0103 dB. The mathematical RBJ model correctly uses the equivalent linear factor 0.7071 internally.
 - The loop-source lifecycle cleanup in `7a63b64` disconnects ended scheduled sources and avoids callback-driven mutation during bulk cancellation.
 - Remaining P0: full production deck graph response/phase, device listening and phone-class measurements; `loop_roll` still mutates `loopStart/loopEnd/loop` immediately during scheduling and uses a wall-clock timer to tighten `loopEnd`, so it is not yet AudioContext-clock safe. Do not begin Stage 2 until all Stage 1 P0 gates have reproducible evidence.
+
+
+### One-shot FX graph cleanup (2027-01-01)
+- Added `onended` disconnection for the procedural sub-boom oscillator, noise riser, reverse swell, snare-roll hits, scratch strokes and backspin source chains.
+- This bounds retained Web Audio graph connections after one-shot FX finish; it does not change audible envelopes or event timing.
+- Added deterministic source guards covering each affected FX method. CI must verify typecheck/unit/build and the Chromium crossover gate at the new head.
+- Remaining lifecycle audit: slip-roll transition/pad sources, tease/one-shot sources and deck graph teardown. Physical-device and long-session memory profiling remain outstanding.

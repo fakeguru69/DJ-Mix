@@ -177,3 +177,19 @@ console.log('PASS: FLAT_Q uses Web Audio dB Butterworth resonance (-3.0103 dB).'
 console.log(`PASS: ideal cascaded LP4 + HP4 sum; max magnitude deviation ${maxSummedDeviationDb.toFixed(3)} dB over 0.1fc–10fc.`);
 console.log(`PASS: summed response at crossover is ${crossoverDb.toFixed(3)} dB.`);
 console.log('NOTE: browser/device AudioContext rendering and phase/stereo routing still require separate integration measurements.');
+
+const fxCleanupMethods = [
+  { method: "private triggerSubBoom", callback: "osc.onended = () =>", label: "sub-boom oscillator" },
+  { method: "private triggerNoiseRiser", callback: "src.onended = () =>", label: "noise-riser source" },
+  { method: "private triggerReverseSwell", callback: "src.onended = () =>", label: "reverse-swell source" },
+  { method: "private triggerSnareRoll", callback: "src.onended = () =>", label: "snare-roll source" },
+  { method: "private fireScratchPattern", callback: "src.onended = () =>", label: "scratch-stroke source" },
+  { method: "private fireBackspinBuffer", callback: "src.onended = () =>", label: "backspin source" },
+];
+for (const { method, callback, label } of fxCleanupMethods) {
+  const start = source.indexOf(method);
+  const next = source.indexOf('\n  private ', start + method.length);
+  assert.ok(start >= 0 && next > start, `${label} method must exist`);
+  assert.ok(source.slice(start, next).includes(callback), `${label} must install onended cleanup`);
+}
+console.log('PASS: transient synth and scratch FX disconnect their source/filter/gain nodes onended.');
