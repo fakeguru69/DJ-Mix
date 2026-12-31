@@ -52,7 +52,7 @@
       if (branch === 'hp1') graph.body.connect(sum);
       if (branch === 'lp1') graph.crossover.connect(sum);
       if (branch === 'high' || branch === 'sum') graph.body2.connect(sum);
-      if (branch === 'low' || branch === 'sum') graph.bassMerge.connect(sum);
+      if (branch === 'low' || branch === 'sum') graph.bassLp.connect(sum);
       if (branch === 'lowRaw') graph.bassLp.connect(sum);
       sum.connect(ctx.destination);
       osc.start(0);
@@ -126,12 +126,15 @@
         report(`Q ${qDb.toFixed(5)} dB | HP ${staticResponseDb(splitHz, 'highpass', 1, qDb).toFixed(2)} dB | LP ${staticResponseDb(splitHz, 'lowpass', 1, qDb).toFixed(2)} dB`);
       }
 
-      const antiPhase = db(await renderTone(60, -1, 'sum'));
+      const antiPhaseLow = db(await renderTone(60, -1, 'low'));
+      const antiPhaseSum = db(await renderTone(60, -1, 'sum'));
+      const antiPhasePassed = antiPhaseLow >= -1.0 && antiPhaseSum >= -1.0;
+      passed &&= antiPhasePassed;
       report('');
-      report(`Anti-phase 60 Hz stereo input after mono bass fold: ${antiPhase.toFixed(2)} dB`);
-      report('Diagnostic only: mono bass summing can cancel anti-phase low-frequency content.');
+      report(`Anti-phase 60 Hz low branch: ${antiPhaseLow.toFixed(2)} dB | full crossover: ${antiPhaseSum.toFixed(2)} dB`);
+      report(`ANTI-PHASE STEREO PRESERVATION: ${antiPhasePassed ? 'PASS' : 'FAIL'}`);
       report('');
-      report(passed ? 'IN-PHASE CROSSOVER: PASS' : 'IN-PHASE CROSSOVER: FAIL');
+      report(passed ? 'CROSSOVER: PASS' : 'CROSSOVER: FAIL');
       report('Measurements are rendered sample RMS, not LUFS or true peak.');
     } catch (error) {
       report('HARNESS ERROR: ' + (error instanceof Error ? error.stack : String(error)));
