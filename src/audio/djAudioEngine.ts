@@ -340,8 +340,8 @@ export class DjAudioEngine {
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
-    // Low-frequency branch is mono-folded by the shared production crossover.
-    split.bassMerge.connect(bass);
+    // Preserve stereo in the low branch; mono summing can cancel anti-phase bass.
+    bassLp.connect(bass);
 
     const delaySend = ctx.createGain();
     delaySend.gain.value = 0;
