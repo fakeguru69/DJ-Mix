@@ -780,3 +780,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added deterministic helper boundary tests and source-level integration guards for the production schedule, feedback envelope and safe abort path. Commits: `8616ebd` (helper), `9ff1e00` (production integration), `4d62297` (safe abort), `a674af5` (helper tests), `cf6b647` (integration guards).
 - This validates scheduling arithmetic and production wiring only. It does not yet render the delay feedback graph in OfflineAudioContext, measure audible echo-tail decay/peaks, or prove the FX bus cannot clip on device. Those remain Stage 1 P0 items.
 - CI for this batch has not yet completed; do not count the helper assertions as CI-verified. Stage 1 remains active; Stage 2 and Stage 3 remain gated.
+
+
+### Echo-out test module packaging correction — 1 January 2027
+
+- CI run `53051268342` failed in the unit-test step after TypeScript passed. The exact failure was Node ESM `ERR_MODULE_NOT_FOUND`: the test imports `src/audio/echoOutSchedule.js`, but the first helper commit had created only a `.ts` file. The production TypeScript import itself typechecked; the failure was the standalone Node test's module-resolution contract.
+- Corrected the helper to be a real JavaScript module at the imported `.js` path and removed the redundant `.ts` copy. Commits: `ef97025` (create JS module), `5705926` (remove TS duplicate).
+- This is a test harness packaging correction, not a passing test result. A fresh CI run must confirm the unit test, build and browser render stages.
