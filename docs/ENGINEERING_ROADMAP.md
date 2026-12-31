@@ -21,9 +21,9 @@ Do not advance the priority order merely because a later area is more visible or
 
 ### A1. Crossover filter Q and response
 - [x] Confirm the current code's `FLAT_Q` is incorrectly calculated in decibels.
-- [ ] Use the linear Butterworth Q value `Math.SQRT1_2` for each second-order section.
-- [ ] Correct the misleading Web Audio Q comment.
-- [ ] Add a deterministic mathematical response regression check for the cascaded low-pass/high-pass sections and their summed magnitude.
+- [x] Use the linear Butterworth Q value `Math.SQRT1_2` for each second-order section.
+- [x] Correct the misleading Web Audio Q comment.
+- [x] Add a deterministic mathematical response regression check for the cascaded low-pass/high-pass sections and their summed magnitude.
 - [ ] Run TypeScript/build checks in a real project environment.
 - [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Mathematical regression is not a substitute for rendered measurement.
 
@@ -106,6 +106,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 ## Current stage record
 
 ### Stage 1 — Crossover Q
+- Commits: `9385bf3` (roadmap), `9784264` (Q correction), `70a7783` (regression script).
+- Regression script: `node scripts/check-crossover-response.mjs` (added; execution not yet available in this GitHub-only session).
+- Mathematical cross-check performed independently: ideal cascaded LP4 + HP4 response sums to approximately 0 dB across 0.1–10× crossover. This does not prove browser AudioContext rendering.
+- Remaining: execute the script and TypeScript/build checks in a project runtime; add browser-rendered stereo/phase measurements.
 - Finding: `src/audio/djAudioEngine.ts` used `20 * Math.log10(Math.SQRT1_2)` as `BiquadFilterNode.Q`, despite Web Audio Q being linear.
 - Branch: `repair/audio-engine-stage-1`
 - Status: repair in progress; do not merge until source, regression and build verification are complete.
