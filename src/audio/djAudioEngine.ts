@@ -1886,7 +1886,8 @@ export class DjAudioEngine {
       lengthSec: number,
       rate: number,
       t0: number,
-      t1: number
+      t1: number,
+      allowHandoffOverlap = false
     ) => {
       const loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
       const loopLength = loopEnd - fromSec;
@@ -1899,23 +1900,33 @@ export class DjAudioEngine {
       const fadeOutCurve = Float32Array.from({ length: 17 }, (_, i) =>
         Math.cos((i / 16) * Math.PI * 0.5)
       );
-      // Schedule each cycle as a one-shot source. AudioBufferSourceNode.loop
-      // hard-wraps arbitrary waveform endpoints; short equal-power envelopes
-      // overlap adjacent cycles so the wrap cannot create a full-scale click.
+      // Each one-shot runs slightly past its nominal loop boundary. The next
+      // cycle starts exactly on that boundary, so the old tail and new cue
+      // overlap under complementary equal-power envelopes without shortening
+      // the musical cycle or relying on AudioBufferSourceNode.loop wrapping.
       let cycleStart = t0;
       while (cycleStart < t1 - 1e-6) {
         const cycleEnd = Math.min(t1, cycleStart + cycleDuration);
         const cycleCtxDuration = cycleEnd - cycleStart;
-        const bufferDurationSec = Math.min(loopLength, cycleCtxDuration * rate);
-        if (bufferDurationSec <= 0 || cycleCtxDuration <= 0) break;
-        const fadeSec = Math.min(0.008, cycleDuration * 0.2, cycleCtxDuration * 0.2);
+        if (cycleCtxDuration <= 0) break;
+        const hasFollowingCycle = cycleEnd < t1 - 1e-6 || allowHandoffOverlap;
+        const availableTailSec = Math.max(0, (buffer.duration - fromSec - loopLength) / rate);
+        const fadeSec = Math.min(0.008, cycleDuration * 0.2, cycleCtxDuration * 0.2,
+          hasFollowingCycle ? availableTailSec : cycleCtxDuration * 0.2);
+        const overlapSec = hasFollowingCycle ? fadeSec : 0;
+        const bufferDurationSec = hasFollowingCycle
+          ? Math.min(buffer.duration - fromSec, loopLength + overlapSec * rate)
+          : Math.min(buffer.duration - fromSec, cycleCtxDuration * rate);
+        if (bufferDurationSec <= 0 || fadeSec <= 0) break;
+        const sourceEnd = hasFollowingCycle ? cycleEnd + overlapSec : cycleEnd;
+        const fadeOutStart = hasFollowingCycle ? cycleEnd : cycleEnd - fadeSec;
         const src = ctx.createBufferSource();
         src.buffer = buffer;
         src.playbackRate.value = rate;
         const gainNode = ctx.createGain();
         gainNode.gain.setValueAtTime(0, cycleStart);
         gainNode.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeSec);
-        gainNode.gain.setValueCurveAtTime(fadeOutCurve, cycleEnd - fadeSec, fadeSec);
+        gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeSec);
         // Match normal deck playback: feed both the full-band EQ path and the
         // dedicated low-frequency crossover path, otherwise loop effects lose bass.
         src.connect(gainNode);
@@ -1929,7 +1940,7 @@ export class DjAudioEngine {
           if (index >= 0) this.loopSources.splice(index, 1);
         };
         src.start(cycleStart, fromSec, bufferDurationSec);
-        src.stop(cycleEnd);
+        src.stop(sourceEnd);
         this.loopSources.push(managed);
         cycleStart = cycleEnd;
       }
@@ -1946,9 +1957,11 @@ export class DjAudioEngine {
       const schedule = buildLoopRollSchedule(to - from, beat / rollRate, maxLoopBeats);
       if (schedule.length === 0) return; // leave the original deck playing safely
       const longestLoopSec = schedule[0].beats * beat;
-      const maxLoopFrom = Math.max(0, outBuffer.duration - longestLoopSec);
+      const maxFadeSec = Math.min(0.008, (longestLoopSec / rollRate) * 0.2);
+      const maxLoopFrom = Math.max(0, outBuffer.duration - longestLoopSec - maxFadeSec * rollRate);
       const loopFrom = Math.min(drumStart(fromTrack, startPos, beat), maxLoopFrom);
-      schedule.forEach((stage) =>
+      const canOverlap = outBuffer.duration - loopFrom - longestLoopSec >= maxFadeSec * rollRate - 1e-6;
+      schedule.forEach((stage, index) =>
         loopPlay(
           outBuffer,
           outDeck,
@@ -1956,7 +1969,8 @@ export class DjAudioEngine {
           stage.beats * beat,
           rollRate,
           from + stage.startOffsetSec,
-          from + stage.endOffsetSec
+          from + stage.endOffsetSec,
+          canOverlap && index < schedule.length - 1
         )
       );
       // The original playback stops as the first complete loop cycle takes over.
