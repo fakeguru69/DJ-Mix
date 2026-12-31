@@ -471,3 +471,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commits: `cf96fa2` (scheduler buffer capability), `eaa5af5` (runtime fallback and safe source retention), `7c5e740` (short-buffer tests).
 - Important scope note: `tightenLoop` is shared by `loop_build`, `loop_tighten` and `loop_roll`; this buffer-aware scheduling change therefore affects all three techniques. Their musical timing and rendered sound still require separate listening/render validation.
 - CI remains blocked by queued/pending workflow runs that expose no jobs; no green result is claimed. Stage 1 remains active. Stage 2 and Stage 3 remain blocked.
+
+### CI concurrency correction — 1 January 2027
+
+- The workflow used the same concurrency key for push and pull-request events on the repair branch, with `cancel-in-progress: true`. Every commit was producing two runs for the same branch; repeated cancellations left the PR workflow pending without jobs in the Actions API.
+- Removed the repair branch from the direct `push.branches` list. The open PR still receives `pull_request` checks on every update, while main and the legacy repair branch retain their push triggers. This avoids the duplicate event pair instead of allowing one event to cancel the other.
+- Commit: `f1fe719`. Verification of the workflow change and latest source changes is pending a fresh PR run.
