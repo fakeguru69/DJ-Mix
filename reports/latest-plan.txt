@@ -178,9 +178,6 @@ Song measurements (analysis 11); one digit 0-9 per bar
    P stopped before it finished (stuck or out of memory)
 
 Mixes actually played (40); level in dB each second, mix from second start to end, - means not measured
-2026-12-30T11:51:54.822Z 2 Unlimited - Get Ready For This (1992) -> Real McCoy - Another Night (1994): Bass Swap Blend, out 125.4 in 38.5, 8 bars, rate 0.992, start 8 end 24
-   all  -15 -16 -16 -15 -16 -16 -16 -15 -15 -15 -15 -15 -15 -15 -19 -16 -20 -16 -14 -14 -14 -14 -15 -16 -16 -16 -16 -17 -17 -16 -16 -16 -16
-   bass -17 -17 -17 -17 -17 -17 -17 -16 -17 -15 -16 -17 -16 -16 -22 -17 -32 -18 -15 -16 -15 -15 -16 -18 -16 -16 -15 -17 -17 -16 -16 -16 -15
 2026-12-30T11:53:11.315Z Real McCoy - Another Night (1994) -> Tag Team - Whoomp! There It Is (1993): Filter Blend, out 122.3 in 9.8, 4 bars, rate 0.974, start 8 end 17
    all  -18 -19 -19 -18 -18 -19 -20 -19 -18 -17 -17 -16 -18 -17 -16 -16 -16 -17 -17 -17 -16 -19 -18 -16 -16
    bass -18 -19 -19 -19 -19 -20 -21 -21 -20 -19 -20 -19 -20 -19 -19 -18 -16 -18 -19 -17 -16 -21 -18 -16 -17
@@ -298,3 +295,6 @@ Mixes actually played (40); level in dB each second, mix from second start to en
 2026-12-31T16:19:19.084Z Londonbeat - I've Been Thinking About You (1991) -> Ce Ce Peniston - Finally (1992): Bass Swap Blend, out 85.6 in 45.4, 8 bars, rate 0.92, start 8 end 26
    all  -16 -17 -17 -17 -14 -21 -16 -14 -14 -14 -17 -16 -14 -14 -17 -17 -14 -14 -15 -15 -16 -17 -17 -18 -16 -15 -13 -13 -12 -14 -19 -18 -18 -13 -16
    bass -19 -19 -18 -17 -14 -29 -16 -17 -16 -16 -17 -17 -17 -17 -25 -17 -14 -16 -16 -16 -17 -17 -17 -18 -16 -14 -13 -12 -11 -13 -18 -18 -18 -12 -16
+2026-12-31T16:36:51.254Z Snap - The Power (1990) -> Londonbeat - I've Been Thinking About You (1991): Filter Blend, out 175.3 in 68.7, 4 bars, rate 0.959, start 8 end 18
+   all  -18 -17 -18 -15 -17 -11 -17 -18 -15 -16 -17 -16 -14 -15 -14 -14 -13 -14 -13 -16 -14 -14 -13 -17 -15 -13
+   bass -19 -22 -22 -17 -20 -11 -20 -22 -17 -18 -21 -20 -16 -16 -15 -16 -15 -17 -18 -17 -14 -15 -14 -18 -15 -15
