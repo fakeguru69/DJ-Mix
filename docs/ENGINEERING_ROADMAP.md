@@ -851,3 +851,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added regression guards for all three release paths. This is a memory-lifetime correction; it does not cancel an already-running Signalsmith render, so stale computation may still consume CPU until it settles.
 - CI run `53053071196` on commit `7693a26ce5d3604d02740f40c0b78875a571e075` completed **success**: locked dependency installation, TypeScript, unit tests, production build, browser runner, Chromium install and production crossover render all passed.
 - Stage 1 remains active. Full key-lock render-quality, cancellation/resource ceilings, real abort lifecycle, FX-tail/true-peak, phone-class performance and listening gates remain open. Stage 2 and Stage 3 remain gated.
+
+
+### Rendered echo-out FX-tail regression — 1 January 2027
+
+- Added a Chromium OfflineAudioContext render that consumes timing and feedback values from the same resolveEchoOutSchedule() helper used by production. The fixture models the production delay, band-pass feedback loop and send automation, then measures early, late and final tail RMS/peak values.
+- The render asserts that the echo remains measurable after the source/send window, that the tail decays after the two-bar feedback hold, and that feedback does not produce an unbounded peak. Added unit-test source guards so the browser regression cannot silently disappear or stop using the validated production schedule.
+- Commits: 1322a3e (rendered echo-tail regression), 45c755d (unit-test guard).
+- Verification pending: these commits have not yet produced a CI run. The latest successful run remains 53053177607 on the prior roadmap-only commit; do not treat the new render as passed until it runs in Chromium.
+- Scope limitation: this is a deterministic render of the production schedule and a graph matching the production delay/feedback topology, not an instantiated private DJAudioEngine graph. It does not replace device listening, full-mix loudness/true-peak verification, or phone-class performance tests.
+- Stage 1 remains active. Do not begin Stage 2 detection or Stage 3 technique work until the remaining audio-engine P0 acceptance evidence is complete.
