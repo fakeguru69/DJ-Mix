@@ -836,6 +836,8 @@ try {
     Number.isFinite(loopRollInitialHandoff.postRms),
     'initial loop-roll handoff measurements must be finite'
   );
+  assert.ok(loopRollInitialHandoff.boundaryJump < 0.15,
+    `initial loop-roll handoff sample discontinuity must remain below the synthetic-fixture regression ceiling (jump ${loopRollInitialHandoff.boundaryJump.toFixed(4)})`);
   assert.ok(loopRollInitialHandoff.boundaryPeak < 0.95,
     `initial loop-roll handoff must not create a near-clipping transient (peak ${loopRollInitialHandoff.boundaryPeak.toFixed(4)})`);
   assert.ok(loopRollInitialHandoff.boundaryRms >
