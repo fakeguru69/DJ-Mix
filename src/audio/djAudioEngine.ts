@@ -65,8 +65,6 @@ interface ScheduledLoopPosition {
   startAt: number;
   loopStart: number;
   loopEnd: number;
-  startRate: number;
-  rateSegments: PlaybackRateSegment[];
 }
 
 interface ActiveDeckState {
@@ -460,7 +458,7 @@ export class DjAudioEngine {
     const now = this.ctx.currentTime;
     const activeLoop = [...deck.scheduledLoopPositions].reverse().find((loop) => loop.startAt <= now);
     if (activeLoop) {
-      const elapsed = this.playedSecondsFromLoop(activeLoop, now);
+      const elapsed = this.playedSecondsFromLoop(deck, activeLoop, now);
       const loopLen = activeLoop.loopEnd - activeLoop.loopStart;
       const loopOffset = ((elapsed % loopLen) + loopLen) % loopLen;
       return activeLoop.loopStart + loopOffset;
@@ -478,8 +476,10 @@ export class DjAudioEngine {
     return Math.min(deck.buffer.duration, Math.max(0, raw));
   }
 
-  private playedSecondsFromLoop(loop: ScheduledLoopPosition, now: number): number {
-    return integratePlaybackRate(loop.startRate, loop.rateSegments, loop.startAt, Math.max(loop.startAt, now));
+  private playedSecondsFromLoop(deck: ActiveDeckState, loop: ScheduledLoopPosition, now: number): number {
+    // The deck's absolute rate timeline survives source handoffs, so subtract the
+    // integrated position at the handoff instead of maintaining a second rate model.
+    return this.playedSeconds(deck, Math.max(loop.startAt, now)) - this.playedSeconds(deck, loop.startAt);
   }
 
   private playedSeconds(deck: ActiveDeckState, now: number): number {
@@ -893,8 +893,6 @@ export class DjAudioEngine {
       loopStart: loopFrom,
       // Crossfade overlap shortens the repeated phrase by 12 ms.
       loopEnd: loopFrom + loopBuffer.duration,
-      startRate,
-      rateSegments,
     });
     deck.isPlaying = true;
     deck.isLooping = true;
