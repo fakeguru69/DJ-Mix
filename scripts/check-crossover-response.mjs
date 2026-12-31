@@ -43,6 +43,19 @@ assert.equal(resolveKeyLockRenderWindow({
   entrySec: 12, rate: 1.06, holdSec: 0, glideSec: 0,
   durationSec: 180, sampleRate: 48000,
 }), null, 'too-short key-lock window must safely use the original buffer');
+assert.equal(resolveKeyLockRenderWindow({
+  entrySec: 179.8, rate: 1.06, holdSec: 10, glideSec: 20,
+  durationSec: 180, sampleRate: 48000,
+})?.toSec, 180, 'key-lock hold and glide must clamp at the decoded buffer end');
+assert.equal(resolveKeyLockRenderWindow({
+  entrySec: Number.NaN, rate: 1.06, holdSec: 8, glideSec: 16,
+  durationSec: 180, sampleRate: 48000,
+}), null, 'non-finite entry must be rejected');
+assert.equal(resolveKeyLockRenderWindow({
+  entrySec: 12, rate: 1.06, holdSec: 8, glideSec: 16,
+  durationSec: 180, sampleRate: -48000,
+}), null, 'invalid sample rate must be rejected');
+
 console.log('PASS: key-lock render windows reject invalid spans and remain inside decoded-buffer bounds.');
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
