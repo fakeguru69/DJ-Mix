@@ -335,3 +335,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Latest workflow run `53043492720` on commit `0060f1a`: dependency installation, TypeScript, unit tests, and production build have passed. Chromium installation is in progress; the rendered browser crossover check has not yet run. Do not describe the full workflow as passing until that final check succeeds.
 - The cancelled run `53043469500` did not validate the test-selector correction because a newer push superseded it. The current run is the authoritative validation attempt.
 - Code review reconfirmed that the current `loop_roll` changes `loopEnd` from a wall-clock callback. The current deck position helper integrates the linear playback-rate ramp, but a correct source handoff also needs to account for loop wrapping and source scheduling. No unsafe replacement has been committed. Keep this as a P0 blocker and require a rendered regression covering the handoff, cancellation, and boundary clicks.
+
+
+### Browser regression refinement — 1 January 2027
+
+- Commit `f6f42b9` aligns the browser-rendered stereo preservation check with the production deck's actual `FLAT_Q` value. The prior stereo-only subtest used `Math.SQRT1_2` as a linear Q, which is not the Web Audio dB resonance setting. The subtest now uses `20 * Math.log10(Math.SQRT1_2)`, matching the two production low-pass sections.
+- This correction improves fidelity of the stereo-path regression; it does not upgrade the isolated crossover experiment into a full production deck graph test. A production-topology render, full deck routing, and device validation remain outstanding.
+- The loop-roll wall-clock `setTimeout` mutation remains a P0 defect. A source handoff must preserve exact phase through the current playback-rate ramp, schedule entirely on the audio clock, and be cancellable without leaving a second source or altered loop state. No runtime workaround has been merged without rendered evidence.
+- Stage ordering remains strict: finish Stage 1 audio acceptance before starting Stage 2 detection; Stage 3 technique work follows Stage 2.
