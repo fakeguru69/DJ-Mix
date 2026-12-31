@@ -6,7 +6,7 @@ This directory contains repeatable source-level and rendered-audio regression ch
 
 ## Commands
 
-- `npm test` — dependency-free Node.js tests for PCM measurement helpers.
+- `npm test` — Node.js tests for PCM measurement helpers (run through the project's installed test tooling).
 - `npm run lint` — TypeScript type-check.
 - `npm run build` — production Vite build.
 - `node scripts/verification/run-crossover-browser.mjs` — headless Chromium OfflineAudioContext suite (requires Playwright and Chromium to be installed).
@@ -20,7 +20,7 @@ The browser page is `scripts/verification/crossover.html`. It imports the same p
 - `src/audio/loopHandoff.ts` — scheduled loop-source handoff and source-gain crossfade.
 - `src/audio/keyLockCache.ts` — key-lock cache identity matcher.
 
-The current browser suite has 22 assertions covering:
+The current browser suite has **80 assertions** covering:
 1. Future-start filter scheduling and pre-start output stability.
 2. High-pass and low-pass attenuation and passband gain bounds.
 3. Filter reset after a scheduled sweep.
@@ -29,6 +29,11 @@ The current browser suite has 22 assertions covering:
 6. Anti-phase stereo bass preservation and channel correlation.
 7. Loop-handoff continuity and peak level for a periodic synthetic loop.
 8. Key-lock cache identity, readiness and timing parameters.
+9. Production manual-mixer series routing and transition hard mute.
+10. Two-deck transition-gain isolation, manual-EQ independence and channel-fader isolation.
+11. Production-engine manual LOW/MID/HIGH EQ and channel-volume state, including reset persistence and pre-AudioContext UI snapshots.
+12. Local-file import cancellation when the engine is disposed during a pending file read.
+13. Production-engine equal-power crossfader centre and left/right endpoint isolation.
 
 The CI workflow starts Vite, loads the page in headless Chromium, waits for the render result and fails if any assertion or browser operation fails. The production build is checked separately.
 
@@ -42,6 +47,8 @@ The helpers in `dsp-metrics.mjs` measure normalized PCM sample peak, ordinary RM
 - Silence uses a finite reporting floor.
 
 Do not use these helpers as substitutes for LUFS or true-peak measurement. Add implementations validated against known reference vectors before using those metrics for acceptance.
+
+The 80 assertions are browser regression checks, not proof that every user-facing tool works end-to-end. The crossfader checks inspect production AudioParam response and deck isolation; a full two-source production-engine render during crossfader motion remains outstanding. Track-reload persistence, FX-send isolation, post-save disposal races, complete tool coverage and physical-device profiling also remain open.
 
 ## Remaining verification layers
 
