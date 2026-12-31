@@ -253,9 +253,9 @@ assert.match(source, /if \(this\.keyLocked\?\.trackId === trackId\) this\.keyLoc
   'removing a track must invalidate its pending or completed key-lock cache entry');
 assert.match(source, /this\.generation \+= 1;\s*this\.keyLocked = null;/,
   'disposing the engine must invalidate pending key-lock work and transition continuations');
-const keyLockAbortStart = source.indexOf('private abortTransition(): void');
-const keyLockAbortEnd = source.indexOf('private stopLoopSources(): void', keyLockAbortStart);
-assert.ok(keyLockAbortStart >= 0 && keyLockAbortEnd > keyLockAbortStart, 'transition abort method must exist');
+const keyLockCacheAbortStart = source.indexOf('private abortTransition(): void');
+const keyLockCacheAbortEnd = source.indexOf('private stopLoopSources(): void', keyLockCacheAbortStart);
+assert.ok(keyLockCacheAbortStart >= 0 && keyLockCacheAbortEnd > keyLockCacheAbortStart, 'transition abort method must exist');
 assert.match(source.slice(keyLockAbortStart, keyLockAbortEnd), /this\.generation\+\+;\s*this\.preparing = false;\s*this\.keyLocked = null;/,
   'aborting a transition must invalidate and release its prewarm/cache reference');
 assert.match(source, /this\.stopDeckSource\(outDeck\);\s*\/\/ The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy\.\s*if \(job && this\.keyLocked === job\) this\.keyLocked = null;/,
