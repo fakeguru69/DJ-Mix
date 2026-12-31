@@ -20,3 +20,25 @@ export function resolveKeyLockRenderWindow({ entrySec, rate, holdSec, glideSec, 
     lengthSamples,
   };
 }
+
+
+/**
+ * Build one canonical identity for a key-lock render. Prewarm and execution
+ * must call this same function so a prepared buffer cannot be reused for a
+ * different source, tempo, timing span or decoded-buffer format.
+ */
+export function buildKeyLockCacheKey({
+  incomingTrackId, outgoingTrackId, rate, entrySec, bars, outgoingBpm,
+  holdSec, glideSec, sampleRate, bufferLength,
+}) {
+  if (typeof incomingTrackId !== 'string' || !incomingTrackId ||
+      typeof outgoingTrackId !== 'string' || !outgoingTrackId ||
+      ![rate, entrySec, bars, outgoingBpm, holdSec, glideSec, sampleRate, bufferLength].every(Number.isFinite) ||
+      rate <= 0 || entrySec < 0 || bars <= 0 || outgoingBpm <= 0 ||
+      holdSec < 0 || glideSec < 0 || sampleRate <= 0 || bufferLength <= 0) return null;
+  return [
+    incomingTrackId, outgoingTrackId, rate.toPrecision(8), entrySec.toPrecision(8),
+    bars, outgoingBpm.toPrecision(8), holdSec.toPrecision(8), glideSec.toPrecision(8),
+    sampleRate, bufferLength,
+  ].join('|');
+}
