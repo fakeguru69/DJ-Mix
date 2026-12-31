@@ -598,6 +598,35 @@ try {
     peakGuard.connect(context.destination);
     const rendered = await context.startRendering();
     const samples = rendered.getChannelData(0);
+    // BS.1770 K-weighting coefficients at 48 kHz: stage 1 high shelf,
+    // followed by the RLB high-pass. Each 400 ms window below is an
+    // ungated short-term loudness comparison, not an integrated programme
+    // LUFS measurement.
+    const loudnessContext = new OfflineAudioContext(1, rendered.length, sampleRate);
+    const loudnessSource = loudnessContext.createBufferSource();
+    loudnessSource.buffer = rendered;
+    const kShelf = loudnessContext.createIIRFilter(
+      [1.53512485958697, -2.69169618940638, 1.19839281085285],
+      [1, -1.69065929318241, 0.73248077421585]
+    );
+    const rlbHighpass = loudnessContext.createIIRFilter(
+      [1, -2, 1],
+      [1, -1.99004745483398, 0.99007225036621]
+    );
+    loudnessSource.connect(kShelf);
+    kShelf.connect(rlbHighpass);
+    rlbHighpass.connect(loudnessContext.destination);
+    loudnessSource.start();
+    const loudnessRendered = await loudnessContext.startRendering();
+    const weighted = loudnessRendered.getChannelData(0);
+    function loudnessWindow(startSec, endSec) {
+      const first = Math.floor(startSec * sampleRate);
+      const last = Math.floor(endSec * sampleRate);
+      let energy = 0;
+      for (let i = first; i < last; i++) energy += weighted[i] * weighted[i];
+      const meanSquare = energy / Math.max(1, last - first);
+      return -0.691 + 10 * Math.log10(Math.max(1e-12, meanSquare));
+    }
     let peak = 0;
     let maxStep = 0;
     for (let i = 1; i < samples.length; i++) {
@@ -619,9 +648,15 @@ try {
       beforeRms: rms(0.3, 0.55),
       transitionRms: rms(1.05, 1.2),
       afterRms: rms(1.35, 1.6),
+      beforeLkfs: loudnessWindow(0.3, 0.7),
+      transitionLkfs: loudnessWindow(1.05, 1.45),
+      afterLkfs: loudnessWindow(1.5, 1.9),
     };
   });
   console.log(`INTEGRATED TRANSITION: peak ${integratedTransitionSafety.peak.toFixed(4)}, max step ${integratedTransitionSafety.maxStep.toFixed(4)}, RMS before/swap/after ${integratedTransitionSafety.beforeRms.toFixed(4)}/${integratedTransitionSafety.transitionRms.toFixed(4)}/${integratedTransitionSafety.afterRms.toFixed(4)}.`);
+  console.log(`K-WEIGHTED 400ms WINDOWS (ungated): before/swap/after ${integratedTransitionSafety.beforeLkfs.toFixed(2)}/${integratedTransitionSafety.transitionLkfs.toFixed(2)}/${integratedTransitionSafety.afterLkfs.toFixed(2)} LKFS.`);
+  assert.ok([integratedTransitionSafety.beforeLkfs, integratedTransitionSafety.transitionLkfs, integratedTransitionSafety.afterLkfs].every(Number.isFinite),
+    'K-weighted transition loudness windows must be finite');
   assert.ok(integratedTransitionSafety.peak < 0.97,
     'integrated dual-deck crossover/sweep/bass-swap transition must remain below full scale');
   assert.ok(integratedTransitionSafety.maxStep < 0.3,
