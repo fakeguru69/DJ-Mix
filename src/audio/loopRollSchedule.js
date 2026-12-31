@@ -83,7 +83,7 @@ export function buildLoopRollCycleEnvelope({
   });
   return {
     rate, cycleStart, cycleEnd, sourceStart, sourceOffset, sourceDurationSec, fadeOutStart, fadeInDuration,
-    fadeOutDuration, crossfadeSec, postRollSec, hasPreviousCycle,
+    fadeOutDuration, crossfadeSec, postRollSec, hasPreviousCycle, hasFollowingCycle,
     fadeInCurve, fadeOutCurve, handoffFadeInCurve,
   };
 }
