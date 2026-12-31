@@ -13,6 +13,10 @@ std::size_t RealtimeMixer::indexOf(DeckId deck) noexcept {
 }
 
 bool RealtimeMixer::enqueue(const Command& command) noexcept {
+  // Reject commands older than the last fully rendered callback boundary.
+  // The caller must still provide at least one callback quantum of lead time:
+  // the render thread can advance inside a block before this boundary is published.
+  if (command.atFrame < renderedFrames_.load(std::memory_order_acquire)) return false;
   if (hasEnqueuedCommand_ && command.atFrame < lastEnqueuedFrame_) return false;
 
   const auto write = writeIndex_.load(std::memory_order_relaxed);
