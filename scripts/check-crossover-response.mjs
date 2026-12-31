@@ -63,16 +63,16 @@ const backspinStart = source.indexOf('private fireBackspinBuffer(');
 const backspinEnd = source.indexOf('// ---------- LIVE SEMI-AUTO FX PADS ----------', backspinStart);
 assert.ok(backspinStart >= 0 && backspinEnd > backspinStart, 'backspin buffer helper must exist');
 const backspinBlock = source.slice(backspinStart, backspinEnd);
-assert.match(backspinBlock, /initialGain = 0\\.85/, 'backspin helper must accept transition-relative gain');
-assert.match(backspinBlock, /startGain \\* 0\\.012/, 'backspin tail must decay relative to its initial gain');
-assert.match(source, /fireBackspinBuffer\\(outBuffer, Math\\.max\\(2, startPos\\), hitPoint, lead, outLevel \\* 0\\.24\\)/, 'backspin FX must respect the outgoing deck attenuation');
+assert.ok(backspinBlock.includes('initialGain = 0.85'), 'backspin helper must accept transition-relative gain');
+assert.ok(backspinBlock.includes('startGain * 0.012'), 'backspin tail must decay relative to its initial gain');
+assert.ok(source.includes('fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, lead, outLevel * 0.24)'), 'backspin FX must respect the outgoing deck attenuation');
 
 const liveSlipStart = source.indexOf("} else if (pad === 'slip_roll') {");
 const liveSlipEnd = source.indexOf("} else if (pad === 'stab') {", liveSlipStart);
 assert.ok(liveSlipStart >= 0 && liveSlipEnd > liveSlipStart, 'live slip-roll pad branch must exist');
 const liveSlipBlock = source.slice(liveSlipStart, liveSlipEnd);
-assert.match(liveSlipBlock, /active\\.nodes\\.gain\\.gain\\.cancelScheduledValues\\(now\\)/, 'slip-roll must cancel conflicting deck-gain automation');
-assert.match(liveSlipBlock, /linearRampToValueAtTime\\(level, now \\+ dur \\+ 0\\.012\\)/, 'slip-roll must restore deck gain with a short audio-clock ramp');
+assert.ok(liveSlipBlock.includes('active.nodes.gain.gain.cancelScheduledValues(now)'), 'slip-roll must cancel conflicting deck-gain automation');
+assert.ok(liveSlipBlock.includes('linearRampToValueAtTime(level, now + dur + 0.012)'), 'slip-roll must restore deck gain with a short audio-clock ramp');
 
 const Q = Math.SQRT1_2;
 const fc = 1000;
