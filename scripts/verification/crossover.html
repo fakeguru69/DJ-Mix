@@ -10,6 +10,7 @@
     import { startKeyLockCopyJob } from '/src/audio/keyLockRetry.ts';
     import { DjAudioEngine } from '/src/audio/djAudioEngine.ts';
     import { createBassCrossover } from '/src/audio/crossover.ts';
+    import { createManualMixerStage } from '/src/audio/manualMixer.ts';
     import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from '/src/audio/loopHandoff.ts';
     import { schedulePlaybackRateGlide } from '/src/audio/playbackRate.ts';
     import { startChopperGate, stopChopperGate } from '/src/audio/chopperGate.ts';
@@ -559,8 +560,51 @@
         'Transition start did not expose zero elapsed time at the audio-clock boundary');
       phaseEngine.dispose();
 
+      // Exercise the exact manual mixer graph factory used by DjAudioEngine.
+      async function renderManualMixer(frequency, values, transitionGain = 1) {
+        const ctx = new OfflineAudioContext(2, count, sampleRate);
+        const buffer = ctx.createBuffer(2, count, sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = buffer.getChannelData(ch);
+          for (let i = 0; i < count; i++) data[i] = 0.2 * Math.sin(2 * Math.PI * frequency * i / sampleRate);
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        const transition = ctx.createGain();
+        transition.gain.value = transitionGain;
+        const stage = createManualMixerStage(ctx, values);
+        source.connect(transition);
+        transition.connect(stage.low);
+        stage.channelGain.connect(ctx.destination);
+        source.start(0);
+        return ctx.startRendering();
+      }
+      const flatMixer = { low: 0, mid: 0, high: 0, volume: 1 };
+      const lowFlat = await renderManualMixer(100, flatMixer);
+      const lowBoost = await renderManualMixer(100, { ...flatMixer, low: 6 });
+      const lowCut = await renderManualMixer(100, { ...flatMixer, low: -6 });
+      const midFlat = await renderManualMixer(1000, flatMixer);
+      const midBoost = await renderManualMixer(1000, { ...flatMixer, mid: 6 });
+      const highFlat = await renderManualMixer(8000, flatMixer);
+      const highBoost = await renderManualMixer(8000, { ...flatMixer, high: 6 });
+      const faderHalf = await renderManualMixer(1000, { ...flatMixer, volume: 0.5 });
+      const transitionQuarterFaderHalf = await renderManualMixer(1000, { ...flatMixer, volume: 0.5 }, 0.25);
+      const measure = (rendered, hz) => amplitude(rendered.getChannelData(0), hz, 0.2, 0.9);
+      const manualLowBoostDb = 20 * Math.log10(measure(lowBoost, 100) / measure(lowFlat, 100));
+      const manualLowCutDb = 20 * Math.log10(measure(lowCut, 100) / measure(lowFlat, 100));
+      const manualMidBoostDb = 20 * Math.log10(measure(midBoost, 1000) / measure(midFlat, 1000));
+      const manualHighBoostDb = 20 * Math.log10(measure(highBoost, 8000) / measure(highFlat, 8000));
+      const manualFaderRatio = measure(faderHalf, 1000) / measure(midFlat, 1000);
+      const transitionAndFaderRatio = measure(transitionQuarterFaderHalf, 1000) / measure(midFlat, 1000);
+      assert(manualLowBoostDb > 4.5 && manualLowBoostDb < 7.5, 'Manual LOW +6 dB did not produce expected low-band boost: ' + manualLowBoostDb);
+      assert(manualLowCutDb < -4.5 && manualLowCutDb > -7.5, 'Manual LOW -6 dB did not produce expected low-band cut: ' + manualLowCutDb);
+      assert(manualMidBoostDb > 4.5 && manualMidBoostDb < 7.5, 'Manual MID +6 dB did not produce expected mid-band boost: ' + manualMidBoostDb);
+      assert(manualHighBoostDb > 4.5 && manualHighBoostDb < 7.5, 'Manual HIGH +6 dB did not produce expected high-band boost: ' + manualHighBoostDb);
+      assert(Math.abs(manualFaderRatio - 0.5) < 0.01, 'Channel fader was not linear at 50%: ' + manualFaderRatio);
+      assert(Math.abs(transitionAndFaderRatio - 0.125) < 0.01, 'Transition gain and channel fader did not multiply independently: ' + transitionAndFaderRatio);
+
       return {
-        passed: 52,
+        passed: 58,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
@@ -582,7 +626,13 @@
           rateAfterGlide: rateAfterGlide,
           chopOpenRms: chopOpenRms,
           chopClosedRms: chopClosedRms,
-          chopRestoredRms: chopRestoredRms
+          chopRestoredRms: chopRestoredRms,
+          manualLowBoostDb,
+          manualLowCutDb,
+          manualMidBoostDb,
+          manualHighBoostDb,
+          manualFaderRatio,
+          transitionAndFaderRatio
         }
       };
     }
