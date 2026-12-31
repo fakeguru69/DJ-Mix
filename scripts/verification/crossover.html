@@ -424,8 +424,37 @@
       disposalEngine.dispose();
       assert(await disposalEngine.ensureBuffer(disposalTrack) === null, 'Disposed engine accepted a new buffer request');
 
+      // A screen wake-lock request is asynchronous. If playback stops before
+      // the browser resolves it, the late lock must be released, not retained.
+      const priorWakeLockDescriptor = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+      let resolveWakeLock;
+      let lateWakeLockReleases = 0;
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: { request: () => new Promise(resolve => { resolveWakeLock = resolve; }) }
+      });
+      const wakeEngine = new DjAudioEngine({
+        onSnapshot: () => undefined,
+        onTrackAdvanced: () => undefined,
+        onTrackWaveformReady: () => undefined,
+        onTrackAnalyzed: () => undefined,
+        getNextTransitionPlan: () => null,
+      });
+      const wakeInternals = wakeEngine;
+      wakeInternals.isPlaying = true;
+      const pendingWakeLock = wakeInternals.requestWakeLock();
+      wakeInternals.isPlaying = false;
+      wakeInternals.stopLoopTicker();
+      resolveWakeLock({ release: async () => { lateWakeLockReleases++; } });
+      await pendingWakeLock;
+      assert(lateWakeLockReleases === 1 && wakeInternals.wakeLock === null,
+        'Wake lock resolving after pause was not immediately released');
+      wakeEngine.dispose();
+      if (priorWakeLockDescriptor) Object.defineProperty(navigator, 'wakeLock', priorWakeLockDescriptor);
+      else delete navigator.wakeLock;
+
       return {
-        passed: 41,
+        passed: 42,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
