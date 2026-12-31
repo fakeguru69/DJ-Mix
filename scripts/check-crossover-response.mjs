@@ -34,23 +34,27 @@ assert.ok(deckSourceBlock.includes('src.connect(deck.nodes.low);') &&
 
 
 const loopStart = source.indexOf('const loopPlay = (');
-const loopEnd = source.indexOf('this.loopSources.push(src);', loopStart);
+const loopEnd = source.indexOf('this.loopSources.push(managed);', loopStart);
 assert.ok(loopStart >= 0 && loopEnd > loopStart, 'loopPlay helper must exist');
 const loopBlock = source.slice(loopStart, loopEnd);
-assert.ok(loopBlock.includes('src.connect(deck.nodes.low);'), 'loop sources must feed the full-band deck path');
-assert.ok(loopBlock.includes('src.connect(deck.nodes.crossover);'), 'loop sources must feed the bass crossover path');
+assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.low)'), 'loop sources must feed the full-band deck path through the envelope');
+assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.crossover)'), 'loop sources must feed the bass crossover path through the envelope');
+assert.ok(loopBlock.includes('src.start(cycleStart, fromSec, bufferDurationSec)'), 'each loop cycle must be a bounded one-shot source rather than a hard-wrapped loop');
+assert.ok(loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeSec)') && loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeOutCurve, cycleEnd - fadeSec, fadeSec)'), 'adjacent loop cycles must use equal-power fade-in and fade-out envelopes');
 assert.match(loopBlock, /src\.onended = \(\) => \{/,
   'scheduled loop sources must release their graph connections when playback ends');
 assert.ok(loopBlock.includes('this.loopSources.splice(index, 1);'),
-  'ended loop sources must remove themselves from the retained source collection');
+  'ended loop sources must remove themselves from the managed source collection');
 const stopLoopsStart = source.indexOf('private stopLoopSources(): void {');
 const stopLoopsEnd = source.indexOf('private restartActive(', stopLoopsStart);
 assert.ok(stopLoopsStart >= 0 && stopLoopsEnd > stopLoopsStart, 'loop-source cleanup helper must exist');
 const stopLoopsBlock = source.slice(stopLoopsStart, stopLoopsEnd);
 assert.ok(stopLoopsBlock.includes('const sources = this.loopSources;'),
   'bulk loop cleanup must snapshot the collection before stopping sources');
-assert.ok(stopLoopsBlock.includes('src.onended = null;'),
+assert.ok(stopLoopsBlock.includes('managed.source.onended = null;'),
   'bulk loop cleanup must detach per-source callbacks before stopping');
+assert.ok(stopLoopsBlock.includes('managed.source.disconnect();') && stopLoopsBlock.includes('managed.gain.disconnect();'),
+  'aborting loop cycles must disconnect both source and envelope nodes');
 
 const teaseStart = source.indexOf("} else if (tech === 'drop_tease') {");
 const teaseEnd = source.indexOf("} else if (tech === 'drop_swap') {", teaseStart);
