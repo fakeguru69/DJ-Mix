@@ -72,6 +72,7 @@ interface ActiveDeckState {
   nodes: DeckNodes;
   source: AudioBufferSourceNode | null;
   sourceGain: GainNode | null;
+  retiredSources: { source: AudioBufferSourceNode; gain: GainNode }[];
   scheduledLoopPositions: ScheduledLoopPosition[];
   bassSource: AudioBufferSourceNode | null;
   buffer: AudioBuffer | null;
@@ -420,6 +421,7 @@ export class DjAudioEngine {
       nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filterInput, filterDry, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filter, gain, bass, delaySend, reverbSend },
       source: null,
       sourceGain: null,
+      retiredSources: [],
       scheduledLoopPositions: [],
       bassSource: null,
       buffer: null,
@@ -548,6 +550,17 @@ export class DjAudioEngine {
       deck.sourceGain.disconnect();
       deck.sourceGain = null;
     }
+    for (const retired of deck.retiredSources) {
+      try {
+        retired.source.onended = null;
+        retired.source.stop();
+        retired.source.disconnect();
+      } catch {
+        // already ended or stopped
+      }
+      retired.gain.disconnect();
+    }
+    deck.retiredSources = [];
     deck.scheduledLoopPositions = [];
     deck.isLooping = false;
     if (deck.bassSource) {
@@ -801,6 +814,7 @@ export class DjAudioEngine {
 
     deck.source = src;
     deck.sourceGain = sourceGain;
+    deck.retiredSources = [];
     deck.scheduledLoopPositions = [];
     deck.bassSource = null;
     deck.buffer = buffer;
@@ -826,10 +840,12 @@ export class DjAudioEngine {
     const rampEndCtx = hasRamp ? deck.rampEndCtx : startAt;
     const rampEndRate = hasRamp ? deck.rampRate : startRate;
     const loopEnd = Math.min(buffer.duration, loopFrom + loopLength);
+    const previousSource = deck.source;
+    const previousGain = deck.sourceGain;
     const handoff = scheduleLoopHandoff(
       this.ctx,
-      deck.source,
-      deck.sourceGain,
+      previousSource,
+      previousGain,
       buffer,
       deck.nodes.low,
       loopFrom,
@@ -837,6 +853,7 @@ export class DjAudioEngine {
       startRate,
       startAt,
     );
+    deck.retiredSources.push({ source: previousSource, gain: previousGain });
     if (hasRamp) {
       handoff.source.playbackRate.setValueAtTime(rampStartRate, rampStartCtx);
       handoff.source.playbackRate.linearRampToValueAtTime(rampEndRate, rampEndCtx);
