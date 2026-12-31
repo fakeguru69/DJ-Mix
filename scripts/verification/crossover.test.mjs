@@ -28,15 +28,15 @@ function context(sampleRate = 48000) {
   };
 }
 
-test('LR4 crossover uses linear Butterworth Q for all four sections', () => {
+test('LR4 crossover uses Web Audio's dB Butterworth Q for all four sections', () => {
   const ctx = context();
   const input = node('input');
   const graph = createBassCrossover(ctx, input, 150);
-  const expected = Math.SQRT1_2;
+  const expected = 20 * Math.log10(Math.SQRT1_2);
 
   for (const filter of [graph.body, graph.body2, graph.crossover, graph.bassLp]) {
     assert.equal(filter.Q.value, expected);
-    assert.ok(filter.Q.value > 0 && filter.Q.value < 1);
+    assert.ok(filter.Q.value < 0 && filter.Q.value > -4);
   }
 });
 
