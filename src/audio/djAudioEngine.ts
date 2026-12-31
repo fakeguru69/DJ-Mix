@@ -21,6 +21,7 @@ import { createBassCrossover } from './crossover';
 import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from './loopHandoff';
 import { schedulePlaybackRateGlide } from './playbackRate';
 import { type ChopperGate, startChopperGate, stopChopperGate } from './chopperGate';
+import { isKeyLockRetryBlocked, type KeyLockFailure, type KeyLockRequestIdentity } from './keyLockRetry';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -216,10 +217,7 @@ export class DjAudioEngine {
   }
 
   private keyLocked: KeyLockCacheEntry | null = null;
-  private keyLockFailure: {
-    trackId: string; rate: number; mixInSec: number; bars: number;
-    holdSec: number; glideSec: number; retryAt: number;
-  } | null = null;
+  private keyLockFailure: KeyLockFailure | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -787,16 +785,15 @@ export class DjAudioEngine {
     }
     const holdSec = (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1;
     const glideSec = (8 * 240) / track.bpm;
-    const failedRequest = this.keyLockFailure;
-    if (
-      failedRequest?.trackId === track.id &&
-      failedRequest.rate === rate &&
-      failedRequest.mixInSec === plan.mixInSec &&
-      failedRequest.bars === plan.bars &&
-      failedRequest.holdSec === holdSec &&
-      failedRequest.glideSec === glideSec &&
-      Date.now() < failedRequest.retryAt
-    ) return;
+    const request: KeyLockRequestIdentity = {
+      trackId: track.id,
+      rate,
+      mixInSec: plan.mixInSec,
+      bars: plan.bars,
+      holdSec,
+      glideSec,
+    };
+    if (isKeyLockRetryBlocked(this.keyLockFailure, request, Date.now())) return;
     if (
       this.keyLocked?.trackId === track.id &&
       this.keyLocked.rate === rate &&
@@ -824,10 +821,7 @@ export class DjAudioEngine {
       (err) => {
         if (this.keyLocked === job) {
           this.keyLocked = null;
-          this.keyLockFailure = {
-            trackId: track.id, rate, mixInSec: plan.mixInSec, bars: plan.bars,
-            holdSec, glideSec, retryAt: Date.now() + 5000,
-          };
+          this.keyLockFailure = { ...request, retryAt: Date.now() + 5000 };
         }
         console.warn('Key lock unavailable', err);
       }
