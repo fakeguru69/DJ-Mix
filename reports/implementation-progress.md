@@ -122,7 +122,7 @@ The production crossover now preserves left and right low-frequency channels ind
 | P0 | Filter sweep scheduling | Shared scheduler source and synthetic Chromium render passed | Future-start, LP/HP response and reset passed; full deck/FX and mobile CPU tests pending |
 | P0 | Stereo bass/polarity | Stereo-preserving low branch; synthetic anti-phase render passed | Partial-phase, one-sided, real-music, mono-output and device tests pending |
 | P0 | Loudness/true peak | Not started | BS.1770 loudness and oversampled true-peak checks |
-| P1 | Key-lock readiness/cache correctness | Cache identity repair and synthetic matcher tests passed | Async readiness, time-stretch quality, memory and device tests pending |
+| P1 | Key-lock readiness/cache correctness | Cache identity repair and bounded retry-after-failure policy; identity/cooldown assertions passed | Actual worker rejection/retry, async readiness, time-stretch quality, memory and device tests pending |
 | P1 | Effect automation and playhead accuracy | Trans Chopper now oscillator/AudioParam-driven with isolated gain and rendered gate test; exponential vinyl-brake playhead model remains open | Gate rhythm/restore passed; exponential-rate position integration and live device tests pending |
 | P1 | Audio lifecycle/disposal | Deck source disconnect hardened for already-stopped sources; full lifecycle/disposal tests not started | Live/offline context lifecycle and repeated handoff/disposal tests |
 | P1 | Vocal phrase analysis | Not started | Ground-truth vocal phrase precision/recall |
@@ -364,16 +364,27 @@ PR run #220 completed successfully at source commit `257e3db51132b09098c52fb9039
 This validates the oscillator gate helper and its open/closed/release envelope in synthetic Chromium audio. It does not prove perceptual click-free behaviour on real music, phase/timing across device sample rates, or pause/background/transition interruption behaviour on iOS/Android. Profile and listen on supported phones before treating the effect as production-complete.
 
 
-## Stage 17 — key-lock failure and auto-transition scheduling audit (open)
+## Stage 17 — key-lock retry repair and auto-transition scheduling audit (partially resolved)
 
-### 17.1 Key-lock preparation failure can become sticky
-Source inspection of `prepareKeyLock()` found that it assigns `this.keyLocked = job` before starting `keyLockedCopy()`. The success handler fills `job.buffer`, but the rejection handler only logs a warning. Subsequent calls with the same track/rate/mix-in/bars/hold/glide identity return early because the matching `this.keyLocked` entry still exists, even though its buffer remains `null`. Thus one failed preparation can suppress retries for that exact transition identity; the transition later falls back to the uncorrected buffer. This is confirmed from control flow, not a measured frequency of failures.
+### 17.1 Key-lock preparation failure can become sticky (repaired)
+Source inspection found that `prepareKeyLock()` assigned `this.keyLocked = job` before starting `keyLockedCopy()`. Its old rejection handler only logged a warning, leaving a matching job with a null buffer; later calls with the same request identity returned early and suppressed retries.
 
-Proposed repair: clear the current job on rejection only if it is still the active job, record a bounded retry cooldown for the exact request identity, and expose a failure/readiness state to the transition planner. Test rejection, retry after cooldown, stale-job resolution after a new request, and fallback behaviour.
+Repair committed:
+- Added `src/audio/keyLockRetry.ts` with an explicit request identity and retry-cooldown policy.
+- On rejection, the engine clears the failed job only if it is still the current job, then blocks that exact request for five seconds before allowing a retry.
+- A stale job's rejection cannot overwrite the state of a newer request.
+- Added three browser assertions for matching-request cooldown, expiry, and different-request independence.
 
-### 17.2 Auto-transition trigger depends on a main-thread ticker
+CI run #236 at source commit `fed74a76f02b594ec0310510221fcc78ab9e8ef5` passed:
+[GitHub Actions run #52970789738](https://github.com/fakeguru69/DJ-Mix/actions/runs/52970789738)
+- TypeScript check, six Node unit tests, production build.
+- Chromium OfflineAudioContext suite: 31 assertions passed.
+
+Validation boundary: these tests exercise the retry policy helper, not an injected rejection from the real time-stretch worker. Add an integration test that forces `keyLockedCopy()` to reject, verifies the current job clears, verifies the five-second cooldown, and confirms a later successful retry populates the active cache.
+
+### 17.2 Auto-transition trigger depends on a main-thread ticker (open)
 `startLoopTicker()` calls `checkAutoTransition()` from a 60 ms `window.setInterval()`. The trigger threshold is `fireAtSec(...) - LOOKAHEAD_SEC`, with `LOOKAHEAD_SEC = 3`. The actual transition audio is scheduled on AudioContext time once planning starts, but the decision to start preparation/planning still depends on the main-thread interval. If the app is background-throttled or interrupted for longer than the 3-second lookahead, the transition may be initiated too late. This is a mobile lifecycle risk, not yet a reproduced failure.
 
 Proposed repair: measure actual timer throttling and AudioContext continuity on supported Android/iOS devices, then decide whether to increase preparation lookahead, precompute a transition schedule earlier, or use an audio-clock/statechange-driven orchestration model. Do not replace the ticker blindly: the planner and buffer/key-lock preparation are asynchronous and must remain off the real-time render callback.
 
-Both items remain open. The current 28-assertion suite does not exercise key-lock rejection or background auto-transition scheduling.
+The background auto-transition risk remains open and is not covered by the 31-assertion suite.
