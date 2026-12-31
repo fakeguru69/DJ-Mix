@@ -15,6 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
+import { buildKeyLockCacheKey } from './keyLockSchedule.js';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
 
@@ -790,7 +791,19 @@ export class DjAudioEngine {
     const glideSec = (8 * 240) / track.bpm;
     // Include every timing input in the cache identity. The same incoming track,
     // rate and entry point can require a different render when the outgoing BPM changes.
-    const key = [track.id, sourceTrack?.id ?? 'unknown', rate.toPrecision(8), plan.mixInSec.toPrecision(8), plan.bars, sourceBpm.toPrecision(8), holdSec.toPrecision(8), glideSec.toPrecision(8), buffer.sampleRate, buffer.length].join('|');
+    const key = buildKeyLockCacheKey({
+      incomingTrackId: track.id,
+      outgoingTrackId: sourceTrack?.id ?? 'unknown',
+      rate,
+      entrySec: plan.mixInSec,
+      bars: plan.bars,
+      outgoingBpm: sourceBpm,
+      holdSec,
+      glideSec,
+      sampleRate: buffer.sampleRate,
+      bufferLength: buffer.length,
+    });
+    if (!key) return;
     if (this.keyLocked?.key === key) return;
     const job = { key, trackId: track.id, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null };
     this.keyLocked = job;
@@ -1814,7 +1827,18 @@ export class DjAudioEngine {
     let keyLockFailed = false;
     const holdSec = (bars * 240) / fromTrack.bpm + 0.1;
     const glideSec = (8 * 240) / toTrack.bpm;
-    const key = [toTrack.id, fromTrack.id, syncRate.toPrecision(8), entrySec.toPrecision(8), bars, fromTrack.bpm.toPrecision(8), holdSec.toPrecision(8), glideSec.toPrecision(8), inBuf.sampleRate, inBuf.length].join('|');
+    const key = buildKeyLockCacheKey({
+      incomingTrackId: toTrack.id,
+      outgoingTrackId: fromTrack.id,
+      rate: syncRate,
+      entrySec,
+      bars,
+      outgoingBpm: fromTrack.bpm,
+      holdSec,
+      glideSec,
+      sampleRate: inBuf.sampleRate,
+      bufferLength: inBuf.length,
+    });
     if (needsKeyLock && (!job || job.key !== key)) {
       job = { key, trackId: toTrack.id, rate: syncRate, buffer: null, promise: null };
       this.keyLocked = job;
