@@ -872,3 +872,12 @@ These are release gates, not parallel feature tracks. Research/specification may
 - Renamed the delayed-import test instance to `delayedImportEngine` in commit `c2687f9`.
 - Updated `scripts/verification/README.md` to document the 80 implemented browser assertions and their coverage/limitations. Updated `reports/robustness-roadmap.md` with the exact CI failure and ordered gate status.
 - The next CI run on the corrected documentation/test head must pass before Stage 43 is considered verified. Gate 1 remains active; Gate 2 and Gate 3 remain blocked by the mandatory sequence.
+
+
+### Stage 44 — corrected-head CI and Gate 1 persistence review
+
+- Corrected-head PR CI run [#52993825405](https://github.com/fakeguru69/DJ-Mix/actions/runs/52993825405) completed successfully: TypeScript, unit tests, production build, Chromium audio regression suite (**80 assertions**) and production-engine Mix Lab runner all completed without a CI step failure.
+- The retained Mix Lab report is a separate quality result, not a pass: **9/19 handovers (47%)** passed every judge check. Faults: clashing notes in 7 handovers, singer-entry collisions in 2, and loudness jumps in 2. Production key-lock was used in 14/19; maximum residual pitch offset was 0.13 semitones. The beat-grid subcheck reported 0/20 songs measured wrongly. This is a 19-handover Stage 34 fixture run, not proof of all techniques or real-device performance; it does not change the gate order.
+- The duplicate push-triggered CI run was still executing its Mix Lab step at the last poll; the PR-triggered run is the completed result above.
+- Gate 1 code review found a startup race worth closing: the asynchronous IndexedDB library hydration can replace React track state after the app has mounted. A local import completed before the IndexedDB read resolves could therefore be overwritten by the later `setTracks(idbTracks)`. This is a code-path finding, not yet a reproduced browser regression or a confirmed data-loss incident. Next step is to gate/serialize startup hydration and import, then add a deterministic browser test that delays the metadata read and imports a track before releasing it.
+- No Gate 2 detector changes or Gate 3 technique tuning were made. Gate 1 remains open; physical Android/iOS device evidence remains absent.
