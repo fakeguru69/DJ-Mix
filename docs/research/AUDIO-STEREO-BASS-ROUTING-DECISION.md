@@ -1,0 +1,45 @@
+# Audio engine stage note: preserve stereo bass through the deck crossover
+
+## Change
+
+The deck's low-frequency branch previously forced the left and right channels into a mono GainNode and duplicated that mono signal to both output channels. That can cancel anti-phase low-frequency content before it reaches the master output.
+
+The deck graph now routes:
+
+`source → lowpass stage 1 → lowpass stage 2 → bass gain → deck processing`
+
+The decoded stereo channel layout is preserved through this branch. There is no forced mono fold inside the deck crossover.
+
+## Why
+
+A forced L/R mono fold makes the app itself choose a downmix policy. For material with opposite-polarity low-frequency content, that policy can remove bass energy. Keeping stereo channels separate avoids that premature cancellation and leaves any mono-sub policy to the output system or a deliberate downstream control.
+
+This does not guarantee mono compatibility. If the final playback system sums L/R to mono, anti-phase material can still cancel there. The correct product behaviour is to preserve the source stereo signal and measure/report mono compatibility, rather than silently deleting content inside each deck.
+
+## Regression coverage
+
+- Source routing check requires `bassLp.connect(bass)`.
+- Source routing check rejects the old `bassMono` / `bassMerge` forced-fold graph.
+- Chromium OfflineAudioContext diagnostic renders in-phase and anti-phase stereo tones at several frequencies around the crossover.
+- Diagnostic reports channel RMS and output inter-channel correlation.
+- It asserts in-phase correlation remains above +0.98 and anti-phase correlation remains below -0.98.
+
+## Verification status
+
+The source change and test changes are committed. CI is required to execute the updated Chromium diagnostic. No real-device or club PA validation is claimed.
+
+## Remaining audio-engine work
+
+1. Run the complete production deck topology, including all deck filters, gain stages and FX sends, through rendered tests.
+2. Test stereo-to-mono output deliberately and expose/measure mono compatibility.
+3. Verify loops, rolls, drop tease, scratch and backspin maintain consistent branch routing.
+4. Validate loudness, true peak, clipping, FX tails and transition timing with rendered audio.
+5. Profile CPU and memory on representative mobile hardware.
+
+## Priority order remains
+
+1. Audio engine robustness.
+2. Detection engine robustness.
+3. DJ technique robustness.
+
+Do not advance the roadmap to detection or technique work until audio-engine acceptance criteria are met.
