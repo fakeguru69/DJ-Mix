@@ -83,6 +83,18 @@ assert.match(loopBlock, /src\.onended = \(\) => \{/,
   'scheduled loop sources must release their graph connections when playback ends');
 assert.ok(loopBlock.includes('this.loopSources.splice(index, 1);'),
   'ended loop sources must remove themselves from the managed source collection');
+const abortStart = source.indexOf('private abortTransition(): void {');
+const abortEnd = source.indexOf('private stopLoopSources(): void {', abortStart);
+assert.ok(abortStart >= 0 && abortEnd > abortStart, 'transition abort handler must exist');
+const abortBlock = source.slice(abortStart, abortEnd);
+assert.ok(abortBlock.includes('pendingRoll.source.stop(now + 86400)'),
+  'abort before loop-roll handoff must reschedule the original source stop');
+assert.ok(abortBlock.includes('managed.startAt <= now && managed.stopAt > now'),
+  'abort after loop-roll handoff must locate the currently audible managed cycle');
+assert.ok(abortBlock.includes('current.offset + Math.max(0, now - current.startAt) * current.rate'),
+  'abort recovery must resume from the active loop source buffer position');
+assert.ok(abortBlock.includes('this.startDeckPlayback(') && abortBlock.includes('loopRollResume.rate'),
+  'abort after handoff must restart the outgoing deck at the recovered position');
 const stopLoopsStart = source.indexOf('private stopLoopSources(): void {');
 const stopLoopsEnd = source.indexOf('private restartActive(', stopLoopsStart);
 assert.ok(stopLoopsStart >= 0 && stopLoopsEnd > stopLoopsStart, 'loop-source cleanup helper must exist');
