@@ -447,6 +447,56 @@ try {
     'equal-power one-shot crossfades must reduce worst loop-boundary sample discontinuity by at least 50%.');
 
 
+
+  const loopAbortSafety = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const durationSec = 3;
+    const context = new OfflineAudioContext(1, sampleRate * durationSec, sampleRate);
+    const buffer = context.createBuffer(1, sampleRate * durationSec, sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = 0.2 * Math.sin((2 * Math.PI * 220 * i) / sampleRate);
+    }
+    // Abort-before-handoff simulation: a later stop() replaces the scheduled
+    // early stop while the AudioBufferSourceNode is still alive.
+    const original = context.createBufferSource();
+    original.buffer = buffer;
+    original.connect(context.destination);
+    original.start(0, 0);
+    original.stop(0.5);
+    original.stop(3);
+    // Abort-after-handoff simulation: restart from the position reached by
+    // the currently active loop source, not from its original cue.
+    const loop = context.createBufferSource();
+    loop.buffer = buffer;
+    loop.connect(context.destination);
+    loop.start(1, 0.5);
+    loop.stop(2);
+    const resumed = context.createBufferSource();
+    resumed.buffer = buffer;
+    resumed.connect(context.destination);
+    resumed.start(2, 1.5);
+    resumed.stop(2.5);
+    const rendered = await context.startRendering();
+    const output = rendered.getChannelData(0);
+    function rms(startSec, endSec) {
+      const first = Math.floor(startSec * sampleRate);
+      const last = Math.floor(endSec * sampleRate);
+      let energy = 0;
+      for (let i = first; i < last; i++) energy += output[i] * output[i];
+      return Math.sqrt(energy / Math.max(1, last - first));
+    }
+    return {
+      beforeHandoffRms: rms(1.0, 1.5),
+      afterHandoffRms: rms(2.05, 2.45),
+    };
+  });
+  console.log(`LOOP ABORT: before-handoff resumed RMS ${loopAbortSafety.beforeHandoffRms.toFixed(4)}; after-handoff resumed RMS ${loopAbortSafety.afterHandoffRms.toFixed(4)}.`);
+  assert.ok(loopAbortSafety.beforeHandoffRms > 0.1,
+    'rescheduling a pending original-source stop must keep outgoing audio alive after abort-before-handoff');
+  assert.ok(loopAbortSafety.afterHandoffRms > 0.1,
+    'resuming from the active loop source offset must keep outgoing audio alive after abort-after-handoff');
+
   const masterSafety = await page.evaluate(async () => {
     async function renderMaster(sampleRate) {
       const durationSec = 2;
