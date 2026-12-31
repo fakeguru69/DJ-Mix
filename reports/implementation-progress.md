@@ -654,3 +654,14 @@ GitHub Actions run #336 at commit `e45a059a0602f5f7519ab9419a01f804ba789b94` pas
 ### Regression coverage
 - Added pure audio-clock phase tests and an engine snapshot regression that advances a fake AudioContext from just before to exactly at the scheduled start.
 - Browser regression assertion count increases from 48 to 52. Await CI before treating the repair as validated.
+
+
+### Stage 30 CI result
+GitHub Actions run #354 at commit `39e1e7df3c2515e5b8e81b9f8eea997b4053e1ad` passed:
+[Run #52977898872](https://github.com/fakeguru69/DJ-Mix/actions/runs/52977898872)
+- TypeScript check: passed.
+- Node tests: **19 passed, 0 failed**.
+- Production Vite build: passed.
+- Chromium OfflineAudioContext / engine lifecycle regression: **52 assertions passed**.
+- The new regression confirms the transition remains scheduled (not active) at 1 ms before the audio-clock start, becomes active exactly at the start, and exposes zero elapsed time at that boundary.
+
