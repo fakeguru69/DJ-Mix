@@ -48,16 +48,15 @@ Do not advance the roadmap to detection or technique work until audio-engine acc
 
 The first Chromium stereo diagnostic failed because its test-only output merger routed both mono sum nodes to the same destination channel and allowed unintended channel up-mixing. This was a defect in the diagnostic harness, not evidence that the production crossover amplified the signal by 6 dB. The harness now uses explicit mono sum nodes and a two-channel merger with separate left/right outputs. The corrected diagnostic is being rerun in CI; do not mark it passed until that run completes.
 
-## Additional key-lock issue identified
+## Key-lock readiness fix and remaining validation
 
-The key-lock cache currently compares the playback render key against the planned entry/rate values, while the actual transition recalculates the entry point and sync rate from local beat fitting. The pre-rendered buffer can therefore miss the exact key and silently fall back to the original, pitch-shifted source. Manual transitions also do not reliably request the same pre-render path as automatic transitions.
+The key-lock cache previously compared the final transition against planned entry/rate values. Local beat fitting can change those values, so the prepared buffer could miss the cache key and silently fall back to pitch-shifted playback. Manual transitions also did not reliably share the automatic prewarm path.
 
-This was addressed in the current branch with a shared in-flight render promise and exact final render parameters. The fix now:
-- Derive the render key from the final transition entry position and sync rate.
-- Share an in-flight render promise between automatic prewarming and manual execution.
-- Await or explicitly resolve the render before scheduling the audible transition.
-- Recompute the audio-clock start time after any wait.
-- Define a safe fallback when key-lock rendering fails, and expose that state rather than silently implying key lock succeeded.
-- Reject stale results when the user interrupts or changes tracks.
+The current branch addresses this with:
+- A render key derived from the final fitted entry position and sync rate.
+- A shared in-flight render promise between automatic prewarming and manual execution.
+- An awaited render before audible transition scheduling, followed by a refreshed audio-clock reference.
+- An explicit banner when key-lock rendering fails and pitch-shifted playback is used.
+- Generation checks and job invalidation after interruption.
 
-Do not claim key lock is robust until rendered playback tests cover ready, late, failed and interrupted render cases.
+The source-level regression checks these contracts. Rendered playback tests still need to cover ready, late, failed and interrupted render cases before key lock can be called fully robust.
