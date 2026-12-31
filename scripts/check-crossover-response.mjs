@@ -225,8 +225,8 @@ const abortStart = source.indexOf('private abortTransition(): void {');
 const abortEnd = source.indexOf('private stopLoopSources(): void {', abortStart);
 assert.ok(abortStart >= 0 && abortEnd > abortStart, 'transition abort handler must exist');
 const abortBlock = source.slice(abortStart, abortEnd);
-assert.ok(abortBlock.includes('decision.source.stop(now + 86400)'),
-  'abort before loop-roll handoff must reschedule the original source stop selected by the decision seam');
+assert.ok(abortBlock.includes('preserveLoopRollOriginalSource(decision.source, now)'),
+  'abort before loop-roll handoff must call the guarded original-source stop preservation seam');
 assert.ok(abortBlock.includes('resolveLoopRollAbortDecision('),
   'production abort must use the shared executable before/after-handoff decision seam');
 assert.ok(abortBlock.includes("decision.kind === 'restore-original'") &&
