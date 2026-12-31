@@ -22,8 +22,8 @@ test('integrates an exponential vinyl-brake ramp and release exactly', () => {
     { startAt: 10, endAt: 10.65, startRate: 1, endRate: 0.08, curve: 'exponential' },
     { startAt: 10.65, endAt: 11.1, startRate: 0.08, endRate: 1, curve: 'exponential' },
   ];
-  const expectedDip = (0.08 - 1) / Math.log(0.08);
-  const expectedRelease = (1 - 0.08) / Math.log(1 / 0.08);
+  const expectedDip = 0.65 * (0.08 - 1) / Math.log(0.08);
+  const expectedRelease = 0.45 * (1 - 0.08) / Math.log(1 / 0.08);
   assert.ok(Math.abs(integratePlaybackRate(1, segments, 10, 11.1) - expectedDip - expectedRelease) < 1e-12);
   assert.ok(Math.abs(playbackRateAt(1, segments, 10.325) - Math.sqrt(0.08)) < 1e-12);
   assert.equal(playbackRateAt(1, segments, 11.1), 1);
