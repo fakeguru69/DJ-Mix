@@ -880,3 +880,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The first CI attempt correctly caught an API typing mismatch and a variable-scope regression. Both were fixed; no test was weakened. Full CI run 53054183649 on commit d7ddddec2d3b3f7f6801db4ec1afca4b82b66058 completed **success**: locked install, TypeScript, unit tests, production build, Chromium install and browser render all passed.
 - Signalsmith's official Web Audio release documents dropBuffers() as the API for dropping retained input samples; this is memory-lifecycle cleanup, not cancellation of an already-running stretch computation. See the library's release README.
 - Stage 1 remains active. Key-lock memory release is improved, but actual cancellation/concurrency limits and phone-class CPU/memory measurements remain open. Stage 2 and Stage 3 remain gated.
+
+
+### K-weighted transition loudness regression — 1 January 2027
+
+- Extended the Chromium offline transition fixture with the two BS.1770 K-weighting stages using the published 48 kHz coefficients. It reports three ungated 400 ms LKFS windows: pre-swap, bass-swap and later-in-transition. This is a short-window comparison, not an integrated gated programme LUFS meter.
+- Added an explicit acceptance assertion that the bass-swap 400 ms K-weighted window stays within ±3 LU of the pre-swap window. Rendered values: -8.90 LKFS before and -9.17 LKFS during the swap (0.27 LU difference); later window -17.24 LKFS occurs while the deliberately sweeping filter branches are still changing and is reported but not part of the bass-swap acceptance comparison.
+- Full CI run 53054457171 on commit 411e323acfa6b44ff700a94d6462e41efb4711e5 completed **success**: locked dependencies, TypeScript, unit tests, production build, browser runner, Chromium and all browser renders passed.
+- Scope limitation: this is a mono synthetic transition fixture with ungated 400 ms windows, not an integrated BS.1770-6 loudness meter or a real production mix recording. Stereo programme loudness, absolute LUFS targets, gated integration, real tracks and physical-device validation remain open.
+- Stage 1 remains active. Do not begin Stage 2 or Stage 3 until the remaining audio P0 gates are closed.
