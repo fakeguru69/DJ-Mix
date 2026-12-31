@@ -4,18 +4,18 @@ const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 if (!modulePath) throw new Error('PLAYWRIGHT_MODULE_PATH is required');
 const { chromium } = await import(modulePath);
 const source = readFileSync('src/audio/djAudioEngine.ts', 'utf8');
-const qMatch = source.match(/export const CROSSOVER_Q = ([^;]+);/);
+const qMatch = source.match(/export const CROSSOVER_Q_DB = ([^;]+);/);
 const hzMatch = source.match(/const BASS_HZ = ([0-9.]+);/);
 if (!qMatch || !hzMatch) throw new Error('Could not read crossover constants from djAudioEngine.ts');
-if (qMatch[1].trim() !== 'Math.SQRT1_2') throw new Error('Unexpected crossover Q expression: ' + qMatch[1]);
-const q = Math.SQRT1_2;
+if (qMatch[1].trim() !== '20 * Math.log10(Math.SQRT1_2)') throw new Error('Unexpected crossover Q expression: ' + qMatch[1]);
+const qDb = 20 * Math.log10(Math.SQRT1_2);
 const crossoverHz = Number(hzMatch[1]);
 const sampleRate = 48000;
 
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage();
-  const result = await page.evaluate(async ({ q, crossoverHz, sampleRate }) => {
+  const result = await page.evaluate(async ({ qDb, crossoverHz, sampleRate }) => {
     const frequencies = [30, 60, 100, 112, crossoverHz, 225, 400, 1000, 5000];
     const measurements = [];
     const length = sampleRate * 3;
@@ -53,10 +53,10 @@ try {
         src.buffer = buffer;
         const first = context.createBiquadFilter();
         first.type = type;
-        first.Q.value = q;
+        first.Q.value = qDb;
         const second = context.createBiquadFilter();
         second.type = type;
-        second.Q.value = q;
+        second.Q.value = qDb;
 
         if (type === 'highpass') {
           first.frequency.value = 0;
@@ -89,10 +89,10 @@ try {
         src2.buffer = buffer2;
         const f1 = context2.createBiquadFilter();
         f1.type = type;
-        f1.Q.value = q;
+        f1.Q.value = qDb;
         const f2 = context2.createBiquadFilter();
         f2.type = type;
-        f2.Q.value = q;
+        f2.Q.value = qDb;
         if (type === 'highpass') {
           f1.frequency.value = 0;
           f2.frequency.value = 0;
@@ -159,11 +159,11 @@ try {
       });
     }
     return measurements;
-  }, { q, crossoverHz, sampleRate });
+  }, { qDb, crossoverHz, sampleRate });
 
   const worst = Math.max(...result.map(x => Math.abs(x.summedDb)));
   console.log(JSON.stringify({
-    crossoverHz, q, sampleRate,
+    crossoverHz, qDb, sampleRate,
     diagnostic: 'one-section versus two-section transfer; coherent 1-second DFT',
     measurements: result,
     worstAbsoluteDeviationDb: worst,
