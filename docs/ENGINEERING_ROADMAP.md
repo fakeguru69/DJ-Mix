@@ -983,3 +983,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 ### Key-lock cache cleanup verification status — 1 January 2027
 
 - Implementation commit `ba9be0144e746efe5cb70e208b154326b82a49e2` releases the cache reference on normal transition completion and invalidates it on abort. Fresh full CI is required before marking this lifecycle change verified.
+
+
+### Key-lock cache lifecycle CI correction — 1 January 2027
+
+- The first full CI run after the cache-lifecycle source guards (`53056647306`) failed in the unit-test script before the remaining build/browser steps. The assertion referenced `keyLockAbortStart` / `keyLockAbortEnd` before those identifiers were declared; the same block had just declared `keyLockCacheAbortStart` / `keyLockCacheAbortEnd`.
+- Corrected the assertion to use the local cache-abort method range. Production TypeScript had passed in the failed run; the source-guard fix now needs a fresh complete CI run. The cache lifecycle change remains unverified until then.
