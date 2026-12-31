@@ -1,5 +1,5 @@
 Mix plan: DJ Set, 20 songs
-Score 88 · 3 effects · 3 echo outs · 0 cuts
+Score 88 · 3 effects · 2 echo outs · 0 cuts
 
 1. Snap - The Power (1990)  109 BPM  10A
    Filter Blend  out 2:55 in 1:08  4 bars  Δ4.3%  Same key  100  works
@@ -34,11 +34,11 @@ Score 88 · 3 effects · 3 echo outs · 0 cuts
    The next song opens with singing and the keys clash: echo out on the 1.
    Tempo: 134 to 136 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy holds or lifts
 9. Scatman John - Scatman (1995)  136 BPM  6B?
-   Echo Handoff  out 1:34 in 0:21  2 bars  Δ0.9%  Key not certain  87  care
-   Both songs would be singing at once: echo out on the 1.
-   Tempo: 136 to 135 BPM: close enough for a clean change | Key: The two songs do not play together | Phrasing: Changes land where a musical section starts | Exit: Leaving on a hit, into a section that is already moving | Flow: The music keeps going | Energy: Energy falls noticeably
+   Bass Swap Blend  out 1:26 in 0:19  4 bars  Δ0.9%  Key not certain  87  care
+   Key not certain. Tempos 0.9% apart. 4 bars: the next song rises, the bass swaps, the old song fades out.
+   Tempo: 136 to 135 BPM: beats can be matched | Key: Key not certain: the two key checks disagree, so the next song’s mids start low and open gradually | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 10. La Bouche - Be My Lover (1996)  135 BPM  12A
-   Bass Swap Blend  out 2:29 in 0:20  8 bars  Δ5.1%  Key not certain  82  care
+   Bass Swap Blend  out 1:05 in 0:20  8 bars  Δ5.1%  Key not certain  82  care
    Key not certain. Tempos 5.1% apart. 8 bars: the next song rises, the bass swaps, the old song fades out.
    Tempo: 135 to 128 BPM: song 2 is sped up or slowed 5%, which you may hear | Key: Key not certain: the two key checks disagree, so the next song’s mids start low and open gradually | Phrasing: Changes land where a musical section starts | Bass: Only one bass line plays at a time | Groove: The outgoing kick is still playing | Vocals: One singer. The other record is drums or hats | Flow: The music keeps going | Energy: Energy holds or lifts
 11. Corona - Rhythm Of The Night (1995)  128 BPM  5B?
@@ -122,10 +122,11 @@ Song measurements (analysis 11); one digit 0-9 per bar
    B 0001777777778889888977789999999977889999898338989888989898988999999982389888889888989887787777799998999888988887532110000
    V 9999797979767979696999929799999935969999999999767957676797976999999996999999767959595799979999399969999696999999967900000
    P sections skipped: the app closed while listening to this song before
-10. v11 voice=heard bpm=134.8 key=12A key2=- len=241.84 grid=1.695 phrase=3 cue=1.70 drop=21.28 hasDrop=0 outro=234.93 energy=0.74
+10. v11 voice=heard bpm=134.8 key=12A key2=12A len=241.84 grid=1.695 phrase=3 cue=1.70 drop=21.28 hasDrop=0 outro=234.93 energy=0.74
    E 634454438878738888777878787988888888888888888888888799978787877978788878888888898888888698887879765989889888888889788878758888888996300
    B 711131128888717888887878887988787878787878797878787199988888876978787877887978797878787177798875111978787878787879777877727878787882100
    V 779799909900009999929799997676769997659599709999999999699997799399979995659599799999999999300009999677379995769976769799909999999999700
+   S 0.5 26.6 50.6 65.8 80.0 99.6 113.8 129.9 144.1 158.4 178.0 190.4 203.8 218.9 233.2
 11. v11 voice=heard bpm=127.88 key=5B key2=4A len=264.39 grid=0.053 phrase=3 cue=0.05 drop=20.70 hasDrop=1 outro=245.91 energy=0.56
    E 333233332328989898798989987888899859999999996656566648989998898989974889998889999899998986555555465777756789888998884998999989998999899984100
    B 000110011018989898688989897898989839899998995555555527989899899889962889888888889888988884444444156676656768889898882988989889888898889981000
