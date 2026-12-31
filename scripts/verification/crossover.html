@@ -6,6 +6,7 @@
   <script type="module">
     import { resetTransitionFilter, scheduleTransitionFilterSweep } from '/src/audio/transitionFilter.ts';
     import { matchesKeyLockCache } from '/src/audio/keyLockCache.ts';
+    import { createBassCrossover } from '/src/audio/crossover.ts';
 
     const sampleRate = 48000;
     const duration = 1;
@@ -72,6 +73,60 @@
 
     function assert(condition, message) { if (!condition) throw new Error(message); }
 
+    const crossoverGrid = [40, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000];
+
+    function makeCrossoverBuffer(ctx, antiPhase = false) {
+      const buffer = ctx.createBuffer(2, count, sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buffer.getChannelData(ch);
+        const polarity = antiPhase && ch === 1 ? -1 : 1;
+        for (let i = 0; i < count; i++) {
+          const t = i / sampleRate;
+          let sample = 0;
+          for (const frequency of crossoverGrid) sample += 0.025 * Math.sin(2 * Math.PI * frequency * t);
+          data[i] = sample * polarity;
+        }
+      }
+      return buffer;
+    }
+
+    async function renderCrossover(path, antiPhase = false) {
+      const ctx = new OfflineAudioContext(2, count, sampleRate);
+      const source = ctx.createBufferSource();
+      source.buffer = makeCrossoverBuffer(ctx, antiPhase);
+      if (path === 'direct') {
+        source.connect(ctx.destination);
+      } else {
+        const input = ctx.createGain();
+        source.connect(input);
+        const graph = createBassCrossover(ctx, input, 150);
+        if (path === 'low') graph.bassLp.connect(ctx.destination);
+        else if (path === 'high') graph.body2.connect(ctx.destination);
+        else {
+          const sum = ctx.createGain();
+          graph.bassLp.connect(sum);
+          graph.body2.connect(sum);
+          sum.connect(ctx.destination);
+        }
+      }
+      source.start(0);
+      return ctx.startRendering();
+    }
+
+    function correlation(a, b, from, to) {
+      const start = Math.floor(from * sampleRate), end = Math.floor(to * sampleRate);
+      let meanA = 0, meanB = 0;
+      for (let i = start; i < end; i++) { meanA += a[i]; meanB += b[i]; }
+      const n = end - start;
+      meanA /= n; meanB /= n;
+      let ab = 0, aa = 0, bb = 0;
+      for (let i = start; i < end; i++) {
+        const x = a[i] - meanA, y = b[i] - meanB;
+        ab += x * y; aa += x * x; bb += y * y;
+      }
+      return ab / Math.sqrt(aa * bb);
+    }
+
     async function run() {
       const hpBase = await renderSweep('highpass', 100, 4000, false);
       const hpTest = await renderSweep('highpass', 100, 4000, true);
@@ -121,6 +176,40 @@
       const resetLowRatio = amplitude(resetRender.getChannelData(0), 100, 0.75, 0.95) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.75, 0.95);
       assert(resetLowRatio > 0.80, 'Reset did not restore neutral audible path: ' + resetLowRatio);
 
+      const directCrossover = await renderCrossover('direct');
+      const summedCrossover = await renderCrossover('sum');
+      const lowCrossover = await renderCrossover('low');
+      const highCrossover = await renderCrossover('high');
+      const antiPhaseLow = await renderCrossover('low', true);
+      const sumRatios = crossoverGrid.map(frequency =>
+        amplitude(summedCrossover.getChannelData(0), frequency, 0.5, 0.95) /
+        amplitude(directCrossover.getChannelData(0), frequency, 0.5, 0.95)
+      );
+      const sumDb = sumRatios.map(ratio => 20 * Math.log10(ratio));
+      assert(sumDb.every(db => db >= -1 && db <= 1), 'LR4 summed response outside ±1 dB: ' + JSON.stringify(sumDb));
+      const lowAtSplitDb = 20 * Math.log10(
+        amplitude(lowCrossover.getChannelData(0), 150, 0.5, 0.95) /
+        amplitude(directCrossover.getChannelData(0), 150, 0.5, 0.95)
+      );
+      const highAtSplitDb = 20 * Math.log10(
+        amplitude(highCrossover.getChannelData(0), 150, 0.5, 0.95) /
+        amplitude(directCrossover.getChannelData(0), 150, 0.5, 0.95)
+      );
+      assert(Math.abs(lowAtSplitDb + 6.02) < 0.5, 'LR4 low branch at split should be -6 dB: ' + lowAtSplitDb);
+      assert(Math.abs(highAtSplitDb + 6.02) < 0.5, 'LR4 high branch at split should be -6 dB: ' + highAtSplitDb);
+
+      const antiInput = makeCrossoverBuffer(new OfflineAudioContext(2, count, sampleRate), true);
+      const antiLeftInput = amplitude(antiInput.getChannelData(0), 60, 0.5, 0.95);
+      const antiRightInput = amplitude(antiInput.getChannelData(1), 60, 0.5, 0.95);
+      const antiLeftOutput = amplitude(antiPhaseLow.getChannelData(0), 60, 0.5, 0.95);
+      const antiRightOutput = amplitude(antiPhaseLow.getChannelData(1), 60, 0.5, 0.95);
+      const antiLeftRatio = antiLeftOutput / antiLeftInput;
+      const antiRightRatio = antiRightOutput / antiRightInput;
+      const antiCorrelation = correlation(antiPhaseLow.getChannelData(0), antiPhaseLow.getChannelData(1), 0.5, 0.95);
+      assert(antiLeftRatio > 0.89, 'Anti-phase left bass was attenuated: ' + antiLeftRatio);
+      assert(antiRightRatio > 0.89, 'Anti-phase right bass was attenuated: ' + antiRightRatio);
+      assert(antiCorrelation < -0.99, 'Low branch did not preserve anti-phase stereo: ' + antiCorrelation);
+
       const keyLockEntry = {
         trackId: 'track-1', rate: 1.03, mixInSec: 32.4, bars: 8,
         holdSec: 16.1, glideSec: 16, buffer: {}
@@ -139,14 +228,20 @@
       assert(!matchesKeyLockCache({ ...keyLockEntry, buffer: null }, keyLockRequest), 'Unready key-lock copy was accepted');
 
       return {
-        passed: 14,
+        passed: 20,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
           highpassPassbandAmplitudeRatio: hpHighRatio,
           lowpassPassbandAmplitudeRatio: lpLowRatio,
           lowpassHighToneAmplitudeRatio: lpHighRatio,
-          neutralResetLowToneAmplitudeRatio: resetLowRatio
+          neutralResetLowToneAmplitudeRatio: resetLowRatio,
+          lr4SummedResponseDb: sumDb,
+          lr4LowBranchAtSplitDb: lowAtSplitDb,
+          lr4HighBranchAtSplitDb: highAtSplitDb,
+          antiPhaseLowLeftAmplitudeRatio: antiLeftRatio,
+          antiPhaseLowRightAmplitudeRatio: antiRightRatio,
+          antiPhaseLowChannelCorrelation: antiCorrelation
         }
       };
     }
