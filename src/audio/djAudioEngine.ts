@@ -2064,12 +2064,18 @@ export class DjAudioEngine {
         outDeck.nodes.delaySend.gain.exponentialRampToValueAtTime(0.0001, hitCtx);
       }
       if (outDeck.source) {
-        outDeck.source.playbackRate.cancelScheduledValues(ctxNow);
-        outDeck.source.playbackRate.setValueAtTime(outRate, now);
+        const brakeStartRate = this.rateAt(outDeck, now);
+        const brakeSegment: PlaybackRateSegment = {
+          startAt: now, endAt: hitCtx, startRate: brakeStartRate, endRate: 0.05, curve: 'exponential',
+        };
+        // Preserve any automation before the scheduled brake start, then replace its future.
+        outDeck.source.playbackRate.cancelScheduledValues(now);
+        outDeck.source.playbackRate.setValueAtTime(brakeStartRate, now);
         outDeck.source.playbackRate.exponentialRampToValueAtTime(0.05, hitCtx);
+        outDeck.rateSegments = replacePlaybackRateSegments(outDeck.rateSegments, now, [brakeSegment]);
         if (outDeck.bassSource) {
-          outDeck.bassSource.playbackRate.cancelScheduledValues(ctxNow);
-          outDeck.bassSource.playbackRate.setValueAtTime(outRate, now);
+          outDeck.bassSource.playbackRate.cancelScheduledValues(now);
+          outDeck.bassSource.playbackRate.setValueAtTime(brakeStartRate, now);
           outDeck.bassSource.playbackRate.exponentialRampToValueAtTime(0.05, hitCtx);
         }
       }
