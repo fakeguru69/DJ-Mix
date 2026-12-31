@@ -514,3 +514,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commit: `e23af31`.
 - **Verified CI:** run `53045473821` passed TypeScript, unit tests (including production routing assertions), production build, Playwright/Chromium installation and the Chromium OfflineAudioContext crossover regression. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53045473821).
 - Next Stage 1 audio work: render and measure the complete production deck graph including the EQ/filter/sweep branches, then add loop-roll boundary/abort render tests and master-output true-peak checks. Do not treat the current crossover harness as proof of click-free loop-roll or output ceiling safety.
+
+### Full production deck crossover render — 1 January 2027
+
+- Extended the Chromium OfflineAudioContext regression to render the complete neutral production deck topology: source fan-out to the high-pass/EQ branch and the bass low-pass branch, shared allpass, dry sweep gain and deck gain.
+- The browser test covers 12 frequencies from 15 Hz to 1,500 Hz (0.1×–10× the 150 Hz production crossover).
+- **Measured result:** all 12 production graph summed responses rounded to 0.000 dB deviation; worst deviation was 0.000 dB at the printed 0.001 dB resolution, comfortably inside the ±0.35 dB regression tolerance. The standalone branch impulse DFT also measured LP −6.021 dB, HP −6.020 dB, sum 0.000 dB at crossover.
+- Static unit checks tie the rendered harness to production wiring: both cascaded high-pass sections share the same cutoff, the bass branch contains both low-pass stages, and one playhead feeds both branches.
+- Commit: `e6ddd89`.
+- **Verified CI:** run `53045630168` passed TypeScript, unit tests, production build, browser setup and Chromium render. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53045630168).
+- Scope: this validates the neutral production crossover path and stereo-preserving branch topology. It does not yet validate non-neutral EQ/sweep automation, dynamic transition gain, phase changes under automation, loop-roll boundary continuity, FX tails, true-peak ceiling or phone-class real-time performance.
