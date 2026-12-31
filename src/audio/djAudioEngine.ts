@@ -89,11 +89,20 @@ function createReverbImpulse(ctx: AudioContext, seconds = 2.6, decay = 2.8): Aud
   const rate = ctx.sampleRate;
   const len = Math.floor(rate * seconds);
   const impulse = ctx.createBuffer(2, len, rate);
+  // Fixed-seed xorshift noise makes the synthetic room response reproducible
+  // across reloads and test runs while retaining independent stereo sequences.
+  let state = 0x6d2b79f5;
+  const nextNoise = (): number => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return ((state >>> 0) / 0xffffffff) * 2 - 1;
+  };
   for (let ch = 0; ch < 2; ch++) {
     const data = impulse.getChannelData(ch);
     for (let i = 0; i < len; i++) {
       const env = Math.pow(1 - i / len, decay);
-      data[i] = (Math.random() * 2 - 1) * env;
+      data[i] = nextNoise() * env;
     }
   }
   return impulse;
