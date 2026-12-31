@@ -208,3 +208,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Correction added: cancel scheduled values for all three sweep gains; restore dry=1, HP=0, LP=0; cancel cutoff automation and restore HP=20 Hz / LP=20 kHz at the deck reset audio time.
 - Regression guard added to assert all reset/cancel operations remain present.
 - Verification: CI pending for this increment. The Chromium crossover response remains an independent failing P0 blocker; no acceptance threshold has been widened.
+
+
+### Deck-reuse sweep reset CI correction (2027-01-01)
+- CI run `53041092930` for commit `d698871641a69457b1ad3bbc9c62f8be92d948d1` passed TypeScript but failed the unit/source regression test. The implementation used a loop over the three gain nodes, while the new guard incorrectly expected three separate explicit calls. The production reset code was present; the guard was over-specific.
+- Corrected the guard to assert the three-node iteration and its shared `node.gain.cancelScheduledValues(now)` call, plus each explicit gain/cutoff reset. This changes test matching only, not audio behaviour.
+- The browser crossover regression was skipped because unit tests failed first. Crossover remains an unresolved Stage 1 P0 gate.

@@ -63,10 +63,9 @@ const resetStart = source.indexOf('private resetDeckProcessing(');
 const resetEnd = source.indexOf('\n  private stopDeckSource(', resetStart);
 assert.ok(resetStart >= 0 && resetEnd > resetStart, 'deck processing reset must exist');
 const resetBlock = source.slice(resetStart, resetEnd);
+assert.match(resetBlock, /for \(const node of \[deck\.nodes\.sweepDryGain, deck\.nodes\.sweepHighGain, deck\.nodes\.sweepLowGain\]\)/, 'deck reset must cancel automation on every parallel sweep gain');
 for (const token of [
-  'sweepDryGain.gain.cancelScheduledValues(now)',
-  'sweepHighGain.gain.cancelScheduledValues(now)',
-  'sweepLowGain.gain.cancelScheduledValues(now)',
+  'node.gain.cancelScheduledValues(now)',
   'sweepDryGain.gain.setValueAtTime(1, now)',
   'sweepHighGain.gain.setValueAtTime(0, now)',
   'sweepLowGain.gain.setValueAtTime(0, now)',
