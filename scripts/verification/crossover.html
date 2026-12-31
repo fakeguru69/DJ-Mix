@@ -6,6 +6,8 @@
   <script type="module">
     import { resetTransitionFilter, scheduleTransitionFilterSweep } from '/src/audio/transitionFilter.ts';
     import { matchesKeyLockCache } from '/src/audio/keyLockCache.ts';
+    import { keyLockedCopy } from '/src/audio/keyLock.ts';
+    import { startKeyLockCopyJob } from '/src/audio/keyLockRetry.ts';
     import { createBassCrossover } from '/src/audio/crossover.ts';
     import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from '/src/audio/loopHandoff.ts';
     import { schedulePlaybackRateGlide } from '/src/audio/playbackRate.ts';
@@ -356,8 +358,50 @@
       assert(!matchesKeyLockCache(keyLockEntry, { ...keyLockRequest, rate: 1.05 }), 'Mismatched playback rate reused key-lock copy');
       assert(!matchesKeyLockCache({ ...keyLockEntry, buffer: null }, keyLockRequest), 'Unready key-lock copy was accepted');
 
+      // Exercise the real Signalsmith/OfflineAudioContext key-lock path, then
+      // inject a destination allocation failure to verify the engine's promise
+      // lifecycle handles a rejection from keyLockedCopy itself.
+      const keyCtx = new OfflineAudioContext(2, 1, sampleRate);
+      const keyBuffer = keyCtx.createBuffer(2, sampleRate * 3, sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = keyBuffer.getChannelData(ch);
+        for (let i = 0; i < data.length; i++) data[i] = 0.18 * Math.sin(2 * Math.PI * (ch ? 223 : 220) * i / sampleRate);
+      }
+      const keySpan = { entrySec: 0.25, rate: 1.05, holdSec: 1, glideSec: 1 };
+      const actualKeyRequest = { trackId: 'actual-keylock', rate: 1.05, mixInSec: 0.25, bars: 4, holdSec: 1, glideSec: 1 };
+      let activeKeyJob = null;
+      let keyFailure = null;
+      const rejectedKeyJob = { ...actualKeyRequest, buffer: null };
+      const failingOutputContext = { createBuffer() { throw new Error('injected destination allocation failure'); } };
+      const rejectedCopy = keyLockedCopy(failingOutputContext, keyBuffer, keySpan);
+      startKeyLockCopyJob(
+        rejectedKeyJob, actualKeyRequest, rejectedCopy,
+        () => activeKeyJob, job => { activeKeyJob = job; }, failure => { keyFailure = failure; },
+        () => 1000, 5000, () => undefined,
+      );
+      let actualCopyRejected = false;
+      await rejectedCopy.then(
+        () => { throw new Error('Expected keyLockedCopy destination allocation to reject'); },
+        () => { actualCopyRejected = true; },
+      );
+      await Promise.resolve();
+      assert(actualCopyRejected, 'Actual keyLockedCopy path did not propagate the injected failure');
+      assert(activeKeyJob === null && keyFailure?.retryAt === 6000, 'Actual keyLockedCopy rejection did not clear the job and record retry cooldown');
+
+      const retryKeyJob = { ...actualKeyRequest, buffer: null };
+      const retryKeyCopy = keyLockedCopy(new OfflineAudioContext(2, 1, sampleRate), keyBuffer, keySpan);
+      startKeyLockCopyJob(
+        retryKeyJob, actualKeyRequest, retryKeyCopy,
+        () => activeKeyJob, job => { activeKeyJob = job; }, failure => { keyFailure = failure; },
+        () => 6000, 5000, () => undefined,
+      );
+      const actualRetryBuffer = await retryKeyCopy;
+      await Promise.resolve();
+      assert(retryKeyJob.buffer === actualRetryBuffer && activeKeyJob === retryKeyJob && keyFailure === null,
+        'Actual keyLockedCopy retry did not populate the active cache job');
+
       return {
-        passed: 34,
+        passed: 37,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
