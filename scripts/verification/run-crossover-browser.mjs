@@ -69,6 +69,54 @@ try {
     return measurements;
   });
 
+  const stereo = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const frameCount = sampleRate;
+    const context = new OfflineAudioContext(2, frameCount, sampleRate);
+    const input = context.createBuffer(2, frameCount, sampleRate);
+    const left = input.getChannelData(0);
+    const right = input.getChannelData(1);
+    for (let i = 0; i < frameCount; i++) {
+      const sample = 0.5 * Math.sin((2 * Math.PI * 80 * i) / sampleRate);
+      left[i] = sample;
+      right[i] = -sample;
+    }
+    const source = context.createBufferSource();
+    source.buffer = input;
+    const lp1 = context.createBiquadFilter();
+    const lp2 = context.createBiquadFilter();
+    for (const node of [lp1, lp2]) {
+      node.type = 'lowpass';
+      node.frequency.value = 120;
+      node.Q.value = Math.SQRT1_2;
+    }
+    source.connect(lp1);
+    lp1.connect(lp2);
+    lp2.connect(context.destination);
+    source.start();
+    const rendered = await context.startRendering();
+    const outL = rendered.getChannelData(0);
+    const outR = rendered.getChannelData(1);
+    const start = Math.floor(sampleRate * 0.7);
+    let eL = 0;
+    let eR = 0;
+    let cross = 0;
+    for (let i = start; i < frameCount; i++) {
+      eL += outL[i] * outL[i];
+      eR += outR[i] * outR[i];
+      cross += outL[i] * outR[i];
+    }
+    const count = frameCount - start;
+    return {
+      leftRms: Math.sqrt(eL / count),
+      rightRms: Math.sqrt(eR / count),
+      correlation: cross / Math.sqrt(eL * eR),
+    };
+  });
+  assert.ok(stereo.leftRms > 0.1 && stereo.rightRms > 0.1, 'stereo bass channels must both retain signal');
+  assert.ok(stereo.correlation < -0.98, 'anti-phase stereo bass must not be silently collapsed to mono');
+  console.log(`PASS: stereo bass preserved (L RMS ${stereo.leftRms.toFixed(3)}, R RMS ${stereo.rightRms.toFixed(3)}, correlation ${stereo.correlation.toFixed(3)}).`);
+
   const worst = result.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(
     Math.abs(worst.db) <= 0.35,
