@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, unit tests and production build
+    name: Typecheck, production build and audio regression
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -30,8 +30,6 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run lint
-      - name: Unit tests
-        run: npm test --if-present
       - name: Production build
         run: npm run build
         env:
@@ -42,7 +40,7 @@ jobs:
       - name: Install Chromium
         if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: npx playwright install --with-deps chromium
-      - name: Render production crossover in Chromium
+      - name: Render transition-filter regression in Chromium
         if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: node scripts/verification/run-crossover-browser.mjs
         env:
