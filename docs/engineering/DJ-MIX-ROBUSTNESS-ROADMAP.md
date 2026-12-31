@@ -91,3 +91,19 @@ Do not prioritise creative technique breadth until the audio and detection layer
 - The coherent-window measurement repeats a +7.4348 dB summed deviation at 150 Hz. The current test still measures a simplified two-filter model rather than the full production graph.
 - Per-stage browser diagnostics have been committed; await CI evidence, then render the complete production graph and isolate the source of the anomaly before making a DSP change.
 - PR #4 remains draft and unmerged. No merge to `main` has been performed.
+
+## Established DJ software research (added 2027-01-01)
+
+- Added [Established DJ Software Practices](../research/ESTABLISHED-DJ-SOFTWARE-PRACTICES.md), comparing publicly documented practices from AlphaTheta CDJ, Serato, Traktor, Algoriddim djay, Mixxx and Web Audio.
+- Key architecture lessons: beatgrid-first timing; pre-analysis separated from live performance; non-blocking audio render path; explicit quantize/readiness/fallback; device-aware optional compute; explicit Automix entry/exit regions; distinct master and cue buses; slip/Flux actions preserve the underlying transport.
+- This research is evidence about documented behaviour and open-source implementation guidance, not a claim to know proprietary DSP internals.
+- The research does not change the stage order. Audio engine remains first; detection remains second; DJ technique remains third.
+
+### Latest browser crossover evidence — CI run 52999814533
+
+- All source regressions and production build passed; browser install and Chromium setup passed.
+- The rendered crossover check failed at its final assertion.
+- Per-stage diagnostics show the issue is present in the single-section measurements as well as the cascade. At 150 Hz, lowpass stage 1 measured +0.7071 dB, highpass stage 1 +0.7071 dB, each two-stage branch +1.4142 dB, and the summed result +7.4348 dB.
+- The shape of the measured response is not consistent with the expected Butterworth response. Do not modify production coefficients based on this result. First independently validate the browser test harness: verify the actual AudioParam frequency and Q values at render time, verify the generated input and DFT reference, and compare against a known analytical biquad response or a trusted offline DSP implementation. Then add a render of the complete production graph.
+- CI #537 is therefore **failed**, not green. This evidence supersedes the earlier note that the latest per-stage diagnostic run was pending.
+
