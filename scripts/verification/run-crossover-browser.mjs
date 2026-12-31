@@ -1075,7 +1075,7 @@ try {
   assert.ok(masterSafety.baseRate.tailPeak < 0.90 &&
     masterSafety.oversampledRate.tailPeak < 0.90,
     `delay/reverb tails must retain below -0.92 dBFS sample peak (48 kHz ${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.tailPeakDb.toFixed(2)} dBFS)`);
-  console.log('PASS: dual-deck plus delay/reverb-tail stress render retains at least 0.26 dB sample-peak headroom at 48 kHz and 192 kHz.');
+  console.log('PASS: dual-deck plus delay/reverb-tail stress render stays below -0.92 dBFS sample and reconstructed true peak at 48 kHz and 192 kHz.');
 
   // Render the production echo-out feedback/send schedule in a real
   // OfflineAudioContext. The schedule values come from the same production
