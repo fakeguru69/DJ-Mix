@@ -114,3 +114,14 @@ Do not prioritise creative technique breadth until the audio and detection layer
 - Purpose: distinguish a real rendered response problem from incorrect parameter setup or a measurement/reference error. This is diagnostic instrumentation only; it does not change production DSP or acceptance thresholds.
 - CI run #544 for this commit is pending at the time of this update. Inspect its rendered diagnostic output before making the next code change.
 
+
+### Crossover root cause found and correction committed — 2027-01-01
+
+- The per-stage diagnostic from CI #545 showed the rendered DFT and BiquadFilterNode.getFrequencyResponse returned the same response at every measured frequency. This rules out the DFT harness as the source of the observed response.
+- The W3C Web Audio specification explains the mismatch: BiquadFilterNode.Q is interpreted in **dB for lowpass/highpass**, while it is linear for bandpass/notch/allpass/peaking. Passing +0.707 as if it were a linear Butterworth Q produced +0.707 dB of resonance at the nominal cutoff.
+- Correct Web Audio lowpass/highpass Butterworth value: 20*log10(1/sqrt(2)) = approximately -3.0103 dB. The source now exports CROSSOVER_Q_DB and applies it to both crossover filter pairs and the parallel sweep LP/HP filters.
+- Updated the source regression to assert the correct dB conversion. Updated the Chromium render script to read and use CROSSOVER_Q_DB and retain the browser static-response cross-check.
+- Updated the established-product research document with this Web Audio-specific parameter-unit lesson and the W3C/MDN references.
+- Relevant commits: a6d870b (production filter parameters), a107b30 (source regression), 45d8ae0 (browser render harness), ae586c8 (research documentation).
+- **Verification pending:** the latest CI run must show the full browser-rendered crossover within the unchanged 1 dB acceptance limit. Do not mark the blocker closed until that render passes. Then build the full production graph render including body/bass routing and mono fold/merge.
+
