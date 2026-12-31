@@ -16,6 +16,7 @@ import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
 import { resetTransitionFilter, scheduleTransitionFilterSweep } from './transitionFilter';
+import { matchesKeyLockCache, type KeyLockCacheEntry } from './keyLockCache';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -196,7 +197,7 @@ export class DjAudioEngine {
     return this.levels.get(track.id) ?? track.gainTrim ?? 1;
   }
 
-  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null } | null = null;
+  private keyLocked: KeyLockCacheEntry | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -720,21 +721,34 @@ export class DjAudioEngine {
    * both songs are heard change the speed, so every one of those gets the copy. */
   private prepareKeyLock(active: ActiveDeckState, track: Track, plan: TransitionPlan, buffer: AudioBuffer): void {
     const rate = plan.syncRate;
-    // under about a third of a semitone nobody hears it, so the song is left untouched
-    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
-    const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
-    if (this.keyLocked?.key === key) return;
-    const job = { key, rate, buffer: null as AudioBuffer | null };
-    this.keyLocked = job;
-    keyLockedCopy(this.ensureContext(), buffer, {
-      entrySec: plan.mixInSec,
+    // Under about a third of a semitone nobody hears it, so leave the song untouched
+    // and discard any previous prepared copy rather than allowing it to match by accident.
+    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) {
+      this.keyLocked = null;
+      return;
+    }
+    const holdSec = (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1;
+    const glideSec = (8 * 240) / track.bpm;
+    if (
+      this.keyLocked?.trackId === track.id &&
+      this.keyLocked.rate === rate &&
+      this.keyLocked.mixInSec === plan.mixInSec &&
+      this.keyLocked.bars === plan.bars &&
+      this.keyLocked.holdSec === holdSec &&
+      this.keyLocked.glideSec === glideSec
+    ) return;
+    const job: KeyLockCacheEntry = {
+      trackId: track.id,
       rate,
-      holdSec: (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1,
-      glideSec: (8 * 240) / track.bpm,
-    }).then(
-      (copy) => {
-        job.buffer = copy;
-      },
+      mixInSec: plan.mixInSec,
+      bars: plan.bars,
+      holdSec,
+      glideSec,
+      buffer: null,
+    };
+    this.keyLocked = job;
+    keyLockedCopy(this.ensureContext(), buffer, { entrySec: plan.mixInSec, rate, holdSec, glideSec }).then(
+      (copy) => { job.buffer = copy; },
       (err) => console.warn('Key lock unavailable', err)
     );
   }
@@ -1610,8 +1624,15 @@ export class DjAudioEngine {
     }
     // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
     const job = this.keyLocked;
-    const lockedBuf =
-      overlaps && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
+    const lockRequest = {
+      trackId: toTrack.id,
+      rate: syncRate,
+      mixInSec: plan.mixInSec,
+      bars,
+      holdSec: (bars * 240) / (fromTrack.bpm ?? toTrack.bpm) + 0.1,
+      glideSec: (8 * 240) / toTrack.bpm,
+    };
+    const lockedBuf = overlaps && matchesKeyLockCache(job, lockRequest) ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
