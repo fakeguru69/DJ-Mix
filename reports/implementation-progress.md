@@ -115,14 +115,15 @@ The production crossover now preserves left and right low-frequency channels ind
 | Priority | Workstream | Status | Exit evidence |
 |---|---|---|---|
 | P0 | Crossover Q correction | Corrected Q and LR4 source committed; synthetic Chromium render passed | Branch and summed response at 12 frequencies; mobile/browser-engine validation pending |
-| P0 | Loop/drop-tease routing | Source committed; validation pending | Rendered loop/drop-tease regressions |
+| P0 | Loop/drop-tease routing | Audio-clocked handoff and 12 ms seam crossfade; synthetic helper/seam renders passed | Real-music loop points, full deck transition, FX sends and cancellation tests pending |
 | P0 | Echo feedback ownership | Source committed; validation pending | Echo tail peak/RMS and decay report |
 | P0 | Backspin gain staging | Source committed; validation pending | Rendered gain-trim matrix |
+| P0 | Transition clocking and completion | Post-transition rate glide scheduled on AudioContext time; suspended-context state guard added | Rendered rate glide; background/suspend/resume integration still pending |
 | P0 | Filter sweep scheduling | Shared scheduler source and synthetic Chromium render passed | Future-start, LP/HP response and reset passed; full deck/FX and mobile CPU tests pending |
 | P0 | Stereo bass/polarity | Stereo-preserving low branch; synthetic anti-phase render passed | Partial-phase, one-sided, real-music, mono-output and device tests pending |
 | P0 | Loudness/true peak | Not started | BS.1770 loudness and oversampled true-peak checks |
 | P1 | Key-lock readiness/cache correctness | Cache identity repair and synthetic matcher tests passed | Async readiness, time-stretch quality, memory and device tests pending |
-| P1 | Audio lifecycle/disposal | Not started | Live/offline context lifecycle tests |
+| P1 | Audio lifecycle/disposal | Deck source disconnect hardened for already-stopped sources; full lifecycle/disposal tests not started | Live/offline context lifecycle and repeated handoff/disposal tests |
 | P1 | Vocal phrase analysis | Not started | Ground-truth vocal phrase precision/recall |
 | P1 | Kick vs sustained bass analysis | Not started | Separate onset/kick and bass-energy validation |
 | P1 | Beat grid/local tempo | Not started | Tempo-change, swing and weak-transient test corpus |
@@ -293,3 +294,30 @@ PR run #187 completed successfully at commit `cafa268635c8cf930467180296a2a5d574
 
 ### Validation boundary
 This is a deterministic synthetic boundary test. It does not prove that the heuristic `drumStart()` chooses musically appropriate loop points, that 12 ms is optimal for every tempo/material, or that the crossfade preserves perceived transient energy on real music. Linear crossfades can reduce level for weakly correlated material; inspect RMS/peak and listening results across representative tracks. Profile the buffer-copy cost and main-thread responsiveness on low-tier phones. Full transition, repeated-loop, cancel/replace, stereo-phase and device tests remain open.
+
+
+## Stage 13 — audio-clocked post-transition pitch normalization (2026-12-31)
+
+### Production changes
+- Added `src/audio/playbackRate.ts` with `schedulePlaybackRateGlide()`, which schedules the incoming deck's return from its beatmatch rate to unity using AudioParam automation.
+- The engine now schedules this glide at `transitionStartCtx + endAfter`, rather than waiting for a JavaScript `setTimeout()` callback to run. The deck's position model receives the same future ramp start/end metadata, so playhead calculations integrate the planned rate curve.
+- The transition-completion callback is now state-guarded: if the AudioContext is suspended or its clock has not reached the planned transition end, the callback defers deck ownership/UI cleanup instead of finalizing early. This protects against wall-clock timers firing while audio time is frozen during backgrounding/interruption.
+
+### Rendered regression evidence
+PR run #199 completed successfully at source commit `5af02179287870b9c63fc4c9e910a66a7b710a9f`:
+[GitHub Actions run #52968130784](https://github.com/fakeguru69/DJ-Mix/actions/runs/52968130784)
+
+- TypeScript check: passed.
+- Node PCM unit tests: 6 passed, 0 failed.
+- Production Vite build: passed.
+- Chromium OfflineAudioContext suite: 26 assertions passed.
+- A 440 Hz test tone measured 462.5 Hz while the 1.05 beatmatch rate was held, then 440 Hz after the scheduled 1.5-second glide to unity.
+- The same run retained the loop seam improvement (0.07702 to 0.002204) and all 24 preceding assertions.
+
+### Validation boundary
+The rate glide helper is rendered in isolation and used by the production transition path. The full transition planner/callback is not yet driven through a simulated suspended/resumed AudioContext. Browser background throttling, iOS interruption and Android lifecycle behaviour still need integration/device tests. The state guard is source- and typecheck-verified, not yet covered by a dedicated suspend/resume test.
+
+
+## Stage 14 — idempotent deck source cleanup (2026-12-31)
+
+`stopDeckSource()` previously placed `source.stop()` and `source.disconnect()` in the same `try` block. If `stop()` threw because a source had already ended or had a scheduled stop, execution skipped the disconnect. The current source and retired-source cleanup now use separate guarded stop/disconnect operations; retired gain nodes are also disconnected independently. This is source-level cleanup hardening. The Stage 13 CI run #199 passed after this change was committed, including TypeScript, production build, six Node tests and 26 browser assertions. A dedicated repeated-stop/disposal test remains to be added.
