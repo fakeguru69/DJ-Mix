@@ -7,7 +7,7 @@ Last updated: 2026-12-31
 - Base: `main`
 - Working branch: `fix/audio-engine-stage-1-crossover`
 - Pull request: [#2 — Audio engine repairs](https://github.com/fakeguru69/DJ-Mix/pull/2)
-- Branch is 6 commits ahead of `main`, 0 behind at the last comparison.
+- Branch is 17 commits ahead of `main`, 0 behind at the latest comparison (2026-12-31).
 - All work below is committed to the repair branch. `main` has not been modified.
 - PR remains a draft and must not be merged until executable and audio validation is complete.
 
@@ -173,3 +173,31 @@ Do not invent test results. If this environment cannot execute the project, mark
 ## Current PR decision
 
 Keep PR #2 as draft. Do not merge until the project build/lint and relevant rendered audio tests have actually run and the remaining failures are documented.
+
+
+## Stage 7 — executable filter-sweep regression harness (2026-12-31)
+
+### Production refactor
+- Extracted the exact filter-sweep AudioParam scheduling used by `DjAudioEngine` into `src/audio/transitionFilter.ts`.
+- The production engine now calls `scheduleTransitionFilterSweep()` and `resetTransitionFilter()`; the regression suite imports those same functions. This avoids testing a second hand-written copy of the automation logic.
+- No extra runtime dependency was added to the application bundle.
+
+### Browser-render regression coverage
+Added `scripts/verification/crossover.html` and `scripts/verification/run-crossover-browser.mjs`. The browser suite renders the production scheduling helper through stereo `OfflineAudioContext` and checks:
+1. A future-start sweep leaves the pre-start output unchanged.
+2. A high-pass sweep attenuates the low-frequency test tone.
+3. The high-pass passband tone remains substantially intact.
+4. A low-pass sweep preserves its low-frequency passband.
+5. The low-pass sweep attenuates its high-frequency test tone.
+6. Reset after a sweep restores the neutral audible path in a rendered signal.
+
+The test uses deterministic synthetic tones at 48 kHz and measures sinusoidal amplitude in a post-sweep window. It is a focused regression test for the extracted scheduler, not a substitute for full-track listening or the full deck graph.
+
+### CI integration and status
+- Updated `.github/workflows/ci.yml` so pushes to this repair branch run CI as well as pull requests to `main`.
+- The existing workflow conditionally installs Playwright/Chromium and runs the browser render when the runner script exists; this condition now resolves true.
+- Previous run #124 completed successfully for dependency install, TypeScript check and production build, but the browser steps were skipped because the runner did not yet exist. The `npm test --if-present` step is not a real unit-test suite because no `test` script exists in `package.json`.
+- New run #127 was triggered after adding the browser harness and is pending at the time of this update. Do not mark the new browser test passed until its job steps and output are inspected.
+
+### Scope limitations — still not validated
+This suite tests the production scheduling helper, but constructs a minimal test graph. It does not yet exercise the complete `DjAudioEngine` deck construction, all transition call sites, loop/drop-tease routing, echo/reverb tails, backspin gain, bass mono-fold policy, true peak, or real-device CPU/battery use. Stages 1–6 remain subject to their respective rendered/device exit criteria. Keep PR #2 as draft.
