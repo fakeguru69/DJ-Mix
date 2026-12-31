@@ -12,6 +12,7 @@ import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSo
 import { buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds } from '../src/audio/echoDivision.js';
+import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
 import { DJ_LOOP_LENGTHS, formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from '../src/audio/loopLength.js';
 
 
@@ -95,6 +96,29 @@ assert.match(echoPanelSource, /ECHO_DIVISIONS\.map/,
   'performance panel must expose the shared echo timing catalogue');
 assert.match(echoPanelSource, /snapshot\.echoDivision === value/,
   'echo timing selector must reflect the current engine setting');
+
+
+assert.deepEqual(LOOP_ROLL_RATES.map((option) => option.value), ['1/4', '1/8', '1/16'],
+  'slip-roll start-rate control must expose quarter, eighth and sixteenth-note starts');
+assert.equal(isLoopRollRate('1/8'), true, 'eighth-note slip-roll start must be supported');
+assert.equal(isLoopRollRate('1/32'), false, 'unsupported slip-roll start rates must be rejected');
+assert.equal(resolveLoopRollSubdivisionSec(0.5, '1/4'), 0.5,
+  'quarter-note start rate must resolve to one beat at 120 BPM');
+assert.equal(resolveLoopRollSubdivisionSec(0.5, '1/8'), 0.25,
+  'default eighth-note start rate must preserve the current initial slice length');
+assert.equal(resolveLoopRollSubdivisionSec(0.5, '1/16'), 0.125,
+  'sixteenth-note start rate must resolve to a quarter-beat slice');
+assert.equal(resolveLoopRollSubdivisionSec(0, '1/8'), null, 'invalid beat durations must be rejected');
+const rollEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.match(rollEngineSource, /resolveLoopRollSubdivisionSec\(beat, this\.loopRollRate\)/,
+  'production slip roll must use the selected start subdivision');
+assert.match(rollEngineSource, /firstSliceSec \/ 2[\s\S]{0,100}firstSliceSec \/ 4/,
+  'slip roll must accelerate through two successively shorter subdivisions');
+const rollPanelSource = await readFile(new URL('../src/components/PerformancePanel.tsx', import.meta.url), 'utf8');
+assert.match(rollPanelSource, /LOOP_ROLL_RATES\.map/,
+  'performance panel must expose selectable slip-roll start rates');
+assert.match(rollPanelSource, /snapshot\.loopRollRate === value/,
+  'slip-roll selector must display the engine's selected start rate');
 
 const echo = resolveEchoOutSchedule({
   now: 20, contextNow: 19.5, outgoingBeatSec: 0.5, incomingBeatSec: 0.48,

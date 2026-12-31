@@ -1,3 +1,23 @@
+/** DJ-console loop-roll start rates. Each roll halves twice after its selected start. */
+export const LOOP_ROLL_RATES = Object.freeze([
+  Object.freeze({ value: '1/4', label: '¼', beats: 1 }),
+  Object.freeze({ value: '1/8', label: '⅛', beats: 0.5 }),
+  Object.freeze({ value: '1/16', label: '1/16', beats: 0.25 }),
+]);
+
+export function isLoopRollRate(value) {
+  return LOOP_ROLL_RATES.some((option) => option.value === value);
+}
+
+/** Resolve a musical subdivision into seconds without allowing invalid timing. */
+export function resolveLoopRollSubdivisionSec(beatSec, rate) {
+  if (!Number.isFinite(beatSec) || beatSec <= 0) return null;
+  const option = LOOP_ROLL_RATES.find((item) => item.value === rate);
+  if (!option) return null;
+  const seconds = beatSec * option.beats;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
 /**
  * Build a shrinking DJ loop-roll schedule.
  *

@@ -14,8 +14,10 @@ import {
 import { QUICK_MIX_TRIGGERS, SCRATCH_PATTERNS } from '../data/djCatalog';
 import { DJ_LOOP_LENGTHS } from '../audio/loopLength.js';
 import { ECHO_DIVISIONS } from '../audio/echoDivision.js';
+import { LOOP_ROLL_RATES } from '../audio/loopRollSchedule.js';
 import type {
   EchoDivision,
+  LoopRollRate,
   EngineSnapshot,
   ScratchPattern,
   Track,
@@ -32,6 +34,7 @@ interface PerformancePanelProps {
   onLivePad: (pad: 'echo_freeze' | 'fakeout_cut' | 'slip_roll' | 'stab' | 'chopper' | 'vinyl_brake_hold') => void;
   onToggleLoop: (bars: number) => void;
   onEchoDivisionChange: (division: EchoDivision) => void;
+  onLoopRollRateChange: (rate: LoopRollRate) => void;
   onSkipToDrop: () => void;
   onFilterChange: (val: number) => void;
   onCrossfaderChange: (val: number) => void;
@@ -50,6 +53,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
   onLivePad,
   onToggleLoop,
   onEchoDivisionChange,
+  onLoopRollRateChange,
   onSkipToDrop,
   onFilterChange,
   onCrossfaderChange,
@@ -145,7 +149,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
               <Zap className="h-3.5 w-3.5 text-[#38bdf8]" />
               <span className="whitespace-nowrap">Slip Roll</span>
             </div>
-            <span className="text-[11px] text-slate-400">1/4 → 1/16 stutter</span>
+            <span className="text-[11px] text-slate-400">Starts {snapshot.loopRollRate}, then halves twice</span>
           </button>
 
           <button
@@ -214,6 +218,33 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
             <span className="text-[11px] text-slate-400">Pitch droop & catch</span>
           </button>
 
+          <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-100">Slip Roll Start Rate</span>
+              <span className="text-[11px] text-slate-400">Applies to next roll</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {LOOP_ROLL_RATES.map(({ value, label }) => {
+                const active = snapshot.loopRollRate === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-label={`Slip roll starts at ${value}`}
+                    aria-pressed={active}
+                    onClick={() => onLoopRollRateChange(value as LoopRollRate)}
+                    className={`min-h-[40px] rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-[#38bdf8] bg-[#38bdf8]/20 text-sky-100'
+                        : 'border-white/[0.08] bg-[#0e1118] text-slate-300 hover:border-[#38bdf8]/50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-100">Echo Time Division</span>

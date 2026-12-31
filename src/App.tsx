@@ -69,6 +69,7 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
   crossfader: -1,
   filterValue: 0,
   echoDivision: '1/8D',
+  loopRollRate: '1/8',
   deckA: {
     trackId: null,
     positionSec: 0,
@@ -782,6 +783,7 @@ export default function App() {
               onLivePad={(pad) => void engineRef.current?.triggerLiveFxPad(pad)}
               onToggleLoop={(bars) => engineRef.current?.toggleLoop(bars)}
               onEchoDivisionChange={(division) => engineRef.current?.setEchoDivision(division)}
+              onLoopRollRateChange={(rate) => engineRef.current?.setLoopRollRate(rate)}
               onSkipToDrop={() => engineRef.current?.skipToDrop()}
               onFilterChange={(v) => engineRef.current?.setLiveFilter(v)}
               onCrossfaderChange={(v) => engineRef.current?.setCrossfader(v)}

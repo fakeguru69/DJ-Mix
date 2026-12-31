@@ -1022,3 +1022,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 - CI run 53057335831 passed TypeScript and the new musical-division unit cases, but one legacy source guard failed because its regex literal had over-escaped parentheses and alternation. The actual production condition was correct; the assertion was matching literal backslashes rather than JavaScript syntax.
 - Replaced that brittle regex with a direct source-contract assertion for the combined invalid-delay/invalid-schedule condition. The remaining abort/banner/return behavior continues to be exercised by the existing test. Fresh full CI required.
+
+
+### Selectable slip-roll speed — 1 January 2027
+
+- Added a three-choice starting subdivision for the live Slip Roll: quarter-note, eighth-note (default, preserving the previous initial slice duration), and sixteenth-note. The roll continues to accelerate by halving the selected subdivision twice, retaining the effect's two-beat performance window.
+- Added the rate to engine snapshot state and the Performance Panel. Changes explicitly apply to the next roll because the current roll is scheduled as a finite set of audio-buffer one-shots; the active roll is not retimed mid-flight.
+- Production now derives slice duration from the selected rate and track BPM. Invalid/non-finite beat durations or unsupported choices are rejected. The pad label reports the actual selected start rate rather than the former inaccurate fixed-rate text.
+- Added deterministic subdivision arithmetic tests and source guards for production scheduling and UI state. Full CI pending.
+- Echo timing full CI run 53057431651 passed before this follow-up. The last green baseline includes echo division UI + engine wiring; this new loop-roll rate control still needs full CI.

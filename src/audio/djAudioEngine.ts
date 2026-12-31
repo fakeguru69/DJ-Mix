@@ -1,6 +1,7 @@
 import { TECHNIQUES } from '../data/djCatalog';
 import type {
   EchoDivision,
+  LoopRollRate,
   DeckSnapshot,
   EngineSnapshot,
   ScratchPattern,
@@ -17,7 +18,7 @@ import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
 import { buildKeyLockCacheKey } from './keyLockSchedule.js';
-import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from './loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource, isLoopRollRate, resolveLoopRollSubdivisionSec } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
 import { isEchoDivision, resolveEchoDelaySeconds } from './echoDivision.js';
 import { formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from './loopLength.js';
@@ -193,6 +194,7 @@ export class DjAudioEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private delayNode: DelayNode | null = null;
   private echoDivision: EchoDivision = '1/8D';
+  private loopRollRate: LoopRollRate = '1/8';
   private delayFeedback: GainNode | null = null;
   private delayFilter: BiquadFilterNode | null = null;
   private reverbNode: ConvolverNode | null = null;
@@ -1126,6 +1128,13 @@ export class DjAudioEngine {
     this.setBanner('Jumped straight to drop');
   }
 
+  public setLoopRollRate(rate: LoopRollRate): void {
+    if (!isLoopRollRate(rate)) return;
+    // A roll is scheduled as a finite set of one-shots; changes apply to the next activation.
+    this.loopRollRate = rate;
+    this.emitSnapshot(true);
+  }
+
   public setEchoDivision(division: EchoDivision): void {
     if (!isEchoDivision(division)) return;
     this.echoDivision = division;
@@ -1491,13 +1500,18 @@ export class DjAudioEngine {
         }, beat * 1600)
       );
     } else if (pad === 'slip_roll') {
+      const firstSliceSec = resolveLoopRollSubdivisionSec(beat, this.loopRollRate);
+      if (firstSliceSec === null) {
+        this.setBanner('Slip Roll unavailable — invalid subdivision');
+        return;
+      }
       this.activePad = 'slip_roll';
       const pos = this.getDeckPosition(active);
-      const slice = createForwardSlice(ctx, active.buffer, pos, beat * 0.5);
+      const slice = createForwardSlice(ctx, active.buffer, pos, firstSliceSec);
       const dur = beat * 2;
       let cursor = 0;
       while (cursor < dur) {
-        const div = cursor < dur * 0.4 ? beat / 2 : cursor < dur * 0.75 ? beat / 4 : beat / 8;
+        const div = cursor < dur * 0.4 ? firstSliceSec : cursor < dur * 0.75 ? firstSliceSec / 2 : firstSliceSec / 4;
         const src = ctx.createBufferSource();
         src.buffer = slice;
         const g = ctx.createGain();
@@ -1519,7 +1533,7 @@ export class DjAudioEngine {
       // Restore on the audio clock with a short ramp to avoid a discontinuous
       // gain step at the end of the roll.
       active.nodes.gain.gain.linearRampToValueAtTime(level, now + dur + 0.012);
-      this.setBanner('Slip Roll 1/4 → 1/8 → 1/16');
+      this.setBanner(`Slip Roll ${this.loopRollRate} → half → quarter`);
       this.pendingTimers.push(
         window.setTimeout(() => {
           this.activePad = null;
@@ -2708,6 +2722,7 @@ export class DjAudioEngine {
       crossfader: this.crossfader,
       filterValue: this.filterValue,
       echoDivision: this.echoDivision,
+      loopRollRate: this.loopRollRate,
       deckA: toSnap(this.deckA),
       deckB: toSnap(this.deckB),
       lastMoveBanner: this.lastMoveBanner,
