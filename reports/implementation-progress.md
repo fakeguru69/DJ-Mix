@@ -810,3 +810,13 @@ These are release gates, not parallel feature tracks. Research/specification may
 - This covers the factory topology used by the production engine, but it is not yet a full engine-level integration test of both decks' actual runtime state, and it does not cover FX-send isolation, lifecycle persistence or the complete user-facing tool matrix.
 - A push of this stage triggers a fresh CI run. Until that run completes, the 63 assertions are implemented but **not yet verified**.
 - The required project order is recorded in [reports/robustness-roadmap.md](robustness-roadmap.md): (1) audio engine robustness, (2) detection engine robustness, (3) DJ technique robustness. Gate 1 remains active; Gates 2 and 3 are blocked pending its exit criteria.
+
+
+### Stage 40 — production-engine manual control persistence
+
+- Added a Chromium browser regression that instantiates the actual `DjAudioEngine` with a real browser `AudioContext` and accesses the two constructed production deck graphs.
+- Applies distinct LOW/MID/HIGH EQ and channel-volume values to both decks, waits for scheduled AudioParam targets to settle, and asserts all eight values are independently applied.
+- Calls the production `resetDeckProcessing` path on both decks and asserts all eight manual values remain intact. This verifies that transition/track processing reset does not overwrite the user's manual mixer settings.
+- Updated the reported browser regression count from 63 to **73** (10 added assertions: eight application checks and two per-deck reset-persistence checks).
+- Scope is production-engine node state in Chromium. It does not yet prove persistence across actual track reload, measure acoustic output after reset, or cover context interruption/disposal races.
+- The Stage 39 CI run is still in progress on its earlier commit. Stage 40 has a newer head and requires its own fresh CI run; this stage is implemented but **not yet verified**.
