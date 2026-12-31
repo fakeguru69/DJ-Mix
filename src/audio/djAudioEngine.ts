@@ -37,6 +37,12 @@ interface DeckNodes {
   /** Vocal and melody. Held at zero on the incoming deck until the handoff. */
   vocal: GainNode;
   filter: BiquadFilterNode;
+  /** Always-connected parallel sweep paths; gain automation selects one without changing node type. */
+  sweepHighpass: BiquadFilterNode;
+  sweepLowpass: BiquadFilterNode;
+  sweepDryGain: GainNode;
+  sweepHighGain: GainNode;
+  sweepLowGain: GainNode;
   gain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
@@ -358,6 +364,21 @@ export class DjAudioEngine {
     filter.frequency.value = 1000;
     filter.Q.value = 0.9;
 
+    const sweepHighpass = ctx.createBiquadFilter();
+    sweepHighpass.type = 'highpass';
+    sweepHighpass.frequency.value = 20;
+    sweepHighpass.Q.value = FLAT_Q;
+    const sweepLowpass = ctx.createBiquadFilter();
+    sweepLowpass.type = 'lowpass';
+    sweepLowpass.frequency.value = 20000;
+    sweepLowpass.Q.value = FLAT_Q;
+    const sweepDryGain = ctx.createGain();
+    sweepDryGain.gain.value = 1;
+    const sweepHighGain = ctx.createGain();
+    sweepHighGain.gain.value = 0;
+    const sweepLowGain = ctx.createGain();
+    sweepLowGain.gain.value = 0;
+
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
 
@@ -381,7 +402,16 @@ export class DjAudioEngine {
     high.connect(vocal);
     vocal.connect(filter);
     bass.connect(filter);
-    filter.connect(gain);
+    // Keep filter topology stable during playback. BiquadFilterNode.type is not
+    // an AudioParam, so changing it in a future sweep would take effect immediately.
+    filter.connect(sweepDryGain);
+    filter.connect(sweepHighpass);
+    sweepHighpass.connect(sweepHighGain);
+    filter.connect(sweepLowpass);
+    sweepLowpass.connect(sweepLowGain);
+    sweepDryGain.connect(gain);
+    sweepHighGain.connect(gain);
+    sweepLowGain.connect(gain);
     gain.connect(this.liveFilter!);
 
     // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
@@ -392,7 +422,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, sweepHighpass, sweepLowpass, sweepDryGain, sweepHighGain, sweepLowGain, gain, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -716,6 +746,14 @@ export class DjAudioEngine {
 
     const safeOffset = Math.max(0, Math.min(buffer.duration - 0.1, offsetSec));
     const startAt = whenCtx !== undefined ? Math.max(ctx.currentTime, whenCtx) : ctx.currentTime;
+    // A deck may have been the outgoing deck in the previous transition. Restore
+    // the neutral parallel sweep mix before it is reused as an incoming deck.
+    deck.nodes.sweepDryGain.gain.cancelScheduledValues(ctx.currentTime);
+    deck.nodes.sweepHighGain.gain.cancelScheduledValues(ctx.currentTime);
+    deck.nodes.sweepLowGain.gain.cancelScheduledValues(ctx.currentTime);
+    deck.nodes.sweepDryGain.gain.setValueAtTime(1, startAt);
+    deck.nodes.sweepHighGain.gain.setValueAtTime(0, startAt);
+    deck.nodes.sweepLowGain.gain.setValueAtTime(0, startAt);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.setValueAtTime(rate, startAt);
@@ -1710,12 +1748,30 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
     };
-    /** Sweeps a deck filter; `from` must be a setting that is inaudible or intended */
+    /** Schedule a sweep through a permanently wired filter branch. Filter type itself
+     * cannot be automated, so switching it on the shared deck filter would happen now,
+     * not at t0, and audibly alter the outgoing track before the intended effect. */
     const sweep = (deck: ActiveDeckState, type: BiquadFilterType, from: number, to: number, t0: number, t1: number) => {
-      deck.nodes.filter.type = type;
-      deck.nodes.filter.frequency.setValueAtTime(from, ctxNow);
-      deck.nodes.filter.frequency.setValueAtTime(from, t0);
-      deck.nodes.filter.frequency.exponentialRampToValueAtTime(to, t1);
+      const isHighpass = type === 'highpass';
+      const branch = isHighpass ? deck.nodes.sweepHighpass : deck.nodes.sweepLowpass;
+      const selected = isHighpass ? deck.nodes.sweepHighGain.gain : deck.nodes.sweepLowGain.gain;
+      const other = isHighpass ? deck.nodes.sweepLowGain.gain : deck.nodes.sweepHighGain.gain;
+      const start = Math.max(ctxNow, t0);
+      const end = Math.max(start + 0.01, t1);
+      branch.frequency.cancelScheduledValues(ctxNow);
+      branch.frequency.setValueAtTime(from, ctxNow);
+      branch.frequency.setValueAtTime(from, start);
+      branch.frequency.exponentialRampToValueAtTime(to, end);
+      deck.nodes.sweepDryGain.gain.cancelScheduledValues(ctxNow);
+      selected.cancelScheduledValues(ctxNow);
+      other.cancelScheduledValues(ctxNow);
+      deck.nodes.sweepDryGain.gain.setValueAtTime(1, ctxNow);
+      selected.setValueAtTime(0, ctxNow);
+      other.setValueAtTime(0, ctxNow);
+      deck.nodes.sweepDryGain.gain.setValueAtTime(1, start);
+      selected.setValueAtTime(0, start);
+      deck.nodes.sweepDryGain.gain.linearRampToValueAtTime(0, start + 0.01);
+      selected.linearRampToValueAtTime(1, start + 0.01);
     };
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
