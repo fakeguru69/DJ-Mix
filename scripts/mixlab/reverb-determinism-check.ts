@@ -13,7 +13,7 @@ function fakeContext(sampleRate: number): BaseAudioContext {
         getChannelData(channel: number) { return data[channel]; },
       } as unknown as AudioBuffer;
     },
-  } as BaseAudioContext;
+  } as unknown as BaseAudioContext;
 }
 
 const ctx = fakeContext(8000);
