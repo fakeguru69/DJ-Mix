@@ -376,10 +376,12 @@ export class DjAudioEngine {
     sweepGain.connect(gain);
     gain.connect(this.liveFilter!);
 
-    // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
-    filter.connect(delaySend);
+    // Post-filter FX sends follow whichever filter path is currently audible.
+    filterDryGain.connect(delaySend);
+    sweepGain.connect(delaySend);
     delaySend.connect(this.delayNode!);
-    filter.connect(reverbSend);
+    filterDryGain.connect(reverbSend);
+    sweepGain.connect(reverbSend);
     reverbSend.connect(this.reverbNode!);
 
     return {
