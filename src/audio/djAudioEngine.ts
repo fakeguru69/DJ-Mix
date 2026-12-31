@@ -237,6 +237,7 @@ export class DjAudioEngine {
   private generation = 0;
   private disposed = false;
   private wakeLock: { release: () => Promise<void> } | null = null;
+  private wakeLockRequestId = 0;
   private initializing = false;
   private loadingLabel: string | null = null;
   private lastSnapshotTime = 0;
@@ -923,18 +924,29 @@ export class DjAudioEngine {
       window.clearInterval(this.rafId);
       this.rafId = null;
     }
-    void this.wakeLock?.release();
+    // Invalidate an outstanding asynchronous wake-lock request before releasing
+    // the current lock. A request that resolves late must release its own lock.
+    this.wakeLockRequestId++;
+    const lock = this.wakeLock;
     this.wakeLock = null;
+    if (lock) void lock.release().catch(() => undefined);
   }
 
   private async requestWakeLock(): Promise<void> {
+    const requestId = ++this.wakeLockRequestId;
     try {
       const nav = navigator as unknown as {
         wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
         audioSession?: { type: string };
       };
       if (nav.audioSession) nav.audioSession.type = 'playback'; // iPhone: play with the silent switch on
-      this.wakeLock = (await nav.wakeLock?.request('screen')) ?? null;
+      const lock = (await nav.wakeLock?.request('screen')) ?? null;
+      if (!lock) return;
+      if (this.disposed || !this.isPlaying || requestId !== this.wakeLockRequestId) {
+        await lock.release().catch(() => undefined);
+        return;
+      }
+      this.wakeLock = lock;
     } catch {
       // not supported or refused; playback still works
     }
