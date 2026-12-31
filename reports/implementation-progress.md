@@ -665,3 +665,11 @@ GitHub Actions run #354 at commit `39e1e7df3c2515e5b8e81b9f8eea997b4053e1ad` pas
 - Chromium OfflineAudioContext / engine lifecycle regression: **52 assertions passed**.
 - The new regression confirms the transition remains scheduled (not active) at 1 ms before the audio-clock start, becomes active exactly at the start, and exposes zero elapsed time at that boundary.
 
+
+
+## Stage 31 — native mobile background-audio architecture gate (2026-12-31)
+
+- Repository tree audit confirms there are no checked-in `android/` or `ios/` projects and no Capacitor runtime, CLI, platform or App plugin dependencies. The existing `capacitor.config.ts` alone does not configure native background audio.
+- Added [`reports/mobile-audio-lifecycle-requirements.md`](mobile-audio-lifecycle-requirements.md), covering iOS `AVAudioSession` / Background Modes, Android foreground media service / MediaSession, interruption and route handling, architecture options for retaining Web Audio vs moving the graph native, and device acceptance criteria.
+- No generic native audio plugin or platform project was added: the app's custom dual-deck Web Audio graph, real-time effects and key-lock pipeline must be proven compatible before choosing a native transport/backend. A single-file background player is not automatically a replacement for this engine.
+- Stage 31 is an architecture/research milestone, not implementation of background playback. Physical-device screen-lock and interruption tests remain mandatory.
