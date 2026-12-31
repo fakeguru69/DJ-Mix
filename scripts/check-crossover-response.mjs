@@ -67,7 +67,7 @@ assert.ok(echoSource.includes('resolveEchoOutSchedule({'),
   'production echo-out transition must use the validated audio-clock schedule');
 assert.ok(echoSource.includes('if (echoDelaySec === null || !echoSchedule)'),
   'invalid echo timing must abort and restore the transition rather than leave the engine stuck transitioning');
-assert.match(echoSource, /setValueAtTime\(feedbackStart, feedbackHoldUntil\)[\s\S]{0,180}linearRampToValueAtTime\(feedbackEnd, tail\)/,
+assert.match(echoSource, /setValueAtTime\(this\.echoFeedback, feedbackHoldUntil\)[\s\S]{0,180}linearRampToValueAtTime\(feedbackEnd, tail\)/,
   'echo feedback must hold for two incoming bars then decay through the bounded eight-beat tail');
 
 
