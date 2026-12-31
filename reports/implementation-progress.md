@@ -841,3 +841,9 @@ These are release gates, not parallel feature tracks. Research/specification may
 - Added two assertions and updated the Chromium suite count from 75 to **77**.
 - This closes the local-file import/disposal race tested here; other asynchronous decode, key-lock, scheduled transition and browser interruption races remain in the Gate 1 matrix.
 - Latest head requires fresh CI. Stage 42 is implemented but **not yet verified**.
+
+
+### Stage 42 follow-up — close all import teardown boundaries
+
+- Tightened the Stage 42 guard after review: a disposed engine now refuses a new `importLocalFiles` call before `ensureContext()`, checks again after IndexedDB persistence before returning a track, and does not append a file to the failure list when an asynchronous operation rejects after disposal.
+- The existing deferred-read regression exercises the key race. A dedicated post-save and reject-after-dispose regression is still desirable; this stage's current 77 assertions do not cover those two paths independently.
