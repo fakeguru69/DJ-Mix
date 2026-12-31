@@ -82,7 +82,7 @@ export function buildLoopRollCycleEnvelope({
     return 0.35 + 0.65 * Math.sin(progress * Math.PI * 0.5);
   });
   return {
-    rate, sourceStart, sourceOffset, sourceDurationSec, fadeOutStart, fadeInDuration,
+    rate, cycleStart, cycleEnd, sourceStart, sourceOffset, sourceDurationSec, fadeOutStart, fadeInDuration,
     fadeOutDuration, crossfadeSec, postRollSec, hasPreviousCycle,
     fadeInCurve, fadeOutCurve, handoffFadeInCurve,
   };
