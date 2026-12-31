@@ -922,3 +922,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - For time-based FX, expose musically synchronised presets first (e.g. echo 1/2, 1/4, 1/8, dotted/triplet where supported; fade measured in beats/bars) and an advanced continuous duration control where useful. Reverb decay/size is a physical/acoustic parameter, while its wet/dry envelope can be timed; keep those separate. Feedback, decay, wet level and output peaks must have safe ranges.
 - Each control must update the actual audio-clock automation, display its current value, and be tested at minimum/maximum and while a transition is already active. Changing a control must not rebuild or abruptly mutate a live graph in a way that clicks. Store per-deck or per-effect state intentionally and define whether changes affect the current action or only the next activation.
 - Current delivered slice only exposes selectable loop length (½ beat through 8 bars). Loop-roll rate, deck tempo, echo timing, reverb decay/wet envelope and fade duration controls remain unimplemented backlog; do not imply they are already adjustable.
+
+
+### CI failure triage — 1 January 2027
+
+- Run `53055403802` (commit `43add64`) completed with Typecheck, unit tests and production build passing; Chromium failed during the integrated transition render with `ReferenceError: masterConfig is not defined`.
+- Root cause: when master-chain settings were centralized, the integrated transition fixture was updated to read `masterConfig.peakGuardOversample` but its `page.evaluate` callback still accepted no argument. This was a test-fixture wiring defect, not an observed production-audio failure. The standalone master stress fixture already passed its parameter object.
+- Fixed by explicitly passing `MASTER_OUTPUT_CONFIG` into the integrated transition render and sourcing its compressor and oversampling settings from that shared config. New commit records the correction; awaiting a fresh full CI run before marking the render verified.
