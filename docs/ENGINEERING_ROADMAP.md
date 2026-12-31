@@ -484,3 +484,6 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The regression checks positive stage durations, no timing gaps/overlaps, full-window coverage, the decoded-buffer maximum loop constraint, and completion of each non-final musical cycle.
 - Commit: `917c214`.
 - This broadens scheduler arithmetic coverage only; it does not substitute for rendering the production graph, measuring waveform discontinuities or validating source abort/cleanup.
+
+- Follow-up documentation: the scheduler's new `maxLoopBeats` parameter is now documented in its JSDoc (`6541d9a`).
+- CI observation at this checkpoint: the newest PR run (`53044923119`) is pending but exposes zero jobs; the commit has zero check-runs. The previous duplicate push/PR event source has been removed for this branch, but the underlying Actions queue still has not produced an executable job. Treat all recent code and test changes as unverified until a real job runs.
