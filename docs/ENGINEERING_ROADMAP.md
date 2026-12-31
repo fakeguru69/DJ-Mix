@@ -256,3 +256,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added a diagnostic Q sweep (0.25 through 2.0) measuring single-stage rendered response, raw API magnitude and coefficient response. This maps the browser's actual response to Q before any production adjustment. The ±0.35 dB acceptance threshold and production Q remain unchanged.
 - `loop_roll` still has a wall-clock `setTimeout` that mutates `AudioBufferSourceNode.loopEnd`; do not replace it with a naive new source until exact source phase/start offset and overlap-free handoff are established. `tightenLoop()` is an existing audio-clock pre-scheduled pattern but its 4/2/1/0.5-beat cascade changes technique semantics and needs a separate safe design.
 - Stage 1 remains blocked. Detection and technique work stay gated behind audio acceptance.
+
+
+### Scheduled loop-source lifecycle cleanup (2027-01-01)
+- Found that pre-scheduled loop sources stopped at their AudioContext time but stayed connected and retained in `loopSources` until a later transition, cancellation, or disposal. Repeated loop-build transitions could therefore retain completed source nodes longer than necessary.
+- Added `onended` cleanup to disconnect each scheduled loop source and remove it from the retained collection.
+- Made bulk cancellation snapshot and clear the collection first, detach `onended`, then stop/disconnect each source. This avoids callback-driven array mutation during cancellation.
+- Added deterministic source guards. This is lifecycle hardening, not proof of click-free loop boundaries or phase-continuous `loop_roll`; those still require rendered browser tests and a separate handoff design.
+- The current Q-sweep CI remains pending at Chromium installation; do not change crossover Q until its measurements are available.

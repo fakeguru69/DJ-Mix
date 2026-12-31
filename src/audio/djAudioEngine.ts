@@ -861,7 +861,12 @@ export class DjAudioEngine {
   }
 
   private stopLoopSources(): void {
-    for (const src of this.loopSources) {
+    const sources = this.loopSources;
+    this.loopSources = [];
+    for (const src of sources) {
+      // Detach cleanup before stopping so onended cannot mutate the collection
+      // while this cancellation pass is iterating it.
+      src.onended = null;
       try {
         src.stop();
       } catch {
@@ -869,7 +874,6 @@ export class DjAudioEngine {
       }
       src.disconnect();
     }
-    this.loopSources = [];
   }
 
   private restartActive(sec: number, loop = false, loopBars = 4): void {
@@ -1827,6 +1831,11 @@ export class DjAudioEngine {
       // dedicated low-frequency crossover path, otherwise loop effects lose bass.
       src.connect(deck.nodes.low);
       src.connect(deck.nodes.crossover);
+      src.onended = () => {
+        src.disconnect();
+        const index = this.loopSources.indexOf(src);
+        if (index >= 0) this.loopSources.splice(index, 1);
+      };
       src.start(t0, fromSec);
       src.stop(t1);
       this.loopSources.push(src);
