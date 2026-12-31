@@ -15,6 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
+import { createBassCrossover } from './crossover';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -314,30 +315,9 @@ export class DjAudioEngine {
     low.gain.value = 0;
     // Range allows near-kill (-36 dB) like a mixer EQ
 
-    const body = ctx.createBiquadFilter();
-    body.type = 'highpass';
-    body.frequency.value = 0;
-    body.Q.value = FLAT_Q;
-    // two stages each side of the split (Linkwitz-Riley), so the two halves add back to the original
-    const body2 = ctx.createBiquadFilter();
-    body2.type = 'highpass';
-    body2.frequency.value = 0;
-    body2.Q.value = FLAT_Q;
-    const lowCut = ctx.createConstantSource();
-    lowCut.offset.value = BASS_HZ;
-    lowCut.connect(body.frequency);
-    lowCut.connect(body2.frequency);
-    lowCut.start();
-
-    const crossover = ctx.createBiquadFilter();
-    crossover.type = 'lowpass';
-    crossover.frequency.value = BASS_HZ;
-    crossover.Q.value = FLAT_Q;
-
-    const bassLp = ctx.createBiquadFilter();
-    bassLp.type = 'lowpass';
-    bassLp.frequency.value = BASS_HZ;
-    bassLp.Q.value = FLAT_Q;
+    // The same production crossover graph is exercised by the browser DSP harness.
+    const split = createBassCrossover(ctx, low, BASS_HZ);
+    const { body, body2, lowCut, crossover, bassLp } = split;
 
     const vocal = ctx.createGain();
     vocal.gain.value = 1;
@@ -363,17 +343,8 @@ export class DjAudioEngine {
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
-    // The sub is summed to mono. Club systems add the two channels there, and two stereo kicks cancel.
-    const bassMono = ctx.createGain();
-    bassMono.channelCount = 1;
-    bassMono.channelCountMode = 'explicit';
-    bassMono.channelInterpretation = 'speakers';
-    const bassMerge = ctx.createChannelMerger(2);
-    crossover.connect(bassLp);
-    bassLp.connect(bassMono);
-    bassMono.connect(bassMerge, 0, 0);
-    bassMono.connect(bassMerge, 0, 1);
-    bassMerge.connect(bass);
+    // Low-frequency branch is mono-folded by the shared production crossover.
+    split.bassMerge.connect(bass);
 
     const delaySend = ctx.createGain();
     delaySend.gain.value = 0;
