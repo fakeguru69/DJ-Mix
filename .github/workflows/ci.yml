@@ -36,9 +36,11 @@ jobs:
         run: npm run build
         env:
           BASE_URL: /DJ-Mix/
-      - name: Install browser test runner
-        run: npm install --no-save --package-lock=false playwright@1.57.0
+      - name: Install isolated browser test runner
+        run: npm install --prefix "$RUNNER_TEMP/playwright" --no-save playwright@1.57.0
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
       - name: Render production crossover in Chromium
         run: node scripts/verification/run-crossover-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ runner.temp }}/playwright/node_modules/playwright/index.mjs
