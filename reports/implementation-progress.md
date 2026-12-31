@@ -634,3 +634,23 @@ GitHub Actions run #336 at commit `e45a059a0602f5f7519ab9419a01f804ba789b94` pas
 ### Regression test
 - Simulate a suspended AudioContext and a closed AudioContext without any document visibility event. Verify both reconcile to paused and show the correct recovery instruction.
 - Browser assertion count increased from 46 to 48. Await CI.
+
+
+## Stage 30 — distinguish scheduled transitions from audible transitions (2026-12-31)
+
+### Confirmed UI/state defect
+- Automatic transition scheduling starts up to 12 seconds before the musical handover so Web Audio nodes can be scheduled ahead of main-thread timer throttling.
+- `executeTransition()` set the single `isTransitioning` flag as soon as the graph was scheduled, not when the AudioContext reached `transitionStartCtx`.
+- The UI therefore labelled the mix as already in progress and disabled deck cue/style controls during the entire lead-in. It also exposed the scheduled mix as a running mix with negative elapsed time before its start.
+- This was a real state-model mismatch, not an audio-render defect.
+
+### Repair
+- Kept the engine's internal transition lock so duplicate transitions and conflicting edits remain blocked once scheduling has been committed.
+- Added `isTransitionScheduled` to the snapshot. It is true while the graph is committed but the AudioContext has not reached the planned start.
+- `isTransitioning` now means the audio-clock start has actually been reached. Transition progress and `getRunningMix()` remain inactive until that boundary.
+- The UI now says “Mix scheduled” during the lead-in, reserves “Mixing” for audible transition time, and keeps controls/analysis gated while either scheduled or active.
+- No DSP graph or audio timing changed; the 12-second lookahead remains intact.
+
+### Regression coverage
+- Added pure audio-clock phase tests and an engine snapshot regression that advances a fake AudioContext from just before to exactly at the scheduled start.
+- Browser regression assertion count increases from 48 to 52. Await CI before treating the repair as validated.
