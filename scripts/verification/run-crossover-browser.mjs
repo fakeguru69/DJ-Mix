@@ -125,8 +125,6 @@ try {
         highDb: 20 * Math.log10(Math.max(1e-12, magnitude(high))),
         lowSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(lowSingle))),
         highSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(highSingle))),
-        lowSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(lowSingle))),
-        highSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(highSingle))),
       });
     }
     return measurements;
