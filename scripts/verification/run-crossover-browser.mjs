@@ -356,7 +356,9 @@ try {
           source.start(stage.startOffsetSec, cue);
           source.stop(stage.endOffsetSec);
           for (let at = stage.startOffsetSec + loopLengthSec;
-            at <= stage.endOffsetSec + 1e-9; at += loopLengthSec) boundaries.push(at);
+            at <= stage.endOffsetSec + 1e-9; at += loopLengthSec) {
+            if (at < stage.endOffsetSec - 1e-6 || stageIndex < schedule.length - 1) boundaries.push(at);
+          }
           continue;
         }
         const fadeInCurve = Float32Array.from({ length: 17 }, (_, i) =>
@@ -386,7 +388,7 @@ try {
           envelope.connect(context.destination);
           source.start(cycleStart, cue, sourceDuration);
           source.stop(sourceEnd);
-          boundaries.push(cycleEnd);
+          if (hasFollowing) boundaries.push(cycleEnd);
           cycleStart = cycleEnd;
         }
       }
