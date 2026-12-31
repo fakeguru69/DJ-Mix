@@ -37,7 +37,7 @@ assert.match(masterBlock, /compressor\.threshold\.value = -4;/, 'production mast
 assert.match(masterBlock, /compressor\.ratio\.value = 12;/, 'production master compressor ratio must remain explicitly configured');
 assert.match(masterBlock, /compressor\.attack\.value = 0\.003;/, 'production master compressor attack must remain explicitly configured');
 assert.match(masterBlock, /compressor\.release\.value = 0\.25;/, 'production master compressor release must remain explicitly configured');
-const peakGuardStart = source.indexOf('const peakGuard = ctx.createWaveShaper();', masterEnd);
+const peakGuardStart = source.indexOf('const peakGuard = ctx.createWaveShaper();', masterStart);
 const peakGuardEnd = source.indexOf('const masterGain = ctx.createGain();', peakGuardStart);
 assert.ok(peakGuardStart >= 0 && peakGuardEnd > peakGuardStart, 'production oversampled peak guard must exist');
 const peakGuardBlock = source.slice(peakGuardStart, peakGuardEnd);
