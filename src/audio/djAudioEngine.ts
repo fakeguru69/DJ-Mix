@@ -235,6 +235,7 @@ export class DjAudioEngine {
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
+  private disposed = false;
   private wakeLock: { release: () => Promise<void> } | null = null;
   private initializing = false;
   private loadingLabel: string | null = null;
@@ -599,6 +600,7 @@ export class DjAudioEngine {
   }
 
   private setBanner(text: string, durationMs = 3400): void {
+    if (this.disposed) return;
     this.lastMoveBanner = text;
     if (this.bannerTimeout !== null) window.clearTimeout(this.bannerTimeout);
     this.bannerTimeout = window.setTimeout(() => {
@@ -622,6 +624,7 @@ export class DjAudioEngine {
   private async analyzeIfNeeded(track: Track, buffer: AudioBuffer): Promise<void> {
     if (track.analysisVersion === ANALYSIS_VERSION) return;
     const a = await measureSong(buffer);
+    if (this.disposed) return;
     const patch: Partial<Track> =
       track.source === 'demo'
         ? {
@@ -641,34 +644,39 @@ export class DjAudioEngine {
   }
 
   public async ensureBuffer(track: Track): Promise<AudioBuffer | null> {
+    if (this.disposed) return null;
     const ctx = this.ensureContext();
     const cached = this.bufferCache.get(track.id);
     if (cached) {
       await this.analyzeIfNeeded(track, cached).catch(() => undefined);
-      return cached;
+      return this.disposed ? null : cached;
     }
 
     if (track.source === 'demo' && track.demoKey) {
       this.loadingLabel = `Synthesizing ${track.title}…`;
       this.emitSnapshot(true);
       await new Promise((r) => setTimeout(r, 12));
+      if (this.disposed) return null;
       const rendered = renderDemoTrack(ctx, track.demoKey);
       this.cacheBuffer(track.id, rendered.buffer);
       await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
+      if (this.disposed) return null;
       this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
       this.loadingLabel = null;
       return rendered.buffer;
     }
 
     const stored = await loadAudioBlob(track.id);
-    if (!stored) return null;
+    if (this.disposed || !stored) return null;
     this.loadingLabel = `Decoding ${track.title}…`;
     this.emitSnapshot(true);
     try {
       const decoded = await ctx.decodeAudioData(stored);
+      if (this.disposed) return null;
       this.cacheBuffer(track.id, decoded);
       // a song that cannot be measured can still be played
       await this.analyzeIfNeeded(track, decoded).catch(() => undefined);
+      if (this.disposed) return null;
       this.loadingLabel = null;
       return decoded;
     } catch {
@@ -679,6 +687,7 @@ export class DjAudioEngine {
 
   /** Measures one song in the background without keeping it in memory */
   public async analyzeTrack(track: Track): Promise<string | null> {
+    if (this.disposed) return null;
     if (track.analysisVersion === ANALYSIS_VERSION) return null;
     try {
       // an offline context decodes without starting the phone's audio
@@ -691,6 +700,7 @@ export class DjAudioEngine {
       }
       if (!buffer) {
         const stored = await loadAudioBlob(track.id);
+        if (this.disposed) return null;
         if (!stored) return 'the saved file is missing, so add it again';
         buffer = await decodeSong(offline, stored);
       }
@@ -897,6 +907,7 @@ export class DjAudioEngine {
   }
 
   private startLoopTicker(): void {
+    if (this.disposed) return;
     if (this.rafId !== null) return;
     // setInterval keeps firing (more slowly) when the app is in the background
     this.rafId = window.setInterval(() => {
@@ -968,6 +979,7 @@ export class DjAudioEngine {
   }
 
   public async playTrack(track: Track, startSec = 0): Promise<void> {
+    if (this.disposed) return;
     this.initializing = true;
     this.emitSnapshot(true);
     this.ensureContext();
@@ -1032,7 +1044,7 @@ export class DjAudioEngine {
    * Do not force-resume here: mobile browsers may require a fresh user gesture.
    */
   public handleAppVisibilityRestored(): void {
-    if (!this.isPlaying || !this.ctx || this.ctx.state === 'running') return;
+    if (this.disposed || !this.isPlaying || !this.ctx || this.ctx.state === 'running') return;
     const contextState = this.ctx.state;
     this.pause();
     this.setBanner(
@@ -1624,7 +1636,7 @@ export class DjAudioEngine {
 
   /** mixAtSec is a position in the current song; without it the mix starts on the next bar */
   public async executeTransition(toTrack: Track, plan: TransitionPlan, mixAtSec?: number): Promise<void> {
-    if (this.isTransitioning || this.preparing) return;
+    if (this.disposed || this.isTransitioning || this.preparing) return;
     const ctx = this.ensureContext();
     let outDeck = this.getActiveDeck();
     let inDeck = this.getOtherDeck();
@@ -2466,12 +2478,15 @@ export class DjAudioEngine {
   }
 
   private emitSnapshot(force: boolean): void {
+    if (this.disposed) return;
     if (force || this.callbacks) {
       this.callbacks.onSnapshot(this.getSnapshot());
     }
   }
 
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     // Invalidate any play/transition still awaiting decode or key-lock preparation.
     this.generation++;
     this.preparing = false;
