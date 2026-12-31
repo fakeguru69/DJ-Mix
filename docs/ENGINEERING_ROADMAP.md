@@ -599,3 +599,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - This is a synthetic high-stress render using production bus settings/topology, not a standards-compliant true-peak meter or proof against every program-dependent FX/phase interaction. The master soft-knee shaper is a safety stage; sustained operation in its knee still requires listening and loudness evaluation.
 - **Verified CI:** run `53047945340` passed TypeScript, unit tests, production build, Chromium and all render regressions, including dual-deck plus delay/reverb tails. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53047945340).
 - Remaining Stage 1 work: full transition renders with real tracks and dynamic EQ/sweep, standards-based true-peak analysis, mobile-device real-time CPU/memory/underrun tests, and physical listening. Stage 2 and Stage 3 remain blocked.
+
+### 4× reconstruction true-peak estimate — 1 January 2027
+
+- Added a 4× windowed-sinc reconstruction estimate over the rendered 48 kHz master output, using a precomputed four-phase interpolation kernel. It scans the full program and FX-tail render, rather than treating a separate 192 kHz source render as the only true-peak proxy.
+- **Measured estimate:** 0.9218 (−0.71 dBTP) on the synthetic dual-deck plus delay/reverb render. The 192 kHz rerender measured 0.9129 (−0.79 dBFS), and the 48 kHz post-source tail sample peak was 0.8973 (−0.94 dBFS).
+- Qualification: this is a deterministic windowed-sinc 4× reconstruction estimate, not a certified ITU-R BS.1770 meter implementation or a labelled programme-material evaluation set. It is a useful regression guard, not final broadcast-grade true-peak certification.
+- **Verified CI:** run `53048087483` passed TypeScript, unit tests, production build and all Chromium render checks with the 4× reconstruction estimate and FX-tail stress test. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53048087483).
