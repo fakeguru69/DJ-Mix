@@ -479,6 +479,13 @@ The tests validate the cache matcher and promise lifecycle; they do not yet prov
 - `App.tsx` listens for `visibilitychange` and `pageshow`, and calls the engine recovery method only when the document is visible. Listeners are removed on component cleanup.
 - No automatic resume is attempted. The next Play button interaction remains the explicit user gesture that can resume a suspended context.
 
+### CI validation
+GitHub Actions run #288 at commit `7f4715c4d81a5688ccc4cabcb5a5e396fa2d28f3` passed:
+[GitHub Actions run #52974337369](https://github.com/fakeguru69/DJ-Mix/actions/runs/52974337369)
+- TypeScript check: passed.
+- Node unit tests: **16 passed, 0 failed**.
+- Production Vite build: passed.
+- Chromium OfflineAudioContext regression: **34 assertions passed**.
+
 ### Validation boundary
-- Source and type/build CI validation are required; no real OS interruption has been simulated here.
-- This web-level recovery does not keep audio alive while backgrounded, configure a native audio background mode, or handle every native audio-focus/route event. Android WebView and iOS WKWebView device testing remains mandatory.
+No real OS interruption has been simulated. CI validates compilation and the existing synthetic DSP suite, not the lifecycle behaviour on a physical device. This web-level recovery does not keep audio alive while backgrounded, configure a native audio background mode, or handle every native audio-focus/route event. Android WebView and iOS WKWebView device testing remains mandatory.
