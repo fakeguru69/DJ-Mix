@@ -163,3 +163,5 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 ### Reproducible synthetic reverb (commit `29561bb`)
 - Replaced `Math.random()` in the generated stereo reverb impulse with a fixed-seed xorshift sequence. The impulse is now reproducible across reloads and automated tests while preserving a deterministic stereo noise response.
 - This is a testability/reproducibility improvement, not a claim that the reverb is acoustically realistic or fully tuned. Further work: assess decay profile, spectral shaping, stereo decorrelation and CPU/memory cost on phone-class devices.
+
+- Added a source-level regression guard in `scripts/check-crossover-response.mjs` to prevent the generated reverb impulse from reverting to unseeded `Math.random()` noise (commit `8fca66a`).
