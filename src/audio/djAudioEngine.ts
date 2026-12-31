@@ -140,8 +140,12 @@ function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
   levels.sort((a, b) => a - b);
   return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
 }
-/** Web Audio reads Q of a lowpass or highpass in decibels. This is a plain (Butterworth) filter: no boost at the corner. */
-const FLAT_Q = 20 * Math.log10(Math.SQRT1_2);
+/**
+ * Linear Q used by Web Audio BiquadFilterNode.Q.
+ * Two cascaded 2nd-order Butterworth sections form a Linkwitz–Riley 4th-order split.
+ * Q is dimensionless; it is not expressed in decibels.
+ */
+export const CROSSOVER_Q = Math.SQRT1_2;
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
 function transientAt(buffer: AudioBuffer, aroundSec: number): number {
@@ -317,12 +321,12 @@ export class DjAudioEngine {
     const body = ctx.createBiquadFilter();
     body.type = 'highpass';
     body.frequency.value = 0;
-    body.Q.value = FLAT_Q;
+    body.Q.value = CROSSOVER_Q;
     // two stages each side of the split (Linkwitz-Riley), so the two halves add back to the original
     const body2 = ctx.createBiquadFilter();
     body2.type = 'highpass';
     body2.frequency.value = 0;
-    body2.Q.value = FLAT_Q;
+    body2.Q.value = CROSSOVER_Q;
     const lowCut = ctx.createConstantSource();
     lowCut.offset.value = BASS_HZ;
     lowCut.connect(body.frequency);
@@ -332,12 +336,12 @@ export class DjAudioEngine {
     const crossover = ctx.createBiquadFilter();
     crossover.type = 'lowpass';
     crossover.frequency.value = BASS_HZ;
-    crossover.Q.value = FLAT_Q;
+    crossover.Q.value = CROSSOVER_Q;
 
     const bassLp = ctx.createBiquadFilter();
     bassLp.type = 'lowpass';
     bassLp.frequency.value = BASS_HZ;
-    bassLp.Q.value = FLAT_Q;
+    bassLp.Q.value = CROSSOVER_Q;
 
     const vocal = ctx.createGain();
     vocal.gain.value = 1;
