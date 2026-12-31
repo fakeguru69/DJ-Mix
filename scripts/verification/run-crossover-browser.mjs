@@ -323,46 +323,85 @@ try {
     const frameCount = sampleRate * 9;
     const beatSec = 0.5;
     const cue = 1;
-    const context = new OfflineAudioContext(1, frameCount, sampleRate);
-    const buffer = context.createBuffer(1, sampleRate * 8, sampleRate);
-    const samples = buffer.getChannelData(0);
-    // Deterministic, transient-rich material with deliberately non-periodic
-    // loop endpoints to expose hard wrap discontinuities.
-    for (let i = 0; i < samples.length; i++) {
-      const t = i / sampleRate;
-      const pulse = (i % 12000) < 80 ? 0.22 * Math.exp(-((i % 12000) / 22)) : 0;
-      samples[i] = 0.18 * Math.sin(2 * Math.PI * 73 * t) +
-        0.12 * Math.sin(2 * Math.PI * 311 * t) +
-        0.08 * Math.sin(2 * Math.PI * 1600 * t) + pulse;
-    }
-    for (const stage of schedule) {
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      source.loopStart = cue;
-      source.loopEnd = cue + stage.beats * beatSec;
-      source.playbackRate.value = 1;
-      source.connect(context.destination);
-      source.start(stage.startOffsetSec, cue);
-      source.stop(stage.endOffsetSec);
-    }
-    const rendered = await context.startRendering();
-    const output = rendered.getChannelData(0);
-    const boundaryJumps = [];
-    for (const stage of schedule) {
-      const period = stage.beats * beatSec;
-      for (let at = stage.startOffsetSec + period; at <= stage.endOffsetSec + 1e-9; at += period) {
-        const frame = Math.min(output.length - 1, Math.max(1, Math.round(at * sampleRate)));
-        boundaryJumps.push(Math.abs(output[frame] - output[frame - 1]));
+    const bufferLengthSec = 8;
+    function makeBuffer(context) {
+      const buffer = context.createBuffer(1, sampleRate * bufferLengthSec, sampleRate);
+      const samples = buffer.getChannelData(0);
+      // Deterministic, transient-rich material with deliberately non-periodic
+      // loop endpoints to expose hard wrap discontinuities.
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / sampleRate;
+        const pulse = (i % 12000) < 80 ? 0.22 * Math.exp(-((i % 12000) / 22)) : 0;
+        samples[i] = 0.18 * Math.sin(2 * Math.PI * 73 * t) +
+          0.12 * Math.sin(2 * Math.PI * 311 * t) +
+          0.08 * Math.sin(2 * Math.PI * 1600 * t) + pulse;
       }
+      return buffer;
     }
-    return {
-      boundaryCount: boundaryJumps.length,
-      maxBoundaryJump: Math.max(0, ...boundaryJumps),
-      rms: Math.sqrt(output.reduce((sum, value) => sum + value * value, 0) / output.length),
-    };
+    async function render(useCrossfade) {
+      const context = new OfflineAudioContext(1, frameCount, sampleRate);
+      const buffer = makeBuffer(context);
+      const boundaries = [];
+      for (const stage of schedule) {
+        const loopLengthSec = stage.beats * beatSec;
+        if (!useCrossfade) {
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+          source.loopStart = cue;
+          source.loopEnd = cue + loopLengthSec;
+          source.playbackRate.value = 1;
+          source.connect(context.destination);
+          source.start(stage.startOffsetSec, cue);
+          source.stop(stage.endOffsetSec);
+          for (let at = stage.startOffsetSec + loopLengthSec;
+            at <= stage.endOffsetSec + 1e-9; at += loopLengthSec) boundaries.push(at);
+          continue;
+        }
+        const fadeInCurve = Float32Array.from({ length: 17 }, (_, i) =>
+          Math.sin((i / 16) * Math.PI * 0.5)
+        );
+        const fadeOutCurve = Float32Array.from({ length: 17 }, (_, i) =>
+          Math.cos((i / 16) * Math.PI * 0.5)
+        );
+        let cycleStart = stage.startOffsetSec;
+        while (cycleStart < stage.endOffsetSec - 1e-6) {
+          const cycleEnd = Math.min(stage.endOffsetSec, cycleStart + loopLengthSec);
+          const cycleDuration = cycleEnd - cycleStart;
+          const fadeSec = Math.min(0.008, loopLengthSec * 0.2, cycleDuration * 0.2);
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          const envelope = context.createGain();
+          envelope.gain.setValueAtTime(0, cycleStart);
+          envelope.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeSec);
+          envelope.gain.setValueCurveAtTime(fadeOutCurve, cycleEnd - fadeSec, fadeSec);
+          source.connect(envelope);
+          envelope.connect(context.destination);
+          source.start(cycleStart, cue, cycleDuration);
+          source.stop(cycleEnd);
+          boundaries.push(cycleEnd);
+          cycleStart = cycleEnd;
+        }
+      }
+      const rendered = await context.startRendering();
+      const output = rendered.getChannelData(0);
+      const jumps = boundaries.map((at) => {
+        const frame = Math.min(output.length - 1, Math.max(1, Math.round(at * sampleRate)));
+        return Math.abs(output[frame] - output[frame - 1]);
+      });
+      return {
+        boundaryCount: jumps.length,
+        maxBoundaryJump: Math.max(0, ...jumps),
+        rms: Math.sqrt(output.reduce((sum, value) => sum + value * value, 0) / output.length),
+      };
+    }
+    return { hardWrap: await render(false), crossfaded: await render(true) };
   }, rollSchedule);
-  console.log(`LOOP ROLL BASELINE: ${loopRoll.boundaryCount} loop boundaries; max boundary sample jump ${loopRoll.maxBoundaryJump.toFixed(4)}; render RMS ${loopRoll.rms.toFixed(4)}.`);
+  console.log(`LOOP ROLL BASELINE: ${loopRoll.hardWrap.boundaryCount} boundaries; max sample jump ${loopRoll.hardWrap.maxBoundaryJump.toFixed(4)}.`);
+  console.log(`LOOP ROLL CROSSFADE: ${loopRoll.crossfaded.boundaryCount} boundaries; max sample jump ${loopRoll.crossfaded.maxBoundaryJump.toFixed(4)}; RMS ${loopRoll.crossfaded.rms.toFixed(4)}.`);
+  assert.ok(loopRoll.crossfaded.maxBoundaryJump < loopRoll.hardWrap.maxBoundaryJump * 0.5,
+    'equal-power one-shot crossfades must reduce worst loop-boundary sample discontinuity by at least 50%.');
+
   const stereo = await page.evaluate(async () => {
     const sampleRate = 48000;
     const frameCount = sampleRate;
