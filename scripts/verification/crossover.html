@@ -652,8 +652,59 @@
       assert(deckBWhileAFaderMuted / deckBBaseline > 0.99 && deckBWhileAFaderMuted / deckBBaseline < 1.01,
         'Deck A channel fader affected Deck B output');
 
+      // Exercise manual control persistence on the actual DjAudioEngine deck nodes.
+      const engineCallbacks = {
+        onSnapshot: () => {},
+        onTrackAdvanced: () => {},
+        onTrackWaveformReady: () => {},
+        getNextTransitionPlan: () => null,
+        onTrackAnalyzed: () => {},
+      };
+      const persistenceEngine = new DjAudioEngine(engineCallbacks);
+      persistenceEngine.ensureContext();
+      persistenceEngine.setDeckEq('A', 'low', 6);
+      persistenceEngine.setDeckEq('A', 'mid', -4);
+      persistenceEngine.setDeckEq('A', 'high', 3);
+      persistenceEngine.setChannelVolume('A', 0.42);
+      persistenceEngine.setDeckEq('B', 'low', -5);
+      persistenceEngine.setDeckEq('B', 'mid', 2);
+      persistenceEngine.setDeckEq('B', 'high', -3);
+      persistenceEngine.setChannelVolume('B', 0.73);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const runtimeDeckA = persistenceEngine.deckA;
+      const runtimeDeckB = persistenceEngine.deckB;
+      assert(runtimeDeckA.nodes.manualLow.gain.value > 5.8 && runtimeDeckA.nodes.manualLow.gain.value < 6.2,
+        'Production engine did not apply Deck A manual LOW EQ');
+      assert(runtimeDeckA.nodes.manualMid.gain.value < -3.8 && runtimeDeckA.nodes.manualMid.gain.value > -4.2,
+        'Production engine did not apply Deck A manual MID EQ');
+      assert(runtimeDeckA.nodes.manualHigh.gain.value > 2.8 && runtimeDeckA.nodes.manualHigh.gain.value < 3.2,
+        'Production engine did not apply Deck A manual HIGH EQ');
+      assert(runtimeDeckA.nodes.channelGain.gain.value > 0.40 && runtimeDeckA.nodes.channelGain.gain.value < 0.44,
+        'Production engine did not apply Deck A channel volume');
+      assert(runtimeDeckB.nodes.manualLow.gain.value < -4.8 && runtimeDeckB.nodes.manualLow.gain.value > -5.2,
+        'Production engine did not apply Deck B manual LOW EQ');
+      assert(runtimeDeckB.nodes.manualMid.gain.value > 1.8 && runtimeDeckB.nodes.manualMid.gain.value < 2.2,
+        'Production engine did not apply Deck B manual MID EQ');
+      assert(runtimeDeckB.nodes.manualHigh.gain.value < -2.8 && runtimeDeckB.nodes.manualHigh.gain.value > -3.2,
+        'Production engine did not apply Deck B manual HIGH EQ');
+      assert(runtimeDeckB.nodes.channelGain.gain.value > 0.71 && runtimeDeckB.nodes.channelGain.gain.value < 0.75,
+        'Production engine did not apply Deck B channel volume');
+      persistenceEngine.resetDeckProcessing(runtimeDeckA, 0);
+      persistenceEngine.resetDeckProcessing(runtimeDeckB, 1);
+      assert(Math.abs(runtimeDeckA.nodes.manualLow.gain.value - 6) < 0.2 &&
+        Math.abs(runtimeDeckA.nodes.manualMid.gain.value + 4) < 0.2 &&
+        Math.abs(runtimeDeckA.nodes.manualHigh.gain.value - 3) < 0.2 &&
+        Math.abs(runtimeDeckA.nodes.channelGain.gain.value - 0.42) < 0.02,
+        'Deck A manual controls were reset by production processing reset');
+      assert(Math.abs(runtimeDeckB.nodes.manualLow.gain.value + 5) < 0.2 &&
+        Math.abs(runtimeDeckB.nodes.manualMid.gain.value - 2) < 0.2 &&
+        Math.abs(runtimeDeckB.nodes.manualHigh.gain.value + 3) < 0.2 &&
+        Math.abs(runtimeDeckB.nodes.channelGain.gain.value - 0.73) < 0.02,
+        'Deck B manual controls were reset by production processing reset');
+      persistenceEngine.dispose();
+
       return {
-        passed: 63,
+        passed: 73,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
