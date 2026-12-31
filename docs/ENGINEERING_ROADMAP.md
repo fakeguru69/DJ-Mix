@@ -320,3 +320,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added deterministic source guards for snapshot-before-mutation and abort restoration.
 - This fixes abort rollback, **not** the existing wall-clock `loop_roll` tightening or its non-AudioContext-scheduled boundary change. Phase-safe scheduled handoff remains open.
 - Removed a stale source comment that incorrectly described Web Audio Q as linear; the active constant and tests use dB semantics.
+
+
+### Latest continuation — 1 January 2027
+
+- CI run `53043340213` on `32b981c` exposed a regression-test selector defect, not a TypeScript error or a demonstrated runtime audio failure: the test searched for a `loop_bridge` `else if` branch, while the implementation intentionally groups `loop_bridge` under the following `else` block. The test boundary now anchors on the existing `// harmonic_fade / loop_bridge` section marker (commit `777c300`). The next CI run must confirm this correction.
+- Re-inspection confirms `loop_roll` still uses `window.setTimeout` to mutate `AudioBufferSourceNode.loopEnd`. This remains an unresolved P0 timing defect. Abort rollback prevents persistent loop-state leakage, but it does not make the mid-transition loop tightening audio-clock-safe or phase-continuous.
+- Do not replace that timer with an immediate restart or a blind loop-source jump. A safe implementation must derive the outgoing source's exact audio-clock playback position (including its rate ramp), schedule the replacement source at a future `AudioContext.currentTime`, preserve phase/loop-boundary semantics, crossfade only enough to avoid a click, and cancel/restore safely on abort. Add OfflineAudioContext rendered boundary and cancellation tests before accepting it.
+- The existing Chromium crossover test is still an isolated filter-path regression. Full production deck graph response/phase/stereo and transition-level measurements remain open. No Stage 2 or Stage 3 work is authorised until Stage 1 P0 evidence is complete.
