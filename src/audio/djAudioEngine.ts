@@ -1814,6 +1814,7 @@ export class DjAudioEngine {
     // Wait for the exact rate/entry/length job before scheduling the incoming source.
     let job = this.keyLocked;
     const needsKeyLock = overlaps && Math.abs(12 * Math.log2(syncRate || 1)) >= 0.3;
+    let keyLockFailed = false;
     const holdSec = (bars * 240) / fromTrack.bpm + 0.1;
     const glideSec = (8 * 240) / toTrack.bpm;
     const key = [toTrack.id, fromTrack.id, syncRate.toPrecision(8), entrySec.toPrecision(8), bars, fromTrack.bpm.toPrecision(8), holdSec.toPrecision(8), glideSec.toPrecision(8), inBuf.sampleRate, inBuf.length].join('|');
@@ -1835,11 +1836,14 @@ export class DjAudioEngine {
     }
     if (needsKeyLock && job?.key === key && job.promise && !job.buffer) {
       try { job.buffer = await job.promise; }
-      catch { this.setBanner('Key lock unavailable — transition will use pitch-shifted playback'); }
+      catch {
+        keyLockFailed = true;
+        this.setBanner('Key lock unavailable — transition will use pitch-shifted playback');
+      }
       if (generation !== this.generation || !this.isPlaying) return;
-      if (!this.keyLocked || this.keyLocked !== job) return;
+      if (!keyLockFailed && this.keyLocked !== job) return;
     }
-    const lockedBuf = needsKeyLock && this.keyLocked === job && job?.key === key ? job.buffer : null;
+    const lockedBuf = needsKeyLock && !keyLockFailed && this.keyLocked === job && job?.key === key ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
