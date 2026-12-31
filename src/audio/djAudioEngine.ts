@@ -22,7 +22,7 @@ import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from './loopHandoff';
 import { schedulePlaybackRateGlide } from './playbackRate';
 import { integratePlaybackRate, playbackRateAt, remainingPlaybackRateSegments, replacePlaybackRateSegments, type PlaybackRateSegment } from './playbackRateCurve';
 import { type ChopperGate, startChopperGate, stopChopperGate } from './chopperGate';
-import { isKeyLockRetryBlocked, type KeyLockFailure, type KeyLockRequestIdentity } from './keyLockRetry';
+import { isKeyLockRetryBlocked, startKeyLockCopyJob, type KeyLockFailure, type KeyLockRequestIdentity } from './keyLockRetry';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -787,20 +787,16 @@ export class DjAudioEngine {
       glideSec,
       buffer: null,
     };
-    this.keyLocked = job;
-    this.keyLockFailure = null;
-    keyLockedCopy(this.ensureContext(), buffer, { entrySec: plan.mixInSec, rate, holdSec, glideSec }).then(
-      (copy) => {
-        job.buffer = copy;
-        if (this.keyLocked === job) this.keyLockFailure = null;
-      },
-      (err) => {
-        if (this.keyLocked === job) {
-          this.keyLocked = null;
-          this.keyLockFailure = { ...request, retryAt: Date.now() + 5000 };
-        }
-        console.warn('Key lock unavailable', err);
-      }
+    startKeyLockCopyJob(
+      job,
+      request,
+      keyLockedCopy(this.ensureContext(), buffer, { entrySec: plan.mixInSec, rate, holdSec, glideSec }),
+      () => this.keyLocked,
+      (current) => { this.keyLocked = current; },
+      (failure) => { this.keyLockFailure = failure; },
+      Date.now,
+      5000,
+      (error) => console.warn('Key lock unavailable', error),
     );
   }
 
