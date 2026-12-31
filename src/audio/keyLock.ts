@@ -33,20 +33,30 @@ export async function keyLockedCopy(ctx: BaseAudioContext, buffer: AudioBuffer, 
 
   const offline = new OfflineAudioContext(channels, length, sr);
   const stretch = await SignalsmithStretch(offline, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [channels] });
-  // a second of extra input, so the last block has something to read
-  const first = firstSample;
-  const last = Math.min(buffer.length, first + length + sr);
-  await stretch.addBuffers(Array.from({ length: channels }, (_, c) => buffer.getChannelData(c).slice(first, last)));
-  const semitones = (r: number) => -12 * Math.log2(r);
-  // the shift follows the speed: steady through the mix, then in small steps back to nothing
-  stretch.schedule({ output: 0, active: true, input: 0, rate: 1, semitones: semitones(rate) });
-  const step = (to - holdEnd) / STEPS;
-  for (let i = 0; i < STEPS && step > 0; i++) {
-    const at = holdEnd - from + i * step;
-    stretch.schedule({ output: at, active: true, input: at, rate: 1, semitones: semitones(rate + (1 - rate) * ((i + 0.5) / STEPS)) });
+  let shifted: AudioBuffer;
+  try {
+    // a second of extra input, so the last block has something to read
+    const first = firstSample;
+    const last = Math.min(buffer.length, first + length + sr);
+    await stretch.addBuffers(Array.from({ length: channels }, (_, c) => buffer.getChannelData(c).slice(first, last)));
+    const semitones = (r: number) => -12 * Math.log2(r);
+    // the shift follows the speed: steady through the mix, then in small steps back to nothing
+    stretch.schedule({ output: 0, active: true, input: 0, rate: 1, semitones: semitones(rate) });
+    const step = (to - holdEnd) / STEPS;
+    for (let i = 0; i < STEPS && step > 0; i++) {
+      const at = holdEnd - from + i * step;
+      stretch.schedule({ output: at, active: true, input: at, rate: 1, semitones: semitones(rate + (1 - rate) * ((i + 0.5) / STEPS)) });
+    }
+    stretch.connect(offline.destination);
+    shifted = await offline.startRendering();
+  } finally {
+    // Signalsmith keeps its input samples inside the AudioWorklet/WASM node.
+    // Explicitly drop those copies and disconnect the node after each offline
+    // render; otherwise repeated key-lock preparations can retain full-track
+    // buffers until the worklet/context is collected.
+    try { await stretch.dropBuffers(); } catch { /* best-effort release after render failure */ }
+    try { stretch.disconnect(); } catch { /* node may already be detached */ }
   }
-  stretch.connect(offline.destination);
-  const shifted = await offline.startRendering();
 
   const out = ctx.createBuffer(channels, buffer.length, sr);
   const fade = Math.floor(FADE * sr);
