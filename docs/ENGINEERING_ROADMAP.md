@@ -242,3 +242,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Corrected coefficient-derived results and independent rendered sine projections agree at every tested frequency. The earlier coefficient-unit and channel-merger hypotheses were not the cause of the +7.435 dB result. At crossover, both LP and HP single sections measure +0.707 dB, and cascaded branches +1.414 dB each; at 60 Hz, LP single +1.107 dB / HP single -10.934 dB. This is inconsistent with the expected Butterworth section response and requires a deeper Web Audio parameter/response investigation.
 - Added raw `getFrequencyResponse()` magnitude/phase and actual `frequency`/`Q` property diagnostics at crossover. Next step is to compare those raw values with an independent impulse-response DFT and verify the browser's effective parameter values before touching production Q or topology.
 - No tolerance was widened and no production crossover values changed. Stage 1 remains blocked.
+
+
+### Independent impulse-response crossover diagnostic (2027-01-01)
+- Follow-up diagnostic review found a harness bug in commit `4fd75bb`: the raw first-stage diagnostic was attached to the accumulated result object and then overwritten by the second cascade iteration. It therefore would not have been printed. Corrected by retaining first-stage values separately and returning them after the cascade.
+- Added an independent impulse-response DFT at the crossover frequency. It measures the complex transfer from a rendered unit impulse and does not reuse the oscillator sine projection or `getFrequencyResponse()` API. The next CI result will compare all three methods and report the actual filter frequency/Q values.
+- This is diagnostic only; no production EQ/Q changes and no tolerance change. The crossover remains a Stage 1 P0 blocker.

@@ -75,6 +75,7 @@ try {
       const context = new OfflineAudioContext(1, 128, sampleRate);
       const frequencies = new Float32Array([frequency]);
       let result = { re: 1, im: 0 };
+      let firstStage;
       for (let i = 0; i < 2; i++) {
         const filter = context.createBiquadFilter();
         filter.type = type;
@@ -98,7 +99,7 @@ try {
           // Expose raw API values alongside the rendered sine fit. This makes
           // it possible to distinguish a filter-parameter/API issue from a
           // projection or channel-routing issue without changing tolerances.
-          result.firstStage = {
+          firstStage = {
             magnitude: linearMagnitude[0],
             phase: phase[0],
             frequency: filter.frequency.value,
@@ -106,7 +107,39 @@ try {
           };
         }
       }
-      return result;
+      return { ...result, firstStage };
+    }
+    async function renderImpulseBranch(type, frequency, stages = 2) {
+      // Independent frequency-response estimate: DFT of a rendered impulse
+      // response. This does not use oscillator phase projection or
+      // getFrequencyResponse(), so it can arbitrate between those methods.
+      const frameCount = 65536;
+      const context = new OfflineAudioContext(1, frameCount, sampleRate);
+      const impulse = context.createBuffer(1, frameCount, sampleRate);
+      impulse.getChannelData(0)[0] = 1;
+      const source = context.createBufferSource();
+      source.buffer = impulse;
+      let tail = source;
+      for (let i = 0; i < stages; i++) {
+        const filter = context.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = crossoverHz;
+        filter.Q.value = q;
+        tail.connect(filter);
+        tail = filter;
+      }
+      tail.connect(context.destination);
+      source.start(0);
+      const rendered = await context.startRendering();
+      const output = rendered.getChannelData(0);
+      let re = 0;
+      let im = 0;
+      for (let i = 0; i < output.length; i++) {
+        const phase = (2 * Math.PI * frequency * i) / sampleRate;
+        re += output[i] * Math.cos(phase);
+        im -= output[i] * Math.sin(phase);
+      }
+      return { re, im };
     }
     const measurements = [];
     for (const ratio of ratios) {
@@ -134,11 +167,22 @@ try {
         coefficientHighDb: 20 * Math.log10(Math.max(1e-12, magnitude(coefficientHigh))),
         rawLowStageMagnitude: coefficientLow.firstStage?.magnitude,
         rawLowStagePhase: coefficientLow.firstStage?.phase,
+        rawLowStageFrequency: coefficientLow.firstStage?.frequency,
+        rawLowStageQ: coefficientLow.firstStage?.q,
         rawHighStageMagnitude: coefficientHigh.firstStage?.magnitude,
         rawHighStagePhase: coefficientHigh.firstStage?.phase,
+        rawHighStageFrequency: coefficientHigh.firstStage?.frequency,
+        rawHighStageQ: coefficientHigh.firstStage?.q,
       });
     }
-    return measurements;
+    const impulseLow = await renderImpulseBranch('lowpass', crossoverHz);
+    const impulseHigh = await renderImpulseBranch('highpass', crossoverHz);
+    const impulseSum = { re: impulseLow.re + impulseHigh.re, im: impulseLow.im + impulseHigh.im };
+    return { measurements, impulse: {
+      lowDb: 20 * Math.log10(Math.max(1e-12, magnitude(impulseLow))),
+      highDb: 20 * Math.log10(Math.max(1e-12, magnitude(impulseHigh))),
+      sumDb: 20 * Math.log10(Math.max(1e-12, magnitude(impulseSum))),
+    } };
   });
 
   const stereo = await page.evaluate(async () => {
@@ -189,10 +233,11 @@ try {
   assert.ok(stereo.correlation < -0.98, 'anti-phase stereo bass must not be silently collapsed to mono');
   console.log(`PASS: stereo bass preserved (L RMS ${stereo.leftRms.toFixed(3)}, R RMS ${stereo.rightRms.toFixed(3)}, correlation ${stereo.correlation.toFixed(3)}).`);
 
-  for (const item of result) {
-    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB (LP ${item.coefficientLowDb.toFixed(3)} dB, HP ${item.coefficientHighDb.toFixed(3)} dB), LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB, single LP ${item.lowSingleDb.toFixed(3)} dB, single HP ${item.highSingleDb.toFixed(3)} dB, raw first-stage |LP| ${item.rawLowStageMagnitude?.toFixed(6)} phase ${item.rawLowStagePhase?.toFixed(6)} rad, |HP| ${item.rawHighStageMagnitude?.toFixed(6)} phase ${item.rawHighStagePhase?.toFixed(6)} rad`);
+  for (const item of result.measurements) {
+    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB (LP ${item.coefficientLowDb.toFixed(3)} dB, HP ${item.coefficientHighDb.toFixed(3)} dB), LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB, single LP ${item.lowSingleDb.toFixed(3)} dB, single HP ${item.highSingleDb.toFixed(3)} dB, raw first-stage LP |H| ${item.rawLowStageMagnitude?.toFixed(6)} phase ${item.rawLowStagePhase?.toFixed(6)} rad (f=${item.rawLowStageFrequency}, Q=${item.rawLowStageQ}), HP |H| ${item.rawHighStageMagnitude?.toFixed(6)} phase ${item.rawHighStagePhase?.toFixed(6)} rad (f=${item.rawHighStageFrequency}, Q=${item.rawHighStageQ}), raw first-stage |LP| ${item.rawLowStageMagnitude?.toFixed(6)} phase ${item.rawLowStagePhase?.toFixed(6)} rad, |HP| ${item.rawHighStageMagnitude?.toFixed(6)} phase ${item.rawHighStagePhase?.toFixed(6)} rad`);
   }
-  const worst = result.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
+  console.log(`IMPULSE DFT at crossover: LP ${result.impulse.lowDb.toFixed(3)} dB, HP ${result.impulse.highDb.toFixed(3)} dB, sum ${result.impulse.sumDb.toFixed(3)} dB.`);
+  const worst = result.measurements.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(
     Math.abs(worst.db) <= 0.35,
     `Rendered LP4+HP4 summed response deviates by ${worst.db.toFixed(3)} dB at ${worst.frequency.toFixed(1)} Hz`,
