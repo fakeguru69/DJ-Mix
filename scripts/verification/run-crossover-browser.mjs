@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from '../../src/audio/loopRollSchedule.js';
 import { resolveEchoOutSchedule } from '../../src/audio/echoOutSchedule.js';
+import { ECHO_DIVISIONS, resolveEchoDelaySeconds } from '../../src/audio/echoDivision.js';
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
@@ -1077,6 +1078,59 @@ try {
     `delay/reverb tails must retain below -0.92 dBFS sample peak (48 kHz ${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.tailPeakDb.toFixed(2)} dBFS)`);
   console.log('PASS: dual-deck plus delay/reverb-tail stress render stays below -0.92 dBFS sample and reconstructed true peak at 48 kHz and 192 kHz.');
 
+  // Verify each production musical division against an actual Web Audio
+  // delay node, not just the helper's arithmetic. Peak arrival must land on
+  // the requested sample within two frames at 48 kHz.
+  const echoDivisionCases = ECHO_DIVISIONS.map(({ value }) => ({
+    value,
+    delaySec: resolveEchoDelaySeconds(0.5, value),
+  }));
+  assert.ok(echoDivisionCases.every((item) => Number.isFinite(item.delaySec) && item.delaySec > 0),
+    'all supported echo divisions must resolve to positive finite delay times');
+  const echoDivisionRender = await page.evaluate(async (cases) => {
+    const sampleRate = 48000;
+    const results = [];
+    for (const item of cases) {
+      const frameCount = Math.ceil((item.delaySec + 0.05) * sampleRate);
+      const context = new OfflineAudioContext(1, frameCount, sampleRate);
+      const impulse = context.createBuffer(1, 128, sampleRate);
+      impulse.getChannelData(0)[0] = 1;
+      const source = context.createBufferSource();
+      source.buffer = impulse;
+      const delay = context.createDelay(4.0);
+      delay.delayTime.value = item.delaySec;
+      source.connect(delay);
+      delay.connect(context.destination);
+      source.start(0);
+      const rendered = await context.startRendering();
+      const samples = rendered.getChannelData(0);
+      let peak = 0;
+      let peakIndex = -1;
+      for (let i = 0; i < samples.length; i++) {
+        const magnitude = Math.abs(samples[i]);
+        if (magnitude > peak) {
+          peak = magnitude;
+          peakIndex = i;
+        }
+      }
+      results.push({
+        division: item.value,
+        expectedFrame: Math.round(item.delaySec * sampleRate),
+        peakFrame: peakIndex,
+        peak,
+      });
+    }
+    return results;
+  }, echoDivisionCases);
+  for (const result of echoDivisionRender) {
+    assert.ok(result.peak > 0.9,
+      `echo division ${result.division} must produce a measurable delayed impulse`);
+    assert.ok(Math.abs(result.peakFrame - result.expectedFrame) <= 2,
+      `echo division ${result.division} must land within two samples of its requested delay (expected ${result.expectedFrame}, got ${result.peakFrame})`);
+  }
+  console.log(`ECHO DIVISION RENDER: ${echoDivisionRender.map((item) =>
+    `${item.division}=${(item.peakFrame / 48000).toFixed(6)}s`).join(', ')}`);
+
   // Render the production echo-out feedback/send schedule in a real
   // OfflineAudioContext. The schedule values come from the same production
   // helper used by djAudioEngine; the graph mirrors its shared delay/filter/
@@ -1106,7 +1160,7 @@ try {
     send.gain.linearRampToValueAtTime(schedule.sendPeak, schedule.sendPeakAt);
     send.gain.setValueAtTime(schedule.sendPeak, 1);
     send.gain.linearRampToValueAtTime(0.0001, schedule.sendEnd);
-    const delay = context.createDelay(2);
+    const delay = context.createDelay(4.0);
     delay.delayTime.setValueAtTime(0.375, schedule.throwAt);
     const filter = context.createBiquadFilter();
     filter.type = 'bandpass';

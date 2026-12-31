@@ -1037,3 +1037,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 - The first full CI attempt for selectable Slip Roll start rates (`53057622569`, commit `a4311cbd`) stopped at TypeScript parsing the JavaScript regression script. A single-quoted assertion message contained the apostrophe in `engine's`, terminating the string. Production source typecheck had not yet been reached because the script is included in the TypeScript check.
 - Corrected the message to a double-quoted string in commit `4a30b7396fd91dc733401c835414906c6aa34deb`. This is a test-only syntax fix; the rate control remains pending a fresh full CI run.
+
+
+### Selectable echo and Slip Roll controls — full CI verified — 1 January 2027
+
+- Full CI run `53057724737` passed on commit `c975327c5f707c0a3ba00f385629f25c18a9b94e`: TypeScript, unit tests, production build and Chromium OfflineAudioContext crossover render all succeeded.
+- Verified in that run: echo divisions (½, ¼, ⅛, dotted ⅛, triplet ⅛ and 1/16) are shared between UI and production Echo Freeze/Echo Out; Slip Roll starting subdivision (¼, ⅛, 1/16) is used by the production one-shot schedule and applies to the next activation.
+- The first CI attempt on the Slip Roll selector failed only because of an apostrophe in a single-quoted test assertion; fixed in commit `4a30b739`. The corrected run above is green.
+- Follow-up browser regression: added real OfflineAudioContext impulse renders for every echo division, measuring the first delay-node output peak against the expected sample (±2 samples), and aligned the echo-out fixture's maximum delay range with production's four-second delay node. This new browser coverage requires its own fresh CI run.
