@@ -77,7 +77,7 @@ void testFractionalPlaybackRateUsesLinearInterpolation() {
   mixer.render(output.data(), 3);
   check(near(output[0], 0.0F) && near(output[1], 0.0F));
   check(near(output[2], 0.5F) && near(output[3], 0.5F));
-  check(near(output[4], 0.0F) && near(output[5], 0.0F));
+  check(near(output[4], 1.0F) && near(output[5], 1.0F));
 }
 
 void testRejectsInvalidAndOutOfOrderCommands() {
