@@ -14,9 +14,8 @@ Last updated: 2026-12-31
 ## Completed source changes (not yet fully validated)
 
 ### Stage 1 — crossover Q correction
-- Replaced the incorrect decibel expression for `BiquadFilterNode.Q` with the linear Butterworth value `Math.SQRT1_2`.
-- Corrected the misleading comment that described Web Audio Q as decibels.
-- Required validation still outstanding: measure LP/HP magnitude response, phase and summed response around the crossover, including stereo material.
+- The first Stage 1 edit incorrectly used the linear value `Math.SQRT1_2` directly. This was corrected in Stage 9 after checking the Web Audio specification: for `lowpass` and `highpass`, `BiquadFilterNode.Q` is interpreted in dB, so the Butterworth value is `20 * Math.log10(Math.SQRT1_2)` (approximately -3.0103 dB).
+- The corrected production LR4 graph and stereo low branch now live in `src/audio/crossover.ts`; see Stage 9 for rendered evidence and remaining device/real-music limits.
 
 ### Stage 2 — auxiliary source routing
 - Changed the transition loop-source helper to route the loop source into both the deck body path and bass low-pass path.
@@ -105,50 +104,24 @@ The branch change is committed, but it is not yet proven perceptually or by rend
 
 ## Stage 6 — stereo bass and polarity audit (2026-12-31)
 
-### Confirmed current implementation
-In `createDeckState()`, the low-frequency path is:
+### Initial finding (superseded by Stage 9)
+The original branch explicitly folded the low-frequency path to mono before duplicating it to stereo. The audit correctly identified that opposite-polarity low-frequency material could cancel in that fold. Stage 9 removed this internal mono fold and replaced it with a stereo-preserving production crossover.
 
-`crossover (stereo) → bassLp (stereo) → bassMono (explicit mono, speakers interpretation) → channel merger (duplicate mono to L/R) → bass gain → shared filter input`.
-
-This intentionally folds the low band to mono before it reaches the deck mix. A stereo-to-mono speaker downmix combines the two input channels; content with opposing polarity/correlation can therefore be attenuated or cancelled before the bass is duplicated back to stereo. Duplicating the resulting mono signal cannot recover information already cancelled by the fold-down.
-
-### Engineering decision: do not change the production graph yet
-There are two distinct design goals that must not be conflated:
-1. Preserve stereo low-frequency information for stereo playback.
-2. Guarantee a stable mono-compatible sub signal for club/mono playback.
-
-Simply deleting the mono fold solves neither goal universally: a downstream mono sub sum can still cancel anti-phase material. Conversely, retaining the current fold can remove legitimate stereo low-frequency energy. Selecting the louder channel or applying a phase-dependent correction would introduce its own image, pumping, or distortion risks and needs explicit design/testing.
-
-### Required adversarial test corpus
-Before selecting a policy, render the existing graph and candidate alternatives with:
-- Identical in-phase L/R low-frequency sine and kick transients.
-- Right channel polarity inverted (anti-phase).
-- Partial phase offsets across several frequencies, not just a single 180° test tone.
-- One-sided low-frequency content (left-only and right-only).
-- Uncorrelated stereo bass/noise and realistic correlated stereo music.
-- Stereo and mono output monitoring, with peak/RMS and low-band energy measured separately.
-
-Measure input-to-output low-band level, inter-channel correlation, mono fold-down level, transient peak, crest factor and unintended modulation. Compare at the actual crossover/bass low-pass settings and at multiple sample rates.
-
-### Candidate policies to compare
-- **Current mono sum:** predictable centred sub, but vulnerable to cancellation in anti-correlated material.
-- **Preserve stereo low band:** retains source image, but mono compatibility remains the playback system's responsibility.
-- **Controlled mono-compatible fold:** use a defined correlation/phase policy with a documented threshold and transition smoothing; this requires analysis and validation and must not be improvised per sample.
-
-No production source change is made in this stage. The current behaviour is a real design trade-off, not yet enough evidence to justify a particular replacement. Stage 6 remains open pending renders and a chosen product policy.
+### Current policy boundary
+The production crossover now preserves left and right low-frequency channels independently. This avoids destructive cancellation inside the deck graph, but it does not guarantee that every downstream mono playback system will preserve anti-phase bass. Mono compatibility remains a separate output/product policy and must be tested at the master/output stage and on real playback systems.
 
 ## Overall implementation plan
 
 | Priority | Workstream | Status | Exit evidence |
 |---|---|---|---|
-| P0 | Crossover Q correction | Source committed; validation pending | Measured frequency and phase response |
+| P0 | Crossover Q correction | Corrected Q and LR4 source committed; synthetic Chromium render passed | Branch and summed response at 12 frequencies; mobile/browser-engine validation pending |
 | P0 | Loop/drop-tease routing | Source committed; validation pending | Rendered loop/drop-tease regressions |
 | P0 | Echo feedback ownership | Source committed; validation pending | Echo tail peak/RMS and decay report |
 | P0 | Backspin gain staging | Source committed; validation pending | Rendered gain-trim matrix |
-| P0 | Filter sweep scheduling | Source implemented; validation pending | Future-start, crossfade, reset, FX and mobile CPU tests |
-| P0 | Stereo bass/polarity | Audited; policy and renders pending | In-phase, anti-phase, partial-phase, one-sided and realistic stereo corpus |
+| P0 | Filter sweep scheduling | Shared scheduler source and synthetic Chromium render passed | Future-start, LP/HP response and reset passed; full deck/FX and mobile CPU tests pending |
+| P0 | Stereo bass/polarity | Stereo-preserving low branch; synthetic anti-phase render passed | Partial-phase, one-sided, real-music, mono-output and device tests pending |
 | P0 | Loudness/true peak | Not started | BS.1770 loudness and oversampled true-peak checks |
-| P1 | Key-lock readiness/cache correctness | Not started | Delayed-worker and cache-key regression tests |
+| P1 | Key-lock readiness/cache correctness | Cache identity repair and synthetic matcher tests passed | Async readiness, time-stretch quality, memory and device tests pending |
 | P1 | Audio lifecycle/disposal | Not started | Live/offline context lifecycle tests |
 | P1 | Vocal phrase analysis | Not started | Ground-truth vocal phrase precision/recall |
 | P1 | Kick vs sustained bass analysis | Not started | Separate onset/kick and bass-energy validation |
@@ -222,9 +195,37 @@ The OfflineAudioContext browser suite now also tests key-lock cache matching:
 - accepts a matching ready copy within the bounded rate tolerance;
 - rejects wrong track, entry position, bar count, hold duration, glide duration, out-of-tolerance rate, and an unready buffer.
 
-The updated suite has 14 assertions in total: six rendered filter checks and eight cache-identity checks. The new cache tests are pure matching tests; they do not render Signalsmith time-stretch audio or prove the preparation completes before a real transition.
+The updated suite currently has 20 assertions in total: six rendered filter checks, six crossover/stereo checks, and eight cache-identity checks. The new cache tests are pure matching tests; they do not render Signalsmith time-stretch audio or prove the preparation completes before a real transition.
 
 ### Validation status
 - The previous repair head passed TypeScript, production build and the six-check browser render in PR run #135.
-- PR run #142 tested the key-lock source change and eight new cache assertions; all 14 browser assertions, TypeScript checking and production build passed.
+- PR run #142 tested the key-lock source change and eight new cache assertions; all 14 then-existing browser assertions, TypeScript checking and production build passed.
 - Still outstanding: asynchronous preparation readiness/failure behaviour, real time-stretch quality, memory peak from full-length corrected buffers, and real-device performance.
+
+
+## Stage 9 — correct crossover Q and preserve stereo bass (2026-12-31)
+
+### Correction to the earlier Q decision
+The earlier Stage 1 change from a dB-style expression to `Math.SQRT1_2` was incorrect. The Web Audio specification defines `BiquadFilterNode.Q` as interpreted in dB for `lowpass` and `highpass` filter types. The Butterworth section value must therefore be `20 * Math.log10(Math.SQRT1_2)` = approximately `-3.0103 dB`. The production helper now applies that value to each of the two cascaded sections in both LR4 branches.
+
+### Production graph and routing
+- Added `src/audio/crossover.ts` as the production LR4 graph builder.
+- The pre-split deck EQ node feeds both the high-pass and low-pass branches, so the EQ affects the full signal.
+- Removed the explicit mono fold and stereo channel merger. The low-pass branch remains stereo into the deck bass gain.
+- Main deck playback, transition loop sources and `drop_tease` now enter through the pre-split node once; the crossover helper fans the signal into both branches. This avoids duplicate direct source connections to the low branch.
+- The helper is used by `DjAudioEngine` and imported by the browser test, so the crossover render exercises the production graph builder rather than a copied implementation.
+
+### Browser render evidence
+PR run #154 completed successfully at commit `04b48b27eb60ae1ca10a0b7aa1a6e15b26433530`:
+[GitHub Actions run #52965226137](https://github.com/fakeguru69/DJ-Mix/actions/runs/52965226137)
+
+- TypeScript check: passed.
+- Production build: passed.
+- Browser OfflineAudioContext suite: 20 assertions passed.
+- The LR4 summed response at 12 frequencies from 40 Hz to 8 kHz stayed within approximately ±0.00004 dB of unity in this synthetic render (acceptance threshold ±1 dB).
+- At the 150 Hz split, the low branch measured `-6.02058 dB` and the high branch measured `-6.02058 dB`.
+- With 60 Hz anti-phase stereo input, each low-branch channel retained 97.50% of its input amplitude (approximately -0.22 dB), and the output channel correlation remained `-1.0`.
+- The same suite also passed the future-start filter, high-pass/low-pass attenuation, passband-gain, reset and key-lock cache-identity checks.
+
+### Validation boundary
+These results are deterministic synthetic 48 kHz Chromium OfflineAudioContext renders. They do not establish behaviour across Safari/iOS and Android WebView implementations, mono fold-down compatibility on every system, real-music phase behaviour, transient/true-peak behaviour, or mobile CPU/battery performance. Do not call the overall audio engine validated or merge the PR on the strength of this suite alone.
