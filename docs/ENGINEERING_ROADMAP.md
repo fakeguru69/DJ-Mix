@@ -146,3 +146,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Deck reuse resets the parallel sweep mix to dry at its scheduled playback start, preventing a prior outgoing-deck sweep from contaminating the next incoming track.
 - Added source-level regression guards for stable branch topology and scheduled gain crossfade.
 - Verification: pending CI on latest branch head. Rendered sweep tests (including timing, response and transition peak) are still required; the new parallel paths may need gain/phase tuning based on browser measurements.
+
+### Chromium crossover measurement investigation (commits `b8be1e0`, `d9c2247`)
+- CI on `60a17a6`: TypeScript, unit tests and production build passed; Chromium rendered crossover test failed. At 120 Hz it reported LP and HP branch levels both +1.414 dB and summed +7.435 dB. The stereo preservation check passed (L/R RMS 0.515, correlation -1.000).
+- The previous browser harness routed both branches through a ChannelMergerNode and estimated gain from a short-window RMS. This does not provide a sufficiently clean diagnostic of each branch's complex transfer response.
+- Reworked the harness to render each branch independently in mono OfflineAudioContexts, estimate its complex gain by sine/cosine least-squares projection (including finite-window cross terms), and sum the complex responses so phase is preserved.
+- This is a measurement-method correction, not a fix to the crossover. The response tolerance remains unchanged. Next: run CI on the new harness; if the rendered result still fails, inspect actual Web Audio filter coefficients/response and the production deck crossover topology before changing audio parameters.
+- Stage gate remains closed: do not claim crossover or Stage 1 complete until rendered response and listening/device checks pass.
