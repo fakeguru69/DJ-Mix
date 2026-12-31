@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { QUICK_MIX_TRIGGERS, SCRATCH_PATTERNS } from '../data/djCatalog';
 import { DJ_LOOP_LENGTHS } from '../audio/loopLength.js';
+import { ECHO_DIVISIONS } from '../audio/echoDivision.js';
 import type {
+  EchoDivision,
   EngineSnapshot,
   ScratchPattern,
   Track,
@@ -29,6 +31,7 @@ interface PerformancePanelProps {
   onMixNow: (tech: TransitionTechnique) => void;
   onLivePad: (pad: 'echo_freeze' | 'fakeout_cut' | 'slip_roll' | 'stab' | 'chopper' | 'vinyl_brake_hold') => void;
   onToggleLoop: (bars: number) => void;
+  onEchoDivisionChange: (division: EchoDivision) => void;
   onSkipToDrop: () => void;
   onFilterChange: (val: number) => void;
   onCrossfaderChange: (val: number) => void;
@@ -46,6 +49,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
   onMixNow,
   onLivePad,
   onToggleLoop,
+  onEchoDivisionChange,
   onSkipToDrop,
   onFilterChange,
   onCrossfaderChange,
@@ -210,6 +214,33 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
             <span className="text-[11px] text-slate-400">Pitch droop & catch</span>
           </button>
 
+          <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-100">Echo Time Division</span>
+              <span className="text-[11px] text-slate-400">Echo Freeze + Echo Out</span>
+            </div>
+            <div className="grid grid-cols-6 gap-1.5">
+              {ECHO_DIVISIONS.map(({ value, label }) => {
+                const active = snapshot.echoDivision === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-label={`Echo ${label}`}
+                    aria-pressed={active}
+                    onClick={() => onEchoDivisionChange(value as EchoDivision)}
+                    className={`min-h-[40px] rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-[#38bdf8] bg-[#38bdf8]/20 text-sky-100'
+                        : 'border-white/[0.08] bg-[#0e1118] text-slate-300 hover:border-[#38bdf8]/50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">

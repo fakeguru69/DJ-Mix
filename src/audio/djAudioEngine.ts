@@ -18,6 +18,7 @@ import { keyLockedCopy } from './keyLock';
 import { buildKeyLockCacheKey } from './keyLockSchedule.js';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
+import { isEchoDivision, resolveEchoDelaySeconds } from './echoDivision.js';
 import { formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from './loopLength.js';
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
 
@@ -190,6 +191,7 @@ export class DjAudioEngine {
   private recorder: MixRecorder | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private delayNode: DelayNode | null = null;
+  private echoDivision: EchoDivision = '1/8D';
   private delayFeedback: GainNode | null = null;
   private delayFilter: BiquadFilterNode | null = null;
   private reverbNode: ConvolverNode | null = null;
@@ -309,7 +311,7 @@ export class DjAudioEngine {
     masterGain.gain.value = 1;
 
     // Shared tempo-synced Delay FX bus
-    const delayNode = ctx.createDelay(2.0);
+    const delayNode = ctx.createDelay(4.0);
     delayNode.delayTime.value = 0.375; // 3/4 beat @ 120 default
     const delayFilter = ctx.createBiquadFilter();
     delayFilter.type = 'bandpass';
@@ -1123,6 +1125,19 @@ export class DjAudioEngine {
     this.setBanner('Jumped straight to drop');
   }
 
+  public setEchoDivision(division: EchoDivision): void {
+    if (!isEchoDivision(division)) return;
+    this.echoDivision = division;
+    const active = this.getActiveDeck();
+    const beatSec = active?.track?.bpm ? 60 / active.track.bpm : 0.5;
+    const delaySec = resolveEchoDelaySeconds(beatSec, division);
+    if (this.ctx && this.delayNode && delaySec !== null) {
+      // A short audio-clock glide avoids an abrupt delay-time discontinuity.
+      this.delayNode.delayTime.setTargetAtTime(delaySec, this.ctx.currentTime, 0.025);
+    }
+    this.emitSnapshot(true);
+  }
+
   public toggleLoop(bars = 4): void {
     const active = this.getActiveDeck();
     // Reject unsupported values before touching the playing source. UI and
@@ -1442,8 +1457,13 @@ export class DjAudioEngine {
     const beat = 60 / active.track.bpm;
 
     if (pad === 'echo_freeze') {
+      const delaySec = resolveEchoDelaySeconds(beat, this.echoDivision);
+      if (delaySec === null) {
+        this.setBanner('Echo Freeze unavailable — selected delay is outside the supported range');
+        return;
+      }
       this.activePad = 'echo_freeze';
-      this.delayNode!.delayTime.setValueAtTime(beat * 0.75, now);
+      this.delayNode!.delayTime.setTargetAtTime(delaySec, now, 0.02);
       this.delayFeedback!.gain.setValueAtTime(0.72, now);
       active.nodes.delaySend.gain.cancelScheduledValues(now);
       active.nodes.delaySend.gain.setValueAtTime(0.95, now);
@@ -2323,10 +2343,11 @@ export class DjAudioEngine {
       // The old song's last beat is thrown into the echo, which rings out over two bars
       // while the next song starts on the 1.
       const newBeat = 60 / toTrack.bpm;
+      const echoDelaySec = resolveEchoDelaySeconds(newBeat, this.echoDivision);
       const echoSchedule = resolveEchoOutSchedule({
         now, contextNow: ctxNow, outgoingBeatSec: beatSec, incomingBeatSec: newBeat,
       });
-      if (!echoSchedule) {
+      if (echoDelaySec === null || !echoSchedule) {
         this.abortTransition();
         this.setBanner('Echo-out unavailable — invalid timing');
         return;
@@ -2338,7 +2359,7 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.6, now + 0.04);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
-      this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
+      this.delayNode!.delayTime.setValueAtTime(echoDelaySec, throwAt);
       this.delayFeedback!.gain.setValueAtTime(feedbackStart, throwAt);
       // The shared transition setup schedules generic feedback=0.2 at now.
       // Reassert echo_out's intended feedback at transition start so that
@@ -2685,6 +2706,7 @@ export class DjAudioEngine {
       activeDeck: this.activeDeckId,
       crossfader: this.crossfader,
       filterValue: this.filterValue,
+      echoDivision: this.echoDivision,
       deckA: toSnap(this.deckA),
       deckB: toSnap(this.deckB),
       lastMoveBanner: this.lastMoveBanner,

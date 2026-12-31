@@ -989,3 +989,18 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 - The first full CI run after the cache-lifecycle source guards (`53056647306`) failed in the unit-test script before the remaining build/browser steps. The assertion referenced `keyLockAbortStart` / `keyLockAbortEnd` before those identifiers were declared; the same block had just declared `keyLockCacheAbortStart` / `keyLockCacheAbortEnd`.
 - Corrected the assertion to use the local cache-abort method range. Production TypeScript had passed in the failed run; the source-guard fix now needs a fresh complete CI run. The cache lifecycle change remains unverified until then.
+
+
+### Key-lock cache lifecycle verified — 1 January 2027
+
+- Full CI run `53056829804` passed on commit `f68eb5099147588adb3722e694b5b0ff4da14716`: TypeScript, unit tests, production build and Chromium OfflineAudioContext render all succeeded.
+- This includes the cache lifecycle change: completed transitions release the engine's duplicate full-track key-lock reference; abort invalidates the cache reference and prevents a late render from repopulating it. This is reference invalidation, not cancellation of Signalsmith/WASM CPU work. Earlier source-guard failures were test-script naming/regex issues and are corrected.
+- PR #5 remains draft/open/unmerged.
+
+### DJ-adjustable echo timing — 1 January 2027
+
+- Added a shared six-choice musical delay catalogue: half-note, quarter-note, eighth-note, dotted eighth, eighth-note triplet and sixteenth-note. The default dotted-eighth division preserves the previous 0.75-beat delay.
+- Added a Performance Panel selector and engine snapshot state. Echo Freeze and Echo Out both read the same selected division, so the displayed value reflects the delay actually used by either effect.
+- Delay-node range increased to four seconds to support the half-note division at slower tempos. Unsupported/out-of-range values are rejected rather than silently clamped; live changes glide over 25 ms on the audio clock to reduce abrupt delay-time discontinuity.
+- Added unit coverage for catalogue values, default compatibility, division arithmetic, slow-tempo bounds and invalid inputs, plus source guards for both production effect paths and UI binding. Full CI pending.
+- Feedback amount, echo-tail length and reverb decay/wet controls remain separate future controls; this change only makes delay time selectable.

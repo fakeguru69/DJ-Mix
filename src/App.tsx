@@ -780,6 +780,7 @@ export default function App() {
               onMixNow={(tech) => void handleMixNow(tech)}
               onLivePad={(pad) => void engineRef.current?.triggerLiveFxPad(pad)}
               onToggleLoop={(bars) => engineRef.current?.toggleLoop(bars)}
+              onEchoDivisionChange={(division) => engineRef.current?.setEchoDivision(division)}
               onSkipToDrop={() => engineRef.current?.skipToDrop()}
               onFilterChange={(v) => engineRef.current?.setLiveFilter(v)}
               onCrossfaderChange={(v) => engineRef.current?.setCrossfader(v)}

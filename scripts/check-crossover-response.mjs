@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
 import { buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
+import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds } from '../src/audio/echoDivision.js';
 import { DJ_LOOP_LENGTHS, formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from '../src/audio/loopLength.js';
 
 
@@ -67,6 +68,33 @@ assert.match(echoSource, /if \(!echoSchedule\) \{\s*this\.abortTransition\(\);\s
   'invalid echo timing must abort and restore the transition rather than leave the engine stuck transitioning');
 assert.match(echoSource, /setValueAtTime\(feedbackStart, feedbackHoldUntil\)[\s\S]{0,180}linearRampToValueAtTime\(feedbackEnd, tail\)/,
   'echo feedback must hold for two incoming bars then decay through the bounded eight-beat tail');
+
+
+assert.deepEqual(ECHO_DIVISIONS.map((option) => option.value), ['1/2', '1/4', '1/8', '1/8D', '1/8T', '1/16'],
+  'echo timing controls must expose common musical note divisions');
+assert.equal(Object.isFrozen(ECHO_DIVISIONS), true, 'echo timing catalogue must be immutable');
+assert.equal(isEchoDivision('1/8D'), true, 'dotted-eighth echo division must be supported');
+assert.equal(isEchoDivision('1/3'), false, 'unsupported echo divisions must be rejected');
+assert.equal(resolveEchoDelaySeconds(0.5, '1/8D'), 0.375,
+  'default dotted-eighth delay must preserve the previous 3/8-second interval at 120 BPM');
+assert.equal(resolveEchoDelaySeconds(0.5, '1/4'), 0.5, 'quarter-note division must resolve to one beat');
+assert.equal(resolveEchoDelaySeconds(0.5, '1/8T'), 1 / 6, 'triplet division must resolve to one third of a beat');
+assert.equal(resolveEchoDelaySeconds(1.5, '1/2'), 3, 'half-note division must remain valid at 40 BPM');
+assert.equal(resolveEchoDelaySeconds(2.5, '1/2'), null, 'delay longer than the configured node range must be rejected, not clamped');
+assert.equal(resolveEchoDelaySeconds(Number.NaN, '1/8'), null, 'non-finite beat duration must be rejected');
+assert.equal(resolveEchoDelaySeconds(0.5, 'unsupported'), null, 'unknown divisions must be rejected');
+const echoEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.match(echoEngineSource, /resolveEchoDelaySeconds\(beat, this\.echoDivision\)/,
+  'Echo Freeze must use the selected musical division');
+assert.match(echoEngineSource, /resolveEchoDelaySeconds\(newBeat, this\.echoDivision\)/,
+  'Echo Out must use the same selected musical division');
+assert.match(echoEngineSource, /setTargetAtTime\(delaySec, now, 0\.02\)/,
+  'live echo division changes must glide on the audio clock rather than jump');
+const echoPanelSource = await readFile(new URL('../src/components/PerformancePanel.tsx', import.meta.url), 'utf8');
+assert.match(echoPanelSource, /ECHO_DIVISIONS\.map/,
+  'performance panel must expose the shared echo timing catalogue');
+assert.match(echoPanelSource, /snapshot\.echoDivision === value/,
+  'echo timing selector must reflect the current engine setting');
 
 const echo = resolveEchoOutSchedule({
   now: 20, contextNow: 19.5, outgoingBeatSec: 0.5, incomingBeatSec: 0.48,
