@@ -678,3 +678,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commit `0acfa64` adds the new assertion. A fresh CI run is required. The prior successful run tested the preceding version and cannot validate this new threshold.
 - Master stress-render results from the preceding browser run: 48 kHz sample peak **0.9218 (-0.71 dBFS)**; 192 kHz oversampled peak **0.9129 (-0.79 dBFS)**; FX-tail peak **0.8973 (-0.94 dBFS)**. This synthetic stress case passes its configured headroom check but does not certify true-peak safety for arbitrary tracks or every effect combination.
 - Remaining Stage 1 gaps: make the browser harness consume the same production handoff-envelope logic; exercise real production abort ownership and cancellation; test representative decoded material, stereo/phase cases and phone-class performance. Stage 2 and 3 remain gated.
+
+### Shared production loop-roll envelope — 1 January 2027
+
+- Extracted `buildLoopRollCycleEnvelope()` into `src/audio/loopRollSchedule.js`. It is now the single source for loop-source pre-roll time, decoded-buffer offset, source duration, fade timing and the 17-/33-point gain curves.
+- `djAudioEngine.ts` now uses that helper for every production loop-roll cycle. The Chromium initial deck-to-roll handoff render imports and uses the same helper output instead of independently reconstructing its handoff curve and source timing.
+- Added deterministic unit assertions for the initial handoff's 8 ms pre-roll, decoded cue offset, 12 ms fade-in including post-roll, curve endpoints and rejection of invalid negative pre-roll.
+- Commits: `aa3933c` (shared helper), `aa16bb6` (production integration), `53b7995` (browser harness integration), `a4b0805` (helper invariant assertions).
+- CI run `53049762703` was cancelled during Node setup while a newer commit was pushed; no tests ran in that attempt. The preceding run `53049600819` passed on the prior roadmap commit, not this refactor. **The shared-helper refactor remains unverified until CI completes on the latest branch head.**
+- Scope qualification: the initial-handoff browser test now consumes the exact production helper, but the repeated-cycle render still has a separately authored cycle simulation, and the abort test remains a scheduling simulation rather than a call through the production engine's abort state machine.
+- Next Stage 1 work: bind repeated-cycle render configurations to the shared helper too; then extract/test the loop-source ownership and abort-resume state machine. Continue into real decoded-track transition renders, integrated FX/transition loudness and phase tests, phone-class performance and listening/device checks. Stage 2 and Stage 3 remain gated.
