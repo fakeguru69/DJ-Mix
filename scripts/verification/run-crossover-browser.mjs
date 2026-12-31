@@ -20,47 +20,41 @@ try {
     const measurements = [];
     for (const frequency of frequencies) {
       const sampleRate = 48000;
-      const seconds = 2.0;
-      const length = Math.floor(sampleRate * seconds);
-      const context = new OfflineAudioContext(2, length, sampleRate);
-      const input = context.createBuffer(1, length, sampleRate);
-      const data = input.getChannelData(0);
-      for (let i = 0; i < length; i++) data[i] = 0.2 * Math.sin(2 * Math.PI * frequency * i / sampleRate);
-      const source = context.createBufferSource();
-      source.buffer = input;
-      const lp1 = context.createBiquadFilter(); lp1.type = 'lowpass'; lp1.frequency.value = crossoverHz; lp1.Q.value = q;
-      const lp2 = context.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = crossoverHz; lp2.Q.value = q;
-      const hp1 = context.createBiquadFilter(); hp1.type = 'highpass'; hp1.frequency.value = crossoverHz; hp1.Q.value = q;
-      const hp2 = context.createBiquadFilter(); hp2.type = 'highpass'; hp2.frequency.value = crossoverHz; hp2.Q.value = q;
-      const merger = context.createChannelMerger(2);
-      source.connect(lp1); lp1.connect(lp2); lp2.connect(merger, 0, 0);
-      source.connect(hp1); hp1.connect(hp2); hp2.connect(merger, 0, 1);
-      merger.connect(context.destination);
-      source.start(0);
-      const rendered = await context.startRendering();
-      const low = rendered.getChannelData(0);
-      const high = rendered.getChannelData(1);
-      let inEnergy = 0, lowEnergy = 0, highEnergy = 0, sumEnergy = 0, cross = 0, count = 0;
-      const begin = Math.floor(1.25 * sampleRate), end = Math.floor(1.9 * sampleRate);
-      for (let i = begin; i < end; i++) {
-        inEnergy += data[i] * data[i];
-        lowEnergy += low[i] * low[i];
-        highEnergy += high[i] * high[i];
-        const combined = low[i] + high[i];
-        sumEnergy += combined * combined;
-        cross += low[i] * high[i];
-        count++;
+      const length = sampleRate * 2;
+      const input = new Float64Array(length);
+      for (let i = 0; i < length; i++) input[i] = 0.2 * Math.sin(2 * Math.PI * frequency * i / sampleRate);
+      const transfer = [];
+      for (const type of ['lowpass', 'highpass']) {
+        const context = new OfflineAudioContext(1, length, sampleRate);
+        const buffer = context.createBuffer(1, length, sampleRate);
+        buffer.copyToChannel(Float32Array.from(input), 0);
+        const source = context.createBufferSource(); source.buffer = buffer;
+        const first = context.createBiquadFilter(); first.type = type; first.frequency.value = crossoverHz; first.Q.value = q;
+        const second = context.createBiquadFilter(); second.type = type; second.frequency.value = crossoverHz; second.Q.value = q;
+        source.connect(first); first.connect(second); second.connect(context.destination);
+        source.start(0);
+        const rendered = await context.startRendering();
+        const output = rendered.getChannelData(0);
+        const begin = Math.floor(1.25 * sampleRate), finish = Math.floor(1.9 * sampleRate);
+        let inRe = 0, inIm = 0, outRe = 0, outIm = 0;
+        for (let i = begin; i < finish; i++) {
+          const angle = 2 * Math.PI * frequency * i / sampleRate;
+          const co = Math.cos(angle), si = Math.sin(angle);
+          inRe += input[i] * co; inIm -= input[i] * si;
+          outRe += output[i] * co; outIm -= output[i] * si;
+        }
+        const denom = inRe * inRe + inIm * inIm;
+        transfer.push({ re: (outRe * inRe + outIm * inIm) / denom, im: (outIm * inRe - outRe * inIm) / denom });
       }
-      const inputRms = Math.sqrt(inEnergy / count);
-      const lowRms = Math.sqrt(lowEnergy / count);
-      const highRms = Math.sqrt(highEnergy / count);
-      const summedRms = Math.sqrt(sumEnergy / count);
+      const low = transfer[0], high = transfer[1];
+      const sumRe = low.re + high.re, sumIm = low.im + high.im;
+      const db = (re, im) => 20 * Math.log10(Math.hypot(re, im));
       measurements.push({
         frequency,
-        lowGainDb: 20 * Math.log10(lowRms / inputRms),
-        highGainDb: 20 * Math.log10(highRms / inputRms),
-        summedGainDb: 20 * Math.log10(summedRms / inputRms),
-        branchCorrelation: cross / Math.sqrt(lowEnergy * highEnergy),
+        lowGainDb: db(low.re, low.im),
+        highGainDb: db(high.re, high.im),
+        phaseDifferenceDeg: Math.atan2(low.re * high.im - low.im * high.re, low.re * high.re + low.im * high.im) * 180 / Math.PI,
+        summedGainDb: db(sumRe, sumIm),
       });
     }
     return measurements;
