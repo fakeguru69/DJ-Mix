@@ -635,12 +635,17 @@ try {
   console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS); 48 kHz FX-tail peak ${masterSafety.baseRate.tailPeak.toFixed(4)} (${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS).`);
 
   assert.ok(Number.isFinite(masterSafety.baseRate.samplePeak) &&
-    Number.isFinite(masterSafety.oversampledRate.samplePeak),
-    'master output peak measurements must be finite');
+    Number.isFinite(masterSafety.oversampledRate.samplePeak) &&
+    Number.isFinite(masterSafety.baseRate.tailPeak) &&
+    Number.isFinite(masterSafety.oversampledRate.tailPeak),
+    'master output and FX-tail peak measurements must be finite');
   assert.ok(masterSafety.baseRate.samplePeak < 0.97 &&
     masterSafety.oversampledRate.samplePeak < 0.97,
     `dual-deck stress render must retain at least 0.26 dB sample-peak headroom (48 kHz ${masterSafety.baseRate.peakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS)`);
-  console.log('PASS: synthetic dual-deck master stress render retains at least 0.26 dB sample-peak headroom at 48 kHz and 192 kHz.');
+  assert.ok(masterSafety.baseRate.tailPeak < 0.97 &&
+    masterSafety.oversampledRate.tailPeak < 0.97,
+    `delay/reverb tails must retain at least 0.26 dB sample-peak headroom (48 kHz ${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.tailPeakDb.toFixed(2)} dBFS)`);
+  console.log('PASS: dual-deck plus delay/reverb-tail stress render retains at least 0.26 dB sample-peak headroom at 48 kHz and 192 kHz.');
 
   const stereo = await page.evaluate(async () => {
     const sampleRate = 48000;
