@@ -42,6 +42,8 @@ jobs:
         run: npm run test:audio-sweep
       - name: Key-lock cache regression
         run: npm run test:key-lock-cache
+      - name: Backspin gain regression
+        run: npm run test:backspin-gain
       - name: Production build
         run: npm run build
         env:
