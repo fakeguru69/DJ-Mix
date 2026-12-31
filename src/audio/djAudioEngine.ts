@@ -278,6 +278,28 @@ export class DjAudioEngine {
     compressor.attack.value = 0.003;
     compressor.release.value = 0.25;
 
+    // Final oversampled soft-knee safety shaper. The compressor provides
+    // musical gain control; this stage catches correlated deck/FX peaks that
+    // can otherwise exceed full scale during short transients.
+    const peakGuard = ctx.createWaveShaper();
+    const peakCurve = new Float32Array(65536);
+    const kneeStart = 0.8;
+    const ceiling = 0.96;
+    for (let i = 0; i < peakCurve.length; i++) {
+      const x = (i / (peakCurve.length - 1)) * 2 - 1;
+      const sign = Math.sign(x);
+      const magnitude = Math.abs(x);
+      if (magnitude <= kneeStart) {
+        peakCurve[i] = x;
+      } else {
+        const t = Math.min(1, (magnitude - kneeStart) / (1 - kneeStart));
+        const shaped = -t * t * t + t * t + t;
+        peakCurve[i] = sign * (kneeStart + (ceiling - kneeStart) * shaped);
+      }
+    }
+    peakGuard.curve = peakCurve;
+    peakGuard.oversample = '4x';
+
     const masterGain = ctx.createGain();
     masterGain.gain.value = 1;
 
@@ -312,7 +334,8 @@ export class DjAudioEngine {
     headroom.gain.value = 0.75;
     liveFilter.connect(headroom);
     headroom.connect(compressor);
-    compressor.connect(masterGain);
+    compressor.connect(peakGuard);
+    peakGuard.connect(masterGain);
     masterGain.connect(ctx.destination);
     this.recorder = new MixRecorder(ctx, masterGain);
 
