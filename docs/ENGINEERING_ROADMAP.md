@@ -615,3 +615,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Scope: this validates the isolated sweep branch and handoff, not a complete transition combining two real tracks, dynamic EQ, bass swap, key lock and FX tails simultaneously.
 - **Verified CI:** run `53048301426` passed TypeScript, unit tests, production build and all Chromium render checks including both sweep modes. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53048301426).
 - Remaining Stage 1 P0: integrated dual-deck transition renders under concurrent sweep/EQ/bass/FX automation, true-peak programme evaluation, phone-class realtime performance and listening tests. Stage 2 and Stage 3 remain blocked.
+
+### Bass-swap render validation — 1 January 2027
+
+- Added a Chromium OfflineAudioContext bass-swap test using two 60 Hz deck signals with a phase offset, cascaded 150 Hz low-pass crossover branches and the production complementary 1→0.005 / 0.005→1 bass-gain ramp over the 0.5-beat handoff.
+- Static checks tie the test to the production bass-swap automation and its scheduled beat/crossover handoff.
+- **Measured result:** peak 0.3908; RMS before/crossfade/after 0.2763 / 0.2344 / 0.2763. The crossfade RMS remains about 85% of the steady-state RMS, with no doubled-bass peak.
+- This validates the isolated complementary bass-gain envelope with deterministic same-frequency signals. It does not yet establish phase-safe bass swaps between arbitrary real tracks or measure low-frequency loudness across complete transitions.
+- **Verified CI:** run `53048468786` passed TypeScript, unit tests, production build and all Chromium render checks including sweep and bass-swap validation. [Run details](https://github.com/fakeguru69/DJ-Mix/actions/runs/53048468786).
+- Stage 1 remains active; integrated transition and device-level validation still block Stage 2 and Stage 3.
