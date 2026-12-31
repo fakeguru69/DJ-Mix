@@ -46,6 +46,8 @@ assert.equal(resolveEchoOutSchedule({
 }), null, 'non-finite incoming tempo must reject echo-out scheduling');
 console.log('PASS: echo-out feedback/send automation uses a finite, bounded, beat-relative schedule.');
 const browserAudioVerification = await readFile(new URL('./verification/run-crossover-browser.mjs', import.meta.url), 'utf8');
+assert.match(browserAudioVerification, /buildMasterPeakGuardCurve\(\)/,
+  'browser master stress render must use the same transfer curve as production');
 assert.match(browserAudioVerification, /const echoTailSchedule = resolveEchoOutSchedule\(/,
   'browser verification must render the same validated echo-out schedule used by production');
 assert.match(browserAudioVerification, /new OfflineAudioContext\(1, Math\.ceil\(sampleRate \* durationSec\), sampleRate\)/,
@@ -144,6 +146,7 @@ assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, bufferLength: Number.NaN
 
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+const masterOutputSource = await readFile(new URL('../src/audio/masterOutput.js', import.meta.url), 'utf8');
 
 const prewarmStart = source.indexOf('private prepareKeyLock(');
 const prewarmEnd = source.indexOf('public removeTrackCache(', prewarmStart);
@@ -238,8 +241,9 @@ const peakGuardEnd = source.indexOf('const masterGain = ctx.createGain();', peak
 assert.ok(peakGuardStart >= 0 && peakGuardEnd > peakGuardStart, 'production oversampled peak guard must exist');
 const peakGuardBlock = source.slice(peakGuardStart, peakGuardEnd);
 assert.match(peakGuardBlock, /peakGuard\.oversample = '4x';/, 'production peak guard must use 4x oversampling');
-assert.match(peakGuardBlock, /const kneeStart = 0\.75;/, 'production peak guard must preserve its soft-knee start');
-assert.match(peakGuardBlock, /const ceiling = 0\.90;/, 'production peak guard must preserve a below-full-scale ceiling');
+assert.match(peakGuardBlock, /buildMasterPeakGuardCurve\(\)/, 'production master must use the shared peak-guard transfer curve');
+assert.match(masterOutputSource, /kneeStart = 0\.75/,'shared peak guard must preserve its soft-knee start');
+assert.match(masterOutputSource, /ceiling = 0\.90/,'shared peak guard must preserve a below-full-scale ceiling');
 const fxStart = source.indexOf('// Shared tempo-synced Delay FX bus');
 const fxEnd = source.indexOf('// Leave headroom', fxStart);
 assert.ok(fxStart >= 0 && fxEnd > fxStart, 'production delay and reverb buses must exist');
