@@ -813,14 +813,34 @@ try {
       return Math.sqrt(sum / Math.max(1, end - start));
     };
     const frame = Math.round(rollStart * sampleRate);
+    const boundaryStart = Math.max(0, frame - Math.floor(0.004 * sampleRate));
+    const boundaryEnd = Math.min(output.length, frame + Math.ceil(0.004 * sampleRate));
+    let boundaryPeak = 0;
+    for (let i = boundaryStart; i < boundaryEnd; i++) {
+      boundaryPeak = Math.max(boundaryPeak, Math.abs(output[i]));
+    }
     return {
       boundaryJump: Math.abs(output[frame] - output[frame - 1]),
+      boundaryPeak,
       boundaryRms: rms(rollStart, 0.004),
       preRms: rms(rollStart - 0.02, 0.004),
       postRms: rms(rollStart + 0.02, 0.004),
     };
   }, rollSchedule);
-  console.log(`LOOP ROLL INITIAL HANDOFF: jump ${loopRollInitialHandoff.boundaryJump.toFixed(4)}; 8ms RMS around handoff ${loopRollInitialHandoff.boundaryRms.toFixed(4)}; pre/post ${loopRollInitialHandoff.preRms.toFixed(4)}/${loopRollInitialHandoff.postRms.toFixed(4)}.`);
+  console.log(`LOOP ROLL INITIAL HANDOFF: jump ${loopRollInitialHandoff.boundaryJump.toFixed(4)}; peak ${loopRollInitialHandoff.boundaryPeak.toFixed(4)}; 8ms RMS around handoff ${loopRollInitialHandoff.boundaryRms.toFixed(4)}; pre/post ${loopRollInitialHandoff.preRms.toFixed(4)}/${loopRollInitialHandoff.postRms.toFixed(4)}.`);
+  assert.ok(
+    Number.isFinite(loopRollInitialHandoff.boundaryJump) &&
+    Number.isFinite(loopRollInitialHandoff.boundaryPeak) &&
+    Number.isFinite(loopRollInitialHandoff.boundaryRms) &&
+    Number.isFinite(loopRollInitialHandoff.preRms) &&
+    Number.isFinite(loopRollInitialHandoff.postRms),
+    'initial loop-roll handoff measurements must be finite'
+  );
+  assert.ok(loopRollInitialHandoff.boundaryPeak < 0.95,
+    `initial loop-roll handoff must not create a near-clipping transient (peak ${loopRollInitialHandoff.boundaryPeak.toFixed(4)})`);
+  assert.ok(loopRollInitialHandoff.boundaryRms >
+    Math.max(loopRollInitialHandoff.preRms, loopRollInitialHandoff.postRms) * 0.2,
+    'initial loop-roll handoff must not create a near-silent 8 ms boundary window');
 
   const loopAbortSafety = await page.evaluate(async () => {
     const sampleRate = 48000;
