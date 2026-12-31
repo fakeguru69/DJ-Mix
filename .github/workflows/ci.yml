@@ -59,3 +59,8 @@ jobs:
         run: node scripts/verification/run-crossover-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Render stereo crossover diagnostic in Chromium
+        if: hashFiles('scripts/verification/run-crossover-stereo-diagnostic.mjs') != ''
+        run: node scripts/verification/run-crossover-stereo-diagnostic.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
