@@ -300,3 +300,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 ### Drop-tease source cleanup (2027-01-01)
 - The scheduled drop-tease buffer source now disconnects on `ended`, after its scheduled stop. It continues to route through both full-band and crossover paths until the event completes.
 - Added a source-level regression assertion. This completes cleanup for the inspected one-shot transition FX paths; it does not resolve loop_roll's unschedulable loopEnd mutation.
+
+
+### CI correction — unique drop-tease test identifiers (2027-01-01)
+- CI run `53043027259` caught a TypeScript lint failure in the appended drop-tease regression: its `teaseStart`/`teaseEnd` identifiers collided with existing source-check variables in the same module scope.
+- Renamed the new check variables to `dropTeaseCleanupStart`/`dropTeaseCleanupEnd`. No production audio code changed in this correction.
+- Rerun required for full typecheck, unit tests, production build and Chromium browser regression.

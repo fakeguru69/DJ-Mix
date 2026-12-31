@@ -204,7 +204,7 @@ for (const { start, end, label } of transientCleanupChecks) {
   assert.ok(source.slice(start, end).includes('src.onended = () => {'), `${label} must disconnect its transient graph onended`);
 }
 
-const teaseStart = source.indexOf("} else if (tech === 'drop_tease') {");
-const teaseEnd = source.indexOf("} else if (tech === 'drop_swap') {", teaseStart);
-assert.ok(teaseStart >= 0 && teaseEnd > teaseStart, 'drop-tease block must exist');
-assert.ok(source.slice(teaseStart, teaseEnd).includes('tease.onended = () => tease.disconnect();'), 'drop-tease source must disconnect after its scheduled stop');
+const dropTeaseCleanupStart = source.indexOf("} else if (tech === 'drop_tease') {");
+const dropTeaseCleanupEnd = source.indexOf("} else if (tech === 'drop_swap') {", dropTeaseCleanupStart);
+assert.ok(dropTeaseCleanupStart >= 0 && dropTeaseCleanupEnd > dropTeaseCleanupStart, 'drop-tease block must exist');
+assert.ok(source.slice(dropTeaseCleanupStart, dropTeaseCleanupEnd).includes('tease.onended = () => tease.disconnect();'), 'drop-tease source must disconnect after its scheduled stop');
