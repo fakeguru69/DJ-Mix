@@ -33,7 +33,7 @@ Do not advance creative technique breadth at the expense of the lower layers.
 
 - Three focused regression checks have been committed but have not been executed in this environment.
 - A GitHub Actions workflow now invokes typecheck, build and all three regression commands; no workflow run has yet been returned for the latest branch push.
-- No measured OfflineAudioContext frequency-response/phase-sum test has yet been run.
+- Added `scripts/verification/run-crossover-browser.mjs`, which renders a two-way LR4 low/high crossover in Chromium `OfflineAudioContext` and measures summed magnitude across test frequencies. The next CI run will execute it.
 - The sweep implementation now uses stable parallel filter paths and schedules AudioParam crossfades; its rendered response and audible continuity still need measurement.
 - Stereo low-frequency summing remains a design risk. Do not remove or change mono summing without controlled polarity/correlation tests and an explicit club mono-compatibility decision.
 - No full real-device audio validation is claimed.
