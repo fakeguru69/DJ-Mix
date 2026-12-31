@@ -1,7 +1,7 @@
 #include "djmix/realtime_mixer.hpp"
 
 #include <array>
-#include <cassert>
+#include <cstdlib>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -11,6 +11,10 @@ using djmix::audio::DeckId;
 using djmix::audio::RealtimeMixer;
 
 namespace {
+void check(bool condition) {
+  if (!condition) std::abort();
+}
+
 bool near(float actual, float expected, float tolerance = 1.0e-5F) {
   return std::abs(actual - expected) <= tolerance;
 }
@@ -26,7 +30,7 @@ void testScheduledTwoDeckEqualPowerCrossfade() {
     b[i * 2 + 1] = 0.5F;
   }
 
-  assert(mixer.scheduleLoad(DeckId::A, {a.data(), 8, 2}, 0));
+  check(mixer.scheduleLoad(DeckId::A, {a.data(), 8, 2}, 0));
   assert(mixer.schedulePlay(DeckId::A, 0.0, 1.0, 1.0F, 0));
   assert(mixer.scheduleLoad(DeckId::B, {b.data(), 8, 2}, 0));
   assert(mixer.schedulePlay(DeckId::B, 0.0, 1.0, 0.0F, 0));
