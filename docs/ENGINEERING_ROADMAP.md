@@ -929,3 +929,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Run `53055403802` (commit `43add64`) completed with Typecheck, unit tests and production build passing; Chromium failed during the integrated transition render with `ReferenceError: masterConfig is not defined`.
 - Root cause: when master-chain settings were centralized, the integrated transition fixture was updated to read `masterConfig.peakGuardOversample` but its `page.evaluate` callback still accepted no argument. This was a test-fixture wiring defect, not an observed production-audio failure. The standalone master stress fixture already passed its parameter object.
 - Fixed by explicitly passing `MASTER_OUTPUT_CONFIG` into the integrated transition render and sourcing its compressor and oversampling settings from that shared config. New commit records the correction; awaiting a fresh full CI run before marking the render verified.
+
+
+### Conservative master peak guard follow-up — 1 January 2027
+
+- The successful dual-deck + delay/reverb stress render on commit `59457b5` measured 0.9218 sample peak at 48 kHz and 0.9129 at 192 kHz. Although below the existing 0.97 test ceiling, this exceeded the nominal 0.90 transfer-curve ceiling and did not justify describing the chain as a 0.90 true-peak limiter. This discrepancy is now treated as a real P0 follow-up, not hidden by the pass threshold.
+- Tightened the shared production curve: knee begins at 0.72 and nominal curve ceiling is 0.86; the OfflineAudioContext master stress test and integrated transition fixture now use the exact same shared curve and compressor/oversampling settings. The stress gate now requires sample peaks, FX-tail peaks and the 4x windowed-sinc reconstruction estimate to remain below 0.90. This is a test-specific margin, not a claim of standards-certified limiting or a guarantee across all programme material/devices.
+- Awaiting full CI on the updated shared-curve implementation. If the rendered peaks fail, adjust the curve/oversampling design based on measured results; do not relax the acceptance threshold to obtain a green run.
