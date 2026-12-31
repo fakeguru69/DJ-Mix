@@ -242,7 +242,7 @@ export class DjAudioEngine {
 
   // Virtual platter scrub state
   /** Extra loop players used during a mix */
-  private loopSources: AudioBufferSourceNode[] = [];
+  private loopSources: Array<{ source: AudioBufferSourceNode; gain: GainNode }> = [];
 
   private scrubSource: AudioBufferSourceNode | null = null;
   private scrubGain: GainNode | null = null;
@@ -885,16 +885,17 @@ export class DjAudioEngine {
   private stopLoopSources(): void {
     const sources = this.loopSources;
     this.loopSources = [];
-    for (const src of sources) {
+    for (const managed of sources) {
       // Detach cleanup before stopping so onended cannot mutate the collection
       // while this cancellation pass is iterating it.
-      src.onended = null;
+      managed.source.onended = null;
       try {
-        src.stop();
+        managed.source.stop();
       } catch {
         // already stopped
       }
-      src.disconnect();
+      managed.source.disconnect();
+      managed.gain.disconnect();
     }
   }
 
@@ -1887,24 +1888,51 @@ export class DjAudioEngine {
       t0: number,
       t1: number
     ) => {
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.playbackRate.value = rate;
-      src.loop = true;
-      src.loopStart = fromSec;
-      src.loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
-      // Match normal deck playback: feed both the full-band EQ path and the
-      // dedicated low-frequency crossover path, otherwise loop effects lose bass.
-      src.connect(deck.nodes.low);
-      src.connect(deck.nodes.crossover);
-      src.onended = () => {
-        src.disconnect();
-        const index = this.loopSources.indexOf(src);
-        if (index >= 0) this.loopSources.splice(index, 1);
-      };
-      src.start(t0, fromSec);
-      src.stop(t1);
-      this.loopSources.push(src);
+      const loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
+      const loopLength = loopEnd - fromSec;
+      if (!Number.isFinite(rate) || rate <= 0 || loopLength <= 0 || t1 <= t0) return;
+      const cycleDuration = loopLength / rate;
+      if (!Number.isFinite(cycleDuration) || cycleDuration <= 0) return;
+      const fadeInCurve = Float32Array.from({ length: 17 }, (_, i) =>
+        Math.sin((i / 16) * Math.PI * 0.5)
+      );
+      const fadeOutCurve = Float32Array.from({ length: 17 }, (_, i) =>
+        Math.cos((i / 16) * Math.PI * 0.5)
+      );
+      // Schedule each cycle as a one-shot source. AudioBufferSourceNode.loop
+      // hard-wraps arbitrary waveform endpoints; short equal-power envelopes
+      // overlap adjacent cycles so the wrap cannot create a full-scale click.
+      let cycleStart = t0;
+      while (cycleStart < t1 - 1e-6) {
+        const cycleEnd = Math.min(t1, cycleStart + cycleDuration);
+        const cycleCtxDuration = cycleEnd - cycleStart;
+        const bufferDurationSec = Math.min(loopLength, cycleCtxDuration * rate);
+        if (bufferDurationSec <= 0 || cycleCtxDuration <= 0) break;
+        const fadeSec = Math.min(0.008, cycleDuration * 0.2, cycleCtxDuration * 0.2);
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = rate;
+        const gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(0, cycleStart);
+        gainNode.gain.setValueCurveAtTime(fadeInCurve, cycleStart, fadeSec);
+        gainNode.gain.setValueCurveAtTime(fadeOutCurve, cycleEnd - fadeSec, fadeSec);
+        // Match normal deck playback: feed both the full-band EQ path and the
+        // dedicated low-frequency crossover path, otherwise loop effects lose bass.
+        src.connect(gainNode);
+        gainNode.connect(deck.nodes.low);
+        gainNode.connect(deck.nodes.crossover);
+        const managed = { source: src, gain: gainNode };
+        src.onended = () => {
+          src.disconnect();
+          gainNode.disconnect();
+          const index = this.loopSources.indexOf(managed);
+          if (index >= 0) this.loopSources.splice(index, 1);
+        };
+        src.start(cycleStart, fromSec, bufferDurationSec);
+        src.stop(cycleEnd);
+        this.loopSources.push(managed);
+        cycleStart = cycleEnd;
+      }
     };
     /** The last bar of the old song, halved again and again between two moments */
     const tightenLoop = (from: number, to: number) => {
