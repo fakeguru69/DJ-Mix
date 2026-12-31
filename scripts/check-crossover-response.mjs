@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
-import { resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
+import { buildKeyLockCacheKey, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 
 
@@ -91,6 +91,37 @@ assert.equal(resolveKeyLockRenderWindow({
 }), null, 'invalid sample rate must be rejected');
 
 console.log('PASS: key-lock render windows reject invalid spans and remain inside decoded-buffer bounds.');
+
+const keyLockIdentity = {
+  incomingTrackId: 'incoming',
+  outgoingTrackId: 'outgoing',
+  rate: 1.06,
+  entrySec: 12.25,
+  bars: 4,
+  outgoingBpm: 124,
+  holdSec: 7.84,
+  glideSec: 15.48,
+  sampleRate: 48000,
+  bufferLength: 8640000,
+};
+const prewarmKey = buildKeyLockCacheKey(keyLockIdentity);
+const transitionKey = buildKeyLockCacheKey({ ...keyLockIdentity });
+assert.ok(prewarmKey, 'valid prewarm key-lock inputs must produce a cache identity');
+assert.equal(prewarmKey, transitionKey,
+  'prewarm and execution must share one canonical identity for the same render inputs');
+assert.notEqual(prewarmKey, buildKeyLockCacheKey({ ...keyLockIdentity, outgoingTrackId: 'different' }),
+  'outgoing track identity must invalidate a key-lock render');
+assert.notEqual(prewarmKey, buildKeyLockCacheKey({ ...keyLockIdentity, outgoingBpm: 125 }),
+  'outgoing tempo must invalidate a key-lock render');
+assert.notEqual(prewarmKey, buildKeyLockCacheKey({ ...keyLockIdentity, entrySec: 12.3 }),
+  'entry position must invalidate a key-lock render');
+assert.notEqual(prewarmKey, buildKeyLockCacheKey({ ...keyLockIdentity, sampleRate: 44100 }),
+  'decoded-buffer sample rate must invalidate a key-lock render');
+assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, rate: 0 }), null,
+  'invalid rate must not create a reusable key-lock identity');
+assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, bufferLength: Number.NaN }), null,
+  'non-finite buffer length must not create a reusable key-lock identity');
+
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.ok((source.match(/if \(this\.keyLocked === job\) this\.keyLocked = null;/g) ?? []).length >= 2,
@@ -338,10 +369,10 @@ assert.match(tightenBlock, /outDeck\.source\.stop\(from\)/, 'original deck sourc
 assert.match(tightenBlock, /loopPlay\(\s*outBuffer,\s*outDeck/, 'roll segments must use the managed loop-source helper');
 
 assert.match(source, /job\.buffer = await job\.promise/, 'transition must await key-lock rendering before using a corrected buffer');
-assert.match(source, /const key = \[track\.id, sourceTrack\?\.id/, 'prewarm key-lock cache key must include both incoming and outgoing tracks');
-assert.match(source, /const key = \[toTrack\.id, fromTrack\.id/, 'transition key-lock cache key must include both incoming and outgoing tracks');
-assert.match(source, /sourceBpm\.toPrecision\(8\)/, 'prewarm key-lock identity must include outgoing tempo');
-assert.match(source, /fromTrack\.bpm\.toPrecision\(8\)/, 'transition key-lock identity must include outgoing tempo');
+assert.match(source, /buildKeyLockCacheKey\(\{[\s\S]{0,180}incomingTrackId: track\.id[\s\S]{0,100}outgoingTrackId: sourceTrack\?\.id/, 'prewarm must use the canonical cache identity with both track IDs');
+assert.match(source, /buildKeyLockCacheKey\(\{[\s\S]{0,180}incomingTrackId: toTrack\.id[\s\S]{0,100}outgoingTrackId: fromTrack\.id/, 'transition must use the canonical cache identity with both track IDs');
+assert.match(source, /outgoingBpm: sourceBpm/, 'prewarm key-lock identity must include outgoing tempo');
+assert.match(source, /outgoingBpm: fromTrack\.bpm/, 'transition key-lock identity must include outgoing tempo');
 assert.match(source, /Key lock unavailable — transition will use pitch-shifted playback/, 'key-lock fallback must be disclosed rather than silently treated as locked');
 assert.match(source, /sweepHighpass: BiquadFilterNode/, 'deck must have a dedicated highpass sweep branch');
 assert.match(source, /sweepLowpass: BiquadFilterNode/, 'deck must have a dedicated lowpass sweep branch');
