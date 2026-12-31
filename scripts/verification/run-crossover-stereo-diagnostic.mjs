@@ -86,8 +86,19 @@ try {
           return Math.sqrt(total / (end - start));
         };
         const inputRms = Math.SQRT1_2 * 0.2;
-        const left = rms(rendered.getChannelData(0));
-        const right = rms(rendered.getChannelData(1));
+        const leftData = rendered.getChannelData(0);
+        const rightData = rendered.getChannelData(1);
+        const left = rms(leftData);
+        const right = rms(rightData);
+        let cross = 0;
+        let leftPower = 0;
+        let rightPower = 0;
+        for (let i = start; i < end; i++) {
+          cross += leftData[i] * rightData[i];
+          leftPower += leftData[i] * leftData[i];
+          rightPower += rightData[i] * rightData[i];
+        }
+        const correlation = cross / Math.sqrt(Math.max(leftPower * rightPower, 1e-24));
         result.push({
           frequency,
           polarity,
@@ -97,6 +108,7 @@ try {
           leftGainDb: 20 * Math.log10(Math.max(left, 1e-12) / inputRms),
           rightGainDb: 20 * Math.log10(Math.max(right, 1e-12) / inputRms),
           outputChannelDifferenceDb: 20 * Math.log10(Math.max(Math.abs(left - right), 1e-12) / Math.max(left, right, 1e-12)),
+          outputStereoCorrelation: correlation,
         });
       }
     }
@@ -116,8 +128,10 @@ try {
   }, null, 2));
   if (worstInPhaseDeviation > 1.0) throw new Error('In-phase production crossover sum deviates by more than 1 dB');
   const antiPhase = measurements.filter(x => x.polarity === 'anti-phase');
-  const worstAntiPhaseChannelDifference = Math.max(...antiPhase.map(x => Math.abs(x.outputChannelDifferenceDb)));
-  if (worstAntiPhaseChannelDifference > 1.0) throw new Error('Anti-phase stereo channels were not preserved independently');
+  const inPhaseCorrelation = Math.min(...inPhase.map(x => x.outputStereoCorrelation));
+  const antiPhaseCorrelation = Math.max(...antiPhase.map(x => x.outputStereoCorrelation));
+  if (inPhaseCorrelation < 0.98) throw new Error('In-phase stereo correlation was not preserved');
+  if (antiPhaseCorrelation > -0.98) throw new Error('Anti-phase stereo correlation was not preserved');
 } finally {
   await browser.close();
 }
