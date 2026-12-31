@@ -44,6 +44,21 @@ const peakGuardBlock = source.slice(peakGuardStart, peakGuardEnd);
 assert.match(peakGuardBlock, /peakGuard\.oversample = '4x';/, 'production peak guard must use 4x oversampling');
 assert.match(peakGuardBlock, /const kneeStart = 0\.75;/, 'production peak guard must preserve its soft-knee start');
 assert.match(peakGuardBlock, /const ceiling = 0\.90;/, 'production peak guard must preserve a below-full-scale ceiling');
+const fxStart = source.indexOf('// Shared tempo-synced Delay FX bus');
+const fxEnd = source.indexOf('// Leave headroom', fxStart);
+assert.ok(fxStart >= 0 && fxEnd > fxStart, 'production delay and reverb buses must exist');
+const fxBlock = source.slice(fxStart, fxEnd);
+assert.match(fxBlock, /delayNode\.connect\(delayFilter\);\s*delayFilter\.connect\(delayFeedback\);\s*delayFeedback\.connect\(delayNode\);\s*delayFilter\.connect\(liveFilter\);/,
+  'production delay feedback must return through the filtered master bus');
+assert.match(fxBlock, /reverbNode\.connect\(reverbHp\);\s*reverbHp\.connect\(reverbWet\);\s*reverbWet\.connect\(liveFilter\);/,
+  'production reverb tail must return through the master bus');
+const sendStart = source.indexOf('// Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!');
+const sendEnd = source.indexOf('return {', sendStart);
+assert.ok(sendStart >= 0 && sendEnd > sendStart, 'production deck FX send routing must exist');
+const sendBlock = source.slice(sendStart, sendEnd);
+assert.ok(sendBlock.includes('filter.connect(delaySend);') && sendBlock.includes('delaySend.connect(this.delayNode!);') &&
+  sendBlock.includes('filter.connect(reverbSend);') && sendBlock.includes('reverbSend.connect(this.reverbNode!);'),
+  'production deck must feed both delay and reverb send buses');
 const masterRouteStart = source.indexOf('liveFilter.connect(headroom);', peakGuardEnd);
 const masterRouteEnd = source.indexOf('masterGain.connect(ctx.destination);', masterRouteStart);
 assert.ok(masterRouteStart >= 0 && masterRouteEnd > masterRouteStart, 'production master output route must exist');
