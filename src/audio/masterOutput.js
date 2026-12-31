@@ -10,9 +10,15 @@ export const MASTER_OUTPUT_CONFIG = Object.freeze({
   compressorAttackSec: 0.003,
   compressorReleaseSec: 0.25,
   peakGuardOversample: '4x',
+  peakGuardKneeStart: 0.72,
+  peakGuardCeiling: 0.86,
 });
 
-export function buildMasterPeakGuardCurve(length = 65536, kneeStart = 0.75, ceiling = 0.90) {
+export function buildMasterPeakGuardCurve(
+  length = 65536,
+  kneeStart = MASTER_OUTPUT_CONFIG.peakGuardKneeStart,
+  ceiling = MASTER_OUTPUT_CONFIG.peakGuardCeiling
+) {
   if (!Number.isInteger(length) || length < 2 ||
       !Number.isFinite(kneeStart) || !Number.isFinite(ceiling) ||
       kneeStart < 0 || kneeStart >= ceiling || ceiling > 1) {
