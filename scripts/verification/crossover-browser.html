@@ -31,16 +31,22 @@
       const graph = createBassCrossover(ctx, stereo, splitHz);
       // Static-frequency controls distinguish filter design from AudioParam
       // modulation through the production ConstantSourceNode.
-      const reference = ctx.createBiquadFilter();
-      reference.type = branch === 'refHp' ? 'highpass' : 'lowpass';
-      reference.frequency.value = splitHz;
-      reference.Q.value = Math.SQRT1_2;
-      stereo.connect(reference);
+      const reference1 = ctx.createBiquadFilter();
+      const reference2 = ctx.createBiquadFilter();
+      const referenceType = branch.startsWith('refHp') ? 'highpass' : 'lowpass';
+      for (const reference of [reference1, reference2]) {
+        reference.type = referenceType;
+        reference.frequency.value = splitHz;
+        reference.Q.value = Math.SQRT1_2;
+      }
+      stereo.connect(reference1);
+      reference1.connect(reference2);
       const sum = ctx.createGain();
       sum.channelCount = 2;
       sum.channelCountMode = 'explicit';
       if (branch === 'input') stereo.connect(sum);
-      if (branch === 'refHp' || branch === 'refLp') reference.connect(sum);
+      if (branch === 'refHp1' || branch === 'refLp1') reference1.connect(sum);
+      if (branch === 'refHp2' || branch === 'refLp2') reference2.connect(sum);
       if (branch === 'hp1') graph.body.connect(sum);
       if (branch === 'lp1') graph.crossover.connect(sum);
       if (branch === 'high' || branch === 'sum') graph.body2.connect(sum);
@@ -68,8 +74,13 @@
       let passed = true;
       for (const hz of [40, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000]) {
         const input = db(await renderTone(hz, 1, 'input'));
-        const refHp = db(await renderTone(hz, 1, 'refHp'));
-        const refLp = db(await renderTone(hz, 1, 'refLp'));
+        const refHp1 = db(await renderTone(hz, 1, 'refHp1'));
+        const refHp2 = db(await renderTone(hz, 1, 'refHp2'));
+        const refLp1 = db(await renderTone(hz, 1, 'refLp1'));
+        const refLp2 = db(await renderTone(hz, 1, 'refLp2'));
+        const ratio = hz / splitHz;
+        const expectedHp = db(1 / Math.sqrt(1 + Math.pow(1 / ratio, 4)));
+        const expectedLp = db(1 / Math.sqrt(1 + Math.pow(ratio, 4)));
         const hp1 = db(await renderTone(hz, 1, 'hp1'));
         const lp1 = db(await renderTone(hz, 1, 'lp1'));
         const high = db(await renderTone(hz, 1, 'high'));
@@ -78,7 +89,7 @@
         const total = db(await renderTone(hz, 1, 'sum'));
         const ok = Math.abs(total) <= 1.0;
         passed &&= ok;
-        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | IN ${input.toFixed(2)} | REF HP ${refHp.toFixed(2)} | REF LP ${refLp.toFixed(2)} | HP1 ${hp1.toFixed(2)} | HP2 ${high.toFixed(2)} | LP1 ${lp1.toFixed(2)} | LP2 ${lowRaw.toFixed(2)} | LP mono ${low.toFixed(2)} | SUM ${total.toFixed(2)} dB`);
+        report(`${ok ? 'PASS' : 'FAIL'} ${String(hz).padStart(4)} Hz | IN ${input.toFixed(2)} | REF HP1/2 ${refHp1.toFixed(2)}/${refHp2.toFixed(2)} | HP1/2 ${hp1.toFixed(2)}/${high.toFixed(2)} | HP ideal ${expectedHp.toFixed(2)} | REF LP1/2 ${refLp1.toFixed(2)}/${refLp2.toFixed(2)} | LP1/2 ${lp1.toFixed(2)}/${lowRaw.toFixed(2)} | LP ideal ${expectedLp.toFixed(2)} | SUM ${total.toFixed(2)} dB`);
       }
 
       const antiPhase = db(await renderTone(60, -1, 'sum'));
