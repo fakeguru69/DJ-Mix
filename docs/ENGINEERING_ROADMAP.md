@@ -936,3 +936,9 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The successful dual-deck + delay/reverb stress render on commit `59457b5` measured 0.9218 sample peak at 48 kHz and 0.9129 at 192 kHz. Although below the existing 0.97 test ceiling, this exceeded the nominal 0.90 transfer-curve ceiling and did not justify describing the chain as a 0.90 true-peak limiter. This discrepancy is now treated as a real P0 follow-up, not hidden by the pass threshold.
 - Tightened the shared production curve: knee begins at 0.72 and nominal curve ceiling is 0.86; the OfflineAudioContext master stress test and integrated transition fixture now use the exact same shared curve and compressor/oversampling settings. The stress gate now requires sample peaks, FX-tail peaks and the 4x windowed-sinc reconstruction estimate to remain below 0.90. This is a test-specific margin, not a claim of standards-certified limiting or a guarantee across all programme material/devices.
 - Awaiting full CI on the updated shared-curve implementation. If the rendered peaks fail, adjust the curve/oversampling design based on measured results; do not relax the acceptance threshold to obtain a green run.
+
+
+### Conservative peak-guard test update — 1 January 2027
+
+- The first CI run for the tighter curve stopped in unit tests before browser rendering because the source guard still asserted the former default knee/ceiling literals (`0.75` / `0.90`). The production module had moved these values into `MASTER_OUTPUT_CONFIG` (`0.72` / `0.86`), so this was a stale test expectation.
+- Updated the source guards to assert the shared configuration fields. Fresh CI is required; the stricter OfflineAudioContext peak gate has not yet been exercised against the revised curve.
