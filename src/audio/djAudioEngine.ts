@@ -155,7 +155,6 @@ function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
   levels.sort((a, b) => a - b);
   return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
 }
-/** Web Audio BiquadFilterNode.Q is linear. Q = 1/sqrt(2) gives a second-order Butterworth section. */
 // Web Audio defines lowpass/highpass Q in dB, not as a linear quality factor.
 // -3.0103 dB gives the Butterworth section magnitude 1/sqrt(2) at cutoff.
 const FLAT_Q = 20 * Math.log10(Math.SQRT1_2);
@@ -216,6 +215,13 @@ export class DjAudioEngine {
   private transitionDurSec = 0;
   private transitionTimer: number | null = null;
   private pendingTimers: number[] = [];
+  /** Restore the active deck's pre-transition loop state if a loop technique is aborted. */
+  private transitionLoopRestore: {
+    source: AudioBufferSourceNode;
+    loop: boolean;
+    loopStart: number;
+    loopEnd: number;
+  } | null = null;
 
   private crossfader = -1; // -1 = A, +1 = B
   private filterValue = 0; // -1 = LPF, +1 = HPF
@@ -856,6 +862,15 @@ export class DjAudioEngine {
     this.preparing = false;
     this.stopLoopSources();
     this.clearScheduledTimers();
+    if (this.transitionLoopRestore) {
+      const restore = this.transitionLoopRestore;
+      if (this.getActiveDeck()?.source === restore.source) {
+        restore.source.loop = restore.loop;
+        restore.source.loopStart = restore.loopStart;
+        restore.source.loopEnd = restore.loopEnd;
+      }
+      this.transitionLoopRestore = null;
+    }
     if (!this.deckA || !this.deckB) return;
     const other = this.getOtherDeck();
     this.stopDeckSource(other);
@@ -2246,6 +2261,14 @@ export class DjAudioEngine {
     } else if (tech === 'loop_roll') {
       // Shorten the loop to build, then release on the 1.
       if (outDeck.source) {
+        if (!this.transitionLoopRestore || this.transitionLoopRestore.source !== outDeck.source) {
+          this.transitionLoopRestore = {
+            source: outDeck.source,
+            loop: outDeck.source.loop,
+            loopStart: outDeck.source.loopStart,
+            loopEnd: outDeck.source.loopEnd,
+          };
+        }
         const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
         outDeck.source.loopStart = loopFrom;
@@ -2272,6 +2295,14 @@ export class DjAudioEngine {
     } else {
       // harmonic_fade / loop_bridge
       if (tech === 'loop_bridge' && outDeck.source) {
+        if (!this.transitionLoopRestore || this.transitionLoopRestore.source !== outDeck.source) {
+          this.transitionLoopRestore = {
+            source: outDeck.source,
+            loop: outDeck.source.loop,
+            loopStart: outDeck.source.loopStart,
+            loopEnd: outDeck.source.loopEnd,
+          };
+        }
         const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
         outDeck.source.loopStart = loopFrom;
@@ -2323,6 +2354,7 @@ export class DjAudioEngine {
     this.transitionDurSec = endAfter;
     this.transitionTimer = window.setTimeout(() => {
       this.stopDeckSource(outDeck);
+      this.transitionLoopRestore = null;
       this.resetDeckProcessing(outDeck, 0);
       outDeck.role = 'idle';
       outDeck.isLooping = false;

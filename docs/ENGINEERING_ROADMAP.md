@@ -312,3 +312,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Hardened deck-source and scrub-source replacement so graph disconnection runs in `finally` even if `AudioBufferSourceNode.stop()` throws because a source has already ended.
 - Added deterministic regression guards for both deck source slots and scrub replacement.
 - This closes a teardown edge case; the loop-roll scheduling problem and the remaining rendered production-graph/device acceptance work are still open.
+
+ 
+### Loop-technique abort restoration (2027-01-01)
+- Found a state-leak in both `loop_roll` and `loop_bridge`: they mutate the currently playing outgoing source's loop properties, but `abortTransition()` only stopped the incoming deck. Aborting could therefore leave the outgoing track unexpectedly looping with altered boundaries.
+- Added a snapshot of the outgoing source's original `loop`, `loopStart` and `loopEnd` before either technique mutates them. Abort restores those values only if the same source is still active; successful transition completion clears the snapshot after stopping the outgoing source.
+- Added deterministic source guards for snapshot-before-mutation and abort restoration.
+- This fixes abort rollback, **not** the existing wall-clock `loop_roll` tightening or its non-AudioContext-scheduled boundary change. Phase-safe scheduled handoff remains open.
+- Removed a stale source comment that incorrectly described Web Audio Q as linear; the active constant and tests use dB semantics.
