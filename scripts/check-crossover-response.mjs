@@ -30,6 +30,12 @@ assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.crossover);'), 'drop t
 assert.ok(source.includes('bassLp.connect(bass);'), 'bass crossover must preserve its stereo output into the bass gain stage');
 
 assert.doesNotMatch(source, /bassMono|bassMerge/, 'bass path must not force a mono fold-down');
+const reverbStart = source.indexOf('function createReverbImpulse(');
+const reverbEnd = source.indexOf('\n}\n', reverbStart);
+assert.ok(reverbStart >= 0 && reverbEnd > reverbStart, 'synthetic reverb impulse generator must exist');
+const reverbBlock = source.slice(reverbStart, reverbEnd);
+assert.match(reverbBlock, /let state = 0x[0-9a-f]+;/i, 'reverb noise must use a fixed seed');
+assert.doesNotMatch(reverbBlock, /Math\.random\(/, 'reverb impulse must be deterministic');
 
 const bridgeStart = source.indexOf("if (tech === 'loop_bridge' && outDeck.source)");
 const bridgeEnd = source.indexOf("startUnder();", bridgeStart);
