@@ -445,3 +445,23 @@ The same run #273 passed with **34 Chromium assertions**, including the 30 ms ac
 
 ### Validation boundary
 The tests validate the cache matcher and promise lifecycle; they do not yet prove that every planned key-lock request completes before a real transition or that the Signalsmith result sounds clean on long commercial tracks. Keep readiness/fallback and device memory profiling as merge gates.
+
+
+## Stage 21 — longer automatic-transition scheduling lead (2026-12-31)
+
+### Source finding
+- Automatic transition checks are polled by a 60 ms main-thread interval. The actual transition is scheduled on the Web Audio clock, but the old three-second lookahead left little recovery time if mobile browsers throttled or delayed the polling callback.
+- A JavaScript timer cannot be relied upon to run at 60 ms while an app is backgrounded or a device is under power pressure. The audio graph can continue only if the platform keeps its AudioContext active; no web-only change can guarantee that across iOS/Android lifecycle policies.
+
+### Change
+- Increased the scheduling lookahead from 3 to 12 seconds. The transition still targets the planned musical fire point; only the point at which the engine begins preparation/scheduling is earlier.
+- Extracted the lookahead decision into `src/audio/autoTransitionScheduler.ts` and added unit tests for the exact threshold, boundary behaviour, zero window and invalid clock inputs.
+- This is a mitigation for delayed foreground polling and short scheduling interruptions, not a promise of uninterrupted background playback. Native audio-session/background-mode configuration and device testing remain separate work.
+
+### Validation
+- Added two Node tests. Await CI for typecheck, production build and the full audio regression suite before treating this stage as validated.
+
+### Remaining lifecycle work
+- Add explicit visibility/page lifecycle telemetry and recovery messaging when an AudioContext is suspended by the OS.
+- Verify background playback and scheduled transitions on actual Android WebView/Capacitor and iOS WKWebView devices. The current project manifest does not declare `@capacitor/app` or a native app-state listener; do not assume a browser visibility event covers native app lifecycle transitions.
+- Test screen lock, app switching, incoming calls/audio focus changes, Bluetooth route changes, and returning from background. Never silently claim that the engine can resume audio without a user gesture if the platform requires one.
