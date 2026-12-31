@@ -1212,7 +1212,7 @@ export class DjAudioEngine {
     }
   }
 
-  private fireBackspinBuffer(buffer: AudioBuffer, fromSec: number, durSec: number, lead = 0): void {
+  private fireBackspinBuffer(buffer: AudioBuffer, fromSec: number, durSec: number, lead = 0, initialGain = 0.85): void {
     if (!this.ctx || !this.liveFilter) return;
     const ctx = this.ctx;
     const rev = createReversedSlice(ctx, buffer, Math.max(0, fromSec - 1.6), Math.min(1.6, fromSec || 1.2));
@@ -1232,8 +1232,9 @@ export class DjAudioEngine {
     bp.Q.value = 1.2;
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.85, now);
-    g.gain.exponentialRampToValueAtTime(0.01, now + durSec);
+    const startGain = Math.max(0.0001, initialGain);
+    g.gain.setValueAtTime(startGain, now);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, startGain * 0.012), now + durSec);
 
     src.connect(bp);
     bp.connect(g);
@@ -1299,8 +1300,12 @@ export class DjAudioEngine {
         src.stop(now + cursor + div);
         cursor += div;
       }
+      active.nodes.gain.gain.cancelScheduledValues(now);
       active.nodes.gain.gain.setValueAtTime(0.001, now);
-      active.nodes.gain.gain.setValueAtTime(level, now + dur);
+      active.nodes.gain.gain.setValueAtTime(0.001, now + dur);
+      // Restore on the audio clock with a short ramp to avoid a discontinuous
+      // gain step at the end of the roll.
+      active.nodes.gain.gain.linearRampToValueAtTime(level, now + dur + 0.012);
       this.setBanner('Slip Roll 1/4 → 1/8 → 1/16');
       this.pendingTimers.push(
         window.setTimeout(() => {
@@ -1837,7 +1842,7 @@ export class DjAudioEngine {
     } else if (tech === 'backspin') {
       outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.24, now + 0.01);
       outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
-      this.fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, lead);
+      this.fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, lead, outLevel * 0.24);
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.85, lead + hitPoint);
     } else if (tech === 'slip_roll') {
