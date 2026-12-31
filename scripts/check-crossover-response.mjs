@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+/**
+ * Deterministic crossover invariant check.
+ *
+ * This verifies the configured Q and the ideal RBJ biquad response for two
+ * cascaded Butterworth low-pass/high-pass sections. It is a mathematical
+ * regression check, not a measurement of a browser's rendered Web Audio graph.
+ */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const source = await readFile(new URL('../../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.match(source, /const FLAT_Q = Math\.SQRT1_2;/, 'crossover Q must be linear Butterworth Q');
+assert.doesNotMatch(source, /const FLAT_Q\s*=\s*20\s*\*\s*Math\.log10/, 'Q must not be converted to decibels');
+
+const Q = Math.SQRT1_2;
+const fc = 1000;
+const sampleRate = 48000;
+
+function multiply([ar, ai], [br, bi]) {
+  return [ar * br - ai * bi, ar * bi + ai * br];
+}
+function add([ar, ai], [br, bi]) {
+  return [ar + br, ai + bi];
+}
+function divide([ar, ai], [br, bi]) {
+  const d = br * br + bi * bi;
+  return [(ar * br + ai * bi) / d, (ai * br - ar * bi) / d];
+}
+function response(type, frequency) {
+  const w = 2 * Math.PI * fc / sampleRate;
+  const c = Math.cos(w);
+  const alpha = Math.sin(w) / (2 * Q);
+  const a0 = 1 + alpha;
+  const a1 = -2 * c / a0;
+  const a2 = (1 - alpha) / a0;
+  let b0;
+  let b1;
+  let b2;
+  if (type === 'lowpass') {
+    b0 = (1 - c) / (2 * a0);
+    b1 = (1 - c) / a0;
+    b2 = b0;
+  } else {
+    b0 = (1 + c) / (2 * a0);
+    b1 = -(1 + c) / a0;
+    b2 = b0;
+  }
+  const angle = 2 * Math.PI * frequency / sampleRate;
+  const z1 = [Math.cos(-angle), Math.sin(-angle)];
+  const z2 = multiply(z1, z1);
+  const numerator = add(add([b0, 0], multiply([b1, 0], z1)), multiply([b2, 0], z2));
+  const denominator = add(add([1, 0], [a1 * z1[0], a1 * z1[1]]), [a2 * z2[0], a2 * z2[1]]);
+  return divide(numerator, denominator);
+}
+function cascade(type, frequency) {
+  const h = response(type, frequency);
+  return multiply(h, h);
+}
+function magnitude([re, im]) {
+  return Math.hypot(re, im);
+}
+
+let maxSummedDeviationDb = 0;
+for (let i = 0; i <= 240; i++) {
+  const ratio = 10 ** (-1 + (2 * i) / 240); // 0.1 fc through 10 fc
+  const frequency = fc * ratio;
+  const sum = add(cascade('lowpass', frequency), cascade('highpass', frequency));
+  const db = 20 * Math.log10(Math.max(1e-12, magnitude(sum)));
+  maxSummedDeviationDb = Math.max(maxSummedDeviationDb, Math.abs(db));
+}
+assert.ok(
+  maxSummedDeviationDb < 0.15,
+  `ideal LR4 summed response deviates by ${maxSummedDeviationDb.toFixed(3)} dB`,
+);
+
+const atCrossover = add(cascade('lowpass', fc), cascade('highpass', fc));
+const crossoverDb = 20 * Math.log10(magnitude(atCrossover));
+assert.ok(Math.abs(crossoverDb) < 0.05, `crossover sum should be approximately 0 dB, got ${crossoverDb.toFixed(3)} dB`);
+
+console.log('PASS: FLAT_Q uses linear Butterworth Q (sqrt(1/2)).');
+console.log(`PASS: ideal cascaded LP4 + HP4 sum; max magnitude deviation ${maxSummedDeviationDb.toFixed(3)} dB over 0.1fc–10fc.`);
+console.log(`PASS: summed response at crossover is ${crossoverDb.toFixed(3)} dB.`);
+console.log('NOTE: browser/device AudioContext rendering and phase/stereo routing still require separate integration measurements.');
