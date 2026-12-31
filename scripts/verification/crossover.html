@@ -572,9 +572,8 @@
         source.buffer = buffer;
         const transition = ctx.createGain();
         transition.gain.value = transitionGain;
-        const stage = createManualMixerStage(ctx, values);
-        source.connect(transition);
-        transition.connect(stage.low);
+        const stage = createManualMixerStage(ctx, values, transition);
+        source.connect(stage.low);
         stage.channelGain.connect(ctx.destination);
         source.start(0);
         return ctx.startRendering();
