@@ -18,6 +18,7 @@ import { keyLockedCopy } from './keyLock';
 import { resetTransitionFilter, scheduleTransitionFilterSweep } from './transitionFilter';
 import { matchesKeyLockCache, type KeyLockCacheEntry } from './keyLockCache';
 import { createBassCrossover } from './crossover';
+import { createManualMixerStage } from './manualMixer';
 import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from './loopHandoff';
 import { schedulePlaybackRateGlide } from './playbackRate';
 import { integratePlaybackRate, playbackRateAt, remainingPlaybackRateSegments, replacePlaybackRateSegments, type PlaybackRateSegment } from './playbackRateCurve';
@@ -410,25 +411,13 @@ export class DjAudioEngine {
     chopper.gain.value = 1;
 
     // Independent manual EQ sits after transition processing so transition automation
-    // cannot overwrite the user's mixer settings.
-    const manualLow = ctx.createBiquadFilter();
-    manualLow.type = 'lowshelf';
-    manualLow.frequency.value = 200;
-    manualLow.gain.value = this.manualControls[id].low;
-    const manualMid = ctx.createBiquadFilter();
-    manualMid.type = 'peaking';
-    manualMid.frequency.value = 1000;
-    manualMid.Q.value = 1;
-    manualMid.gain.value = this.manualControls[id].mid;
-    const manualHigh = ctx.createBiquadFilter();
-    manualHigh.type = 'highshelf';
-    manualHigh.frequency.value = 4600;
-    manualHigh.gain.value = this.manualControls[id].high;
+    // cannot overwrite the user's mixer settings. This is the same graph exercised by
+    // the OfflineAudioContext manual-mixer regression tests.
+    const manualMixer = createManualMixerStage(ctx, this.manualControls[id]);
+    const { low: manualLow, mid: manualMid, high: manualHigh, channelGain } = manualMixer;
 
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
-    const channelGain = ctx.createGain();
-    channelGain.gain.value = this.manualControls[id].volume;
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
