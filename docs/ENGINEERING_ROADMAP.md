@@ -114,3 +114,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Latest relevant commit: `6bc6a14354498ebbe5f2532451f6cc6c31534030` (render-test measurement window/diagnostics).
 - Branch: `repair/audio-engine-stage-1`
 - Status: repair in progress; TypeScript, unit test and production build passed in CI, but Chromium render regression failed. Do not merge until the measured crossover failure is understood and browser regression passes.
+
+
+### Key-lock readiness correction (commit `b7624b0`)
+- Changed key-lock preparation jobs to retain their Promise as well as the completed buffer.
+- `executeTransition()` now waits for the exact key/rate/entry/bars render before scheduling an overlapping incoming deck when pitch correction is materially required.
+- If rendering fails, playback continuity is retained but the engine surfaces an explicit banner that the transition will use pitch-shifted playback; it no longer silently presents this as key-locked.
+- Generation/play-state is checked after the await so an aborted/stopped mix does not continue scheduling stale work.
+- Verification: pending CI typecheck, unit tests and production build. Audio timing/listening verification remains outstanding.
