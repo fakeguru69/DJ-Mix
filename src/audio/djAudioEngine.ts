@@ -23,7 +23,7 @@ import { schedulePlaybackRateGlide } from './playbackRate';
 import { integratePlaybackRate, playbackRateAt, remainingPlaybackRateSegments, replacePlaybackRateSegments, type PlaybackRateSegment } from './playbackRateCurve';
 import { type ChopperGate, startChopperGate, stopChopperGate } from './chopperGate';
 import { isKeyLockRetryBlocked, startKeyLockCopyJob, type KeyLockFailure, type KeyLockRequestIdentity } from './keyLockRetry';
-import { isWithinTransitionLookahead } from './autoTransitionScheduler';
+import { hasTransitionStarted, isWithinTransitionLookahead } from './autoTransitionScheduler';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -2461,7 +2461,12 @@ export class DjAudioEngine {
 
   /** The mix now playing (or about to start), with seconds since its first beat */
   public getRunningMix() {
-    if (!this.isTransitioning || !this.runningMix || !this.ctx) return null;
+    if (
+      !this.isTransitioning ||
+      !this.runningMix ||
+      !this.ctx ||
+      !hasTransitionStarted(this.isTransitioning, this.transitionStartCtx, this.ctx.currentTime)
+    ) return null;
     return { ...this.runningMix, elapsedSec: this.ctx.currentTime - this.transitionStartCtx };
   }
 
@@ -2494,14 +2499,20 @@ export class DjAudioEngine {
       }
     }
 
+    const transitionStarted = Boolean(
+      this.ctx &&
+      hasTransitionStarted(this.isTransitioning, this.transitionStartCtx, this.ctx.currentTime)
+    );
+    const transitionScheduled = this.isTransitioning && !transitionStarted;
     const transitionProgress =
-      this.isTransitioning && this.ctx && this.transitionDurSec > 0
+      transitionStarted && this.ctx && this.transitionDurSec > 0
         ? Math.min(1, Math.max(0, (this.ctx.currentTime - this.transitionStartCtx) / this.transitionDurSec))
         : 0;
 
     return {
       isPlaying: this.isPlaying,
-      isTransitioning: this.isTransitioning,
+      isTransitioning: transitionStarted,
+      isTransitionScheduled: transitionScheduled,
       activeTransition: this.activeTransition,
       activeTransitionLabel: this.activeTransitionLabel,
       transitionProgress,
