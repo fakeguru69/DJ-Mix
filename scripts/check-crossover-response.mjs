@@ -66,9 +66,12 @@ assert.ok(loopBlock.includes('const sourceOffset = hasPreviousCycle && crossfade
 assert.ok(loopBlock.includes('src.start(sourceStart, sourceOffset, bufferDurationSec)') &&
   loopBlock.includes('src.stop(cycleEnd)'),
   'pre-rolled one-shot sources must remain bounded by the nominal cycle end');
-assert.ok(loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeInCurve, sourceStart, fadeInDuration)') &&
+assert.ok(loopBlock.includes('const postRollSec = Math.min(0.004, cycleDuration * 0.1, cycleCtxDuration * 0.1)') &&
+  loopBlock.includes('return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5)'),
+  'new loop cues must soften their onset transient before reaching unity gain');
+assert.ok(loopBlock.includes('hasPreviousCycle && crossfadeSec > 0 ? handoffFadeInCurve : fadeInCurve') &&
   loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration)'),
-  'adjacent loop cycles must use matching pre-boundary equal-power envelopes');
+  'adjacent loop cycles must use a transient-aware pre-boundary fade-in and matched fade-out');
 assert.match(loopBlock, /src\.onended = \(\) => \{/,
   'scheduled loop sources must release their graph connections when playback ends');
 assert.ok(loopBlock.includes('this.loopSources.splice(index, 1);'),
