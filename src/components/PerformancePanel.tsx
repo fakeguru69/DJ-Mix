@@ -168,7 +168,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
               <Waves className="h-3.5 w-3.5 text-[#38bdf8]" />
               <span className="whitespace-nowrap">Echo Freeze</span>
             </div>
-            <span className="text-[11px] text-slate-400">3/4-beat wash</span>
+            <span className="text-[11px] text-slate-400">{snapshot.echoDivision} delay</span>
           </button>
 
           <button
