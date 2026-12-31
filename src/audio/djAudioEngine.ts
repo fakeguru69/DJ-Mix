@@ -2092,9 +2092,11 @@ export class DjAudioEngine {
         const loopLen = 4 * outBeat.periodSec;
         outDeck.source.loopStart = loopFrom;
         outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
+        // Arm the first loop boundary on the audio source itself, not a wall-clock
+        // callback. The later loopEnd tightening remains a known limitation because
+        // AudioBufferSourceNode.loopEnd is not an AudioParam and cannot be scheduled.
+        outDeck.source.loop = true;
         const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
-        // Halve the loop halfway through
         this.pendingTimers.push(
           window.setTimeout(() => {
             source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen / 2);
@@ -2116,9 +2118,10 @@ export class DjAudioEngine {
         const loopLen = 4 * outBeat.periodSec;
         outDeck.source.loopStart = loopFrom;
         outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        // switch looping on only once the loop region has been reached
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
+        // Web Audio naturally plays from the current offset to loopEnd before
+        // wrapping to loopStart. Enable looping now so a throttled UI timer cannot
+        // miss the first boundary and let the outgoing track run past its loop.
+        outDeck.source.loop = true;
       }
       startUnder();
       const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
