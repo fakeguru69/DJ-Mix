@@ -23,7 +23,7 @@ try {
 
   const playwrightModule = process.env.PLAYWRIGHT_MODULE_PATH || 'playwright';
   const { chromium } = await import(playwrightModule);
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage();
   page.on('console', message => { if (message.type() === 'error') process.stderr.write(message.text() + '\\n'); });
   page.on('pageerror', error => process.stderr.write(error.stack + '\\n'));
