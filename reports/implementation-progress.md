@@ -740,3 +740,26 @@ GitHub Actions run #354 at commit `39e1e7df3c2515e5b8e81b9f8eea997b4053e1ad` pas
 - This first CI integration intentionally preserves the current mono 22.05 kHz corpus and current judge logic. Stereo 48 kHz, broader technique-branch coverage and physical-device tests remain separate follow-up work.
 - Workflow commits: `cd07073` (add runner), `af52901` (isolate Python dependencies).
 - The ordinary CI run at the Stage 34 code head passed. The new Mix Lab CI job has not yet been confirmed; inspect the Actions run triggered by `af52901` before treating the harness as automated or the new planner result as passing.
+
+
+### Stage 35 — production-engine Mix Lab result (CI run #52987660979)
+
+- CI completed successfully at commit `140cd8d202ca7cdf91262a8b685047c28e86862a`: TypeScript, unit tests, production build, Chromium audio regression, production-engine Mix Lab render and artifact retention all passed.
+- The Mix Lab report was retained as artifact [`mixlab-stage34-52987660979`](https://github.com/fakeguru69/DJ-Mix/actions/runs/52987660979/artifacts/18340060070), containing Markdown and JSON reports (30-day retention).
+- Latest synthetic-corpus outcome: **9/19 handovers pass every judge check (47%)**. Fault totals: 7 harmonic clashes, 2 blend entries on a singer, 2 loudness jumps. Beat-grid judge reported 0/20 songs measured wrongly.
+- Production key-lock buffer was observed on 14/19 handovers; where used, the report's maximum residual pitch offset was 0.13 semitones. This is not a 14/19 key-lock success rate: the other five cases have not yet been individually classified as below the preparation threshold, not requiring correction, or preparation/selection failures. The next diagnostic must report the expected-lock predicate and actual selected buffer per handover.
+- The harness still uses synthetic mono 22.05 kHz tracks. Its 47% result is a useful regression signal, not a production-music quality score or a phone performance result.
+- This result supersedes the Stage 33 pre-fix 14/19 baseline for the current Stage 34 planner revision; do not compare the two as like-for-like.
+- Follow-up priority: complete the actual-control interaction/AudioContext regression matrix, then broaden production-engine render coverage and diagnose the five key-lock cases. Keep PR draft and unmerged.
+
+### Stage 36 — tool reliability verification plan (not yet implemented)
+
+The current CI evidence does not yet establish end-to-end reliability of every user-facing tool. Build browser-driven tests against the real app and production engine, with deterministic local audio fixtures and observable state/audio output. Cover:
+- Import/decode, persistence/reload, track selection, play/pause, seek, previous/next and deck switching.
+- Crossfader and channel gain; low/mid/high EQ; filter neutral/reset and scheduled sweeps.
+- Loop enable/disable and loop-size changes; live FX pads; scratch/scrub start-move-release.
+- Manual mix/jump-to-mix, scheduled automatic handover, cancellation/replacement and repeated rapid control changes.
+- AudioContext suspend/resume, page visibility restoration, disposal during decode/key-lock work, and no stale source/automation after reset.
+- Assertions must check both control state and rendered audio behaviour (gain, frequency response, timing, silence/clicks, clipping and tail decay). A DOM click or snapshot change alone is not proof the sound path works.
+- Separate synthetic OfflineAudioContext coverage from physical-device tests. CI cannot certify Android Chrome/iOS Safari performance, thermal headroom, route changes, interruptions or screen-locked playback.
+- Do not advance to detection-engine tuning until the tool matrix is passing or each remaining failure is explicitly documented and bounded.
