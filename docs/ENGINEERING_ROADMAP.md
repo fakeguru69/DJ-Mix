@@ -732,3 +732,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Commits: `3ce2cb5` (decision seam), `3947ce0` (production integration), `4dfe8ee` (branch tests and source-path guards).
 - Verification: CI has been triggered by these commits; no result is claimed yet. This improves executable coverage of the production abort branch selection, but it still does not instantiate the complete engine or verify AudioBufferSourceNode stop/reschedule behaviour in the real production object graph.
 - Next: add a narrow test harness for the side-effect boundary and cleanup ordering, then render before-/after-handoff abort cases through the same scheduling adapter used by production. Stage 1 P0 remains open; do not start Stage 2 detection or Stage 3 technique work.
+
+
+### Abort decision seam regression guard correction — 1 January 2027
+
+- CI run `53050627915` passed dependency installation and TypeScript, then failed the unit-test script on a stale source assertion that still searched for the pre-extraction expression `pendingRoll.source.stop(...)`. Production now correctly calls `decision.source.stop(...)` after the shared decision helper has selected the original source.
+- Updated the assertion to follow the new production decision seam without changing runtime code or relaxing the behavioural check. Commit: `4e8753a`.
+- A fresh CI run is required. The failed run did not reach production build or browser rendering; do not count it as an audio-render failure or a pass.
