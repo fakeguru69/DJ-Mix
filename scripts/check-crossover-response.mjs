@@ -573,7 +573,7 @@ assert.deepEqual(getLoopRollResumeState(null, 1.75, 9, 1),
 assert.equal(getLoopRollResumeState(activeLoopSources[1], 1.4, 0, 1), null,
   'abort recovery must reject a clock time before the selected source starts');
 
-const pendingRoll = { deck: activeDeck, source: { id: 'original' }, stopAt: 2 };
+const pendingRoll = { deck: activeDeck, source: { id: 'original' }, stopAt: 1.7 };
 assert.deepEqual(resolveLoopRollAbortDecision({
   pendingRoll, activeDeck, now: 1.5, sources: activeLoopSources,
   fallbackOffset: 9, fallbackRate: 1,
