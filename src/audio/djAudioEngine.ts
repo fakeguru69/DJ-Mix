@@ -538,12 +538,17 @@ export class DjAudioEngine {
 
   private stopDeckSource(deck: ActiveDeckState): void {
     if (deck.source) {
+      const source = deck.source;
+      source.onended = null;
       try {
-        deck.source.onended = null;
-        deck.source.stop();
-        deck.source.disconnect();
+        source.stop();
       } catch {
-        // already stopped
+        // already stopped or ended
+      }
+      try {
+        source.disconnect();
+      } catch {
+        // node may already be disconnected
       }
       deck.source = null;
     }
@@ -552,14 +557,22 @@ export class DjAudioEngine {
       deck.sourceGain = null;
     }
     for (const retired of deck.retiredSources) {
+      retired.source.onended = null;
       try {
-        retired.source.onended = null;
         retired.source.stop();
-        retired.source.disconnect();
       } catch {
         // already ended or stopped
       }
-      retired.gain.disconnect();
+      try {
+        retired.source.disconnect();
+      } catch {
+        // node may already be disconnected
+      }
+      try {
+        retired.gain.disconnect();
+      } catch {
+        // gain may already be disconnected by the source ended handler
+      }
     }
     deck.retiredSources = [];
     deck.scheduledLoopPositions = [];
