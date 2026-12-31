@@ -16,7 +16,8 @@
     "test:audio-routing": "tsx scripts/mixlab/audio-routing-check.ts",
     "test:audio-transition-safety": "tsx scripts/mixlab/audio-transition-safety-check.ts",
     "test:audio-sweep": "tsx scripts/mixlab/audio-sweep-scheduling-check.ts",
-    "test:key-lock-cache": "tsx scripts/mixlab/key-lock-cache-check.ts"
+    "test:key-lock-cache": "tsx scripts/mixlab/key-lock-cache-check.ts",
+    "test:backspin-gain": "tsx scripts/mixlab/backspin-gain-check.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
