@@ -413,7 +413,8 @@ export class DjAudioEngine {
     filterDryGain.connect(filter);
     filterHighpassGain.connect(filter);
     filterLowpassGain.connect(filter);
-    filter.connect(gain);
+    filter.connect(chopper);
+    chopper.connect(gain);
     gain.connect(this.liveFilter!);
 
     // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
