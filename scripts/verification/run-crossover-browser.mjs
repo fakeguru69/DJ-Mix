@@ -4,9 +4,11 @@ import process from 'node:process';
 const port = 4189;
 const baseUrl = `http://127.0.0.1:${port}`;
 const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-  stdio: 'ignore',
+  stdio: ['ignore', 'pipe', 'pipe'],
   env: process.env
 });
+vite.stdout.on('data', chunk => process.stdout.write('[vite] ' + chunk.toString()));
+vite.stderr.on('data', chunk => process.stderr.write('[vite] ' + chunk.toString()));
 let browser;
 try {
   let ready = false;
