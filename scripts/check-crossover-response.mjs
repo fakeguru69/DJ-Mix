@@ -322,8 +322,12 @@ const tightenStart = source.indexOf('const tightenLoop = (from: number, to: numb
 const tightenEnd = source.indexOf('};', tightenStart);
 assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'tightenLoop helper must exist');
 const tightenBlock = source.slice(tightenStart, tightenEnd);
-assert.ok(tightenBlock.includes('buildLoopRollSchedule(to - from, beat / outRate)'),
-  'production loop-roll must use the tested musical-cycle scheduler');
+assert.ok(tightenBlock.includes('const rollRate = this.rateAt(outDeck, from)'),
+  'loop-roll playback rate must match the outgoing deck at the future handoff');
+assert.ok(tightenBlock.includes('buildLoopRollSchedule(to - from, beat / rollRate)'),
+  'production loop-roll must schedule musical cycles using the future handoff rate');
+assert.ok(tightenBlock.includes('          rollRate,'),
+  'loop sources must use the same future handoff rate as the scheduler');
 assert.ok(tightenBlock.includes('stage.startOffsetSec') && tightenBlock.includes('stage.endOffsetSec'),
   'production loop-roll must schedule the computed contiguous stage boundaries');
 console.log('PASS: loop-roll stages complete musical cycles, remain contiguous, and cover the hit window.');
