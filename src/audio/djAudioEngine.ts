@@ -720,15 +720,21 @@ export class DjAudioEngine {
     const rate = plan.syncRate;
     // under about a third of a semitone nobody hears it, so the song is left untouched
     if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
-    const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
+    const sourceTrack = active.track;
+    const sourceBpm = sourceTrack?.bpm ?? track.bpm;
+    const holdSec = (plan.bars * 240) / sourceBpm + 0.1;
+    const glideSec = (8 * 240) / track.bpm;
+    // Include every timing input in the cache identity. The same incoming track,
+    // rate and entry point can require a different render when the outgoing BPM changes.
+    const key = [track.id, sourceTrack?.id ?? 'unknown', rate.toPrecision(8), plan.mixInSec.toPrecision(8), plan.bars, sourceBpm.toPrecision(8), holdSec.toPrecision(8), glideSec.toPrecision(8), buffer.sampleRate, buffer.length].join('|');
     if (this.keyLocked?.key === key) return;
     const job = { key, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null };
     this.keyLocked = job;
     job.promise = keyLockedCopy(this.ensureContext(), buffer, {
       entrySec: plan.mixInSec,
       rate,
-      holdSec: (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1,
-      glideSec: (8 * 240) / track.bpm,
+      holdSec,
+      glideSec,
     });
     void job.promise.then(
       (copy) => { job.buffer = copy; },
@@ -1616,14 +1622,16 @@ export class DjAudioEngine {
     // Wait for the exact rate/entry/length job before scheduling the incoming source.
     let job = this.keyLocked;
     const needsKeyLock = overlaps && Math.abs(12 * Math.log2(syncRate || 1)) >= 0.3;
-    const key = `${toTrack.id} ${syncRate.toFixed(3)} ${entrySec.toFixed(1)} ${bars}`;
+    const holdSec = (bars * 240) / fromTrack.bpm + 0.1;
+    const glideSec = (8 * 240) / toTrack.bpm;
+    const key = [toTrack.id, fromTrack.id, syncRate.toPrecision(8), entrySec.toPrecision(8), bars, fromTrack.bpm.toPrecision(8), holdSec.toPrecision(8), glideSec.toPrecision(8), inBuf.sampleRate, inBuf.length].join('|');
     if (needsKeyLock && (!job || job.key !== key)) {
       job = { key, rate: syncRate, buffer: null, promise: null };
       this.keyLocked = job;
       job.promise = keyLockedCopy(ctx, inBuf, {
         entrySec, rate: syncRate,
-        holdSec: (bars * 240) / fromTrack.bpm + 0.1,
-        glideSec: (8 * 240) / toTrack.bpm,
+        holdSec,
+        glideSec,
       });
       void job.promise.then((copy) => { if (this.keyLocked === job) job!.buffer = copy; }, (err) => console.warn('Key lock unavailable', err));
     }
