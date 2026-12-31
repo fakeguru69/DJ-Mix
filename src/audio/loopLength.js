@@ -16,3 +16,13 @@ export function isSupportedLoopLength(bars) {
 export function formatLoopLength(bars) {
   return DJ_LOOP_LENGTHS.find((option) => option.bars === bars)?.label ?? null;
 }
+
+/** Resolve a complete loop window from the current playhead without truncating at track end. */
+export function resolveLoopWindow(startSec, trackDurationSec, bpm, bars) {
+  if (![startSec, trackDurationSec, bpm, bars].every(Number.isFinite) ||
+      startSec < 0 || trackDurationSec <= 0 || bpm <= 0 || !isSupportedLoopLength(bars)) return null;
+  const durationSec = (240 / bpm) * bars;
+  const endSec = startSec + durationSec;
+  if (!Number.isFinite(endSec) || endSec > trackDurationSec + 1e-6) return null;
+  return { startSec, endSec, durationSec };
+}
