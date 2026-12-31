@@ -1,6 +1,6 @@
 name: DJ-Mix CI
 
-on:
+"on":
   push:
     branches: ["main", "fix/audio-engine-staged-repair"]
   pull_request:
