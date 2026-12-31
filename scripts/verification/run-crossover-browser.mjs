@@ -391,6 +391,72 @@ try {
     sweepSafety.lowpass.endRms < sweepSafety.lowpass.startRms * 0.5,
     'high-pass and low-pass sweep automation must reach their intended attenuation endpoints');
 
+
+  const bassSwapSafety = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const frameCount = sampleRate * 2;
+    const context = new OfflineAudioContext(1, frameCount, sampleRate);
+    const q = 20 * Math.log10(Math.SQRT1_2);
+    function makeBassBuffer(phase) {
+      const buffer = context.createBuffer(1, frameCount, sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) {
+        samples[i] = 0.4 * Math.sin((2 * Math.PI * 60 * i) / sampleRate + phase);
+      }
+      return buffer;
+    }
+    function addDeck(buffer, initialGain) {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const lp1 = context.createBiquadFilter();
+      const lp2 = context.createBiquadFilter();
+      for (const node of [lp1, lp2]) {
+        node.type = 'lowpass';
+        node.frequency.value = 150;
+        node.Q.value = q;
+      }
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(initialGain, 0);
+      source.connect(lp1);
+      lp1.connect(lp2);
+      lp2.connect(gain);
+      gain.connect(context.destination);
+      source.start(0);
+      return gain;
+    }
+    const outgoingBass = addDeck(makeBassBuffer(0), 1);
+    const incomingBass = addDeck(makeBassBuffer(1.2), 0.005);
+    const swapStart = 0.75;
+    const swapAt = 1;
+    outgoingBass.gain.setValueAtTime(1, swapStart);
+    outgoingBass.gain.linearRampToValueAtTime(0.005, swapAt);
+    incomingBass.gain.setValueAtTime(0.005, swapStart);
+    incomingBass.gain.linearRampToValueAtTime(1, swapAt);
+    const rendered = await context.startRendering();
+    const output = rendered.getChannelData(0);
+    function rms(startSec, endSec) {
+      const first = Math.floor(startSec * sampleRate);
+      const last = Math.floor(endSec * sampleRate);
+      let energy = 0;
+      for (let i = first; i < last; i++) energy += output[i] * output[i];
+      return Math.sqrt(energy / (last - first));
+    }
+    let peak = 0;
+    for (const sample of output) peak = Math.max(peak, Math.abs(sample));
+    return {
+      peak,
+      beforeRms: rms(0.3, 0.6),
+      crossRms: rms(0.8, 0.95),
+      afterRms: rms(1.1, 1.4),
+    };
+  });
+  console.log(`BASS SWAP: peak ${bassSwapSafety.peak.toFixed(4)}, RMS before/cross/after ${bassSwapSafety.beforeRms.toFixed(4)}/${bassSwapSafety.crossRms.toFixed(4)}/${bassSwapSafety.afterRms.toFixed(4)}.`);
+  assert.ok(bassSwapSafety.peak < 0.55,
+    'complementary bass gains must not create a doubled low-frequency peak during the swap');
+  assert.ok(bassSwapSafety.crossRms > Math.min(bassSwapSafety.beforeRms, bassSwapSafety.afterRms) * 0.55 &&
+    bassSwapSafety.crossRms < Math.max(bassSwapSafety.beforeRms, bassSwapSafety.afterRms) * 1.2,
+    'bass swap must avoid both a near-silent gap and a sustained level surge');
+
   const rollSchedule = buildLoopRollSchedule(8, 0.5, 4);
   assert.ok(rollSchedule.length > 0, 'loop-roll diagnostic schedule must be valid');
   const loopRoll = await page.evaluate(async (schedule) => {
