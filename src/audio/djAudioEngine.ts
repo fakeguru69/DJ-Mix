@@ -242,7 +242,22 @@ export class DjAudioEngine {
 
   // Virtual platter scrub state
   /** Extra loop players used during a mix */
-  private loopSources: Array<{ source: AudioBufferSourceNode; gain: GainNode }> = [];
+  private loopSources: Array<{
+    source: AudioBufferSourceNode;
+    gain: GainNode;
+    deck: ActiveDeckState;
+    buffer: AudioBuffer;
+    track: Track | null;
+    offset: number;
+    rate: number;
+    startAt: number;
+    stopAt: number;
+  }> = [];
+  private pendingLoopRollStop: {
+    deck: ActiveDeckState;
+    source: AudioBufferSourceNode;
+    stopAt: number;
+  } | null = null;
 
   private scrubSource: AudioBufferSourceNode | null = null;
   private scrubGain: GainNode | null = null;
@@ -884,6 +899,49 @@ export class DjAudioEngine {
     this.recorder?.cancel();
     this.generation++;
     this.preparing = false;
+    let loopRollResume: {
+      deck: ActiveDeckState;
+      buffer: AudioBuffer;
+      track: Track;
+      offset: number;
+      rate: number;
+    } | null = null;
+    const pendingRoll = this.pendingLoopRollStop;
+    if (pendingRoll && this.ctx && this.deckA && this.deckB &&
+      pendingRoll.deck === this.getActiveDeck()) {
+      const now = this.ctx.currentTime;
+      if (now < pendingRoll.stopAt - 1e-4) {
+        // AudioBufferSourceNode.stop() may be rescheduled before the source
+        // has ended. Move the pending stop out of the way so abort-before-roll
+        // leaves the original outgoing source playing.
+        try {
+          pendingRoll.source.stop(now + 86400);
+        } catch {
+          // The source may already have ended independently.
+        }
+      } else {
+        // The original source has handed off. Resume the most recently started
+        // managed roll source at its exact buffer position before cleaning up.
+        const current = this.loopSources
+          .filter((managed) => managed.deck === pendingRoll.deck &&
+            managed.startAt <= now && managed.stopAt > now)
+          .sort((a, b) => b.startAt - a.startAt)[0];
+        const track = pendingRoll.deck.track;
+        const buffer = pendingRoll.deck.buffer;
+        if (track && buffer) {
+          loopRollResume = {
+            deck: pendingRoll.deck,
+            buffer,
+            track,
+            offset: current
+              ? current.offset + Math.max(0, now - current.startAt) * current.rate
+              : this.getDeckPosition(pendingRoll.deck),
+            rate: current?.rate ?? pendingRoll.deck.playbackRate,
+          };
+        }
+      }
+    }
+    this.pendingLoopRollStop = null;
     this.stopLoopSources();
     this.clearScheduledTimers();
     if (this.transitionLoopRestore) {
@@ -900,6 +958,22 @@ export class DjAudioEngine {
     this.stopDeckSource(other);
     this.resetDeckProcessing(other, 0);
     other.role = 'idle';
+    if (loopRollResume && this.ctx) {
+      this.startDeckPlayback(
+        loopRollResume.deck,
+        loopRollResume.buffer,
+        loopRollResume.track,
+        loopRollResume.offset,
+        loopRollResume.rate,
+        false
+      );
+      const gain = loopRollResume.deck.nodes.gain.gain;
+      const now = this.ctx.currentTime;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(0.0001, now);
+      gain.linearRampToValueAtTime(this.levelOf(loopRollResume.track), now + 0.012);
+      loopRollResume.deck.role = 'playing';
+    }
     this.isTransitioning = false;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
@@ -1971,7 +2045,17 @@ export class DjAudioEngine {
         src.connect(gainNode);
         gainNode.connect(deck.nodes.low);
         gainNode.connect(deck.nodes.crossover);
-        const managed = { source: src, gain: gainNode };
+        const managed = {
+          source: src,
+          gain: gainNode,
+          deck,
+          buffer,
+          track: deck.track,
+          offset: sourceOffset,
+          rate,
+          startAt: sourceStart,
+          stopAt: cycleEnd,
+        };
         src.onended = () => {
           src.disconnect();
           gainNode.disconnect();
@@ -2012,7 +2096,10 @@ export class DjAudioEngine {
         )
       );
       // The original playback stops as the first complete loop cycle takes over.
-      outDeck.source?.stop(from);
+      if (outDeck.source) {
+        this.pendingLoopRollStop = { deck: outDeck, source: outDeck.source, stopAt: from };
+        outDeck.source.stop(from);
+      }
       outDeck.bassSource?.stop(from);
     };
     holdOut();
@@ -2479,6 +2566,7 @@ export class DjAudioEngine {
       inDeck.role = 'playing';
       inDeck.heardFromSec = this.getDeckPosition(inDeck);
 
+      if (this.pendingLoopRollStop?.deck === outDeck) this.pendingLoopRollStop = null;
       this.activeDeckId = inDeck.id;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
       this.isTransitioning = false;
