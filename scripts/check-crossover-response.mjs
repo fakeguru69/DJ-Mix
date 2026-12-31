@@ -73,6 +73,33 @@ assert.deepEqual(buildLoopRollSchedule(4, 0.5, 0.5).map((stage) => stage.beats),
 assert.deepEqual(buildLoopRollSchedule(4, 0.5, 0.25), [],
   'buffers shorter than a half-beat loop must reject roll scheduling');
 
+
+for (const maxLoopBeats of [0.5, 1, 2, 4]) {
+  for (let availableBeats = 0.5; availableBeats <= 32; availableBeats += 0.125) {
+    const beatSec = 0.47;
+    const availableSec = availableBeats * beatSec;
+    const schedule = buildLoopRollSchedule(availableSec, beatSec, maxLoopBeats);
+    assert.ok(schedule.length > 0, 'every valid half-beat-or-longer window must have a safe schedule');
+    assert.ok(schedule[0].beats <= maxLoopBeats + 1e-9,
+      'selected loop cycle must not exceed decoded-buffer capability');
+    assert.equal(schedule[0].startOffsetSec, 0, 'generated schedule must start at the handoff');
+    assert.ok(Math.abs(schedule.at(-1).endOffsetSec - availableSec) < 1e-8,
+      'generated schedule must cover the entire transition window');
+    for (let i = 0; i < schedule.length; i += 1) {
+      const stage = schedule[i];
+      assert.ok(stage.endOffsetSec > stage.startOffsetSec,
+        'generated stages must have positive duration');
+      if (i > 0) assert.ok(Math.abs(schedule[i - 1].endOffsetSec - stage.startOffsetSec) < 1e-8,
+        'generated stages must be contiguous');
+      if (i < schedule.length - 1) {
+        assert.ok(Math.abs((stage.endOffsetSec - stage.startOffsetSec) -
+          stage.beats * beatSec) < 1e-8,
+          'every non-final generated stage must complete one full loop cycle');
+      }
+    }
+  }
+}
+
 const tightenStart = source.indexOf('const tightenLoop = (from: number, to: number) => {');
 const tightenEnd = source.indexOf('holdOut();', tightenStart);
 assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'audio-clock loop tightening helper must exist');
