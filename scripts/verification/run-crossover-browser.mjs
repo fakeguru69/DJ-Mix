@@ -35,6 +35,7 @@ try {
   await page.goto('http://127.0.0.1:3000/scripts/verification/crossover-browser.html');
   await page.waitForFunction(
     () => document.querySelector('#results')?.textContent?.includes('IN-PHASE CROSSOVER:'),
+    undefined,
     { timeout: 60_000 },
   );
 
