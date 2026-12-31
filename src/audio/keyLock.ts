@@ -5,6 +5,7 @@
  * original key. Positions in the copy are the same as in the song, so no timing changes.
  */
 import SignalsmithStretch from 'signalsmith-stretch';
+import { resolveKeyLockRenderWindow } from './keyLockSchedule.js';
 
 export interface KeyLockSpan {
   /** where the song is entered, in song seconds */
@@ -23,16 +24,17 @@ export async function keyLockedCopy(ctx: BaseAudioContext, buffer: AudioBuffer, 
   const { entrySec, rate, holdSec, glideSec } = span;
   const sr = buffer.sampleRate;
   const channels = buffer.numberOfChannels;
-  const from = Math.max(0, entrySec - 0.5);
-  const holdEnd = entrySec + holdSec * rate;
-  const to = Math.min(buffer.duration, holdEnd + (glideSec * (rate + 1)) / 2);
-  const length = Math.ceil((to - from) * sr);
-  if (length <= sr) return buffer;
+  const window = resolveKeyLockRenderWindow({
+    entrySec, rate, holdSec, glideSec,
+    durationSec: buffer.duration, sampleRate: sr,
+  });
+  if (!window) return buffer;
+  const { fromSec: from, holdEndSec: holdEnd, toSec: to, firstSample: firstSample, lengthSamples: length } = window;
 
   const offline = new OfflineAudioContext(channels, length, sr);
   const stretch = await SignalsmithStretch(offline, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [channels] });
   // a second of extra input, so the last block has something to read
-  const first = Math.floor(from * sr);
+  const first = firstSample;
   const last = Math.min(buffer.length, first + length + sr);
   await stretch.addBuffers(Array.from({ length: channels }, (_, c) => buffer.getChannelData(c).slice(first, last)));
   const semitones = (r: number) => -12 * Math.log2(r);
