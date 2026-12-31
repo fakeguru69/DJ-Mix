@@ -1,0 +1,111 @@
+# DJ-Mix Engineering Roadmap
+
+**Repository:** `fakeguru69/DJ-Mix`  
+**Default branch:** `main`  
+**Working branch:** `repair/audio-engine-stage-1`  
+**Updated:** 2027-01-01
+
+## Product objective
+
+Build a dependable automatic DJ mixing web product that can analyse tracks, choose musically appropriate transitions, and execute them cleanly in real time on phone-class hardware. Reliability and musical quality take precedence over adding effects or UI features.
+
+## Mandatory work order
+
+1. **Audio engine robustness** — signal integrity, routing, timing, gain, effects, lifecycle, performance and output quality.
+2. **Detection engine robustness** — beat grid, tempo changes, downbeats, key/harmony, vocals, kick/bass, sections, drops and confidence.
+3. **DJ technique robustness** — candidate generation, phrase-aware transition selection, technique execution, playlist flow and musical judgement.
+
+Do not advance the priority order merely because a later area is more visible or exciting. Detection and technique work may be prototyped in parallel only when it does not distract from closing audio-engine P0 defects.
+
+## Stage 1 — Audio engine correctness (active)
+
+### A1. Crossover filter Q and response
+- [x] Confirm the current code's `FLAT_Q` is incorrectly calculated in decibels.
+- [ ] Use the linear Butterworth Q value `Math.SQRT1_2` for each second-order section.
+- [ ] Correct the misleading Web Audio Q comment.
+- [ ] Add a deterministic mathematical response regression check for the cascaded low-pass/high-pass sections and their summed magnitude.
+- [ ] Run TypeScript/build checks in a real project environment.
+- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Mathematical regression is not a substitute for rendered measurement.
+
+### A2. Bass and stereo integrity
+- [ ] Trace all programme and bass-source connections end-to-end.
+- [ ] Test mono, correlated stereo, anti-phase low frequencies and partially correlated low-frequency material.
+- [ ] Decide deliberately whether bass should be mono below the crossover; do not silently assume club systems always sum channels.
+- [ ] Measure bass level and cancellation before/after the routing decision.
+
+### A3. Routing completeness
+- [ ] Audit every transition-created source (loops, rolls, teasers, backspin and one-shots).
+- [ ] Ensure each source reaches the intended full-band and bass paths exactly once.
+- [ ] Add graph/routing tests or rendered checks for missing bass, duplicate signal and disconnected sources.
+
+### A4. Audio-clock scheduling and effects
+- [ ] Replace wall-clock timers for audible event boundaries with AudioContext-clock scheduling.
+- [ ] Give each AudioParam automation envelope a single owner per event; cancel/hold prior automation before scheduling a new envelope.
+- [ ] Fix and test echo-tail feedback automation, sweep timing, slip-roll dry duplication and drop-tease fade.
+- [ ] Bound feedback and prove tails decay.
+- [ ] Test loop boundary clicks and scheduling under main-thread load/backgrounding.
+
+### A5. Gain, loudness and output protection
+- [ ] Measure channel-aware loudness and true peak; do not treat sample peak or one-channel RMS as a loudness standard.
+- [ ] Add gain staging and overlap-aware gain envelopes.
+- [ ] Avoid relying on the current aggressive compressor as a true-peak limiter.
+- [ ] Test clipping, loudness jumps, correlated-signal summation and FX tail peaks.
+
+### A6. Lifecycle and phone performance
+- [ ] Verify AudioContext and OfflineAudioContext cleanup separately.
+- [ ] Make key-lock readiness explicit; never silently start at an unintended pitch while processing is pending.
+- [ ] Include all relevant parameters in processed-buffer cache keys.
+- [ ] Bound decoded audio, analysis buffers, worker memory and concurrent jobs.
+- [ ] Test suspend/resume, interruption, track changes and low-memory behaviour.
+
+## Stage 2 — Detection engine robustness (after audio P0)
+
+- [ ] Replace crude downsampling with anti-aliased resampling.
+- [ ] Track local tempo and beat phase, not only one global BPM.
+- [ ] Estimate downbeats, meter/phrase confidence and tempo drift.
+- [ ] Add confidence and ambiguity for key detection; support section-level harmonic changes.
+- [ ] Improve vocal activity and phrase-boundary resolution; distinguish unknown from confidently absent.
+- [ ] Separate kick/transient detection from sustained bass energy.
+- [ ] Improve section, breakdown, build and drop detection.
+- [ ] Build a labelled evaluation set with royalty-free or user-authorised audio and difficult edge cases.
+- [ ] Report precision/recall, timing error, confidence calibration and phone CPU/memory/latency.
+
+## Stage 3 — DJ technique robustness (after detection P0)
+
+- [ ] Generate multiple cue-point and duration candidates per track pair.
+- [ ] Reject candidates with hard timing, pitch, vocal, bass, loudness or harmonic conflicts.
+- [ ] Rank surviving candidates with transparent, calibrated features and confidence penalties for missing analysis.
+- [ ] Evaluate rendered transitions rather than relying only on planner heuristics.
+- [ ] Differentiate techniques by actual audible behaviour; remove misleading labels where implementations are equivalent.
+- [ ] Optimise playlist-level energy, key movement, genre/groove continuity and transition variety.
+- [ ] Add user corrections/feedback only after the automatic baseline is reliable.
+
+## Verification policy
+
+Every stage must record:
+- exact branch and commit SHA;
+- files changed;
+- defect/root cause and chosen design;
+- tests actually run, exact commands and outputs;
+- tests not run and why;
+- measured results and remaining risks.
+
+Never label a feature "fixed" based only on a successful TypeScript build. Separate source inspection, unit tests, offline rendering, browser testing and listening validation.
+
+## Acceptance targets (provisional; calibrate with listening)
+
+- No unintended clipping or runaway FX.
+- No unexplained discontinuity at handover; target loudness change within ±3 dB for transitions classified as level-matched.
+- Beat alignment target within 10 ms where the detector confidence supports such precision.
+- No unintended dual-bass conflict for bass-swap techniques.
+- No unintended vocal overlap for transitions explicitly classified vocal-safe.
+- No audible loop-boundary click.
+- No silent fallback to pitch-shifted playback when key lock is required.
+- All acceptance claims must include reproducible test evidence.
+
+## Current stage record
+
+### Stage 1 — Crossover Q
+- Finding: `src/audio/djAudioEngine.ts` used `20 * Math.log10(Math.SQRT1_2)` as `BiquadFilterNode.Q`, despite Web Audio Q being linear.
+- Branch: `repair/audio-engine-stage-1`
+- Status: repair in progress; do not merge until source, regression and build verification are complete.
