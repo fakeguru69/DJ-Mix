@@ -752,3 +752,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 
 - Additional key-lock boundary cases in `04df593`: a long hold/glide near end-of-file clamps to the decoded duration; non-finite entry and invalid sample rate are rejected. These cases are part of the next CI run, not yet verified.
+
+
+### Key-lock failed-job retry lifecycle — 1 January 2027
+
+- Found that rejected key-lock render promises remained cached as the current job. A later attempt with the same exact transition key would reuse the same rejected promise and fail immediately again.
+- Both the prewarm and transition render rejection handlers now clear the cache only when the rejected job is still the current job. This identity check prevents an older failed render from clearing a newer in-flight job.
+- Added a regression guard requiring both rejection paths to perform the identity-safe clear. Commits: `d2359d5` (runtime), `6e4d127` (guard).
+- This makes subsequent retry possible; it does not prove retry success or reduce renderer resource cost. Fresh CI remains required.
