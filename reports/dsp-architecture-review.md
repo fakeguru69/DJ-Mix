@@ -187,6 +187,12 @@ The transition engine now has a per-deck source gain and a dedicated `scheduleDe
 
 The related `loop_roll` path still uses wall-clock timers to enable looping and shorten the loop region halfway through the transition. Do not treat it as fixed by the `loop_bridge` change. The next implementation should use separately pre-scheduled loop-source segments with source-specific gain envelopes and sample-clock handoffs, rather than mutating `loopEnd` from a timer. Its phase alignment and crossfade must be measured in OfflineAudioContext/Chromium before acceptance.
 
+## 2026-12-31 follow-up: scheduled filter sweep path
+
+Transition sweeps no longer change the audible deck filter's `BiquadFilterNode.type` immediately. A separate, initially muted sweep path now receives the deck's vocal/mid and bass signals. The transition configures that path's filter type while muted, schedules its frequency ramp on the Web Audio clock, and crossfades from the normal all-pass path at the requested start time. This removes the previous immediate topology change and the premature frequency write at `ctx.currentTime`.
+
+**Verification boundary:** code commit `733314363cbfb7c610c8dedec8b381854a804fbd`, GitHub Actions run [#52959949131](https://github.com/fakeguru69/DJ-Mix/actions/runs/52959949131), passed typecheck, all six unit tests, production build, and the Chromium crossover regression test. The existing browser harness exercises the crossover, not the transition sweep path; therefore this is a compile/regression check, not an acoustic validation of sweep timing, response, click-free handoff, or FX-send behaviour. Add a dedicated rendered sweep test before accepting this stage as DSP-verified.
+
 ## 6. Prioritised implementation sequence
 
 1. **Crossover proof:** retain the passing production-graph response and anti-phase regression tests; expand frequency/phase coverage and verify on mobile browser engines.
