@@ -1635,6 +1635,10 @@ export class DjAudioEngine {
     this.preparing = false;
     // Refresh the audio-clock reference after asynchronous key-lock preparation.
     ctxNow = ctx.currentTime;
+    const keyLockRequired = overlaps && Math.abs(12 * Math.log2(syncRate || 1)) >= 0.3;
+    if (keyLockRequired && !lockedBuf) {
+      this.setBanner('Key lock unavailable; transition will use pitch-shifted playback');
+    }
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
