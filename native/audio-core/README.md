@@ -16,7 +16,7 @@ This is a deliberately small, standalone C++17 prototype. It is **not yet connec
 
 - Exactly one control thread calls `schedule*`.
 - Exactly one audio thread calls `render`.
-- Commands must be enqueued in nondecreasing audio-frame order.
+- Commands must be enqueued in nondecreasing audio-frame order and cannot target a frame earlier than the last fully rendered callback boundary. The producer must still schedule at least one callback quantum ahead because the render thread can advance inside the current block before publishing the next boundary.
 - The command queue holds at most 255 pending commands; overflow is reported as `false` and must be handled by the control plane.
 - PCM memory is externally owned and immutable while a deck may read it. The caller must not free or mutate a loaded buffer until the deck has stopped and no callback can still reference it.
 - The render callback must receive a valid output pointer and write interleaved stereo frames.
