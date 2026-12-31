@@ -169,3 +169,8 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 ### Independent coefficient diagnostics (commits `fa317c7`, `cc23413`)
 - Added `BiquadFilterNode.getFrequencyResponse()` coefficient-response calculations alongside the rendered sine-transfer measurements in Chromium. CI output will now show rendered summed response and coefficient-derived summed response side by side.
 - This should distinguish an actual filter coefficient/configuration issue from an OfflineAudioContext render/measurement/channel-routing issue. The acceptance tolerance remains unchanged. Awaiting a CI run for the latest head.
+
+### Key-lock cache identity correction (commits `b2cb2c0`, `2fa3e8d`)
+- Audit found the key-lock cache identity omitted the outgoing track/BPM and used coarse rounding for rate and entry position. Two transitions could therefore reuse a render produced with different hold/glide timing when incoming track/rate/entry/bars happened to match.
+- Expanded the cache identity in both prewarm and execution paths to include incoming and outgoing track IDs, precise rate/entry values, bars, outgoing BPM, derived hold/glide durations, and buffer sample rate/length. Both paths construct the same identity from their respective transition inputs.
+- Added source-level regression guards for both sides of the identity. This reduces stale-render reuse risk; runtime cancellation, memory and long-render latency still need dedicated tests.
