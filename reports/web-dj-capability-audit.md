@@ -8,7 +8,7 @@ Scope: existing React/Vite web application and its production Web Audio engine. 
 
 The web app is a capable **automatic / semi-automatic two-deck mixer prototype**, not a complete replacement for a traditional DJ controller. Its source contains a broad set of transition recipes and a browser audio graph capable of scheduling several DSP operations concurrently.
 
-The current evidence does **not** establish consistently good audible mixes or reliable sustained operation on phones. Individual DSP helpers have synthetic OfflineAudioContext tests, but the current Mix Lab report records only 14 of 19 handovers passing all checks (4 loudness jumps and 1 pitch-change failure). The full production transition graph has not yet been rendered and measured across the technique catalogue, and no representative physical-phone performance profile is recorded.
+The current evidence does **not** establish consistently good audible mixes or reliable sustained operation on phones. The Mix Lab does instantiate the actual production `DjAudioEngine` and render 19 synthetic-song handovers through its production transition code and master path. However, it renders mono at 22.05 kHz, uses a controlled synthetic stem corpus, and the latest run exercises only three technique IDs. It records 14 of 19 handovers passing all checks (4 loudness jumps and 1 pitch-change failure). The production engine has therefore been integration-rendered for a narrow automatic-mix sample, but not validated across all technique branches, stereo playback or real music. No representative physical-phone performance profile is recorded.
 
 Do not market this revision as a proven professional DJ replacement or a production-ready automatic DJ. Keep PR #2 draft and unmerged.
 
@@ -140,11 +140,11 @@ These tests support the correctness of the individual helpers under their tested
 - 1 pitch change over one semitone;
 - 19 handovers dominated by bass swap, echo out and filter blend.
 
-The Mix Lab documentation states that these are synthetic songs assembled from separate drum, bass, chord and voice parts. It is useful as a controlled integration test, but it is not a representative commercial-music listening corpus. The separate vocal-handover report records 15 / 19 passes with three loudness jumps, one entry on a singer and one pitch fault. Treat the latest `mixlab-after.md` as the current recorded result; do not combine reports as if they were the same test run.
+The Mix Lab judge (`scripts/mixlab/judge.ts`) instantiates the actual `DjAudioEngine`, calls its production `executeTransition()`, and renders the resulting transition in `OfflineAudioContext`. It also renders isolated stems by substituting source buffers. This is genuine production-engine integration coverage, not merely a helper test. Its limits are important: the test context is mono at 22.05 kHz; the 20-song corpus is synthesized from known stems; the latest result exercises only `bass_swap`, `echo_out` and `filter_blend`; and it does not prove real-device real-time performance. The separate vocal-handover report records 15 / 19 passes with three loudness jumps, one entry on a singer and one pitch fault. Treat the latest `mixlab-after.md` as the current recorded result; do not combine reports as if they were the same test run.
 
 ### Evidence we do not yet have
 
-- End-to-end OfflineAudioContext renders of all 24 production transition branches with the complete production deck/master graph.
+- End-to-end OfflineAudioContext renders of all 24 production transition branches; the current Mix Lab covers only three technique IDs and mono 22.05 kHz output.
 - A real-music corpus with licensed/user-provided tracks and human listening review.
 - Standards-conformant integrated/short-term loudness and true-peak measurement.
 - Verified echo/reverb tails across successive transitions.
@@ -174,8 +174,8 @@ The Mix Lab does run analysis, planner and mixing engine, but its synthetic sour
 
 ## 6. Required validation programme
 
-### Stage 34 — production transition render harness
-Build a browser OfflineAudioContext harness that instantiates the actual `DjAudioEngine`, production deck graph and transition code. Avoid a parallel test implementation. Expose only the minimum test seam needed to supply deterministic buffers/track analysis and await the scheduled transition end.
+### Stage 34 — expand production transition render coverage
+Extend the existing `scripts/mixlab/judge.ts` harness rather than building a duplicate engine. It already instantiates the actual `DjAudioEngine` and renders real production transition code. Add stereo 48 kHz output, full master-path metrics, selectable technique IDs, and deterministic coverage for every supported execution branch. Expose only the minimum test seam needed to supply deterministic buffers/track analysis and await the scheduled transition end.
 
 ### Stage 35 — technique coverage matrix
 For each of the 24 technique IDs:
@@ -202,7 +202,7 @@ Profile current supported Android Chrome and iOS Safari on at least one mid-rang
 
 ## 7. Acceptance gates before PR #2 merge
 
-1. All 24 catalogue techniques have an explicit execution/availability status and test coverage; unimplemented or intentionally manual-only features are labelled honestly.
+1. All 24 catalogue techniques have an explicit execution/availability status and test coverage; unimplemented or intentionally manual-only features are labelled honestly. Existing Mix Lab coverage of three technique IDs is a useful starting point, not full catalogue coverage.
 2. The full production graph renders each supported automatic transition branch without unexplained clipping, gaps, clicks or stale effects.
 3. Mix Lab no longer has unexplained loudness/pitch failures; each remaining exception has a documented musical reason and a listening check.
 4. The planner does not use “peak” for every position in an arc, and missing vocal/kick analysis is treated conservatively.
