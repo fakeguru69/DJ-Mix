@@ -608,13 +608,13 @@ assert.equal(preserveLoopRollOriginalSource(stoppableOriginal, Number.NaN), fals
   'invalid audio-clock time must not be passed to AudioBufferSourceNode.stop');
 assert.equal(preserveLoopRollOriginalSource(null, 12.5), false,
   'missing source must not be treated as successfully preserved');
-const abortStart = echoSource.indexOf('private abortTransition(): void');
-const abortEnd = echoSource.indexOf('private restartActive(', abortStart);
-assert.ok(abortStart >= 0 && abortEnd > abortStart, 'production abort method must exist');
-const abortBlock = echoSource.slice(abortStart, abortEnd);
-assert.ok(abortBlock.includes('preserveLoopRollOriginalSource(decision.source, now)'),
+const loopRollAbortStart = echoSource.indexOf('private abortTransition(): void');
+const loopRollAbortEnd = echoSource.indexOf('private restartActive(', loopRollAbortStart);
+assert.ok(loopRollAbortStart >= 0 && loopRollAbortEnd > loopRollAbortStart, 'production abort method must exist');
+const loopRollAbortBlock = echoSource.slice(loopRollAbortStart, loopRollAbortEnd);
+assert.ok(loopRollAbortBlock.includes('preserveLoopRollOriginalSource(decision.source, now)'),
   'production abort must execute the tested source-stop preservation boundary');
-assert.ok(abortBlock.indexOf('preserveLoopRollOriginalSource') < abortBlock.indexOf('this.stopLoopSources()'),
+assert.ok(loopRollAbortBlock.indexOf('preserveLoopRollOriginalSource') < loopRollAbortBlock.indexOf('this.stopLoopSources()'),
   'original source stop must be preserved before managed roll sources are cleaned up');
 console.log('PASS: loop-roll abort preserves a live original source before managed-source cleanup.');
 
