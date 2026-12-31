@@ -9,6 +9,41 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision } from '../src/audio/loopRollSchedule.js';
+import { resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
+
+
+const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
+assert.ok(keyLockSource.includes('resolveKeyLockRenderWindow('),
+  'production key-lock renderer must validate and bound its offline render window');
+const keyWindow = resolveKeyLockRenderWindow({
+  entrySec: 12, rate: 1.06, holdSec: 8, glideSec: 16,
+  durationSec: 180, sampleRate: 48000,
+});
+assert.ok(keyWindow, 'valid key-lock render span must produce a bounded window');
+assert.equal(keyWindow.firstSample, Math.floor(keyWindow.fromSec * 48000));
+assert.ok(keyWindow.fromSec >= 0 && keyWindow.toSec <= 180 && keyWindow.lengthSamples > 48000,
+  'key-lock window must stay inside the decoded buffer and exceed the minimum render length');
+assert.equal(resolveKeyLockRenderWindow({
+  entrySec: 181, rate: 1.06, holdSec: 8, glideSec: 16,
+  durationSec: 180, sampleRate: 48000,
+}), null, 'key-lock entry beyond the decoded buffer must be rejected');
+assert.equal(resolveKeyLockRenderWindow({
+  entrySec: 12, rate: 0, holdSec: 8, glideSec: 16,
+  durationSec: 180, sampleRate: 48000,
+}), null, 'zero playback rate must be rejected before offline rendering');
+assert.equal(resolveKeyLockRenderWindow({
+  entrySec: 12, rate: 1.06, holdSec: -1, glideSec: 16,
+  durationSec: 180, sampleRate: 48000,
+}), null, 'negative hold duration must be rejected');
+assert.equal(resolveKeyLockRenderWindow({
+  entrySec: 12, rate: 1.06, holdSec: 8, glideSec: Number.NaN,
+  durationSec: 180, sampleRate: 48000,
+}), null, 'non-finite glide duration must be rejected');
+assert.equal(resolveKeyLockRenderWindow({
+  entrySec: 12, rate: 1.06, holdSec: 0, glideSec: 0,
+  durationSec: 180, sampleRate: 48000,
+}), null, 'too-short key-lock window must safely use the original buffer');
+console.log('PASS: key-lock render windows reject invalid spans and remain inside decoded-buffer bounds.');
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/, 'lowpass/highpass Q must be Butterworth magnitude expressed in Web Audio dB units');
