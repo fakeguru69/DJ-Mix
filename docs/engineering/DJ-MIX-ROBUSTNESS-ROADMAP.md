@@ -107,3 +107,10 @@ Do not prioritise creative technique breadth until the audio and detection layer
 - The shape of the measured response is not consistent with the expected Butterworth response. Do not modify production coefficients based on this result. First independently validate the browser test harness: verify the actual AudioParam frequency and Q values at render time, verify the generated input and DFT reference, and compare against a known analytical biquad response or a trusted offline DSP implementation. Then add a render of the complete production graph.
 - CI #537 is therefore **failed**, not green. This evidence supersedes the earlier note that the latest per-stage diagnostic run was pending.
 
+
+### Follow-up measurement instrumentation
+
+- Commit `0d10873d453f0353ed64d43238df3414c3bb83fa` adds browser-reported filter parameter values and the BiquadFilterNode static frequency response alongside the rendered DFT result.
+- Purpose: distinguish a real rendered response problem from incorrect parameter setup or a measurement/reference error. This is diagnostic instrumentation only; it does not change production DSP or acceptance thresholds.
+- CI run #544 for this commit is pending at the time of this update. Inspect its rendered diagnostic output before making the next code change.
+
