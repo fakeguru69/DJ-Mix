@@ -722,3 +722,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Scope qualification: the browser crossover fixture mirrors the production deck topology and is guarded by source-level topology assertions; it does not instantiate the private production engine. The abort browser case is likewise a scheduling simulation. These results do not prove real production abort ownership, arbitrary-track phase safety, perceptual loudness, or physical-device performance.
 - Run `53050276796` was cancelled while the Chromium render step was running; the later run above completed the same verification successfully.
 - Next Stage 1 priority: create an executable seam around the production loop-roll abort/cancel state transition (not another helper-only or source-text assertion), then test before-handoff and after-handoff recovery, cancellation ordering, duplicate aborts, and cleanup. In parallel, expand representative stereo/decoded-track and integrated FX/loudness renders. Stage 1 P0 remains open; Stage 2 detection and Stage 3 DJ technique remain gated.
+
+
+### Executable loop-roll abort decision seam — 1 January 2027
+
+- Added `resolveLoopRollAbortDecision()` as the pure decision layer used by the production `abortTransition()` implementation. The seam now decides whether to preserve/reschedule the original source before handoff, resume the latest audible managed loop source after handoff, use the deck-position fallback when no managed source remains audible, or ignore an abort that does not own the active deck.
+- Production `abortTransition()` now executes the returned decision branches; Web Audio side effects (rescheduling stop, stopping managed sources, restarting playback and restoring gain) remain in the engine.
+- Added deterministic branch tests for before-handoff, after-handoff, inactive-deck ownership and expired-source fallback. Updated production-path assertions to require the actual abort method to call and execute the decision seam.
+- Commits: `3ce2cb5` (decision seam), `3947ce0` (production integration), `4dfe8ee` (branch tests and source-path guards).
+- Verification: CI has been triggered by these commits; no result is claimed yet. This improves executable coverage of the production abort branch selection, but it still does not instantiate the complete engine or verify AudioBufferSourceNode stop/reschedule behaviour in the real production object graph.
+- Next: add a narrow test harness for the side-effect boundary and cleanup ordering, then render before-/after-handoff abort cases through the same scheduling adapter used by production. Stage 1 P0 remains open; do not start Stage 2 detection or Stage 3 technique work.
