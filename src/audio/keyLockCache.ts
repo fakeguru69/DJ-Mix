@@ -30,7 +30,7 @@ export function matchesKeyLockCache(
     entry?.buffer &&
     entry.trackId === request.trackId &&
     Math.abs(entry.rate - request.rate) < 0.012 &&
-    entry.mixInSec === request.mixInSec &&
+    Math.abs(entry.mixInSec - request.mixInSec) <= 0.035 &&
     entry.bars === request.bars &&
     Math.abs(entry.holdSec - request.holdSec) < 0.001 &&
     Math.abs(entry.glideSec - request.glideSec) < 0.001
