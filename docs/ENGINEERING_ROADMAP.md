@@ -477,3 +477,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The workflow used the same concurrency key for push and pull-request events on the repair branch, with `cancel-in-progress: true`. Every commit was producing two runs for the same branch; repeated cancellations left the PR workflow pending without jobs in the Actions API.
 - Removed the repair branch from the direct `push.branches` list. The open PR still receives `pull_request` checks on every update, while main and the legacy repair branch retain their push triggers. This avoids the duplicate event pair instead of allowing one event to cancel the other.
 - Commit: `f1fe719`. Verification of the workflow change and latest source changes is pending a fresh PR run.
+
+### Loop-roll scheduler property coverage — 1 January 2027
+
+- Added deterministic property-style coverage across 1,016 generated schedules (four decoded-buffer loop-capability limits × 128 half-beat increments from ½ to 32 beats, inclusive).
+- The regression checks positive stage durations, no timing gaps/overlaps, full-window coverage, the decoded-buffer maximum loop constraint, and completion of each non-final musical cycle.
+- Commit: `917c214`.
+- This broadens scheduler arithmetic coverage only; it does not substitute for rendering the production graph, measuring waveform discontinuities or validating source abort/cleanup.
