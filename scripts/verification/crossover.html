@@ -7,6 +7,7 @@
     import { resetTransitionFilter, scheduleTransitionFilterSweep } from '/src/audio/transitionFilter.ts';
     import { matchesKeyLockCache } from '/src/audio/keyLockCache.ts';
     import { createBassCrossover } from '/src/audio/crossover.ts';
+    import { scheduleLoopHandoff } from '/src/audio/loopHandoff.ts';
 
     const sampleRate = 48000;
     const duration = 1;
@@ -176,6 +177,31 @@
       const resetLowRatio = amplitude(resetRender.getChannelData(0), 100, 0.75, 0.95) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.75, 0.95);
       assert(resetLowRatio > 0.80, 'Reset did not restore neutral audible path: ' + resetLowRatio);
 
+      const loopCtx = new OfflineAudioContext(2, Math.floor(2.5 * sampleRate), sampleRate);
+      const loopBuffer = loopCtx.createBuffer(2, Math.floor(3 * sampleRate), sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = loopBuffer.getChannelData(ch);
+        for (let i = 0; i < data.length; i++) data[i] = 0.25 * Math.sin(2 * Math.PI * 100 * i / sampleRate);
+      }
+      const originalLoopSource = loopCtx.createBufferSource();
+      const originalLoopGain = loopCtx.createGain();
+      originalLoopSource.buffer = loopBuffer;
+      originalLoopGain.gain.value = 1;
+      originalLoopSource.connect(originalLoopGain);
+      originalLoopGain.connect(loopCtx.destination);
+      originalLoopSource.start(0);
+      scheduleLoopHandoff(loopCtx, originalLoopSource, originalLoopGain, loopBuffer, loopCtx.destination, 0, 1, 1, 1);
+      const loopRender = await loopCtx.startRendering();
+      let loopHandoffMaxError = 0, loopHandoffPeak = 0;
+      const loopSamples = loopRender.getChannelData(0);
+      for (let i = Math.floor(0.9 * sampleRate); i < Math.floor(2.1 * sampleRate); i++) {
+        const expected = 0.25 * Math.sin(2 * Math.PI * 100 * i / sampleRate);
+        loopHandoffMaxError = Math.max(loopHandoffMaxError, Math.abs(loopSamples[i] - expected));
+        loopHandoffPeak = Math.max(loopHandoffPeak, Math.abs(loopSamples[i]));
+      }
+      assert(loopHandoffMaxError < 0.001, 'Loop handoff introduced an audible discontinuity: ' + loopHandoffMaxError);
+      assert(loopHandoffPeak < 0.26, 'Loop handoff created an unexpected peak: ' + loopHandoffPeak);
+
       const directCrossover = await renderCrossover('direct');
       const summedCrossover = await renderCrossover('sum');
       const lowCrossover = await renderCrossover('low');
@@ -228,7 +254,7 @@
       assert(!matchesKeyLockCache({ ...keyLockEntry, buffer: null }, keyLockRequest), 'Unready key-lock copy was accepted');
 
       return {
-        passed: 20,
+        passed: 22,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
@@ -241,7 +267,9 @@
           lr4HighBranchAtSplitDb: highAtSplitDb,
           antiPhaseLowLeftAmplitudeRatio: antiLeftRatio,
           antiPhaseLowRightAmplitudeRatio: antiRightRatio,
-          antiPhaseLowChannelCorrelation: antiCorrelation
+          antiPhaseLowChannelCorrelation: antiCorrelation,
+          loopHandoffMaxError: loopHandoffMaxError,
+          loopHandoffPeak: loopHandoffPeak
         }
       };
     }
