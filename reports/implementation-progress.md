@@ -796,3 +796,17 @@ The controlling plan is now `reports/robustness-roadmap.md`. The required order 
 These are release gates, not parallel feature tracks. Research/specification may proceed, but implementation and claims must not skip a gate. Every stage must record commit, exact evidence class, test counts, corpus/device scope and remaining risks. See [the ordered robustness roadmap](robustness-roadmap.md).
 
 **Current Gate 1 checkpoint:** Stage 38's transition-gain bypass repair is committed. CI run #52991961634 has passed TypeScript, unit tests, production build and the 59-assertion Chromium audio regression step; the production-engine Mix Lab is still in progress. The two-deck isolation suite and full real-app tool/lifecycle matrix are not yet complete. Gate 1 remains open; Gates 2 and 3 are blocked from production implementation until Gate 1 exit criteria pass.
+
+
+### Stage 39 — rendered two-deck mixer isolation regression
+
+- Extended the Chromium OfflineAudioContext regression to render Deck A and Deck B through two independent instances of the production manual-mixer factory in one shared stereo output graph.
+- Added four hard assertions:
+  1. Muting Deck A's transition gain silences A while B remains at baseline.
+  2. Muting Deck B's transition gain silences B while A remains at baseline.
+  3. Boosting Deck A's LOW EQ changes A while leaving B's high-frequency output unchanged.
+  4. Muting Deck A's channel fader leaves Deck B's output unchanged.
+- Updated the reported Chromium regression count from 59 to **63**.
+- This covers the factory topology used by the production engine, but it is not yet a full engine-level integration test of both decks' actual runtime state, and it does not cover FX-send isolation, lifecycle persistence or the complete user-facing tool matrix.
+- A push of this stage triggers a fresh CI run. Until that run completes, the 63 assertions are implemented but **not yet verified**.
+- The required project order is recorded in [reports/robustness-roadmap.md](robustness-roadmap.md): (1) audio engine robustness, (2) detection engine robustness, (3) DJ technique robustness. Gate 1 remains active; Gates 2 and 3 are blocked pending its exit criteria.
