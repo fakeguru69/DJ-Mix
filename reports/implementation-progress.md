@@ -7,7 +7,7 @@ Last updated: 2026-12-31
 - Base: `main`
 - Working branch: `fix/audio-engine-stage-1-crossover`
 - Pull request: [#2 — Audio engine repairs](https://github.com/fakeguru69/DJ-Mix/pull/2)
-- Branch is 17 commits ahead of `main`, 0 behind at the latest comparison (2026-12-31).
+- Branch remains ahead of `main`; `main` is unchanged. See the latest branch comparison for the live commit count.
 - All work below is committed to the repair branch. `main` has not been modified.
 - PR remains a draft and must not be merged until executable and audio validation is complete.
 
@@ -203,3 +203,28 @@ The test uses deterministic synthetic tones at 48 kHz and measures sinusoidal am
 
 ### Scope limitations — still not validated
 This suite tests the production scheduling helper, but constructs a minimal test graph. It does not yet exercise the complete `DjAudioEngine` deck construction, all transition call sites, loop/drop-tease routing, echo/reverb tails, backspin gain, bass mono-fold policy, true peak, or real-device CPU/battery use. Stages 1–6 remain subject to their respective rendered/device exit criteria. Keep PR #2 as draft.
+
+
+## Stage 8 — key-lock cache identity repair (2026-12-31)
+
+### Confirmed defect
+The engine stored key-lock preparation identity as track ID, rate, mix-in position and bar count, but the transition path only checked the track ID prefix and approximate playback rate. A ready copy could therefore be reused for the same track/rate even when the requested entry position or mix duration had changed. The prepared copy also depends on its hold and glide durations.
+
+### Source repair
+- Added `src/audio/keyLockCache.ts` with a single cache matcher.
+- Cache reuse now requires the same track, exact mix-in position, exact bar count, matching hold/glide durations (within 1 ms), a ready buffer, and the existing bounded playback-rate tolerance (<0.012).
+- The preparation identity now stores the actual processing parameters rather than an encoded string.
+- When pitch correction is below the existing 0.3-semitone threshold, any previous prepared copy is cleared so it cannot accidentally be reused.
+- Both deck-processing reset paths now use the shared `resetTransitionFilter()` helper, removing duplicate filter-reset logic.
+
+### Regression coverage added
+The OfflineAudioContext browser suite now also tests key-lock cache matching:
+- accepts a matching ready copy within the bounded rate tolerance;
+- rejects wrong track, entry position, bar count, hold duration, glide duration, out-of-tolerance rate, and an unready buffer.
+
+The updated suite has 14 assertions in total: six rendered filter checks and eight cache-identity checks. The new cache tests are pure matching tests; they do not render Signalsmith time-stretch audio or prove the preparation completes before a real transition.
+
+### Validation status
+- The previous repair head passed TypeScript, production build and the six-check browser render in PR run #135.
+- The key-lock source change and eight new cache assertions were committed after that run. A new CI run is required before marking Stage 8 validated.
+- Still outstanding: asynchronous preparation readiness/failure behaviour, real time-stretch quality, memory peak from full-length corrected buffers, and real-device performance.
