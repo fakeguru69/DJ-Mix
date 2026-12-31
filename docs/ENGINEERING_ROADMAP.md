@@ -907,3 +907,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added deterministic tests for the option set, human-readable labels, invalid values, shared UI/engine source, and active-state binding.
 - Follow-on timing controls to design and implement: echo subdivision and tail/feedback duration; reverb decay/size and wet envelope; transition/fade duration and curve; loop-roll stage speed/total window; and FX throw/hold/release. Preserve musical synchronisation and guard CPU/memory/peak levels. Do not make arbitrary time sliders the only control: offer musically meaningful beat/bar values plus advanced fine adjustment where appropriate.
 - This is a usability/product capability addition inside Stage 1 audio robustness, not permission to start detection or technique work. Stage 1 remains active until audio P0 acceptance gates are closed.
+
+
+### Loop-window boundary safety — 1 January 2027
+
+- Tightened adjustable loop behavior: a requested loop is now checked against the remaining decoded track duration at the current playhead. If the complete selected beat/bar window does not fit, the engine leaves playback untouched and reports that there is not enough track remaining. It no longer silently shortens an 8-bar request into a tiny loop at the file boundary.
+- Added pure loop-window resolution and deterministic checks for BPM-to-bar timing, exact duration, track-end rejection and invalid inputs. UI and engine continue to share one supported loop-length catalogue.
+- CI for the latest loop-control changes is pending/retrying; do not treat this feature slice as CI-verified until a full run completes. Stage 1 remains active; the remaining echo/reverb/fade controls are still fixed defaults and are now explicitly in the adjustable-timing backlog.
