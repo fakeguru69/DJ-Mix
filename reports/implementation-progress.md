@@ -673,3 +673,13 @@ GitHub Actions run #354 at commit `39e1e7df3c2515e5b8e81b9f8eea997b4053e1ad` pas
 - Added [`reports/mobile-audio-lifecycle-requirements.md`](mobile-audio-lifecycle-requirements.md), covering iOS `AVAudioSession` / Background Modes, Android foreground media service / MediaSession, interruption and route handling, architecture options for retaining Web Audio vs moving the graph native, and device acceptance criteria.
 - No generic native audio plugin or platform project was added: the app's custom dual-deck Web Audio graph, real-time effects and key-lock pipeline must be proven compatible before choosing a native transport/backend. A single-file background player is not automatically a replacement for this engine.
 - Stage 31 is an architecture/research milestone, not implementation of background playback. Physical-device screen-lock and interruption tests remain mandatory.
+
+
+## Stage 32 — native audio-engine architecture decision (2026-12-31)
+
+- Inspected the production source: a 60 ms main-thread interval initiates automatic transition planning; `executeTransition()` constructs the next transition; `finishTransition` uses a wall-clock timeout to update deck ownership and request/warm the following track. The audio graph is scheduled on AudioContext time, but future transition planning remains JavaScript-driven.
+- This confirms the key limitation: a 12-second lookahead protects against short timer stalls, not indefinite WebView suspension. The completion timeout's audio-clock guard prevents early state changes but does not guarantee that JS will run to schedule later transitions.
+- Reviewed official platform guidance: Capacitor Background Runner is opportunistic/time-limited rather than persistent; Android MediaSessionService is for a player/media session; Apple AVAudioEngine is a native real-time node graph; Android recommends Oboe for low-latency native audio and callback-based rendering.
+- Added [`reports/native-audio-engine-architecture.md`](native-audio-engine-architecture.md): compares four options and recommends prototyping a shared C++ transport/DSP core with Oboe on Android and Core Audio/AVAudioEngine adapter on iOS, retaining TypeScript for UI/planning.
+- This is an architecture recommendation, not native implementation. No native packages or platform projects were added; no claims of screen-locked reliability are made.
+- Next stage: separate native prototype branch; first prove platform lifecycle, then a minimal two-deck sample-clock renderer and offline golden tests before porting effects/key-lock.
