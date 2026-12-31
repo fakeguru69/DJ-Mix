@@ -188,7 +188,6 @@
       chopSource.buffer = chopBuffer;
       chopSource.connect(chopGain);
       chopGain.connect(chopCtx.destination);
-      startChopperGate(chopCtx, chopGain.gain, 120, 0);
       const chopHandle = startChopperGate(chopCtx, chopGain.gain, 120, 0);
       stopChopperGate(chopHandle, chopGain.gain, 0.5);
       chopSource.start(0);
