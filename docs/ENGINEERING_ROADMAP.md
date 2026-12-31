@@ -165,3 +165,7 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - This is a testability/reproducibility improvement, not a claim that the reverb is acoustically realistic or fully tuned. Further work: assess decay profile, spectral shaping, stereo decorrelation and CPU/memory cost on phone-class devices.
 
 - Added a source-level regression guard in `scripts/check-crossover-response.mjs` to prevent the generated reverb impulse from reverting to unseeded `Math.random()` noise (commit `8fca66a`).
+
+### Independent coefficient diagnostics (commits `fa317c7`, `cc23413`)
+- Added `BiquadFilterNode.getFrequencyResponse()` coefficient-response calculations alongside the rendered sine-transfer measurements in Chromium. CI output will now show rendered summed response and coefficient-derived summed response side by side.
+- This should distinguish an actual filter coefficient/configuration issue from an OfflineAudioContext render/measurement/channel-routing issue. The acceptance tolerance remains unchanged. Awaiting a CI run for the latest head.
