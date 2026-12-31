@@ -300,6 +300,8 @@ assert.match(masterOutputSource, /compressorRatio: 12/, 'shared compressor ratio
 assert.match(masterOutputSource, /compressorAttackSec: 0\.003/, 'shared compressor attack must remain 3 ms');
 assert.match(masterOutputSource, /compressorReleaseSec: 0\.25/, 'shared compressor release must remain 250 ms');
 assert.match(masterOutputSource, /peakGuardOversample: '4x'/, 'shared peak guard must remain 4x oversampled');
+assert.match(masterOutputSource, /peakGuardKneeStart: 0\.72/, 'shared peak guard must begin its knee at 0.72');
+assert.match(masterOutputSource, /peakGuardCeiling: 0\.86/, 'shared peak guard must use the conservative 0.86 curve ceiling');
 
 const fxStart = source.indexOf('// Shared tempo-synced Delay FX bus');
 const fxEnd = source.indexOf('// Leave headroom', fxStart);
