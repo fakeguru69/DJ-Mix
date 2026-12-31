@@ -19,6 +19,7 @@ import { resetTransitionFilter, scheduleTransitionFilterSweep } from './transiti
 import { matchesKeyLockCache, type KeyLockCacheEntry } from './keyLockCache';
 import { createBassCrossover } from './crossover';
 import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from './loopHandoff';
+import { schedulePlaybackRateGlide } from './playbackRate';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -2274,8 +2275,21 @@ export class DjAudioEngine {
       this.transitionStartCtx + endAfter
     );
 
-    const swapIn = Math.max(0.05, this.transitionStartCtx + endAfter - ctx.currentTime);
+    const transitionEndCtx = this.transitionStartCtx + endAfter;
+    const swapIn = Math.max(0.05, transitionEndCtx - ctx.currentTime);
     this.transitionDurSec = endAfter;
+
+    // Schedule the pitch normalization now, at the exact audio-clock handoff.
+    // The UI timer below only updates engine/UI state; timer throttling must not
+    // leave the incoming song at the beatmatch rate for an extra background delay.
+    if (inDeck.source && syncRate !== 1) {
+      const glide = 8 * (240 / toTrack.bpm);
+      const rateGlide = schedulePlaybackRateGlide(inDeck.source.playbackRate, syncRate, transitionEndCtx, glide);
+      inDeck.rampStartCtx = rateGlide.startAt;
+      inDeck.rampEndCtx = rateGlide.endAt;
+      inDeck.rampRate = rateGlide.endRate;
+    }
+
     this.transitionTimer = window.setTimeout(() => {
       this.stopDeckSource(outDeck);
       this.resetDeckProcessing(outDeck, 0);
@@ -2283,23 +2297,6 @@ export class DjAudioEngine {
       outDeck.isLooping = false;
 
       const t = ctx.currentTime;
-      if (inDeck.source && syncRate !== 1) {
-        const glide = 8 * (240 / toTrack.bpm);
-        const played = this.playedSeconds(inDeck, t);
-        inDeck.startOffset += played;
-        inDeck.startedAtCtx = t;
-        inDeck.rampStartCtx = t;
-        inDeck.rampEndCtx = t + glide;
-        inDeck.rampRate = 1;
-        inDeck.source.playbackRate.cancelScheduledValues(t);
-        inDeck.source.playbackRate.setValueAtTime(syncRate, t);
-        inDeck.source.playbackRate.linearRampToValueAtTime(1, t + glide);
-        if (inDeck.bassSource) {
-          inDeck.bassSource.playbackRate.cancelScheduledValues(t);
-          inDeck.bassSource.playbackRate.setValueAtTime(syncRate, t);
-          inDeck.bassSource.playbackRate.linearRampToValueAtTime(1, t + glide);
-        }
-      }
       resetTransitionFilter(inDeck.nodes, t);
       inDeck.nodes.vocal.gain.cancelScheduledValues(t);
       inDeck.nodes.vocal.gain.setValueAtTime(1, t);
