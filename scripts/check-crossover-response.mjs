@@ -68,6 +68,7 @@ const tightenEnd = source.indexOf('holdOut();', tightenStart);
 assert.ok(tightenStart >= 0 && tightenEnd > tightenStart, 'audio-clock loop tightening helper must exist');
 const tightenBlock = source.slice(tightenStart, tightenEnd);
 assert.match(tightenBlock, /buildLoopRollSchedule\(to - from, beat \/ outRate\)/, 'loop roll must use the tested musical-cycle scheduler');
+assert.ok(tightenBlock.includes('outBuffer.duration - 4 * beat'), 'longest loop range must remain inside the decoded track buffer');
 assert.match(tightenBlock, /outDeck\.source\?\.stop\(from\)/, 'original deck source must stop at the first scheduled roll segment');
 assert.match(tightenBlock, /loopPlay\(outBuffer, outDeck/, 'roll segments must use the managed loop-source helper');
 
