@@ -1027,6 +1027,22 @@ export class DjAudioEngine {
     this.emitSnapshot(true);
   }
 
+  /**
+   * Reconcile UI playback state after returning to the foreground.
+   * Do not force-resume here: mobile browsers may require a fresh user gesture.
+   */
+  public handleAppVisibilityRestored(): void {
+    if (!this.isPlaying || !this.ctx || this.ctx.state === 'running') return;
+    const contextState = this.ctx.state;
+    this.pause();
+    this.setBanner(
+      contextState === 'closed'
+        ? 'The audio session ended. Reload the app to restart playback.'
+        : 'Playback was paused by the device. Tap Play to resume.',
+      5000,
+    );
+  }
+
   public async togglePlay(fallbackTrack: Track | null): Promise<void> {
     if (this.isPlaying) {
       this.pause();
