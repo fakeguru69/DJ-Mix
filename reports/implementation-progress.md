@@ -783,3 +783,16 @@ The current CI evidence does not yet establish end-to-end reliability of every u
 - Prior-head CI run [#52991198964](https://github.com/fakeguru69/DJ-Mix/actions/runs/52991198964) completed successfully: TypeScript, unit tests, production build, 58 Chromium audio assertions and production-engine Mix Lab all passed. The Mix Lab produced 10/19 passing handovers (53%), with 7 harmonic clashes, 2 singer-start entries and 1 two-singer overlap. This CI run predates the Stage 38 graph fix and does not validate it.
 - The updated branch head has no GitHub Actions run visible yet. The only combined commit status currently returned is the Vercel build-rate-limit failure. Do not claim the Stage 38 fix is tested or validated until a fresh CI run executes.
 - PR #2 remains draft and unmerged. Next gate: run TypeScript, unit tests, production build and the revised Chromium audio regression, then inspect the Mix Lab separately. Follow with an engine-level two-deck test proving deck A/B transition gain isolation, manual EQ/fader independence and lifecycle persistence.
+
+
+### Project execution order — robustness gates (2026-12-31)
+
+The controlling plan is now `reports/robustness-roadmap.md`. The required order is explicit and sequential:
+
+1. **Audio engine robustness** — current gate. First make every existing tool reliable end-to-end in the real app and production engine, including two-deck isolation, rendered output, lifecycle/race/cancellation/disposal, complete transition coverage and physical-device profiling.
+2. **Detection engine robustness** — begins only after Gate 1 exits. Fix unknown-vs-silence semantics, replace weak bass-energy proxies with tested transient/onset features, validate detectors on labelled holdout tracks, define confidence/abstention thresholds and profile phone-chip cost.
+3. **DJ technique robustness** — begins only after Gates 1 and 2 exit. Map advertised techniques to actual distinct execution branches, define preconditions/fallbacks, evaluate each branch on stereo 48 kHz and real-track Mix Lab scenarios, then improve musical quality and phone execution.
+
+These are release gates, not parallel feature tracks. Research/specification may proceed, but implementation and claims must not skip a gate. Every stage must record commit, exact evidence class, test counts, corpus/device scope and remaining risks. See [the ordered robustness roadmap](robustness-roadmap.md).
+
+**Current Gate 1 checkpoint:** Stage 38's transition-gain bypass repair is committed. CI run #52991961634 has passed TypeScript, unit tests, production build and the 59-assertion Chromium audio regression step; the production-engine Mix Lab is still in progress. The two-deck isolation suite and full real-app tool/lifecycle matrix are not yet complete. Gate 1 remains open; Gates 2 and 3 are blocked from production implementation until Gate 1 exit criteria pass.
