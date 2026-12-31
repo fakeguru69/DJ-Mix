@@ -853,3 +853,13 @@ These are release gates, not parallel feature tracks. Research/specification may
 
 - Closed the remaining import teardown edge: if disposal occurs while `saveAudioBlob` is already in flight, the completed write is now deleted before the cancelled import exits. This prevents a local audio blob from being left orphaned without a corresponding library track.
 - This cleanup path is implemented but does not yet have a dedicated forced IndexedDB transaction-race assertion; the existing deferred file-read test covers cancellation before decode/persistence.
+
+
+### Stage 43 — production crossfader response
+
+- Extended the actual `DjAudioEngine` browser integration regression to exercise `setCrossfader` on live production deck nodes.
+- At centre, asserts equal-power gains of approximately (1/\sqrt{2}) per deck.
+- At the left endpoint, asserts Deck A is at unity and Deck B is effectively muted; at the right endpoint, asserts the inverse.
+- Added three assertions. Total Chromium suite count is now **80**.
+- This checks control-to-AudioParam response and isolation endpoints in the production engine; it does not yet render two actual deck source buffers through the complete production engine during crossfader motion.
+- Latest changes require a fresh CI run. Stage 43 is implemented but **not yet verified**.
