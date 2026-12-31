@@ -94,6 +94,17 @@ try {
           re: result.re * section.re - result.im * section.im,
           im: result.re * section.im + result.im * section.re,
         };
+        if (frequency === crossoverHz && i === 0) {
+          // Expose raw API values alongside the rendered sine fit. This makes
+          // it possible to distinguish a filter-parameter/API issue from a
+          // projection or channel-routing issue without changing tolerances.
+          result.firstStage = {
+            magnitude: linearMagnitude[0],
+            phase: phase[0],
+            frequency: filter.frequency.value,
+            q: filter.Q.value,
+          };
+        }
       }
       return result;
     }
@@ -121,6 +132,10 @@ try {
         highSingleDb: 20 * Math.log10(Math.max(1e-12, magnitude(highSingle))),
         coefficientLowDb: 20 * Math.log10(Math.max(1e-12, magnitude(coefficientLow))),
         coefficientHighDb: 20 * Math.log10(Math.max(1e-12, magnitude(coefficientHigh))),
+        rawLowStageMagnitude: coefficientLow.firstStage?.magnitude,
+        rawLowStagePhase: coefficientLow.firstStage?.phase,
+        rawHighStageMagnitude: coefficientHigh.firstStage?.magnitude,
+        rawHighStagePhase: coefficientHigh.firstStage?.phase,
       });
     }
     return measurements;
@@ -175,7 +190,7 @@ try {
   console.log(`PASS: stereo bass preserved (L RMS ${stereo.leftRms.toFixed(3)}, R RMS ${stereo.rightRms.toFixed(3)}, correlation ${stereo.correlation.toFixed(3)}).`);
 
   for (const item of result) {
-    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB (LP ${item.coefficientLowDb.toFixed(3)} dB, HP ${item.coefficientHighDb.toFixed(3)} dB), LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB, single LP ${item.lowSingleDb.toFixed(3)} dB, single HP ${item.highSingleDb.toFixed(3)} dB`);
+    console.log(`MEASURE: ${item.frequency.toFixed(1)} Hz (${item.ratio}x): rendered sum ${item.db.toFixed(3)} dB, coefficient sum ${item.coefficientDb.toFixed(3)} dB (LP ${item.coefficientLowDb.toFixed(3)} dB, HP ${item.coefficientHighDb.toFixed(3)} dB), LP ${item.lowDb.toFixed(3)} dB, HP ${item.highDb.toFixed(3)} dB, single LP ${item.lowSingleDb.toFixed(3)} dB, single HP ${item.highSingleDb.toFixed(3)} dB, raw first-stage |LP| ${item.rawLowStageMagnitude?.toFixed(6)} phase ${item.rawLowStagePhase?.toFixed(6)} rad, |HP| ${item.rawHighStageMagnitude?.toFixed(6)} phase ${item.rawHighStagePhase?.toFixed(6)} rad`);
   }
   const worst = result.reduce((a, b) => Math.abs(a.db) > Math.abs(b.db) ? a : b);
   assert.ok(

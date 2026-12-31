@@ -235,3 +235,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added a regression guard for throw-point feedback, transition-start ownership, and tail decay. This is a source-level scheduling regression only; a rendered OfflineAudioContext feedback-envelope and tail-energy test remains required.
 - CI: latest browser diagnostic run was still in Chromium installation at time of this commit; its run may be cancelled by this new branch update. Re-run the full workflow against this commit.
 - Stage 1 remains blocked on rendered crossover response and broader audio P0 gates.
+
+
+### Chromium crossover: confirmed real response anomaly (2027-01-01)
+- CI run `53041659168` for `be98a47` completed: TypeScript, unit tests, production build, Playwright installation and Chromium installation passed. The browser crossover test failed at 120 Hz: summed response +7.435 dB (limit ±0.35 dB). Stereo anti-phase preservation passed (L/R RMS 0.515, correlation -1.000).
+- Corrected coefficient-derived results and independent rendered sine projections agree at every tested frequency. The earlier coefficient-unit and channel-merger hypotheses were not the cause of the +7.435 dB result. At crossover, both LP and HP single sections measure +0.707 dB, and cascaded branches +1.414 dB each; at 60 Hz, LP single +1.107 dB / HP single -10.934 dB. This is inconsistent with the expected Butterworth section response and requires a deeper Web Audio parameter/response investigation.
+- Added raw `getFrequencyResponse()` magnitude/phase and actual `frequency`/`Q` property diagnostics at crossover. Next step is to compare those raw values with an independent impulse-response DFT and verify the browser's effective parameter values before touching production Q or topology.
+- No tolerance was widened and no production crossover values changed. Stage 1 remains blocked.
