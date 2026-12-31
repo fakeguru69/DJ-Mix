@@ -770,3 +770,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Transition preparation now checks job identity after a successful await. Genuine render rejection retains the existing explicit banner and pitch-shifted fallback; an invalidated successful render is not silently substituted.
 - Added regression guards for stale prewarm completion, track identity, removal invalidation, disposal invalidation and explicit failure fallback. Commits: `01e6ef6`, `5c6bb66`, `9303010`.
 - Verification is pending. These checks do not cancel the underlying Signalsmith/OfflineAudioContext computation; cancellation and resource ceilings remain open.
+
+
+### Echo-out FX schedule hardening — 1 January 2027
+
+- Extracted the echo-out audio-clock envelope into `src/audio/echoOutSchedule.ts`. It rejects non-finite clocks/beat durations and non-positive beat durations before any AudioParam automation is scheduled.
+- Production echo-out now consumes the validated schedule for throw time, two-incoming-bar feedback hold, eight-incoming-beat tail, feedback decay, send peak and send ramp-down. Feedback is bounded to 0.62 and decays to 0.05; the send peak remains 1.3 as the existing effect design.
+- Invalid timing now calls `abortTransition()` before returning, rather than leaving `isTransitioning` set with a partially prepared transition.
+- Added deterministic helper boundary tests and source-level integration guards for the production schedule, feedback envelope and safe abort path. Commits: `8616ebd` (helper), `9ff1e00` (production integration), `4d62297` (safe abort), `a674af5` (helper tests), `cf6b647` (integration guards).
+- This validates scheduling arithmetic and production wiring only. It does not yet render the delay feedback graph in OfflineAudioContext, measure audible echo-tail decay/peaks, or prove the FX bus cannot clip on device. Those remain Stage 1 P0 items.
+- CI for this batch has not yet completed; do not count the helper assertions as CI-verified. Stage 1 remains active; Stage 2 and Stage 3 remain gated.
