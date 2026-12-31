@@ -18,6 +18,7 @@ import { keyLockedCopy } from './keyLock';
 import { resetTransitionFilter, scheduleTransitionFilterSweep } from './transitionFilter';
 import { matchesKeyLockCache, type KeyLockCacheEntry } from './keyLockCache';
 import { createBassCrossover } from './crossover';
+import { scheduleLoopHandoff } from './loopHandoff';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -59,6 +60,7 @@ interface ActiveDeckState {
   id: 'A' | 'B';
   nodes: DeckNodes;
   source: AudioBufferSourceNode | null;
+  sourceGain: GainNode | null;
   bassSource: AudioBufferSourceNode | null;
   buffer: AudioBuffer | null;
   track: Track | null;
@@ -405,6 +407,7 @@ export class DjAudioEngine {
       id,
       nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filterInput, filterDry, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filter, gain, bass, delaySend, reverbSend },
       source: null,
+      sourceGain: null,
       bassSource: null,
       buffer: null,
       track: null,
@@ -506,6 +509,10 @@ export class DjAudioEngine {
         // already stopped
       }
       deck.source = null;
+    }
+    if (deck.sourceGain) {
+      deck.sourceGain.disconnect();
+      deck.sourceGain = null;
     }
     if (deck.bassSource) {
       try {
@@ -750,10 +757,14 @@ export class DjAudioEngine {
       src.loopEnd = loopEnd;
     }
     // One playhead. The filters, not a second copy of the file, split the bass.
-    src.connect(deck.nodes.low);
+    const sourceGain = ctx.createGain();
+    sourceGain.gain.setValueAtTime(1, startAt);
+    src.connect(sourceGain);
+    sourceGain.connect(deck.nodes.low);
     src.start(startAt, safeOffset);
 
     deck.source = src;
+    deck.sourceGain = sourceGain;
     deck.bassSource = null;
     deck.buffer = buffer;
     deck.track = track;
@@ -765,6 +776,35 @@ export class DjAudioEngine {
     deck.isPlaying = true;
     deck.isLooping = loop;
     deck.loopBars = loopBars;
+  }
+
+  /** Replace the deck playhead with a phrase loop using AudioContext time. */
+  private scheduleDeckLoop(deck: ActiveDeckState, buffer: AudioBuffer, loopFrom: number, loopLength: number, atCtx: number): void {
+    if (!this.ctx || !deck.source || !deck.sourceGain || !deck.track) return;
+    const rate = this.rateAt(deck, Math.max(this.ctx.currentTime, atCtx));
+    const loopEnd = Math.min(buffer.duration, loopFrom + loopLength);
+    const handoff = scheduleLoopHandoff(
+      this.ctx,
+      deck.source,
+      deck.sourceGain,
+      buffer,
+      deck.nodes.low,
+      loopFrom,
+      loopEnd,
+      rate,
+      atCtx,
+    );
+    deck.source = handoff.source;
+    deck.sourceGain = handoff.gain;
+    deck.startedAtCtx = handoff.startAt;
+    deck.startOffset = handoff.loopStart;
+    deck.playbackRate = handoff.playbackRate;
+    deck.rampStartCtx = 0;
+    deck.rampEndCtx = 0;
+    deck.rampRate = handoff.playbackRate;
+    deck.isPlaying = true;
+    deck.isLooping = true;
+    deck.loopBars = (handoff.loopEnd - handoff.loopStart) / ((60 / deck.track.bpm) * 4);
   }
 
   private startLoopTicker(): void {
@@ -2095,20 +2135,19 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec * 4);
       endAfter = rawDur + beatSec * 4;
     } else if (tech === 'loop_roll') {
-      // Shorten the loop to build, then release on the 1.
+      // Enter the loop when the original playhead reaches its boundary, then tighten
+      // only at a complete loop boundary after the transition midpoint.
       if (outDeck.source) {
         const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
-        outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
-        // Halve the loop halfway through
-        this.pendingTimers.push(
-          window.setTimeout(() => {
-            source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen / 2);
-          }, Math.max(0, lead + rawDur / 2) * 1000),
-        );
+        const loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
+        const loopAt = now + Math.max(0, (loopEnd - startPos) / Math.max(0.01, outRate));
+        if (loopAt < hitCtx) {
+          this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen, loopAt);
+          const loopPeriodCtx = loopLen / Math.max(0.01, outRate);
+          const tightenAt = loopAt + Math.ceil((rawDur / 2) / loopPeriodCtx) * loopPeriodCtx;
+          if (tightenAt < hitCtx) this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen / 2, tightenAt);
+        }
       }
       startUnder();
       const swap = hitCtx;
@@ -2123,11 +2162,9 @@ export class DjAudioEngine {
       if (tech === 'loop_bridge' && outDeck.source) {
         const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
-        outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        // switch looping on only once the loop region has been reached
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
+        const loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
+        const loopAt = now + Math.max(0, (loopEnd - startPos) / Math.max(0.01, outRate));
+        if (loopAt < hitCtx) this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen, loopAt);
       }
       startUnder();
       const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
