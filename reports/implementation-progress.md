@@ -535,3 +535,16 @@ GitHub Actions run #306 at commit `c4cd8bdbb2f93d151605e391af5ad672df0cf265` pas
 
 ### Validation boundary
 There is not yet an engine-level test that unmounts during a real decode/key-lock promise and asserts that no callback or source is created afterward. That remains a targeted lifecycle integration test; physical-device memory and interruption testing is still required.
+
+
+## Stage 25 — real key-lock rejection and retry regression (2026-12-31)
+
+### Test improvement
+- The existing Node tests injected rejected promises into the lifecycle helper, but did not exercise the actual `keyLockedCopy()` implementation.
+- Extended the Chromium regression page to call the real Signalsmith Stretch / OfflineAudioContext path using a short synthetic stereo buffer.
+- The first call injects a failure at the destination AudioBuffer allocation boundary after the stretch render has completed. The test verifies that the actual `keyLockedCopy()` promise rejects, the active job clears, and the retry cooldown is recorded.
+- The second call runs the same key-lock operation with a valid OfflineAudioContext destination and verifies that the successful AudioBuffer populates the current cache job and clears the failure state.
+- This exercises real time-stretch initialization/rendering and promise rejection/recovery, but it does not force a genuine WASM worker crash or low-memory failure.
+
+### Validation
+- Chromium suite assertion count increased from 34 to 37. Await CI before treating the integration test as passing.
