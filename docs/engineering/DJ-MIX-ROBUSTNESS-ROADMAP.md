@@ -20,7 +20,10 @@ Do not advance creative technique breadth at the expense of the lower layers.
 - Added the `npm run test:crossover` command.
 - Corrected auxiliary loop-source routing: `loop_build` / `loop_tighten` / `intro_loop` sources now feed both the body and bass branches, matching normal deck playback.
 - Corrected `drop_tease` routing to feed both the body and bass branches.
-- Added `scripts/mixlab/audio-routing-check.ts` and `npm run test:audio-routing` to guard these routes.
+- Removed slip-roll dry-path layering by ducking the original deck as repeated slices fade in.
+- Made echo-out own and clear its feedback automation envelope, avoiding a competing feedback step during the tail.
+- Added `scripts/mixlab/audio-routing-check.ts` and `npm run test:audio-routing` to guard routing.
+- Added `scripts/mixlab/audio-transition-safety-check.ts` and `npm run test:audio-transition-safety` to guard slip-roll and echo automation.
 
 ### Not yet verified
 
@@ -76,7 +79,7 @@ Do not advance creative technique breadth at the expense of the lower layers.
 
 - Branch: `fix/audio-engine-detection-technique-staged`
 - Stage 1 has two audio-routing corrections and two focused regression checks committed.
-- Source-level verification confirms the old Q expression is gone and loop/tease sources feed both branches.
-- Build/lint and execution of both regression commands are pending because this GitHub editing session does not provide a checked-out local runtime.
+- Source-level verification confirms the old Q expression is gone; loop/tease sources feed both branches; slip-roll ducks its dry path; and echo-out owns its feedback envelope.
+- Build/lint and execution of all three regression commands are pending because this GitHub editing session does not provide a checked-out local runtime.
 - GitHub Actions returned no workflow runs for the latest push; no CI result is available.
 - No merge to `main` has been performed.
