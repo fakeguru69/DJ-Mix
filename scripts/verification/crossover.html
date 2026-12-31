@@ -653,15 +653,15 @@
         'Deck A channel fader affected Deck B output');
 
       // Exercise manual control persistence on the actual DjAudioEngine deck nodes.
+      let latestEngineSnapshot = null;
       const engineCallbacks = {
-        onSnapshot: () => {},
+        onSnapshot: (snapshot) => { latestEngineSnapshot = snapshot; },
         onTrackAdvanced: () => {},
         onTrackWaveformReady: () => {},
         getNextTransitionPlan: () => null,
         onTrackAnalyzed: () => {},
       };
       const persistenceEngine = new DjAudioEngine(engineCallbacks);
-      persistenceEngine.ensureContext();
       persistenceEngine.setDeckEq('A', 'low', 6);
       persistenceEngine.setDeckEq('A', 'mid', -4);
       persistenceEngine.setDeckEq('A', 'high', 3);
@@ -670,6 +670,15 @@
       persistenceEngine.setDeckEq('B', 'mid', 2);
       persistenceEngine.setDeckEq('B', 'high', -3);
       persistenceEngine.setChannelVolume('B', 0.73);
+      assert(latestEngineSnapshot.deckA.eqLowDb === 6 && latestEngineSnapshot.deckA.channelVolume === 0.42 &&
+        latestEngineSnapshot.deckB.eqLowDb === -5 && latestEngineSnapshot.deckB.channelVolume === 0.73,
+        'Pre-audio-init manual controls were not emitted to the UI snapshot');
+      const preInitSnapshot = persistenceEngine.getSnapshot();
+      assert(preInitSnapshot.deckA.eqMidDb === -4 && preInitSnapshot.deckA.eqHighDb === 3 &&
+        preInitSnapshot.deckB.eqMidDb === 2 && preInitSnapshot.deckB.eqHighDb === -3,
+        'Pre-audio-init snapshot omitted manual MID/HIGH EQ values');
+      persistenceEngine.ensureContext();
+      await persistenceEngine.ctx.resume();
       await new Promise((resolve) => setTimeout(resolve, 120));
       const runtimeDeckA = persistenceEngine.deckA;
       const runtimeDeckB = persistenceEngine.deckB;
@@ -704,7 +713,7 @@
       persistenceEngine.dispose();
 
       return {
-        passed: 73,
+        passed: 75,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
