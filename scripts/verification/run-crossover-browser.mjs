@@ -455,6 +455,15 @@ try {
     return { baseRate: await renderMaster(48000), oversampledRate: await renderMaster(192000) };
   });
   console.log(`MASTER PEAK: 48 kHz sample peak ${masterSafety.baseRate.samplePeak.toFixed(4)} (${masterSafety.baseRate.peakDb.toFixed(2)} dBFS); 192 kHz oversampled peak ${masterSafety.oversampledRate.samplePeak.toFixed(4)} (${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS).`);
+
+  assert.ok(Number.isFinite(masterSafety.baseRate.samplePeak) &&
+    Number.isFinite(masterSafety.oversampledRate.samplePeak),
+    'master output peak measurements must be finite');
+  assert.ok(masterSafety.baseRate.samplePeak < 1 &&
+    masterSafety.oversampledRate.samplePeak < 1,
+    `dual-deck stress render must remain below digital full scale (48 kHz ${masterSafety.baseRate.peakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS)`);
+  console.log('PASS: synthetic dual-deck master stress render remains below 0 dBFS at 48 kHz and 192 kHz.');
+
   const stereo = await page.evaluate(async () => {
     const sampleRate = 48000;
     const frameCount = sampleRate;
