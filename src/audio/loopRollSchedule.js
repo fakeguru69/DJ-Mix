@@ -44,3 +44,44 @@ export function buildLoopRollSchedule(availableSec, beatSec, maxLoopBeats = 4) {
   stages[stages.length - 1].endOffsetSec = availableSec;
   return stages;
 }
+
+/**
+ * Build the exact pre-roll/crossfade envelope used by production loop sources.
+ * All times are AudioContext seconds; source offsets are decoded-buffer seconds.
+ */
+export function buildLoopRollCycleEnvelope({
+  fromSec, rate, cycleStart, cycleEnd, t0, t1, allowHandoffOverlap = false,
+}) {
+  if (![fromSec, rate, cycleStart, cycleEnd, t0, t1].every(Number.isFinite) ||
+      fromSec < 0 || rate <= 0 || cycleEnd <= cycleStart || t1 <= t0 ||
+      cycleStart < t0 - 1e-6 || cycleEnd > t1 + 1e-6) return null;
+  const cycleDuration = cycleEnd - cycleStart;
+  const hasPreviousCycle = cycleStart > t0 + 1e-6 || allowHandoffOverlap;
+  const hasFollowingCycle = cycleEnd < t1 - 1e-6 || allowHandoffOverlap;
+  const fadeSec = Math.min(0.008, cycleDuration * 0.2);
+  const crossfadeSec = Math.min(fadeSec, fromSec / rate);
+  const postRollSec = Math.min(0.004, cycleDuration * 0.1);
+  const fadeInDuration = hasPreviousCycle && crossfadeSec > 0 ? crossfadeSec + postRollSec : fadeSec;
+  const fadeOutDuration = hasFollowingCycle && crossfadeSec > 0 ? crossfadeSec : fadeSec;
+  const sourceStart = hasPreviousCycle && crossfadeSec > 0 ? cycleStart - crossfadeSec : cycleStart;
+  const sourceOffset = hasPreviousCycle && crossfadeSec > 0 ? fromSec - crossfadeSec * rate : fromSec;
+  const sourceDurationSec = (cycleEnd - sourceStart) * rate;
+  if (sourceStart < 0 || sourceOffset < 0 || sourceDurationSec <= 0 ||
+      fadeInDuration <= 0 || fadeOutDuration <= 0) return null;
+  const fadeOutStart = cycleEnd - fadeOutDuration;
+  const fadeInCurve = Array.from({ length: 17 }, (_, i) => Math.sin((i / 16) * Math.PI * 0.5));
+  const fadeOutCurve = Array.from({ length: 17 }, (_, i) => Math.cos((i / 16) * Math.PI * 0.5));
+  const handoffFadeInCurve = Array.from({ length: 33 }, (_, i) => {
+    const elapsed = (i / 32) * fadeInDuration;
+    if (crossfadeSec > 0 && elapsed <= crossfadeSec) {
+      return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5);
+    }
+    const progress = postRollSec > 0 ? Math.min(1, (elapsed - crossfadeSec) / postRollSec) : 1;
+    return 0.35 + 0.65 * Math.sin(progress * Math.PI * 0.5);
+  });
+  return {
+    sourceStart, sourceOffset, sourceDurationSec, fadeOutStart, fadeInDuration,
+    fadeOutDuration, crossfadeSec, postRollSec, hasPreviousCycle,
+    fadeInCurve, fadeOutCurve, handoffFadeInCurve,
+  };
+}
