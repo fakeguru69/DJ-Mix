@@ -457,6 +457,181 @@ try {
     bassSwapSafety.crossRms < Math.max(bassSwapSafety.beforeRms, bassSwapSafety.afterRms) * 1.2,
     'bass swap must avoid both a near-silent gap and a sustained level surge');
 
+
+  const integratedTransitionSafety = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const durationSec = 3.8;
+    const sourceDurationSec = 2.2;
+    const context = new OfflineAudioContext(1, Math.floor(sampleRate * durationSec), sampleRate);
+    const q = 20 * Math.log10(Math.SQRT1_2);
+    const output = context.createGain();
+    output.gain.value = 1;
+    const sources = [];
+    function makeDeck(phase, bassInitial, sweepType, sweepFrom, sweepTo) {
+      const buffer = context.createBuffer(1, Math.floor(sampleRate * sourceDurationSec), sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / sampleRate;
+        const pulsePhase = i % Math.floor(sampleRate * 0.25);
+        const pulse = pulsePhase < 24 ? 0.16 * Math.exp(-pulsePhase / 8) : 0;
+        samples[i] = 0.22 * Math.sin(2 * Math.PI * 60 * t + phase) +
+          0.22 * Math.sin(2 * Math.PI * 997 * t + phase * 0.7) +
+          0.16 * Math.sin(2 * Math.PI * 8000 * t + phase * 1.3) + pulse;
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const low = context.createBiquadFilter();
+      low.type = 'lowshelf';
+      low.frequency.value = 200;
+      low.gain.value = 0;
+      const body = context.createBiquadFilter();
+      const body2 = context.createBiquadFilter();
+      for (const node of [body, body2]) {
+        node.type = 'highpass';
+        node.frequency.value = 150;
+        node.Q.value = q;
+      }
+      const mid = context.createBiquadFilter();
+      mid.type = 'peaking';
+      mid.frequency.value = 1000;
+      mid.Q.value = 1;
+      mid.gain.value = 0;
+      const high = context.createBiquadFilter();
+      high.type = 'highshelf';
+      high.frequency.value = 4600;
+      high.gain.value = 0;
+      const vocal = context.createGain();
+      vocal.gain.value = 1;
+      const crossover = context.createBiquadFilter();
+      const bassLp = context.createBiquadFilter();
+      for (const node of [crossover, bassLp]) {
+        node.type = 'lowpass';
+        node.frequency.value = 150;
+        node.Q.value = q;
+      }
+      const bass = context.createGain();
+      bass.gain.setValueAtTime(bassInitial, 0);
+      const filter = context.createBiquadFilter();
+      filter.type = 'allpass';
+      filter.frequency.value = 1000;
+      filter.Q.value = 0.9;
+      const sweepDry = context.createGain();
+      sweepDry.gain.value = 1;
+      const sweepHigh = context.createBiquadFilter();
+      sweepHigh.type = 'highpass';
+      sweepHigh.frequency.value = 20;
+      sweepHigh.Q.value = q;
+      const sweepHighGain = context.createGain();
+      sweepHighGain.gain.value = 0;
+      const sweepLow = context.createBiquadFilter();
+      sweepLow.type = 'lowpass';
+      sweepLow.frequency.value = 20000;
+      sweepLow.Q.value = q;
+      const sweepLowGain = context.createGain();
+      sweepLowGain.gain.value = 0;
+      const deckGain = context.createGain();
+      deckGain.gain.value = 1;
+      source.connect(low);
+      low.connect(body);
+      body.connect(body2);
+      body2.connect(mid);
+      mid.connect(high);
+      high.connect(vocal);
+      vocal.connect(filter);
+      source.connect(crossover);
+      crossover.connect(bassLp);
+      bassLp.connect(bass);
+      bass.connect(filter);
+      filter.connect(sweepDry);
+      filter.connect(sweepHigh);
+      sweepHigh.connect(sweepHighGain);
+      filter.connect(sweepLow);
+      sweepLow.connect(sweepLowGain);
+      sweepDry.connect(deckGain);
+      sweepHighGain.connect(deckGain);
+      sweepLowGain.connect(deckGain);
+      deckGain.connect(output);
+      source.start(0);
+      sources.push(source);
+      const sweepStart = 0.6;
+      const sweepEnd = 2.1;
+      const selected = sweepType === 'highpass' ? sweepHighGain.gain : sweepLowGain.gain;
+      const other = sweepType === 'highpass' ? sweepLowGain.gain : sweepHighGain.gain;
+      const branch = sweepType === 'highpass' ? sweepHigh : sweepLow;
+      branch.frequency.setValueAtTime(sweepFrom, sweepStart);
+      branch.frequency.exponentialRampToValueAtTime(sweepTo, sweepEnd);
+      sweepDry.gain.setValueAtTime(1, sweepStart);
+      sweepDry.gain.linearRampToValueAtTime(0, sweepStart + 0.01);
+      selected.setValueAtTime(0, sweepStart);
+      selected.linearRampToValueAtTime(1, sweepStart + 0.01);
+      other.setValueAtTime(0, sweepStart);
+      return bass;
+    }
+    const bassA = makeDeck(0, 1, 'highpass', 20, 8000);
+    const bassB = makeDeck(1.2, 0.005, 'lowpass', 20000, 80);
+    const swapStart = 1;
+    const swapAt = 1.25;
+    bassA.gain.setValueAtTime(1, swapStart);
+    bassA.gain.linearRampToValueAtTime(0.005, swapAt);
+    bassB.gain.setValueAtTime(0.005, swapStart);
+    bassB.gain.linearRampToValueAtTime(1, swapAt);
+    const master = context.createDynamicsCompressor();
+    master.threshold.value = -4;
+    master.knee.value = 4;
+    master.ratio.value = 12;
+    master.attack.value = 0.003;
+    master.release.value = 0.25;
+    const peakGuard = context.createWaveShaper();
+    const curve = new Float32Array(65536);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i / (curve.length - 1)) * 2 - 1;
+      const sign = Math.sign(x);
+      const magnitude = Math.abs(x);
+      if (magnitude <= 0.75) curve[i] = x;
+      else {
+        const t = Math.min(1, (magnitude - 0.75) / 0.25);
+        curve[i] = sign * (0.75 + 0.15 * (-t * t * t + t * t + t));
+      }
+    }
+    peakGuard.curve = curve;
+    peakGuard.oversample = '4x';
+    output.connect(master);
+    master.connect(peakGuard);
+    peakGuard.connect(context.destination);
+    const rendered = await context.startRendering();
+    const samples = rendered.getChannelData(0);
+    let peak = 0;
+    let maxStep = 0;
+    for (let i = 1; i < samples.length; i++) {
+      peak = Math.max(peak, Math.abs(samples[i]));
+      if (i >= sampleRate && i <= sampleRate * 1.4) {
+        maxStep = Math.max(maxStep, Math.abs(samples[i] - samples[i - 1]));
+      }
+    }
+    function rms(startSec, endSec) {
+      const first = Math.floor(startSec * sampleRate);
+      const last = Math.floor(endSec * sampleRate);
+      let energy = 0;
+      for (let i = first; i < last; i++) energy += samples[i] * samples[i];
+      return Math.sqrt(energy / (last - first));
+    }
+    return {
+      peak,
+      maxStep,
+      beforeRms: rms(0.3, 0.55),
+      transitionRms: rms(1.05, 1.2),
+      afterRms: rms(1.35, 1.6),
+    };
+  });
+  console.log(`INTEGRATED TRANSITION: peak ${integratedTransitionSafety.peak.toFixed(4)}, max step ${integratedTransitionSafety.maxStep.toFixed(4)}, RMS before/swap/after ${integratedTransitionSafety.beforeRms.toFixed(4)}/${integratedTransitionSafety.transitionRms.toFixed(4)}/${integratedTransitionSafety.afterRms.toFixed(4)}.`);
+  assert.ok(integratedTransitionSafety.peak < 0.97,
+    'integrated dual-deck crossover/sweep/bass-swap transition must remain below full scale');
+  assert.ok(integratedTransitionSafety.maxStep < 0.3,
+    'integrated dual-deck transition must not create an extreme sample discontinuity at bass-swap timing');
+  assert.ok(integratedTransitionSafety.transitionRms > integratedTransitionSafety.beforeRms * 0.15 &&
+    integratedTransitionSafety.transitionRms < integratedTransitionSafety.beforeRms * 2,
+    'integrated transition must avoid a near-silent gap or runaway loudness during the combined handoff');
+
   const rollSchedule = buildLoopRollSchedule(8, 0.5, 4);
   assert.ok(rollSchedule.length > 0, 'loop-roll diagnostic schedule must be valid');
   const loopRoll = await page.evaluate(async (schedule) => {
