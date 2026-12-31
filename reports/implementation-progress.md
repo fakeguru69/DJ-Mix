@@ -847,3 +847,9 @@ These are release gates, not parallel feature tracks. Research/specification may
 
 - Tightened the Stage 42 guard after review: a disposed engine now refuses a new `importLocalFiles` call before `ensureContext()`, checks again after IndexedDB persistence before returning a track, and does not append a file to the failure list when an asynchronous operation rejects after disposal.
 - The existing deferred-read regression exercises the key race. A dedicated post-save and reject-after-dispose regression is still desirable; this stage's current 77 assertions do not cover those two paths independently.
+
+
+### Stage 42 follow-up — remove orphaned audio if disposal races IndexedDB save
+
+- Closed the remaining import teardown edge: if disposal occurs while `saveAudioBlob` is already in flight, the completed write is now deleted before the cancelled import exits. This prevents a local audio blob from being left orphaned without a corresponding library track.
+- This cleanup path is implemented but does not yet have a dedicated forced IndexedDB transaction-race assertion; the existing deferred file-read test covers cancellation before decode/persistence.
