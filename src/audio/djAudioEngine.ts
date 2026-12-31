@@ -830,7 +830,10 @@ export class DjAudioEngine {
 
     const oldGain = deck.sourceGain;
     oldGain.gain.cancelScheduledValues(startAt);
-    oldGain.gain.setValueAtTime(Math.max(0.0001, oldGain.gain.value), startAt);
+    // Every source installed by this helper is at unity after its 20 ms fade-in.
+    // Do not read AudioParam.value here: it reports the current value, not the
+    // value already scheduled to exist at this future handoff time.
+    oldGain.gain.setValueAtTime(1, startAt);
     oldGain.gain.linearRampToValueAtTime(0.0001, startAt + 0.02);
     const oldSource = deck.source;
     try {
@@ -2153,8 +2156,11 @@ export class DjAudioEngine {
         // Activate at the sample-clock time the original playhead reaches the loop boundary.
         const loopAt = now + Math.max(0, (loopEnd - startPos) / Math.max(0.01, outRate));
         this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen, loopAt);
-        // Tighten the loop with a second audio-clocked source handoff halfway through the move.
-        this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen / 2, loopAt + rawDur / 2);
+        // Tighten only at the next full-loop boundary after the halfway point. This
+        // avoids jumping to the shortened loop's start in the middle of a phrase.
+        const loopPeriodCtx = loopLen / Math.max(0.01, outRate);
+        const tightenAt = loopAt + Math.ceil((rawDur / 2) / loopPeriodCtx) * loopPeriodCtx;
+        this.scheduleDeckLoop(outDeck, outBuffer, loopFrom, loopLen / 2, tightenAt);
       }
       startUnder();
       const swap = hitCtx;
