@@ -102,24 +102,18 @@ assert.ok(loopStart >= 0 && loopEnd > loopStart, 'loopPlay helper must exist');
 const loopBlock = source.slice(loopStart, loopEnd);
 assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.low)'), 'loop sources must feed the full-band deck path through the envelope');
 assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.crossover)'), 'loop sources must feed the bass crossover path through the envelope');
-assert.ok(loopBlock.includes('src.start(sourceStart, sourceOffset, bufferDurationSec)'), 'each loop cycle must be a bounded pre-rolled one-shot source rather than a hard-wrapped loop');
-assert.ok(loopBlock.includes('const hasPreviousCycle = cycleStart > t0 + 1e-6 || allowHandoffOverlap;'),
-  'loop-cycle sources must pre-roll across internal and stage boundaries');
-assert.ok(loopBlock.includes('const crossfadeSec = Math.min(fadeSec, fromSec / rate);'),
-  'loop-cycle pre-roll must remain inside the decoded buffer');
-assert.ok(loopBlock.includes('const sourceStart = hasPreviousCycle && crossfadeSec > 0 ? cycleStart - crossfadeSec : cycleStart;'),
-  'new loop cues must start before the nominal boundary when crossfading');
-assert.ok(loopBlock.includes('const sourceOffset = hasPreviousCycle && crossfadeSec > 0'),
-  'pre-rolled loop cues must offset their buffer start so the cue lands exactly on the musical boundary');
-assert.ok(loopBlock.includes('src.start(sourceStart, sourceOffset, bufferDurationSec)') &&
+assert.ok(loopBlock.includes('buildLoopRollCycleEnvelope({'),
+  'each loop cycle must derive its pre-rolled one-shot timing and gain curves from the shared helper');
+assert.ok(loopBlock.includes('src.start(sourceStart, sourceOffset, sourceDurationSec)') &&
   loopBlock.includes('src.stop(cycleEnd)'),
   'pre-rolled one-shot sources must remain bounded by the nominal cycle end');
-assert.ok(loopBlock.includes('const postRollSec = Math.min(0.004, cycleDuration * 0.1, cycleCtxDuration * 0.1)') &&
-  loopBlock.includes('return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5)'),
-  'new loop cues must soften their onset transient before reaching unity gain');
-assert.ok(loopBlock.includes('hasPreviousCycle && crossfadeSec > 0 ? handoffFadeInCurve : fadeInCurve') &&
-  loopBlock.includes('gainNode.gain.setValueCurveAtTime(fadeOutCurve, fadeOutStart, fadeOutDuration)'),
-  'adjacent loop cycles must use a transient-aware pre-boundary fade-in and matched fade-out');
+assert.ok(loopBlock.includes('Float32Array.from(handoffFadeInCurve)') &&
+  loopBlock.includes('Float32Array.from(fadeInCurve)') &&
+  loopBlock.includes('Float32Array.from(fadeOutCurve)'),
+  'production loop sources must apply the shared helper fade-in and fade-out curves');
+assert.ok(loopBlock.includes('gainNode.gain.setValueCurveAtTime(') &&
+  loopBlock.includes('fadeInDuration') && loopBlock.includes('fadeOutDuration'),
+  'production loop sources must schedule both shared envelope durations');
 assert.match(loopBlock, /src\.onended = \(\) => \{/,
   'scheduled loop sources must release their graph connections when playback ends');
 assert.ok(loopBlock.includes('this.loopSources.splice(index, 1);'),
