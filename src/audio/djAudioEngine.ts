@@ -1003,9 +1003,9 @@ export class DjAudioEngine {
     // Pre-warm next track waveform & buffer silently
     const nextInfo = this.callbacks.getNextTransitionPlan(track);
     if (nextInfo) {
-      window.setTimeout(() => {
+      this.pendingTimers.push(window.setTimeout(() => {
         if (this.getActiveDeck()?.track?.id === track.id) void this.ensureBuffer(nextInfo.nextTrack);
-      }, 600);
+      }, 600));
     }
 
     this.startLoopTicker();
@@ -2385,9 +2385,9 @@ export class DjAudioEngine {
       // Load and analyse the song after this one before it is needed
       const following = this.callbacks.getNextTransitionPlan(toTrack);
       if (following) {
-        window.setTimeout(() => {
+        this.pendingTimers.push(window.setTimeout(() => {
           if (this.getActiveDeck()?.track?.id === toTrack.id) void this.ensureBuffer(following.nextTrack);
-        }, 600);
+        }, 600));
       }
 
       this.emitSnapshot(true);
@@ -2472,14 +2472,35 @@ export class DjAudioEngine {
   }
 
   public dispose(): void {
+    // Invalidate any play/transition still awaiting decode or key-lock preparation.
+    this.generation++;
+    this.preparing = false;
+    this.initializing = false;
+    this.isPlaying = false;
+    this.isTransitioning = false;
+    this.runningMix = null;
+    this.warmingId = null;
+    this.loadingLabel = null;
+    this.keyLocked = null;
+    this.keyLockFailure = null;
+    this.activeTransition = null;
+    this.activeTransitionLabel = null;
+
     this.stopLoopTicker();
     this.clearScheduledTimers();
+    if (this.bannerTimeout !== null) {
+      window.clearTimeout(this.bannerTimeout);
+      this.bannerTimeout = null;
+    }
+    this.lastMoveBanner = null;
     this.stopLoopSources();
     if (this.deckA) this.stopDeckSource(this.deckA);
     if (this.deckB) this.stopDeckSource(this.deckB);
+    this.bufferCache.clear();
     if (this.ctx) {
-      void this.ctx.close();
+      const ctx = this.ctx;
       this.ctx = null;
+      void ctx.close();
     }
   }
 }
