@@ -34,9 +34,10 @@ export async function keyLockedCopy(ctx: BaseAudioContext, buffer: AudioBuffer, 
   const offline = new OfflineAudioContext(channels, length, sr);
   const stretch = await SignalsmithStretch(offline, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [channels] });
   let shifted: AudioBuffer;
+  const first = firstSample;
+  const stretchWithBufferRelease = stretch as typeof stretch & { dropBuffers?: () => void | Promise<void> };
   try {
     // a second of extra input, so the last block has something to read
-    const first = firstSample;
     const last = Math.min(buffer.length, first + length + sr);
     await stretch.addBuffers(Array.from({ length: channels }, (_, c) => buffer.getChannelData(c).slice(first, last)));
     const semitones = (r: number) => -12 * Math.log2(r);
@@ -54,7 +55,7 @@ export async function keyLockedCopy(ctx: BaseAudioContext, buffer: AudioBuffer, 
     // Explicitly drop those copies and disconnect the node after each offline
     // render; otherwise repeated key-lock preparations can retain full-track
     // buffers until the worklet/context is collected.
-    try { await stretch.dropBuffers(); } catch { /* best-effort release after render failure */ }
+    try { await stretchWithBufferRelease.dropBuffers?.(); } catch { /* best-effort release after render failure */ }
     try { stretch.disconnect(); } catch { /* node may already be detached */ }
   }
 
