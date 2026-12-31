@@ -195,7 +195,7 @@ The OfflineAudioContext browser suite now also tests key-lock cache matching:
 - accepts a matching ready copy within the bounded rate tolerance;
 - rejects wrong track, entry position, bar count, hold duration, glide duration, out-of-tolerance rate, and an unready buffer.
 
-The updated suite currently has 20 assertions in total: six rendered filter checks, six crossover/stereo checks, and eight cache-identity checks. The new cache tests are pure matching tests; they do not render Signalsmith time-stretch audio or prove the preparation completes before a real transition.
+The updated suite currently has 22 assertions in total: six rendered filter checks, six crossover/stereo checks, eight cache-identity checks, and two rendered loop-handoff checks. The new cache tests are pure matching tests; they do not render Signalsmith time-stretch audio or prove the preparation completes before a real transition.
 
 ### Validation status
 - The previous repair head passed TypeScript, production build and the six-check browser render in PR run #135.
@@ -225,7 +225,28 @@ PR run #154 completed successfully at commit `04b48b27eb60ae1ca10a0b7aa1a6e15b26
 - The LR4 summed response at 12 frequencies from 40 Hz to 8 kHz stayed within approximately ±0.00004 dB of unity in this synthetic render (acceptance threshold ±1 dB).
 - At the 150 Hz split, the low branch measured `-6.02058 dB` and the high branch measured `-6.02058 dB`.
 - With 60 Hz anti-phase stereo input, each low-branch channel retained 97.50% of its input amplitude (approximately -0.22 dB), and the output channel correlation remained `-1.0`.
-- The same suite also passed the future-start filter, high-pass/low-pass attenuation, passband-gain, reset and key-lock cache-identity checks.
+- The same suite also passed the future-start filter, high-pass/low-pass attenuation, passband-gain, reset and key-lock cache-identity checks. The later Stage 10 loop-handoff checks are described below.
 
 ### Validation boundary
 These results are deterministic synthetic 48 kHz Chromium OfflineAudioContext renders. They do not establish behaviour across Safari/iOS and Android WebView implementations, mono fold-down compatibility on every system, real-music phase behaviour, transient/true-peak behaviour, or mobile CPU/battery performance. Do not call the overall audio engine validated or merge the PR on the strength of this suite alone.
+
+
+## Stage 10 — audio-clocked loop bridge and loop roll (2026-12-31)
+
+### Production changes
+- Added `src/audio/loopHandoff.ts`, a reusable handoff helper that starts a replacement looping source at an explicit AudioContext time and crossfades source gains over 20 ms. The old source is stopped just after the fade and disconnected on `ended`.
+- Added a source-gain stage to each deck and tracked retired sources so they can be stopped/disconnected during deck replacement or disposal.
+- Added a scheduled-loop timeline to deck state. `getDeckPosition()` selects the latest handoff that has actually started and integrates any remaining playback-rate ramp; queuing a future second loop no longer rewrites the current playhead position early.
+- Replaced wall-clock `setTimeout()` loop activation/tightening in `loop_bridge` and `loop_roll` with AudioContext-scheduled handoffs. `loop_roll` shortens the loop at the next complete loop boundary after the transition midpoint.
+
+### Rendered helper test
+PR run #166 completed successfully at commit `a8c66495cdbb7d241c4ee6b9d7e811bce9290088`:
+[GitHub Actions run #52966015713](https://github.com/fakeguru69/DJ-Mix/actions/runs/52966015713)
+
+- TypeScript check: passed.
+- Production build: passed.
+- Browser regression suite: 22 assertions passed.
+- A periodic 100 Hz stereo loop was handed off at a one-second loop boundary. Maximum rendered sample error over the handoff and next repeat was `0.0000251` (threshold `0.001`); peak amplitude was `0.250025` (threshold `0.26`).
+
+### Validation boundary
+The loop test proves the helper's source scheduling and gain crossfade for an exactly periodic synthetic signal. It does not prove phase-safe loops on arbitrary music, loop-point selection quality, transition abort/replacement under every timing race, or the full `loop_bridge`/`loop_roll` path on physical devices. Keep these as open validation gates.
