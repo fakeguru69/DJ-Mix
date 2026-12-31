@@ -1909,10 +1909,13 @@ export class DjAudioEngine {
     /** The last bar of the old song, halved again and again between two moments */
     const tightenLoop = (from: number, to: number) => {
       const beat = outBeat.periodSec; // source-buffer seconds per beat
+      // Use the rate at the future handoff, not the rate at planning time.
+      // The outgoing deck may still be inside a scheduled pitch ramp.
+      const rollRate = this.rateAt(outDeck, from);
       // A very short decoded buffer may not contain a 4-beat loop. Select
       // the longest supported musical cycle and keep its full range in-bounds.
       const maxLoopBeats = Math.min(4, outBuffer.duration / beat);
-      const schedule = buildLoopRollSchedule(to - from, beat / outRate, maxLoopBeats);
+      const schedule = buildLoopRollSchedule(to - from, beat / rollRate, maxLoopBeats);
       if (schedule.length === 0) return; // leave the original deck playing safely
       const longestLoopSec = schedule[0].beats * beat;
       const maxLoopFrom = Math.max(0, outBuffer.duration - longestLoopSec);
@@ -1923,7 +1926,7 @@ export class DjAudioEngine {
           outDeck,
           loopFrom,
           stage.beats * beat,
-          outRate,
+          rollRate,
           from + stage.startOffsetSec,
           from + stage.endOffsetSec
         )
