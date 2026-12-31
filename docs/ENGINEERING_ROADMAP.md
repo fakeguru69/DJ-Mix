@@ -385,3 +385,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Confirmed the browser regression currently constructs an independent OfflineAudioContext filter chain with two low-pass and two high-pass biquads per branch, and separately checks anti-phase stereo preservation. It does not instantiate the production deck graph, exercise the deck's actual gain/sweep/crossover routing, or measure transition overlap. Therefore the green browser test is a valuable filter-response regression, not a full production-graph acceptance test.
 - Required next test layer: extract or expose a small production graph builder used by both the engine and browser harness, then render its actual deck routing with left/right independent signals, crossover sweep, gain automation, bass path, and transition overlap. Avoid duplicating the intended topology in a test-only implementation because that can pass while production wiring drifts.
 - Latest docs-only CI run `53043955104` has passed TypeScript, unit tests, and production build; Chromium install was in progress at last poll. Run `53043872479` is already fully green and validates the CI workflow update.
+
+
+### Master-output safety audit — 1 January 2027
+
+- Re-inspected the actual master graph. The production chain is `liveFilter -> headroom GainNode (0.75) -> DynamicsCompressorNode -> masterGain -> destination`. The compressor uses threshold -4 dB, knee 4 dB, ratio 12:1, attack 3 ms and release 250 ms.
+- This is soft compression, not a guaranteed peak ceiling. A 0.75 gain stage supplies nominal headroom but does not guarantee sample-peak or inter-sample true-peak compliance when two decks and feedback FX sum. Do not describe the current chain as a true-peak limiter.
+- P0 acceptance work: add post-master stereo peak and oversampled true-peak measurement in the render harness; test worst-case two-deck correlated/anti-correlated programme material plus delay/reverb tails and automation; then design a bounded ceiling stage only if measurements demonstrate it is required. A compressor threshold alone is not evidence of a ceiling.
+- Current CI run `53044036976` is associated with commit `8ee0b26`; check its final browser-render result before claiming the newest roadmap revision is green. The previous completed run `53043872479` is green for the same source and workflow before the two newest roadmap-only commits.
+- No detector or technique work has started. Stage 1 remains the active gate.
