@@ -124,10 +124,10 @@ assert.ok(abortStart >= 0 && abortEnd > abortStart, 'transition abort handler mu
 const abortBlock = source.slice(abortStart, abortEnd);
 assert.ok(abortBlock.includes('pendingRoll.source.stop(now + 86400)'),
   'abort before loop-roll handoff must reschedule the original source stop');
-assert.ok(abortBlock.includes('managed.startAt <= now && managed.stopAt > now'),
-  'abort after loop-roll handoff must locate the currently audible managed cycle');
-assert.ok(abortBlock.includes('current.offset + Math.max(0, now - current.startAt) * current.rate'),
-  'abort recovery must resume from the active loop source buffer position');
+assert.ok(abortBlock.includes('findActiveLoopRollSource(this.loopSources, pendingRoll.deck, now)'),
+  'abort after loop-roll handoff must locate the currently audible managed cycle through the shared helper');
+assert.ok(abortBlock.includes('getLoopRollResumeState('),
+  'abort recovery must derive its resume position through the shared deterministic helper');
 assert.ok(abortBlock.includes('this.startDeckPlayback(') && abortBlock.includes('loopRollResume.rate'),
   'abort after handoff must restart the outgoing deck at the recovered position');
 assert.ok(abortBlock.includes('restore.source.loop = restore.loop;') &&
