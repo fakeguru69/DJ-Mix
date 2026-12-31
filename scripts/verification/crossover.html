@@ -9,6 +9,7 @@
     import { createBassCrossover } from '/src/audio/crossover.ts';
     import { createCrossfadedLoopBuffer, scheduleLoopHandoff } from '/src/audio/loopHandoff.ts';
     import { schedulePlaybackRateGlide } from '/src/audio/playbackRate.ts';
+    import { startChopperGate, stopChopperGate } from '/src/audio/chopperGate.ts';
 
     const sampleRate = 48000;
     const duration = 1;
@@ -178,6 +179,33 @@
       const resetLowRatio = amplitude(resetRender.getChannelData(0), 100, 0.75, 0.95) / amplitude(hpBase.rendered.getChannelData(0), 100, 0.75, 0.95);
       assert(resetLowRatio > 0.80, 'Reset did not restore neutral audible path: ' + resetLowRatio);
 
+      const chopCtx = new OfflineAudioContext(1, sampleRate, sampleRate);
+      const chopBuffer = chopCtx.createBuffer(1, sampleRate, sampleRate);
+      const chopInput = chopBuffer.getChannelData(0);
+      for (let i = 0; i < chopInput.length; i++) chopInput[i] = 0.2 * Math.sin(2 * Math.PI * 440 * i / sampleRate);
+      const chopSource = chopCtx.createBufferSource();
+      const chopGain = chopCtx.createGain();
+      chopSource.buffer = chopBuffer;
+      chopSource.connect(chopGain);
+      chopGain.connect(chopCtx.destination);
+      startChopperGate(chopCtx, chopGain.gain, 120, 0);
+      const chopHandle = startChopperGate(chopCtx, chopGain.gain, 120, 0);
+      stopChopperGate(chopHandle, chopGain.gain, 0.5);
+      chopSource.start(0);
+      const chopRender = await chopCtx.startRendering();
+      function windowRms(samples, startSec, endSec) {
+        const first = Math.floor(startSec * sampleRate), last = Math.floor(endSec * sampleRate);
+        let sum = 0;
+        for (let i = first; i < last; i++) sum += samples[i] * samples[i];
+        return Math.sqrt(sum / (last - first));
+      }
+      const chopSamples = chopRender.getChannelData(0);
+      const chopOpenRms = windowRms(chopSamples, 0.02, 0.10);
+      const chopClosedRms = windowRms(chopSamples, 0.15, 0.22);
+      const chopRestoredRms = windowRms(chopSamples, 0.65, 0.90);
+      assert(chopOpenRms / chopClosedRms > 10, 'Chopper gate did not create a strong open/closed contrast: ' + chopOpenRms + ' / ' + chopClosedRms);
+      assert(chopRestoredRms / chopOpenRms > 0.9 && chopRestoredRms / chopOpenRms < 1.1, 'Chopper stop did not restore unity: ' + chopRestoredRms / chopOpenRms);
+
       const rateCtx = new OfflineAudioContext(1, Math.floor(3.2 * sampleRate), sampleRate);
       const rateBuffer = rateCtx.createBuffer(1, Math.floor(3.2 * sampleRate), sampleRate);
       const rateInput = rateBuffer.getChannelData(0);
@@ -293,7 +321,7 @@
       assert(!matchesKeyLockCache({ ...keyLockEntry, buffer: null }, keyLockRequest), 'Unready key-lock copy was accepted');
 
       return {
-        passed: 26,
+        passed: 28,
         checks: {
           futureStartPreAudioMaxDifference: preStartMaxDiff,
           highpassLowToneAmplitudeRatio: hpLowRatio,
@@ -312,7 +340,10 @@
           loopSeamBefore: loopSeamBefore,
           loopSeamAfter: loopSeamAfter,
           rateBeforeGlide: rateBeforeGlide,
-          rateAfterGlide: rateAfterGlide
+          rateAfterGlide: rateAfterGlide,
+          chopOpenRms: chopOpenRms,
+          chopClosedRms: chopClosedRms,
+          chopRestoredRms: chopRestoredRms
         }
       };
     }
