@@ -111,3 +111,25 @@ export function getLoopRollResumeState(current, now, fallbackOffset, fallbackRat
     rate: current.rate,
   };
 }
+
+/**
+ * Decide the production loop-roll abort branch without performing Web Audio
+ * side effects. Keeping the before/after-handoff decision pure makes the
+ * state transition executable in deterministic tests.
+ */
+export function resolveLoopRollAbortDecision({
+  pendingRoll, activeDeck, now, sources, fallbackOffset, fallbackRate,
+}) {
+  if (!pendingRoll || pendingRoll.deck !== activeDeck ||
+      !Number.isFinite(now) || !Number.isFinite(pendingRoll.stopAt)) {
+    return { kind: 'ignore' };
+  }
+  if (now < pendingRoll.stopAt - 1e-4) {
+    return { kind: 'restore-original', source: pendingRoll.source };
+  }
+  const current = findActiveLoopRollSource(sources, pendingRoll.deck, now);
+  const resume = getLoopRollResumeState(current, now, fallbackOffset, fallbackRate);
+  return resume
+    ? { kind: 'resume-roll', deck: pendingRoll.deck, offset: resume.offset, rate: resume.rate }
+    : { kind: 'ignore' };
+}
