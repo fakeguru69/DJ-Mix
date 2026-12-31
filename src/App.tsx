@@ -283,6 +283,23 @@ export default function App() {
     };
   }, []);
 
+  // AudioContext may be suspended by the OS while the app is backgrounded.
+  // Reconcile the visible playback state on return, but leave resumption to
+  // the user's Play gesture where mobile browsers require one.
+  useEffect(() => {
+    const recoverForegroundState = () => {
+      if (document.visibilityState === 'visible') {
+        engineRef.current?.handleAppVisibilityRestored();
+      }
+    };
+    document.addEventListener('visibilitychange', recoverForegroundState);
+    window.addEventListener('pageshow', recoverForegroundState);
+    return () => {
+      document.removeEventListener('visibilitychange', recoverForegroundState);
+      window.removeEventListener('pageshow', recoverForegroundState);
+    };
+  }, []);
+
   const activeTrack =
     (currentTrackId ? trackMap[currentTrackId] : null) ??
     (queue[0] ? trackMap[queue[0]] : null) ??
