@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { QUICK_MIX_TRIGGERS, SCRATCH_PATTERNS } from '../data/djCatalog';
+import { DJ_LOOP_LENGTHS } from '../audio/loopLength.js';
 import type {
   EngineSnapshot,
   ScratchPattern,
@@ -218,15 +219,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
               <span className="text-[11px] text-slate-400">Tap active length again to release</span>
             </div>
             <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-              {([
-                { bars: 0.125, label: '½ beat' },
-                { bars: 0.25, label: '1 beat' },
-                { bars: 0.5, label: '2 beats' },
-                { bars: 1, label: '1 bar' },
-                { bars: 2, label: '2 bars' },
-                { bars: 4, label: '4 bars' },
-                { bars: 8, label: '8 bars' },
-              ] as const).map(({ bars, label }) => {
+              {DJ_LOOP_LENGTHS.map(({ bars, label }) => {
                 const activeDeck = snapshot.activeDeck === 'A' ? snapshot.deckA : snapshot.deckB;
                 const active = activeDeck.isLooping && activeDeck.loopBars === bars;
                 return (
