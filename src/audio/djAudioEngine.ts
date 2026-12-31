@@ -2259,31 +2259,13 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec * 4);
       endAfter = rawDur + beatSec * 4;
     } else if (tech === 'loop_roll') {
-      // Shorten the loop to build, then release on the 1.
-      if (outDeck.source) {
-        if (!this.transitionLoopRestore || this.transitionLoopRestore.source !== outDeck.source) {
-          this.transitionLoopRestore = {
-            source: outDeck.source,
-            loop: outDeck.source.loop,
-            loopStart: outDeck.source.loopStart,
-            loopEnd: outDeck.source.loopEnd,
-          };
-        }
-        const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
-        const loopLen = 4 * outBeat.periodSec;
-        outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        // Arm the first loop boundary on the audio source itself, not a wall-clock
-        // callback. The later loopEnd tightening remains a known limitation because
-        // AudioBufferSourceNode.loopEnd is not an AudioParam and cannot be scheduled.
-        outDeck.source.loop = true;
-        const source = outDeck.source;
-        this.pendingTimers.push(
-          window.setTimeout(() => {
-            source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen / 2);
-          }, Math.max(0, lead + rawDur / 2) * 1000),
-        );
-      }
+      // Schedule the complete 4 -> 2 -> 1 -> 1/2 beat roll on the AudioContext
+      // clock. Each segment is its own source, so loopEnd is configured before
+      // start() and never mutated by a wall-clock callback during playback.
+      // tightenLoop also schedules the original deck source to stop exactly as
+      // the first roll segment begins; all roll sources are owned by loopSources
+      // and are stopped by abortTransition().
+      tightenLoop(now + rawDur / 2, hitCtx);
       startUnder();
       const swap = hitCtx;
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
