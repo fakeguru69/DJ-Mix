@@ -288,3 +288,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - This bounds retained Web Audio graph connections after one-shot FX finish; it does not change audible envelopes or event timing.
 - Added deterministic source guards covering each affected FX method. CI must verify typecheck/unit/build and the Chromium crossover gate at the new head.
 - Remaining lifecycle audit: slip-roll transition/pad sources, tease/one-shot sources and deck graph teardown. Physical-device and long-session memory profiling remain outstanding.
+
+
+### Slip-roll and scrub transient cleanup (2027-01-01)
+- Added `onended` cleanup to each scheduled live-pad and transition slip-roll slice, disconnecting both the source and per-hit gain node after its scheduled stop.
+- Added scrub-source cleanup for source, bandpass and gain nodes. Cleanup clears the current scrub references only when the ending source is still the active scrub source, preventing an older source's delayed `onended` from clearing a newer gesture.
+- Added source-level regression assertions for both slip-roll paths and scrub.
+- Remaining audio P0 includes safe loop-roll scheduling/phase handoff, full production graph measurement, deck teardown, and device/long-session profiling. This commit does not claim those are solved.

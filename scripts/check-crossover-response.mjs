@@ -193,3 +193,13 @@ for (const { method, callback, label } of fxCleanupMethods) {
   assert.ok(source.slice(start, next).includes(callback), `${label} must install onended cleanup`);
 }
 console.log('PASS: transient synth and scratch FX disconnect their source/filter/gain nodes onended.');
+
+const transientCleanupChecks = [
+  { start: source.indexOf("} else if (pad === 'slip_roll') {"), end: source.indexOf("} else if (pad === 'stab') {", source.indexOf("} else if (pad === 'slip_roll') {")), label: 'live slip-roll pad' },
+  { start: source.indexOf("} else if (tech === 'slip_roll') {"), end: source.indexOf("} else if (tech === 'fakeout_drop') {", source.indexOf("} else if (tech === 'slip_roll') {")), label: 'transition slip-roll' },
+  { start: source.indexOf('public scrubMove('), end: source.indexOf('public endScrub(', source.indexOf('public scrubMove(')), label: 'scrub source' },
+];
+for (const { start, end, label } of transientCleanupChecks) {
+  assert.ok(start >= 0 && end > start, `${label} block must exist`);
+  assert.ok(source.slice(start, end).includes('src.onended = () => {'), `${label} must disconnect its transient graph onended`);
+}

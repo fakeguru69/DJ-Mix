@@ -1343,6 +1343,10 @@ export class DjAudioEngine {
         g.gain.setValueAtTime(0.001, now + cursor + Math.min(div * 0.94, div));
         src.connect(g);
         g.connect(this.liveFilter!);
+        src.onended = () => {
+          src.disconnect();
+          g.disconnect();
+        };
         src.start(now + cursor);
         src.stop(now + cursor + div);
         cursor += div;
@@ -1462,6 +1466,15 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
+    src.onended = () => {
+      src.disconnect();
+      bp.disconnect();
+      g.disconnect();
+      if (this.scrubSource === src) {
+        this.scrubSource = null;
+        this.scrubGain = null;
+      }
+    };
     src.start(now);
     src.stop(now + 0.15);
 
@@ -1913,6 +1926,10 @@ export class DjAudioEngine {
         g.gain.setValueAtTime(0.0001, now + cursor + Math.min(div * 0.97, hitPoint - cursor));
         src.connect(g);
         g.connect(this.liveFilter!);
+        src.onended = () => {
+          src.disconnect();
+          g.disconnect();
+        };
         src.start(now + cursor);
         src.stop(now + cursor + div);
         cursor += div;
