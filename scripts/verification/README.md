@@ -33,6 +33,12 @@ Run it locally:
 3. Read the rendered RMS response table and the anti-phase diagnostic.
 4. Record browser/version and results when reporting verification.
 
+The CI workflow installs a pinned Playwright runner and Chromium, starts Vite,
+opens this page headlessly, waits for the render report, and fails the job if
+any in-phase tone exceeds the +/-1 dB tolerance or the page throws an error.
+The local equivalent is `node scripts/verification/run-crossover-browser.mjs`
+after installing Playwright and Chromium.
+
 The harness uses `OfflineAudioContext` to render in-phase stereo sine tones at
 40, 75, 120, 150, 180, 300, 1,000 and 8,000 Hz. It reports the summed crossover
 level relative to unity and flags deviations greater than 1 dB. It also reports
@@ -40,9 +46,10 @@ the attenuation of a 60 Hz anti-phase stereo signal after the production mono
 bass fold. That anti-phase measurement is diagnostic rather than a pass
 condition: mono summing can cancel out-of-phase low-frequency content.
 
-**Execution status:** the harness has been added but has not been run in a
-browser in this environment. It is not part of GitHub Actions yet. The Node
-unit tests currently exercise only the PCM metric helpers.
+**Execution status:** the browser harness is now wired into GitHub Actions.
+The automated render is considered verified only when the corresponding CI
+job completes successfully. The Node unit tests still separately exercise
+only the PCM metric helpers.
 
 ## Remaining required test layers
 
