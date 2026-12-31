@@ -43,3 +43,21 @@ The source change and test changes are committed. CI is required to execute the 
 3. DJ technique robustness.
 
 Do not advance the roadmap to detection or technique work until audio-engine acceptance criteria are met.
+
+## Follow-up verification finding
+
+The first Chromium stereo diagnostic failed because its test-only output merger routed both mono sum nodes to the same destination channel and allowed unintended channel up-mixing. This was a defect in the diagnostic harness, not evidence that the production crossover amplified the signal by 6 dB. The harness now uses explicit mono sum nodes and a two-channel merger with separate left/right outputs. The corrected diagnostic is being rerun in CI; do not mark it passed until that run completes.
+
+## Additional key-lock issue identified
+
+The key-lock cache currently compares the playback render key against the planned entry/rate values, while the actual transition recalculates the entry point and sync rate from local beat fitting. The pre-rendered buffer can therefore miss the exact key and silently fall back to the original, pitch-shifted source. Manual transitions also do not reliably request the same pre-render path as automatic transitions.
+
+This is now an explicit audio-engine blocker. The fix must:
+- Derive the render key from the final transition entry position and sync rate.
+- Share an in-flight render promise between automatic prewarming and manual execution.
+- Await or explicitly resolve the render before scheduling the audible transition.
+- Recompute the audio-clock start time after any wait.
+- Define a safe fallback when key-lock rendering fails, and expose that state rather than silently implying key lock succeeded.
+- Reject stale results when the user interrupts or changes tracks.
+
+Do not claim key lock is robust until rendered playback tests cover ready, late, failed and interrupted render cases.
