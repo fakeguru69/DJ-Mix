@@ -235,7 +235,9 @@ assert.ok(loopSnapshot >= 0, 'loop techniques must snapshot the prior active-sou
 const loopRollStart = source.indexOf("} else if (tech === 'loop_roll') {");
 const loopRollEnd = source.indexOf('// harmonic_fade / loop_bridge', loopRollStart);
 assert.ok(loopRollStart >= 0 && loopRollEnd > loopRollStart, 'loop-roll block must exist');
-assert.ok(source.slice(loopRollStart, loopRollEnd).indexOf('this.transitionLoopRestore = {') < source.slice(loopRollStart, loopRollEnd).indexOf('outDeck.source.loopStart = loopFrom;'), 'loop-roll must snapshot before mutating the active source');
+const loopRollBlock = source.slice(loopRollStart, loopRollEnd);
+assert.match(loopRollBlock, /tightenLoop\(now \+ rawDur \/ 2, hitCtx\)/, 'loop-roll must use scheduled shrinking loop segments');
+assert.doesNotMatch(loopRollBlock, /transitionLoopRestore|loopStart\s*=|loopEnd\s*=|setTimeout/, 'loop-roll must not mutate the existing source loop or use wall-clock scheduling');
 const loopBridgeStart = source.indexOf("if (tech === 'loop_bridge' && outDeck.source)");
 const loopBridgeEnd = source.indexOf('\n      }', loopBridgeStart);
 assert.ok(loopBridgeStart >= 0 && loopBridgeEnd > loopBridgeStart, 'loop-bridge block must exist');
