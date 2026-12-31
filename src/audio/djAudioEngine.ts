@@ -16,6 +16,7 @@ import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision } from './loopRollSchedule.js';
+import { resolveEchoOutSchedule } from './echoOutSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -2286,8 +2287,14 @@ export class DjAudioEngine {
       // The old song's last beat is thrown into the echo, which rings out over two bars
       // while the next song starts on the 1.
       const newBeat = 60 / toTrack.bpm;
-      const throwAt = Math.max(ctxNow, now - beatSec);
-      const tail = newBeat * 8;
+      const echoSchedule = resolveEchoOutSchedule({
+        now, contextNow: ctxNow, outgoingBeatSec: beatSec, incomingBeatSec: newBeat,
+      });
+      if (!echoSchedule) {
+        this.setBanner('Echo-out unavailable — invalid timing');
+        return;
+      }
+      const { throwAt, tailEnd: tail, feedbackStart, feedbackHoldUntil, feedbackEnd, sendPeak, sendPeakAt, sendEnd } = echoSchedule;
       this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.bass.gain.setValueAtTime(1, now);
@@ -2295,17 +2302,17 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.6, now + 0.04);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
       this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
-      this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
+      this.delayFeedback!.gain.setValueAtTime(feedbackStart, throwAt);
       // The shared transition setup schedules generic feedback=0.2 at now.
       // Reassert echo_out's intended feedback at transition start so that
       // generic automation cannot suppress the first two bars of the echo tail.
-      this.delayFeedback!.gain.setValueAtTime(0.62, now);
-      this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
-      this.delayFeedback!.gain.linearRampToValueAtTime(0.05, now + tail);
+      this.delayFeedback!.gain.setValueAtTime(feedbackStart, now);
+      this.delayFeedback!.gain.setValueAtTime(feedbackStart, feedbackHoldUntil);
+      this.delayFeedback!.gain.linearRampToValueAtTime(feedbackEnd, tail);
       outDeck.nodes.delaySend.gain.setValueAtTime(0, throwAt);
-      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(1.3, throwAt + 0.02);
-      outDeck.nodes.delaySend.gain.setValueAtTime(1.3, now);
-      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.5);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(sendPeak, sendPeakAt);
+      outDeck.nodes.delaySend.gain.setValueAtTime(sendPeak, now);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, sendEnd);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.35);
       cutKick(outDeck, now, now + newBeat * 0.35);
