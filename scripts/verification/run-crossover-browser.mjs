@@ -1127,8 +1127,8 @@ try {
     }
     return {
       earlyTail: measure(1.5, 2.5),
-      lateTail: measure(3.5, 4.8),
-      finalTail: measure(4.8, schedule.tailEnd),
+      lateTail: measure(3.5, 4.1),
+      finalTail: measure(4.1, schedule.tailEnd),
     };
   }, echoTailSchedule);
   console.log(`ECHO OUT RENDER: early tail RMS ${echoTail.earlyTail.rms.toFixed(5)} peak ${echoTail.earlyTail.peak.toFixed(4)}; late tail RMS ${echoTail.lateTail.rms.toFixed(5)} peak ${echoTail.lateTail.peak.toFixed(4)}; final tail RMS ${echoTail.finalTail.rms.toFixed(5)} peak ${echoTail.finalTail.peak.toFixed(4)}.`);
@@ -1141,7 +1141,9 @@ try {
     'echo-out feedback must produce an audible decaying tail beyond the source/send window');
   assert.ok(echoTail.lateTail.rms < echoTail.earlyTail.rms,
     'echo-out tail energy must decay after its two-bar feedback hold');
-  assert.ok(echoTail.earlyTail.peak < 0.8 && echoTail.lateTail.peak < 0.8,
+  assert.ok(echoTail.finalTail.rms > 1e-8 && echoTail.finalTail.rms < echoTail.lateTail.rms,
+    'final echo-tail window must contain rendered samples and continue decaying');
+  assert.ok(echoTail.earlyTail.peak < 0.8 && echoTail.lateTail.peak < 0.8 && echoTail.finalTail.peak < 0.8,
     'echo-out feedback render must remain bounded and avoid runaway peaks');
 
   const stereo = await page.evaluate(async () => {
