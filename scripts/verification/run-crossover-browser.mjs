@@ -1067,14 +1067,14 @@ try {
     Number.isFinite(masterSafety.oversampledRate.tailPeak) &&
     Number.isFinite(masterSafety.baseRate.truePeak4x),
     'master output and FX-tail peak measurements must be finite');
-  assert.ok(masterSafety.baseRate.samplePeak < 0.97 &&
-    masterSafety.oversampledRate.samplePeak < 0.97,
-    `dual-deck stress render must retain at least 0.26 dB sample-peak headroom (48 kHz ${masterSafety.baseRate.peakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS)`);
-  assert.ok(masterSafety.baseRate.truePeak4x < 0.97,
-    `4x windowed-sinc reconstruction estimate must retain at least 0.26 dB true-peak headroom (${masterSafety.baseRate.truePeak4xDb.toFixed(2)} dBTP)`);
-  assert.ok(masterSafety.baseRate.tailPeak < 0.97 &&
-    masterSafety.oversampledRate.tailPeak < 0.97,
-    `delay/reverb tails must retain at least 0.26 dB sample-peak headroom (48 kHz ${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.tailPeakDb.toFixed(2)} dBFS)`);
+  assert.ok(masterSafety.baseRate.samplePeak < 0.90 &&
+    masterSafety.oversampledRate.samplePeak < 0.90,
+    `dual-deck stress render must retain below -0.92 dBFS sample peak (48 kHz ${masterSafety.baseRate.peakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS)`);
+  assert.ok(masterSafety.baseRate.truePeak4x < 0.90,
+    `4x windowed-sinc reconstruction estimate must retain below -0.92 dBTP true peak (${masterSafety.baseRate.truePeak4xDb.toFixed(2)} dBTP)`);
+  assert.ok(masterSafety.baseRate.tailPeak < 0.90 &&
+    masterSafety.oversampledRate.tailPeak < 0.90,
+    `delay/reverb tails must retain below -0.92 dBFS sample peak (48 kHz ${masterSafety.baseRate.tailPeakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.tailPeakDb.toFixed(2)} dBFS)`);
   console.log('PASS: dual-deck plus delay/reverb-tail stress render retains at least 0.26 dB sample-peak headroom at 48 kHz and 192 kHz.');
 
   // Render the production echo-out feedback/send schedule in a real
