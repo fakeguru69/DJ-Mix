@@ -73,7 +73,7 @@
 
     function assert(condition, message) { if (!condition) throw new Error(message); }
 
-    const crossoverGrid = [40, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000];
+    const crossoverGrid = [40, 60, 75, 120, 140, 150, 160, 180, 220, 300, 1000, 8000];
 
     function makeCrossoverBuffer(ctx, antiPhase = false) {
       const buffer = ctx.createBuffer(2, count, sampleRate);
@@ -182,30 +182,30 @@
       const highCrossover = await renderCrossover('high');
       const antiPhaseLow = await renderCrossover('low', true);
       const sumRatios = crossoverGrid.map(frequency =>
-        amplitude(summedCrossover.getChannelData(0), frequency, 0.5, 0.95) /
-        amplitude(directCrossover.getChannelData(0), frequency, 0.5, 0.95)
+        amplitude(summedCrossover.getChannelData(0), frequency, 0.5, 0.9) /
+        amplitude(directCrossover.getChannelData(0), frequency, 0.5, 0.9)
       );
       const sumDb = sumRatios.map(ratio => 20 * Math.log10(ratio));
       assert(sumDb.every(db => db >= -1 && db <= 1), 'LR4 summed response outside ±1 dB: ' + JSON.stringify(sumDb));
       const lowAtSplitDb = 20 * Math.log10(
-        amplitude(lowCrossover.getChannelData(0), 150, 0.5, 0.95) /
-        amplitude(directCrossover.getChannelData(0), 150, 0.5, 0.95)
+        amplitude(lowCrossover.getChannelData(0), 150, 0.5, 0.9) /
+        amplitude(directCrossover.getChannelData(0), 150, 0.5, 0.9)
       );
       const highAtSplitDb = 20 * Math.log10(
-        amplitude(highCrossover.getChannelData(0), 150, 0.5, 0.95) /
-        amplitude(directCrossover.getChannelData(0), 150, 0.5, 0.95)
+        amplitude(highCrossover.getChannelData(0), 150, 0.5, 0.9) /
+        amplitude(directCrossover.getChannelData(0), 150, 0.5, 0.9)
       );
       assert(Math.abs(lowAtSplitDb + 6.02) < 0.5, 'LR4 low branch at split should be -6 dB: ' + lowAtSplitDb);
       assert(Math.abs(highAtSplitDb + 6.02) < 0.5, 'LR4 high branch at split should be -6 dB: ' + highAtSplitDb);
 
       const antiInput = makeCrossoverBuffer(new OfflineAudioContext(2, count, sampleRate), true);
-      const antiLeftInput = amplitude(antiInput.getChannelData(0), 60, 0.5, 0.95);
-      const antiRightInput = amplitude(antiInput.getChannelData(1), 60, 0.5, 0.95);
-      const antiLeftOutput = amplitude(antiPhaseLow.getChannelData(0), 60, 0.5, 0.95);
-      const antiRightOutput = amplitude(antiPhaseLow.getChannelData(1), 60, 0.5, 0.95);
+      const antiLeftInput = amplitude(antiInput.getChannelData(0), 60, 0.5, 0.9);
+      const antiRightInput = amplitude(antiInput.getChannelData(1), 60, 0.5, 0.9);
+      const antiLeftOutput = amplitude(antiPhaseLow.getChannelData(0), 60, 0.5, 0.9);
+      const antiRightOutput = amplitude(antiPhaseLow.getChannelData(1), 60, 0.5, 0.9);
       const antiLeftRatio = antiLeftOutput / antiLeftInput;
       const antiRightRatio = antiRightOutput / antiRightInput;
-      const antiCorrelation = correlation(antiPhaseLow.getChannelData(0), antiPhaseLow.getChannelData(1), 0.5, 0.95);
+      const antiCorrelation = correlation(antiPhaseLow.getChannelData(0), antiPhaseLow.getChannelData(1), 0.5, 0.9);
       assert(antiLeftRatio > 0.89, 'Anti-phase left bass was attenuated: ' + antiLeftRatio);
       assert(antiRightRatio > 0.89, 'Anti-phase right bass was attenuated: ' + antiRightRatio);
       assert(antiCorrelation < -0.99, 'Low branch did not preserve anti-phase stereo: ' + antiCorrelation);
