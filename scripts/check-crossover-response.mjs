@@ -37,12 +37,19 @@ assert.match(masterBlock, /compressor\.threshold\.value = -4;/, 'production mast
 assert.match(masterBlock, /compressor\.ratio\.value = 12;/, 'production master compressor ratio must remain explicitly configured');
 assert.match(masterBlock, /compressor\.attack\.value = 0\.003;/, 'production master compressor attack must remain explicitly configured');
 assert.match(masterBlock, /compressor\.release\.value = 0\.25;/, 'production master compressor release must remain explicitly configured');
-const masterRouteStart = source.indexOf('liveFilter.connect(headroom);', masterEnd);
+const peakGuardStart = source.indexOf('const peakGuard = ctx.createWaveShaper();', masterEnd);
+const peakGuardEnd = source.indexOf('const masterGain = ctx.createGain();', peakGuardStart);
+assert.ok(peakGuardStart >= 0 && peakGuardEnd > peakGuardStart, 'production oversampled peak guard must exist');
+const peakGuardBlock = source.slice(peakGuardStart, peakGuardEnd);
+assert.match(peakGuardBlock, /peakGuard\.oversample = '4x';/, 'production peak guard must use 4x oversampling');
+assert.match(peakGuardBlock, /const kneeStart = 0\.8;/, 'production peak guard must preserve its soft-knee start');
+assert.match(peakGuardBlock, /const ceiling = 0\.96;/, 'production peak guard must preserve a below-full-scale ceiling');
+const masterRouteStart = source.indexOf('liveFilter.connect(headroom);', peakGuardEnd);
 const masterRouteEnd = source.indexOf('masterGain.connect(ctx.destination);', masterRouteStart);
 assert.ok(masterRouteStart >= 0 && masterRouteEnd > masterRouteStart, 'production master output route must exist');
 const masterRoute = source.slice(masterRouteStart, masterRouteEnd);
-assert.match(masterRoute, /liveFilter\.connect\(headroom\);\s*headroom\.connect\(compressor\);\s*compressor\.connect\(masterGain\);/,
-  'production master route must preserve headroom and compressor ordering');
+assert.match(masterRoute, /liveFilter\.connect\(headroom\);\s*headroom\.connect\(compressor\);\s*compressor\.connect\(peakGuard\);\s*peakGuard\.connect\(masterGain\);/,
+  'production master route must preserve headroom, compression, peak guard and output ordering');
 assert.ok(deckSourceBlock.includes('src.connect(deck.nodes.low);') &&
   deckSourceBlock.includes('src.connect(deck.nodes.crossover);'),
   'the production source must feed both the high and bass crossover branches from one playhead');
