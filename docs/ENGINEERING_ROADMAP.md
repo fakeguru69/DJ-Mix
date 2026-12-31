@@ -403,3 +403,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The loop-roll issue remains open: changing `AudioBufferSourceNode.loopEnd` from a wall-clock timeout is not audio-clock scheduled. Do not claim it is phase-safe. A correct replacement needs a source-level handoff with phase-continuity, gain-envelope, cancellation and rendered regression coverage; avoid a timer-removal-only patch that silently removes the roll-tightening behaviour.
 - Production graph test remains a separate gap: current browser regression renders a separately assembled filter chain, not the engine's actual deck graph. Extract a shared graph builder before treating it as integration coverage.
 - Stage order unchanged: finish audio P0 evidence first; detection and technique work remain gated.
+
+
+### CI duplicate-run control — 1 January 2027
+
+- The new direct-push trigger exposed duplicate workflows for the same branch head: one push event and one pull-request event. Both ran the same expensive Chromium job.
+- Updated the concurrency group to use the pull request head branch when available, otherwise the pushed ref, so branch-push and PR events for the same head share a cancellation group. This is CI efficiency/feedback hygiene, not runtime audio validation.
+- On the latest observed run pair for `143f395`, both jobs had passed dependency installation, TypeScript, unit tests and production build; both were still installing Playwright when last inspected. Their final result was not yet confirmed.
+- The current source audit still finds the loop-roll midpoint `setTimeout` mutating `loopEnd`. This remains an unresolved Stage 1 defect; no phase-safe handoff has been implemented. Existing static tests do not prove the timer is absent or that a rendered roll is phase-continuous.
+- Stage 1 continues to block detection and DJ-technique work. No runtime changes are being presented as completed in this update.
