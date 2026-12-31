@@ -29,12 +29,14 @@ export function createBassCrossover(
   const q = Math.SQRT1_2;
   const body = ctx.createBiquadFilter();
   body.type = 'highpass';
-  body.frequency.value = splitHz;
+  // The ConstantSourceNode below supplies the live cutoff value. Keep the
+  // AudioParam intrinsic value at zero or the cutoff is doubled (base + offset).
+  body.frequency.value = 0;
   body.Q.value = q;
 
   const body2 = ctx.createBiquadFilter();
   body2.type = 'highpass';
-  body2.frequency.value = splitHz;
+  body2.frequency.value = 0;
   body2.Q.value = q;
 
   const lowCut = ctx.createConstantSource();
