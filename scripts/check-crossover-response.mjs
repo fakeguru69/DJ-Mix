@@ -60,6 +60,8 @@ assert.match(browserAudioVerification, /createIIRFilter\([\s\S]{0,300}1\.5351248
   'integrated transition verification must include both BS.1770 K-weighting stages');
 assert.match(browserAudioVerification, /beforeLkfs: loudnessWindow\(0\.3, 0\.7\)[\s\S]{0,120}transitionLkfs: loudnessWindow\(1\.05, 1\.45\)[\s\S]{0,120}afterLkfs: loudnessWindow\(1\.5, 1\.9\)/,
   'transition loudness must compare three full 400 ms windows');
+assert.match(browserAudioVerification, /Math\.abs\(integratedTransitionSafety\.transitionLkfs - integratedTransitionSafety\.beforeLkfs\) <= 3/,
+  'bass-swap K-weighted loudness must stay within the ±3 LU acceptance band');
 
 
 const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
