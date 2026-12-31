@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH);
+const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
+if (!modulePath) throw new Error('PLAYWRIGHT_MODULE_PATH is not set');
+const { chromium } = await import(modulePath);
+if (!chromium) throw new Error(`Playwright Chromium export missing from ${modulePath}`);
 
 const server = spawn(process.execPath, [
   'node_modules/vite/bin/vite.js',
