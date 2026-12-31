@@ -111,7 +111,24 @@ try {
         src2.start(0);
         const cascadeRender = await context2.startRendering();
         const cascade = transfer(input, cascadeRender.getChannelData(0), frequency);
-        branchResults[type] = { stage1Db: db(stage1), cascadeDb: db(cascade), stage1, cascade };
+        const responseFrequency = new Float32Array([frequency]);
+        const responseMagnitude = new Float32Array(1);
+        const responsePhase = new Float32Array(1);
+        // Browser-reported static response is an independent reference for the
+        // rendered DFT measurement. For the high-pass branch the live frequency
+        // is AudioParam-modulated; its nominal static response is still useful
+        // as a cross-check, but the rendered result remains authoritative.
+        first.getFrequencyResponse(responseFrequency, responseMagnitude, responsePhase);
+        branchResults[type] = {
+          stage1Db: db(stage1),
+          cascadeDb: db(cascade),
+          stage1,
+          cascade,
+          actualFrequency: first.frequency.value,
+          actualQ: first.Q.value,
+          staticMagnitudeDb: 20 * Math.log10(responseMagnitude[0]),
+          staticPhaseRad: responsePhase[0],
+        };
       }
       const low = branchResults.lowpass.cascade;
       const high = branchResults.highpass.cascade;
@@ -122,6 +139,18 @@ try {
         lowCascadeDb: branchResults.lowpass.cascadeDb,
         highStage1Db: branchResults.highpass.stage1Db,
         highCascadeDb: branchResults.highpass.cascadeDb,
+        lowpassParams: {
+          frequency: branchResults.lowpass.actualFrequency,
+          q: branchResults.lowpass.actualQ,
+          staticMagnitudeDb: branchResults.lowpass.staticMagnitudeDb,
+          staticPhaseRad: branchResults.lowpass.staticPhaseRad,
+        },
+        highpassParams: {
+          frequency: branchResults.highpass.actualFrequency,
+          q: branchResults.highpass.actualQ,
+          staticMagnitudeDb: branchResults.highpass.staticMagnitudeDb,
+          staticPhaseRad: branchResults.highpass.staticPhaseRad,
+        },
         lowHighPhaseDifferenceDeg: Math.atan2(
           low.re * high.im - low.im * high.re,
           low.re * high.re + low.im * high.im,
