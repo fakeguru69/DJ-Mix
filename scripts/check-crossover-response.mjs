@@ -247,17 +247,13 @@ assert.match(peakGuardBlock, /MASTER_OUTPUT_CONFIG\.peakGuardOversample/, 'produ
 assert.match(peakGuardBlock, /buildMasterPeakGuardCurve\(\)/, 'production master must use the shared peak-guard transfer curve');
 assert.match(masterOutputSource, /kneeStart = 0\.75/,'shared peak guard must preserve its soft-knee start');
 assert.match(masterOutputSource, /ceiling = 0\.90/,'shared peak guard must preserve a below-full-scale ceiling');
-for (const [name, value] of Object.entries({
-  headroomGain: 0.75,
-  compressorThresholdDb: -4,
-  compressorKneeDb: 4,
-  compressorRatio: 12,
-  compressorAttackSec: 0.003,
-  compressorReleaseSec: 0.25,
-  peakGuardOversample: '4x',
-})) {
-  assert.match(masterOutputSource, new RegExp(name + ': ' + (typeof value === 'string' ? `'\${value}'` : value) + ','), `shared master setting ${name} must remain stable`);
-}
+assert.match(masterOutputSource, /headroomGain: 0\.75/, 'shared master headroom must remain 0.75');
+assert.match(masterOutputSource, /compressorThresholdDb: -4/, 'shared compressor threshold must remain -4 dB');
+assert.match(masterOutputSource, /compressorKneeDb: 4/, 'shared compressor knee must remain 4 dB');
+assert.match(masterOutputSource, /compressorRatio: 12/, 'shared compressor ratio must remain 12:1');
+assert.match(masterOutputSource, /compressorAttackSec: 0\.003/, 'shared compressor attack must remain 3 ms');
+assert.match(masterOutputSource, /compressorReleaseSec: 0\.25/, 'shared compressor release must remain 250 ms');
+assert.match(masterOutputSource, /peakGuardOversample: '4x'/, 'shared peak guard must remain 4x oversampled');
 
 const fxStart = source.indexOf('// Shared tempo-synced Delay FX bus');
 const fxEnd = source.indexOf('// Leave headroom', fxStart);
