@@ -38,6 +38,10 @@ jobs:
           BASE_URL: /DJ-Mix/
       - name: Install isolated browser test runner
         run: npm install --prefix "$RUNNER_TEMP/playwright" --no-save playwright@1.57.0
+      - name: Verify isolated Playwright module
+        run: |
+          test -f "$RUNNER_TEMP/playwright/node_modules/playwright/index.mjs"
+          PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/playwright/node_modules/playwright/index.mjs" node --input-type=module -e "const p = await import(process.env.PLAYWRIGHT_MODULE_PATH); if (!p.chromium) throw new Error('Playwright Chromium API missing'); console.log('Playwright module loaded')"
       - name: Install Chromium
         run: "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
       - name: Render production crossover in Chromium
