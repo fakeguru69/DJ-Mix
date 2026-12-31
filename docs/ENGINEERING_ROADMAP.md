@@ -369,3 +369,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - CI run `53043872479` (commit `f32e4d4`) has passed dependency installation, TypeScript, unit tests, and production build; Chromium installation is in progress at this checkpoint. The earlier run `53043716102` on `db50d44` is confirmed green including the browser crossover test.
 - The latest CI workflow adjustment is included in the `f32e4d4` run, so its result will validate the revised browser installation path if the Chromium render step completes.
 - Next engineering step: introduce cancellable, per-source gain/routing ownership for scheduled loop replacements, preserving the original deck source until the replacement is confirmed; only then add the AudioContext-clock handoff and OfflineAudioContext boundary/cancel tests. Keep Stage 2 and Stage 3 blocked until Stage 1 P0 evidence is complete.
+
+
+### CI and loop-roll gate update — 1 January 2027
+
+- Workflow run `53043872479` on `f32e4d4` completed successfully. This validates the revised CI path including Chromium installation and the rendered production crossover regression; the earlier browser run `53043716102` also passed.
+- A subsequent run `53043955104` was triggered by the roadmap-only commit `c73801e`. TypeScript, unit tests, and production build passed; browser-runner installation was in progress at the last poll. The prior green run already validates the same source and workflow state, so this docs-only rerun is not a new runtime validation gate.
+- Reconfirmed the exact loop-roll defect in `src/audio/djAudioEngine.ts`: a `window.setTimeout` callback mutates `AudioBufferSourceNode.loopEnd`. The static test currently asserts only initial loop enablement and misses the wall-clock mutation. This test gap must be closed together with the implementation, not by adding a knowingly failing CI assertion ahead of the safe fix.
+- Do not perform an immediate replacement at `rawDur / 2`: the outgoing source may be mid-loop and mid-playback-rate ramp. A correct replacement must find a future source-phase boundary from the integrated rate trajectory, start the replacement with matching source phase, and make the handoff cancellable. Existing source stop/restore logic does not yet provide that guarantee.
+- Stage 1 remains active. No Stage 2 detector or Stage 3 technique work is authorised until loop-roll scheduling, production-graph audio tests, loudness/true-peak, and phone-class performance gates have evidence.
