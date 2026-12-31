@@ -588,4 +588,11 @@ This uses the actual engine with its asynchronous demo-track preparation path. I
 
 ### Regression test
 - Added a Chromium lifecycle test with a deliberately delayed fake Screen Wake Lock promise. It pauses the engine before resolving the promise and verifies the granted lock is released exactly once and never retained by the engine.
-- Browser suite assertion count increased from 41 to 42. Await CI.
+
+### CI validation
+GitHub Actions run #326 at commit `9c9074e039a2f5f9c338dd94fd5b0430448e72be` passed:
+[GitHub Actions run #52976302308](https://github.com/fakeguru69/DJ-Mix/actions/runs/52976302308)
+- TypeScript check and production Vite build: passed.
+- Node unit tests: **18 passed, 0 failed**.
+- Chromium OfflineAudioContext / lifecycle regression: **42 assertions passed**.
+- The delayed wake-lock test confirms a grant arriving after pause is released and not retained.
