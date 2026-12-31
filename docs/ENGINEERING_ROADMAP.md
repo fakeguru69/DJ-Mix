@@ -25,7 +25,7 @@ Do not advance the priority order merely because a later area is more visible or
 - [x] Correct the misleading Web Audio Q comment.
 - [x] Add a deterministic mathematical response regression check for the cascaded low-pass/high-pass sections and their summed magnitude.
 - [x] Run TypeScript/build checks in CI: TypeScript, mathematical regression and production build passed on the latest completed run.
-- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Chromium OfflineAudioContext runs exposed a persistent +7.435 dB summed response at 120 Hz, with +1.414 dB on each branch and suspicious +2.741 dB at 60/240 Hz. This is a failing regression, not a pass. A second independent measurement approach still showed the anomaly. The harness now compares the rendered response with a same-context unfiltered reference and adds BiquadFilterNode.getFrequencyResponse() coefficient diagnostics; the latest run is pending. Physical-device and listening validation remain outstanding.
+- [ ] Validate the rendered Web Audio response and phase on supported browsers/devices. Chromium OfflineAudioContext runs exposed a persistent +7.435 dB summed response at 120 Hz, with +1.414 dB on each branch and suspicious +2.741 dB at 60/240 Hz. This is a failing regression, not a pass. CI run `53040849506` completed with TypeScript, unit tests, production build and Chromium installation passing, but the rendered browser test failed. It reports single-section LP and HP at +0.707 dB at 120 Hz and cascaded branches at +1.414 dB each; the summed response is +7.435 dB. The matching +0.707 dB single-section anomaly means the measurement harness or browser response extraction is not yet trustworthy. The next investigation must compare raw per-section `getFrequencyResponse()` dB/phase with an independently generated impulse/sine reference and validate the complex projection before touching production Q. Do not relax the ±0.35 dB limit. Physical-device and listening validation remain outstanding.
 
 ### A2. Bass and stereo integrity
 - [ ] Trace all programme and bass-source connections end-to-end. Loop/drop-tease source routing is repaired, but full effect/one-shot routing remains open.
@@ -201,3 +201,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The coefficient-sum diagnostic remains inconsistent (e.g. +7.093 dB at 12 Hz), so it cannot be treated as a trusted oracle. Added single-biquad rendered measurements at each frequency to determine whether the anomaly exists in one Web Audio section or only in cascaded sections. This is diagnostic-only; no production crossover values changed.
 - The current test does not prove the production graph because it constructs a simplified two-branch graph. After isolating the browser behaviour, add a rendered test for the exact deck topology: two high-pass stages on the full-band path and two low-pass stages on the bass path, including the actual crossover controls and gain nodes.
 - Stage 1 remains blocked. No detection-engine or DJ-technique stage work is authorised until the crossover and other audio P0 gates are resolved with reproducible evidence.
+
+
+### Deck-reuse sweep reset correction (in progress)
+- Audit finding: `resetDeckProcessing()` reset the conventional EQ/filter nodes but omitted the permanent parallel sweep dry/high/low gains and sweep cutoff frequencies. A deck reused after a sweep could carry the previous track's spectral state into the next track.
+- Correction added: cancel scheduled values for all three sweep gains; restore dry=1, HP=0, LP=0; cancel cutoff automation and restore HP=20 Hz / LP=20 kHz at the deck reset audio time.
+- Regression guard added to assert all reset/cancel operations remain present.
+- Verification: CI pending for this increment. The Chromium crossover response remains an independent failing P0 blocker; no acceptance threshold has been widened.

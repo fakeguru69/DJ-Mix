@@ -495,6 +495,18 @@ export class DjAudioEngine {
   private resetDeckProcessing(deck: ActiveDeckState, targetGain: number): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
+    // A deck is reused across tracks: restore every parallel sweep branch so a
+    // previous transition cannot colour the next track.
+    for (const node of [deck.nodes.sweepDryGain, deck.nodes.sweepHighGain, deck.nodes.sweepLowGain]) {
+      node.gain.cancelScheduledValues(now);
+    }
+    deck.nodes.sweepDryGain.gain.setValueAtTime(1, now);
+    deck.nodes.sweepHighGain.gain.setValueAtTime(0, now);
+    deck.nodes.sweepLowGain.gain.setValueAtTime(0, now);
+    deck.nodes.sweepHighpass.frequency.cancelScheduledValues(now);
+    deck.nodes.sweepHighpass.frequency.setValueAtTime(20, now);
+    deck.nodes.sweepLowpass.frequency.cancelScheduledValues(now);
+    deck.nodes.sweepLowpass.frequency.setValueAtTime(20000, now);
     deck.nodes.vocal.gain.cancelScheduledValues(now);
     deck.nodes.vocal.gain.setValueAtTime(1, now);
     deck.nodes.low.gain.cancelScheduledValues(now);

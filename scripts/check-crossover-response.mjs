@@ -59,6 +59,21 @@ assert.match(source, /selected\.linearRampToValueAtTime\(1, start \+ 0\.01\)/, '
 assert.doesNotMatch(source, /deck\.nodes\.filter\.type = type/, 'sweep must not mutate BiquadFilterNode.type immediately');
 
 
+const resetStart = source.indexOf('private resetDeckProcessing(');
+const resetEnd = source.indexOf('\n  private stopDeckSource(', resetStart);
+assert.ok(resetStart >= 0 && resetEnd > resetStart, 'deck processing reset must exist');
+const resetBlock = source.slice(resetStart, resetEnd);
+for (const token of [
+  'sweepDryGain.gain.cancelScheduledValues(now)',
+  'sweepHighGain.gain.cancelScheduledValues(now)',
+  'sweepLowGain.gain.cancelScheduledValues(now)',
+  'sweepDryGain.gain.setValueAtTime(1, now)',
+  'sweepHighGain.gain.setValueAtTime(0, now)',
+  'sweepLowGain.gain.setValueAtTime(0, now)',
+  'sweepHighpass.frequency.setValueAtTime(20, now)',
+  'sweepLowpass.frequency.setValueAtTime(20000, now)',
+]) assert.ok(resetBlock.includes(token), `deck reset must restore sweep state: ${token}`);
+
 const backspinStart = source.indexOf('private fireBackspinBuffer(');
 const backspinEnd = source.indexOf('// ---------- LIVE SEMI-AUTO FX PADS ----------', backspinStart);
 assert.ok(backspinStart >= 0 && backspinEnd > backspinStart, 'backspin buffer helper must exist');
