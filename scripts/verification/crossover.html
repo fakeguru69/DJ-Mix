@@ -588,6 +588,7 @@
       const highBoost = await renderManualMixer(8000, { ...flatMixer, high: 6 });
       const faderHalf = await renderManualMixer(1000, { ...flatMixer, volume: 0.5 });
       const transitionQuarterFaderHalf = await renderManualMixer(1000, { ...flatMixer, volume: 0.5 }, 0.25);
+      const transitionMuted = await renderManualMixer(1000, flatMixer, 0);
       const measure = (rendered, hz) => amplitude(rendered.getChannelData(0), hz, 0.2, 0.9);
       const manualLowBoostDb = 20 * Math.log10(measure(lowBoost, 100) / measure(lowFlat, 100));
       const manualLowCutDb = 20 * Math.log10(measure(lowCut, 100) / measure(lowFlat, 100));
@@ -595,12 +596,14 @@
       const manualHighBoostDb = 20 * Math.log10(measure(highBoost, 8000) / measure(highFlat, 8000));
       const manualFaderRatio = measure(faderHalf, 1000) / measure(midFlat, 1000);
       const transitionAndFaderRatio = measure(transitionQuarterFaderHalf, 1000) / measure(midFlat, 1000);
+      const transitionMuteAmplitude = measure(transitionMuted, 1000);
       assert(manualLowBoostDb > 4.5 && manualLowBoostDb < 7.5, 'Manual LOW +6 dB did not produce expected low-band boost: ' + manualLowBoostDb);
       assert(manualLowCutDb < -4.5 && manualLowCutDb > -7.5, 'Manual LOW -6 dB did not produce expected low-band cut: ' + manualLowCutDb);
       assert(manualMidBoostDb > 4.5 && manualMidBoostDb < 7.5, 'Manual MID +6 dB did not produce expected mid-band boost: ' + manualMidBoostDb);
       assert(manualHighBoostDb > 4.5 && manualHighBoostDb < 7.5, 'Manual HIGH +6 dB did not produce expected high-band boost: ' + manualHighBoostDb);
       assert(Math.abs(manualFaderRatio - 0.5) < 0.01, 'Channel fader was not linear at 50%: ' + manualFaderRatio);
       assert(Math.abs(transitionAndFaderRatio - 0.125) < 0.01, 'Transition gain and channel fader did not multiply independently: ' + transitionAndFaderRatio);
+      assert(transitionMuteAmplitude < 1e-6, 'Transition gain at zero did not silence the complete manual mixer path: ' + transitionMuteAmplitude);
 
       return {
         passed: 58,
@@ -631,7 +634,8 @@
           manualMidBoostDb,
           manualHighBoostDb,
           manualFaderRatio,
-          transitionAndFaderRatio
+          transitionAndFaderRatio,
+          transitionMuteAmplitude
         }
       };
     }
