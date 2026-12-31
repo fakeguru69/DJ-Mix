@@ -478,8 +478,8 @@ try {
       compressor.release.value = 0.25;
       const peakGuard = context.createWaveShaper();
       const peakCurve = new Float32Array(65536);
-      const kneeStart = 0.8;
-      const ceiling = 0.96;
+      const kneeStart = 0.75;
+      const ceiling = 0.90;
       for (let i = 0; i < peakCurve.length; i++) {
         const x = (i / (peakCurve.length - 1)) * 2 - 1;
         const sign = Math.sign(x);
@@ -522,10 +522,10 @@ try {
   assert.ok(Number.isFinite(masterSafety.baseRate.samplePeak) &&
     Number.isFinite(masterSafety.oversampledRate.samplePeak),
     'master output peak measurements must be finite');
-  assert.ok(masterSafety.baseRate.samplePeak < 1 &&
-    masterSafety.oversampledRate.samplePeak < 1,
-    `dual-deck stress render must remain below digital full scale (48 kHz ${masterSafety.baseRate.peakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS)`);
-  console.log('PASS: synthetic dual-deck master stress render remains below 0 dBFS at 48 kHz and 192 kHz.');
+  assert.ok(masterSafety.baseRate.samplePeak < 0.97 &&
+    masterSafety.oversampledRate.samplePeak < 0.97,
+    `dual-deck stress render must retain at least 0.26 dB sample-peak headroom (48 kHz ${masterSafety.baseRate.peakDb.toFixed(2)} dBFS, 192 kHz ${masterSafety.oversampledRate.peakDb.toFixed(2)} dBFS)`);
+  console.log('PASS: synthetic dual-deck master stress render retains at least 0.26 dB sample-peak headroom at 48 kHz and 192 kHz.');
 
   const stereo = await page.evaluate(async () => {
     const sampleRate = 48000;
