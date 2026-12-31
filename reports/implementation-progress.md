@@ -772,3 +772,14 @@ The current CI evidence does not yet establish end-to-end reliability of every u
 - Added live public engine methods `setDeckEq(A|B, low|mid|high, dB)` and `setChannelVolume(A|B, 0..1)`, plus per-deck snapshot values and touch-sized UI sliders in the Performance panel.
 - Manual EQ and channel-volume values are held independently of track state and are not reset by `resetDeckProcessing`, so they persist when the deck loads another track and when a transition resets its processing graph.
 - Validation pending: typecheck, unit tests, production build, browser interaction and rendered frequency/gain tests. This stage is not complete until CI proves both control state and actual output response.
+
+
+### Stage 38 — remove the manual-mixer transition-gain bypass (2026-12-31)
+
+- A source-level graph audit found that the manual mixer factory connected `HIGH → channelGain`, while the production deck separately connected `HIGH → transitionGain → channelGain`. This created two parallel paths: one bypassed transition/crossfader gain and the other passed through it.
+- Corrected the shared factory to accept the production transition-gain node and wire one series chain: `manual LOW → MID → HIGH → transition gain → channel fader`. The engine no longer adds a second connection.
+- Updated the Chromium OfflineAudioContext regression helper to pass the same transition node into the factory. Added a hard-mute assertion: transition gain at zero must reduce the complete mixer output below the test's near-silence threshold.
+- Source commits: `55f22ea` (factory), `d1af60f` (engine), `b5160db` (test topology), `4555019` (mute assertion).
+- Prior-head CI run [#52991198964](https://github.com/fakeguru69/DJ-Mix/actions/runs/52991198964) completed successfully: TypeScript, unit tests, production build, 58 Chromium audio assertions and production-engine Mix Lab all passed. The Mix Lab produced 10/19 passing handovers (53%), with 7 harmonic clashes, 2 singer-start entries and 1 two-singer overlap. This CI run predates the Stage 38 graph fix and does not validate it.
+- The updated branch head has no GitHub Actions run visible yet. The only combined commit status currently returned is the Vercel build-rate-limit failure. Do not claim the Stage 38 fix is tested or validated until a fresh CI run executes.
+- PR #2 remains draft and unmerged. Next gate: run TypeScript, unit tests, production build and the revised Chromium audio regression, then inspect the Mix Lab separately. Follow with an engine-level two-deck test proving deck A/B transition gain isolation, manual EQ/fader independence and lifecycle persistence.
