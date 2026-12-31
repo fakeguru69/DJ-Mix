@@ -460,7 +460,7 @@ try {
     'bass swap must avoid both a near-silent gap and a sustained level surge');
 
 
-  const integratedTransitionSafety = await page.evaluate(async ({ masterConfig }) => {
+  const integratedTransitionSafety = await page.evaluate(async ({ masterConfig, peakCurveData }) => {
     const sampleRate = 48000;
     const durationSec = 3.8;
     const sourceDurationSec = 2.2;
@@ -581,18 +581,7 @@ try {
     master.attack.value = masterConfig.compressorAttackSec;
     master.release.value = masterConfig.compressorReleaseSec;
     const peakGuard = context.createWaveShaper();
-    const curve = new Float32Array(65536);
-    for (let i = 0; i < curve.length; i++) {
-      const x = (i / (curve.length - 1)) * 2 - 1;
-      const sign = Math.sign(x);
-      const magnitude = Math.abs(x);
-      if (magnitude <= 0.75) curve[i] = x;
-      else {
-        const t = Math.min(1, (magnitude - 0.75) / 0.25);
-        curve[i] = sign * (0.75 + 0.15 * (-t * t * t + t * t + t));
-      }
-    }
-    peakGuard.curve = curve;
+    peakGuard.curve = Float32Array.from(peakCurveData);
     peakGuard.oversample = masterConfig.peakGuardOversample;
     output.connect(master);
     master.connect(peakGuard);
@@ -653,7 +642,7 @@ try {
       transitionLkfs: loudnessWindow(1.05, 1.45),
       afterLkfs: loudnessWindow(1.5, 1.9),
     };
-  }, { masterConfig: MASTER_OUTPUT_CONFIG });
+  }, { masterConfig: MASTER_OUTPUT_CONFIG, peakCurveData: Array.from(buildMasterPeakGuardCurve()) });
   console.log(`INTEGRATED TRANSITION: peak ${integratedTransitionSafety.peak.toFixed(4)}, max step ${integratedTransitionSafety.maxStep.toFixed(4)}, RMS before/swap/after ${integratedTransitionSafety.beforeRms.toFixed(4)}/${integratedTransitionSafety.transitionRms.toFixed(4)}/${integratedTransitionSafety.afterRms.toFixed(4)}.`);
   console.log(`K-WEIGHTED 400ms WINDOWS (ungated): before/swap/after ${integratedTransitionSafety.beforeLkfs.toFixed(2)}/${integratedTransitionSafety.transitionLkfs.toFixed(2)}/${integratedTransitionSafety.afterLkfs.toFixed(2)} LKFS.`);
   assert.ok([integratedTransitionSafety.beforeLkfs, integratedTransitionSafety.transitionLkfs, integratedTransitionSafety.afterLkfs].every(Number.isFinite),
