@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision } from '../src/audio/loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
 import { resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 
@@ -595,5 +595,28 @@ assert.deepEqual(resolveLoopRollAbortDecision({
 }), { kind: 'resume-roll', deck: activeDeck, offset: 9, rate: 1 },
 'after all managed cycles expire, abort must use the deck-position fallback');
 console.log('PASS: production loop-roll abort branch decisions and resume positions are deterministic.');
+
+const stopCalls = [];
+const stoppableOriginal = { stop: (when) => stopCalls.push(when) };
+assert.equal(preserveLoopRollOriginalSource(stoppableOriginal, 12.5), true,
+  'abort-before-handoff must preserve a still-live original source');
+assert.deepEqual(stopCalls, [86412.5],
+  'original source stop must be moved to a future audio-clock time, not stopped immediately');
+assert.equal(preserveLoopRollOriginalSource({ stop: () => { throw new Error('already ended'); } }, 12.5), false,
+  'an already-ended source must be treated as an expected no-op');
+assert.equal(preserveLoopRollOriginalSource(stoppableOriginal, Number.NaN), false,
+  'invalid audio-clock time must not be passed to AudioBufferSourceNode.stop');
+assert.equal(preserveLoopRollOriginalSource(null, 12.5), false,
+  'missing source must not be treated as successfully preserved');
+const abortStart = echoSource.indexOf('private abortTransition(): void');
+const abortEnd = echoSource.indexOf('private restartActive(', abortStart);
+assert.ok(abortStart >= 0 && abortEnd > abortStart, 'production abort method must exist');
+const abortBlock = echoSource.slice(abortStart, abortEnd);
+assert.ok(abortBlock.includes('preserveLoopRollOriginalSource(decision.source, now)'),
+  'production abort must execute the tested source-stop preservation boundary');
+assert.ok(abortBlock.indexOf('preserveLoopRollOriginalSource') < abortBlock.indexOf('this.stopLoopSources()'),
+  'original source stop must be preserved before managed roll sources are cleaned up');
+console.log('PASS: loop-roll abort preserves a live original source before managed-source cleanup.');
+
 
 
