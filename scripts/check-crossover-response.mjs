@@ -48,6 +48,8 @@ console.log('PASS: echo-out feedback/send automation uses a finite, bounded, bea
 const browserAudioVerification = await readFile(new URL('./verification/run-crossover-browser.mjs', import.meta.url), 'utf8');
 assert.match(browserAudioVerification, /buildMasterPeakGuardCurve\(\)/,
   'browser master stress render must use the same transfer curve as production');
+assert.match(browserAudioVerification, /MASTER_OUTPUT_CONFIG/,
+  'browser master stress render must use the same compressor/headroom settings as production');
 assert.match(browserAudioVerification, /const echoTailSchedule = resolveEchoOutSchedule\(/,
   'browser verification must render the same validated echo-out schedule used by production');
 assert.match(browserAudioVerification, /new OfflineAudioContext\(1, Math\.ceil\(sampleRate \* durationSec\), sampleRate\)/,
@@ -232,18 +234,31 @@ const masterStart = source.indexOf('const compressor = ctx.createDynamicsCompres
 const masterEnd = source.indexOf('const masterGain = ctx.createGain();', masterStart);
 assert.ok(masterStart >= 0 && masterEnd > masterStart, 'production master compressor graph must exist');
 const masterBlock = source.slice(masterStart, masterEnd);
-assert.match(masterBlock, /compressor\.threshold\.value = -4;/, 'production master compressor threshold must remain explicitly configured');
-assert.match(masterBlock, /compressor\.ratio\.value = 12;/, 'production master compressor ratio must remain explicitly configured');
-assert.match(masterBlock, /compressor\.attack\.value = 0\.003;/, 'production master compressor attack must remain explicitly configured');
-assert.match(masterBlock, /compressor\.release\.value = 0\.25;/, 'production master compressor release must remain explicitly configured');
+assert.match(masterBlock, /MASTER_OUTPUT_CONFIG\.compressorThresholdDb/, 'production master compressor threshold must use shared settings');
+assert.match(masterBlock, /MASTER_OUTPUT_CONFIG\.compressorKneeDb/, 'production master compressor knee must use shared settings');
+assert.match(masterBlock, /MASTER_OUTPUT_CONFIG\.compressorRatio/, 'production master compressor ratio must use shared settings');
+assert.match(masterBlock, /MASTER_OUTPUT_CONFIG\.compressorAttackSec/, 'production master compressor attack must use shared settings');
+assert.match(masterBlock, /MASTER_OUTPUT_CONFIG\.compressorReleaseSec/, 'production master compressor release must use shared settings');
 const peakGuardStart = source.indexOf('const peakGuard = ctx.createWaveShaper();', masterStart);
 const peakGuardEnd = source.indexOf('const masterGain = ctx.createGain();', peakGuardStart);
 assert.ok(peakGuardStart >= 0 && peakGuardEnd > peakGuardStart, 'production oversampled peak guard must exist');
 const peakGuardBlock = source.slice(peakGuardStart, peakGuardEnd);
-assert.match(peakGuardBlock, /peakGuard\.oversample = '4x';/, 'production peak guard must use 4x oversampling');
+assert.match(peakGuardBlock, /MASTER_OUTPUT_CONFIG\.peakGuardOversample/, 'production peak guard must use shared oversampling settings');
 assert.match(peakGuardBlock, /buildMasterPeakGuardCurve\(\)/, 'production master must use the shared peak-guard transfer curve');
 assert.match(masterOutputSource, /kneeStart = 0\.75/,'shared peak guard must preserve its soft-knee start');
 assert.match(masterOutputSource, /ceiling = 0\.90/,'shared peak guard must preserve a below-full-scale ceiling');
+for (const [name, value] of Object.entries({
+  headroomGain: 0.75,
+  compressorThresholdDb: -4,
+  compressorKneeDb: 4,
+  compressorRatio: 12,
+  compressorAttackSec: 0.003,
+  compressorReleaseSec: 0.25,
+  peakGuardOversample: '4x',
+})) {
+  assert.match(masterOutputSource, new RegExp(name + ': ' + (typeof value === 'string' ? `'\${value}'` : value) + ','), `shared master setting ${name} must remain stable`);
+}
+
 const fxStart = source.indexOf('// Shared tempo-synced Delay FX bus');
 const fxEnd = source.indexOf('// Leave headroom', fxStart);
 assert.ok(fxStart >= 0 && fxEnd > fxStart, 'production delay and reverb buses must exist');
