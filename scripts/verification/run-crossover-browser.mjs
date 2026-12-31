@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { buildLoopRollSchedule } from '../../src/audio/loopRollSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from '../../src/audio/loopRollSchedule.js';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to the installed Playwright module');
@@ -762,7 +762,12 @@ try {
 
 
 
-  const loopRollInitialHandoff = await page.evaluate(async (schedule) => {
+  const initialEnvelope = buildLoopRollCycleEnvelope({
+    fromSec: 1, rate: 1, cycleStart: 1.5, cycleEnd: 3.5,
+    t0: 1.5, t1: 3.5, allowHandoffOverlap: true,
+  });
+  assert.ok(initialEnvelope, 'shared production loop-roll envelope must be valid for the handoff fixture');
+  const loopRollInitialHandoff = await page.evaluate(async (config) => {
     const sampleRate = 48000;
     const context = new OfflineAudioContext(1, sampleRate * 10, sampleRate);
     const buffer = context.createBuffer(1, sampleRate * 8, sampleRate);
@@ -781,28 +786,17 @@ try {
     original.connect(context.destination);
     original.start(0, 2.5);
     original.stop(rollStart);
-    const first = schedule[0];
-    const cycleDuration = first.beats * 0.5;
-    const fadeSec = Math.min(0.008, cycleDuration * 0.2);
-    const crossfadeSec = Math.min(fadeSec, cue);
-    const postRollSec = Math.min(0.004, cycleDuration * 0.1);
-    const sourceStart = rollStart - crossfadeSec;
-    const sourceOffset = cue - crossfadeSec;
     const firstSource = context.createBufferSource();
     firstSource.buffer = buffer;
     const envelope = context.createGain();
-    const handoffCurve = Float32Array.from({ length: 33 }, (_, i) => {
-      const elapsed = (i / 32) * (crossfadeSec + postRollSec);
-      if (elapsed <= crossfadeSec) return 0.35 * Math.sin((elapsed / crossfadeSec) * Math.PI * 0.5);
-      const progress = Math.min(1, (elapsed - crossfadeSec) / postRollSec);
-      return 0.35 + 0.65 * Math.sin(progress * Math.PI * 0.5);
-    });
-    envelope.gain.setValueAtTime(0, sourceStart);
-    envelope.gain.setValueCurveAtTime(handoffCurve, sourceStart, crossfadeSec + postRollSec);
+    envelope.gain.setValueAtTime(0, config.sourceStart);
+    envelope.gain.setValueCurveAtTime(
+      Float32Array.from(config.handoffFadeInCurve), config.sourceStart, config.fadeInDuration
+    );
     firstSource.connect(envelope);
     envelope.connect(context.destination);
-    firstSource.start(sourceStart, sourceOffset, cycleDuration + crossfadeSec);
-    firstSource.stop(rollStart + cycleDuration);
+    firstSource.start(config.sourceStart, config.sourceOffset, config.sourceDurationSec);
+    firstSource.stop(config.sourceStart + config.sourceDurationSec / config.rate);
     const rendered = await context.startRendering();
     const output = rendered.getChannelData(0);
     const rms = (center, half) => {
@@ -826,7 +820,7 @@ try {
       preRms: rms(rollStart - 0.02, 0.004),
       postRms: rms(rollStart + 0.02, 0.004),
     };
-  }, rollSchedule);
+  }, initialEnvelope);
   console.log(`LOOP ROLL INITIAL HANDOFF: jump ${loopRollInitialHandoff.boundaryJump.toFixed(4)}; peak ${loopRollInitialHandoff.boundaryPeak.toFixed(4)}; 8ms RMS around handoff ${loopRollInitialHandoff.boundaryRms.toFixed(4)}; pre/post ${loopRollInitialHandoff.preRms.toFixed(4)}/${loopRollInitialHandoff.postRms.toFixed(4)}.`);
   assert.ok(
     Number.isFinite(loopRollInitialHandoff.boundaryJump) &&
