@@ -209,3 +209,21 @@ This enables deliberate 44.1/48 kHz test runs but does not itself execute or pas
   - `b19e98cb932311429208dbc408a8360d6cc414e0`: added a CI step to run the production timeline-only diagnostic before the paired PCM capture.
 - Next: compare the timeline-only production run with the paired run. If timeline-only is contiguous but paired capture gaps, the second worklet/copy path is implicated. If timeline-only also gaps, investigate production graph scheduling, transition CPU load, and the CI real-time backend. The zero-gap gate remains unchanged.
 - This is diagnostic progress, not a production DSP fix. Technique-specific PCM acceptance remains **0/24**. Stage 1 remains open; detection and DJ-technique intelligence remain blocked. PR #5 remains draft/unmerged and `main` remains untouched.
+
+## 1 January 2027 — production timeline-only result
+
+The workflow for branch head `8027fe813b3bd5a9dc433ba78f9c8779dc5a77c8` completed with the following evidence:
+
+- Typecheck, unit tests, production build and Chromium production crossover render passed.
+- Bounded PCM calibration passed at 48 kHz. Its no-copy probe observed 169 callbacks / 21,632 frames with zero gaps; the PCM tap also captured 21,632 frames with zero dropped frames, finite samples, peak 0.0990 and RMS 0.0700 matching the analyser reference.
+- The production `phrase_fade` timeline-only run failed despite having no PCM-copy tap attached: 1,857 callbacks / 237,696 observed frames, with 896 missing frames in `[35072, 35968)`.
+- Production transition scheduling, completion and the single incoming-track handoff passed before the timeline assertion failed.
+
+Interpretation: the PCM-copy tap is not the sole cause of the production timeline discontinuity. This does not yet prove that the audible production output itself dropped those samples: the current diagnostic observes the AudioWorklet callback frame clock on a parallel silent-output branch. It does prove that the production-only probe cannot currently satisfy its continuity gate. Do not accept the phrase-fade PCM capture or mark any technique PCM-accepted on this evidence.
+
+The timeline-only path is now actually wired through both the browser entry and Node runner in commit `8027fe813b3bd5a9dc433ba78f9c8779dc5a77c8`. The earlier paired capture step is skipped when this isolated test fails, as intended.
+
+### Next diagnostic
+
+Instrument the timeline probe to retain gap count, last gap and largest gap (not just the first gap), and record callback quantum sizes. Then compare repeated production timeline-only runs with the generic calibration in the same Chromium job. Do not change production audio scheduling or relax the zero-gap gate until the measurement establishes whether the jump is a real render discontinuity, a graph-pull/clock behaviour, or a harness observation error.
+
