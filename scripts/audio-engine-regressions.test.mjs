@@ -281,3 +281,13 @@ test('ensureContext discards a closed context and safely resumes a suspended one
   assert.match(method, /if \(this\.ctx\.state === 'closed'\) \{\s*this\.dispose\(\)/);
   assert.match(method, /this\.ctx\.resume\(\)\.catch\(\(\) => undefined\)/);
 });
+
+test('looped deck position uses the actual loop duration after buffer-end clipping', () => {
+  const start = source.indexOf('private startDeckPlayback(');
+  const end = source.indexOf('private startLoopTicker(', start);
+  assert.ok(start >= 0 && end > start, 'deck playback method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /let actualLoopBars = loopBars/);
+  assert.match(method, /actualLoopBars = Math\.max\(0\.001, \(loopEnd - safeOffset\) \/ barSec\)/);
+  assert.match(method, /deck\.loopBars = actualLoopBars/);
+});
