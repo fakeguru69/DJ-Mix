@@ -320,3 +320,5 @@ Concurrent requests for the same track now share one in-flight decode/synthesis 
 ## Real-browser smoke validation added
 
 Added a Chromium smoke page/runner that instantiates the production `DjAudioEngine`, synthesizes a demo track through its real buffer path, exercises the master filter, crossfader, slip-roll, vinyl brake, loop toggle and pause/resume, then samples the actual master output through an analyser tap. The GitHub Actions workflow installs Playwright/Chromium ephemerally and runs this smoke test after lint/build. This is a runtime smoke test, not a replacement for offline rendered DSP measurements or listening.
+
+Buffer-load cancellation uses a separate context generation, not the broader transition generation. Aborting a transition therefore does not invalidate a still-useful shared prewarm/decode promise, while disposing/rebuilding the AudioContext does invalidate stale work and prevents it from clearing a newer loading label.
