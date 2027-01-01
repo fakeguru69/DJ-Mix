@@ -1510,16 +1510,26 @@ export class DjAudioEngine {
         const src = ctx.createBufferSource();
         src.buffer = slice;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.9 * level, now + cursor);
-        g.gain.setValueAtTime(0.001, now + cursor + Math.min(div * 0.94, div));
+        const sliceStart = now + cursor;
+        const sliceDuration = Math.min(div * 0.94, dur - cursor);
+        const attack = Math.min(0.004, sliceDuration * 0.2);
+        const release = Math.min(0.004, sliceDuration * 0.2);
+        const sliceEnd = sliceStart + sliceDuration;
+        const sliceLevel = 0.9 * level;
+        g.gain.setValueAtTime(0.0001, sliceStart);
+        g.gain.linearRampToValueAtTime(sliceLevel, sliceStart + attack);
+        g.gain.setValueAtTime(sliceLevel, sliceEnd - release);
+        g.gain.linearRampToValueAtTime(0.0001, sliceEnd);
         src.connect(g);
         g.connect(this.liveFilter!);
-        src.start(now + cursor);
-        src.stop(now + cursor + div);
+        src.start(sliceStart);
+        src.stop(sliceStart + div);
         cursor += div;
       }
-      active.nodes.gain.gain.setValueAtTime(0.001, now);
-      active.nodes.gain.gain.setValueAtTime(level, now + dur);
+      active.nodes.gain.gain.setValueAtTime(level, now);
+      active.nodes.gain.gain.linearRampToValueAtTime(0.001, now + 0.005);
+      active.nodes.gain.gain.setValueAtTime(0.001, now + dur - 0.005);
+      active.nodes.gain.gain.linearRampToValueAtTime(level, now + dur);
       this.setBanner('Slip Roll 1/4 → 1/8 → 1/16');
       this.pendingTimers.push(
         window.setTimeout(() => {
@@ -2122,12 +2132,20 @@ export class DjAudioEngine {
         src.buffer = slice;
         src.playbackRate.value = outRate;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.85 * outLevel, now + cursor);
-        g.gain.setValueAtTime(0.0001, now + cursor + Math.min(div * 0.97, hitPoint - cursor));
+        const sliceStart = now + cursor;
+        const sliceDuration = Math.min(div * 0.97, hitPoint - cursor);
+        const attack = Math.min(0.004, sliceDuration * 0.2);
+        const release = Math.min(0.004, sliceDuration * 0.2);
+        const sliceEnd = sliceStart + sliceDuration;
+        const sliceLevel = 0.85 * outLevel;
+        g.gain.setValueAtTime(0.0001, sliceStart);
+        g.gain.linearRampToValueAtTime(sliceLevel, sliceStart + attack);
+        g.gain.setValueAtTime(sliceLevel, sliceEnd - release);
+        g.gain.linearRampToValueAtTime(0.0001, sliceEnd);
         src.connect(g);
         g.connect(this.liveFilter!);
-        src.start(now + cursor);
-        src.stop(now + cursor + div);
+        src.start(sliceStart);
+        src.stop(sliceStart + div);
         cursor += div;
       }
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
