@@ -186,3 +186,16 @@ PR workflow [53126591182](https://github.com/fakeguru69/DJ-Mix/actions/runs/5312
 Deck A and Deck B each pass rendered PCM sweeps at `-1,-0.5,0,0.5,1`; maximum equal-power coefficient errors are 0.000 (A) and 0.001 (B). Both programme trims remain 0.5 and are not touched by fader movement. Two independent 0.5-trim signals at centre blend measured RMS 0.01765 versus expected 0.01768; measured sample peak 0.03527 (synthetic fixture only, not a true-peak acceptance test). Manual fader input is ignored while automated transition envelopes own the blend. Both A-to-B and B-to-A successful handoffs pass, as does B-to-A seek-abort restoring B hard-pan. Lifecycle cancellation, pause/resume, seek, FX/loop/Chopper and disposal/source accounting also pass.
 
 Remaining audio-engine acceptance gates: programme gain continuity and click detection through real transitions, reconstructed true-peak/clipping with concurrent decks and FX tails, echo/reverb tail preservation through crossfader/transition/handoff, and representative music listening plus phone-class browser performance. Detection remains blocked.
+
+
+### Shared-bus overlap and reverse handoff verification passed — 1 January 2027
+
+Full CI [53126586076](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126586076) passed.
+
+- Both decks follow the five-position equal-power law (maximum PCM coefficient errors 0.000 A / 0.001 B).
+- Simultaneous centre blend with both programme gains at 0.5: RMS 0.01765, expected 0.01768; peak 0.03527.
+- Manual crossfader input is ignored during an automated transition.
+- Both A-to-B and B-to-A successful handoffs set the correct hard-pan; abort of B-to-A restores B.
+- The previous A-handoff test failure was a test expectation typo (expected B=1 rather than B=0); the corrected test passes without product changes or relaxed thresholds.
+
+Still not accepted as complete: FX-tail persistence during crossfader/dry cuts, fader discontinuity/click and true-peak tests, reference listening, and mobile CPU/latency/memory/underrun profiling.
