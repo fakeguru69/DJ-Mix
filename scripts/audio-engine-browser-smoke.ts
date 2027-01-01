@@ -1,6 +1,6 @@
 import { DjAudioEngine, type EngineCallbacks } from '../src/audio/djAudioEngine';
 import { ANALYSIS_VERSION } from '../src/audio/audioAnalyzer';
-import type { EngineSnapshot, Track } from '../src/types/dj';
+import type { EngineSnapshot, Track, TransitionPlan } from '../src/types/dj';
 
 declare global {
   interface Window {
@@ -90,6 +90,55 @@ async function runAudioSmoke(): Promise<void> {
     await engine.togglePlay(null);
     await wait(180);
 
+    const nextTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-next',
+      title: 'Browser Audio Smoke Next',
+      demoKey: 'techhouse',
+      bpm: 120,
+      createdAt: Date.now() + 1,
+    };
+    const beforeTransition = latestSnapshot;
+    if (!beforeTransition) throw new Error('No engine snapshot before transition');
+    const outgoingPosition = beforeTransition.activeDeck === 'A'
+      ? beforeTransition.deckA.positionSec
+      : beforeTransition.deckB.positionSec;
+    const plan: TransitionPlan = {
+      fromTrackId: track.id,
+      toTrackId: nextTrack.id,
+      technique: 'phrase_cut',
+      bars: 1,
+      mixOutSec: outgoingPosition + 0.4,
+      mixInSec: 0,
+      syncRate: 1,
+      punch: false,
+      midCutDb: 0,
+      showcase: false,
+      scratchPattern: 'stab',
+      entryPoint: 'beat1',
+      fx: { riserRoll: false, subBoom: false, reverseSwell: false },
+      reason: 'Chromium smoke transition',
+      isManualOverride: true,
+      bpmRatio: 1,
+      harmonicLabel: 'same',
+      check: { verdict: 'works', items: [], penalty: 0 },
+      cueShift: { applied: 0, canEarlier: false, canLater: false },
+      inShift: { applied: 0, canEarlier: false, canLater: false },
+      alternatives: [],
+    };
+    await engine.executeTransition(nextTrack, plan, outgoingPosition + 0.4);
+    let transitionCompleted = false;
+    for (let i = 0; i < 80; i++) {
+      const snapshot = latestSnapshot;
+      const active = snapshot?.activeDeck === 'A' ? snapshot.deckA : snapshot?.deckB;
+      if (snapshot && !snapshot.isTransitioning && active?.trackId === nextTrack.id) {
+        transitionCompleted = true;
+        break;
+      }
+      await wait(100);
+    }
+    if (!transitionCompleted) throw new Error('Production phrase-cut transition did not complete');
+
     const samples = new Float32Array(analyser.fftSize);
     let peak = 0;
     for (let i = 0; i < 5; i++) {
@@ -106,7 +155,8 @@ async function runAudioSmoke(): Promise<void> {
       isPlaying: Boolean(snapshot?.isPlaying),
       peak,
       filterValue: snapshot?.filterValue ?? 0,
-    };
+      transitionCompleted,
+    } as typeof window.__audioSmokeResult & { transitionCompleted: boolean };
     if (output) output.textContent = JSON.stringify(window.__audioSmokeResult, null, 2);
   } catch (error) {
     window.__audioSmokeResult = {
