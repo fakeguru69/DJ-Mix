@@ -1154,4 +1154,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Normal deck playback and managed loop/drop-tease sources feed both the full-band EQ path and the dedicated bass crossover path. The deck paths converge at the deck gain/chopper gate, then enter the live master filter.
 - Procedural one-shots and scratch/roll sources feed the live master filter; delay and convolution-reverb returns also rejoin there. The master path is live filter → headroom → compressor → oversampled peak guard → master gain → destination; the recorder taps master gain.
 - This is a source-level route inventory, not a rendered proof of every effect/source combination. The full production-graph OfflineAudioContext harness and measured source-by-source routing/phase/peak assertions remain open.
-- Current code head is `a924c5c2008399f12e8829fb295d48ed030a132e`. Cancellation changes typecheck, but the first two CI attempts failed in newly added regression assertions (not production typecheck); assertions were corrected. Fresh full CI is still required before validation status changes.
+- Code implementation head is `a924c5c2008399f12e8829fb295d48ed030a132e`; follow-up regression-test commits are `41184af2332dde4f60d4515fd309f46daa0716e6`. Full CI run `53065380177` passed on `41184af`: TypeScript, unit tests, production build, Playwright/Chromium setup and rendered OfflineAudioContext verification all succeeded. Earlier failures were brittle new test assertions; they were corrected without relaxing production checks. This verifies the committed cancellation/invalidation wiring and existing render suite, not real device behaviour or cancellation of an in-flight OfflineAudioContext render.
+
+
+### Key-lock invalidation regression CI passed — 2027-01-01
+
+- Run [53065380177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53065380177) passed on code/test commit `41184af2332dde4f60d4515fd309f46daa0716e6`: TypeScript, unit tests, production build, Chromium install and rendered audio verification all succeeded.
+- The key-lock tests now cover the owner-aborted state and verify prewarm/transition jobs receive the owner signal; invalidation helper is wired into replacement, no-key-lock paths, track removal, timeout, transition abort/completion and engine disposal.
+- This is CI verification of the guard and existing synthetic render suite. It does not show that `OfflineAudioContext.startRendering()` can be interrupted (it cannot), nor does it provide mobile peak-memory, latency or listening evidence. Stage 1 remains open.
