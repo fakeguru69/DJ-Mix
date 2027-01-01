@@ -68,3 +68,14 @@ test('transition sweeps use fixed filter types and scheduled gain handoffs', () 
   assert.match(helper, /targetGain\.gain\.linearRampToValueAtTime\(1, t0 \+ handoff\)/);
   assert.match(helper, /filterDryGain\.gain\.linearRampToValueAtTime\(0, t0 \+ handoff\)/);
 });
+
+test('deck sweep paths are fixed-type, parallel, and summed before deck gain and FX sends', () => {
+  assert.match(source, /filterHighpass\.type = 'highpass'/);
+  assert.match(source, /filterLowpass\.type = 'lowpass'/);
+  assert.match(source, /vocal\.connect\(filterHighpass\);\s*bass\.connect\(filterHighpass\);/);
+  assert.match(source, /vocal\.connect\(filterLowpass\);\s*bass\.connect\(filterLowpass\);/);
+  assert.match(source, /filterDryGain\.connect\(filterMix\);\s*filterHighpassGain\.connect\(filterMix\);\s*filterLowpassGain\.connect\(filterMix\);/);
+  assert.match(source, /filterMix\.connect\(gain\);/);
+  assert.match(source, /filterMix\.connect\(delaySend\);/);
+  assert.match(source, /filterMix\.connect\(reverbSend\);/);
+});
