@@ -1781,3 +1781,10 @@ Regression must assert the intended gain equation per deck (track trim / transit
 - Frozen candidate capture run [53121803171](https://github.com/fakeguru69/DJ-Mix/actions/runs/53121803171) completed successfully for both ChatGPT and Claude captures and the measurement-only comparator. Its pinned harness SHA predates the final partial-window fixture correction, so it validates the existing browser capture/comparator path but does not prove the new RMS-envelope unit suite is green. No new product winner or Echo Freeze quality conclusion is inferred.
 - The immediately preceding shared harness CI run failed only in the test's final partial-window duration assertion (three stereo frames with a two-frame window leave one frame). The assertion was corrected; the new full CI runs are the verification gate.
 - Crossfader source trace is now documented: the manual equal-power fader writes the shared deck gain AudioParam without composing with the track's stored trim level. This is an architectural coupling; audible impact remains unproven until unequal-trim rendered-PCM regression is run.
+
+
+## Echo tail capture integration — 1 January 2027
+
+The shared browser runner now captures four post-pause delay-tail windows after the existing 900 ms mixed echo response. It pauses the dry deck programme after seeding the delay, then records the still-running feedback bus at approximately 1.6, 2.3, 3.0 and 3.7 seconds after activation. Every window is saved as raw PCM and measured via `measureRmsEnvelope()`; the candidate comparator requires matching timepoints and reports tail RMS differences. Zero-energy tail windows are retained as measurements.
+
+This isolates tail output better than the prior one-window capture, but remains a synthetic per-frequency tone fixture. It does not yet test true freeze/hold, feedback near unity, long-term stability, release/unfreeze, impulse/broadband response, stereo image, clipping under music or listening quality. No DSP change or candidate winner is selected. The capture workflow now runs all candidate-neutral harness unit tests before launching either frozen browser candidate. Latest run is pending.
