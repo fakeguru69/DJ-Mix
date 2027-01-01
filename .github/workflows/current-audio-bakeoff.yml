@@ -8,7 +8,6 @@ on:
       - "src/audio/djAudioEngine.ts"
       - "src/audio/audioStorage.ts"
       - "scripts/audio-engine-regressions.test.mjs"
-      - "reports/chatgpt-audio-engine-progress.md"
   workflow_dispatch:
 
 permissions:
