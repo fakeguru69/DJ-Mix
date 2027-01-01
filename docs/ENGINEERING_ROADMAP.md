@@ -54,7 +54,7 @@ Do not advance the priority order merely because a later area is more visible or
 
 ### A6. Lifecycle and phone performance
 - [ ] Verify AudioContext and OfflineAudioContext cleanup separately.
-- [x] Make key-lock readiness explicit; transition awaits the matching render and discloses pitch-shifted fallback on render failure. Runtime cancellation, latency and fallback behaviour still need tests.
+- [x] Make key-lock readiness explicit; transition awaits the matching render and discloses pitch-shifted fallback on render failure. Owner-scoped invalidation now discards stale render output before full-track copy; actual OfflineAudioContext work remains uninterruptible. Runtime lifecycle, latency and fallback behaviour still need tests.
 - [x] Expand key-lock cache identity to include both tracks, rate, entry, bars, outgoing BPM, hold/glide timing and buffer format. Other processed-buffer caches still require audit.
 - [ ] Bound decoded audio, analysis buffers, worker memory and concurrent jobs.
 - [ ] Test suspend/resume, interruption, track changes and low-memory behaviour.
@@ -1137,3 +1137,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added a source-level regression guard for disconnection, identity-safe reference clearing and transition-aware playback-state handling.
 - CI run `53063076266` completed **success** on the current lifecycle code head: TypeScript, unit tests, production build, Playwright/Chromium installation and rendered Chromium audio regressions all passed. The new source-lifecycle source guard passed. This does not replace an actual playback-end/restart device test or long-session profiling.
 - Remaining: real browser tests for natural end, explicit stop, immediate restart and scheduled transition handoff; complete production source/effect graph validation; mobile and long-session profiling. Stage 1 remains active.
+
+
+### Key-lock invalidation and stale-render memory guard — 2027-01-01
+
+- Added an owner-scoped `AbortController` to every prewarm/transition key-lock job. Replacing, clearing, removing or disposing the job aborts its signal; stale completion handlers cannot repopulate the cache.
+- `keyLockedCopy` checks invalidation before setup, after Signalsmith input preparation, before rendering, immediately after rendering, and before allocating/copying the full-track output buffer.
+- Important Web Audio limitation: `OfflineAudioContext.startRendering()` is not cancellable once started. Aborting prevents stale output from being copied into an additional full-track buffer and lets Signalsmith buffers be released in `finally`, but the browser may continue consuming CPU/memory until the offline render completes. This is mitigation, not true render cancellation.
+- Added deterministic cancellation-state and production-wiring regression assertions. A fresh CI run is required; do not mark this work verified until it passes.
+- Still open: timeout/pause/remove/retry browser lifecycle tests, render latency and peak-memory measurements, and real-device behaviour. Stage 1 remains active; Stage 2 and Stage 3 remain gated.

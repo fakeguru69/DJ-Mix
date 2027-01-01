@@ -212,8 +212,14 @@ export class DjAudioEngine {
     return this.levels.get(track.id) ?? track.gainTrim ?? 1;
   }
 
-  private keyLocked: { key: string; trackId: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer> | null } | null = null;
+  private keyLocked: { key: string; trackId: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer> | null; controller: AbortController } | null = null;
   private keyLockFailure: { key: string; trackId: string; retryAt: number } | null = null;
+
+  /** Invalidate a render and prevent a late offline result from being retained. */
+  private clearKeyLockJob(): void {
+    this.keyLocked?.controller.abort();
+    this.keyLocked = null;
+  }
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -814,7 +820,7 @@ export class DjAudioEngine {
     if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) {
       // No pitch correction is needed; release any older prepared copy rather
       // than retaining a full-track duplicate after the plan has changed.
-      this.keyLocked = null;
+      this.clearKeyLockJob();
       this.keyLockFailure = null;
       return;
     }
@@ -837,21 +843,22 @@ export class DjAudioEngine {
       bufferLength: buffer.length,
     });
     if (!key) {
-      this.keyLocked = null;
+      this.clearKeyLockJob();
       this.keyLockFailure = null;
       return;
     }
     if (isKeyLockRetryBlocked(this.keyLockFailure, key, Date.now())) return;
     if (this.keyLockFailure?.key !== key) this.keyLockFailure = null;
     if (this.keyLocked?.key === key) return;
-    const job = { key, trackId: track.id, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null };
+    this.clearKeyLockJob();
+    const job = { key, trackId: track.id, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null, controller: new AbortController() };
     this.keyLocked = job;
     job.promise = keyLockedCopy(this.ensureContext(), buffer, {
       entrySec: plan.mixInSec,
       rate,
       holdSec,
       glideSec,
-    });
+    }, job.controller.signal);
     void job.promise.then(
       (copy) => {
         if (this.keyLocked === job) {
@@ -861,7 +868,7 @@ export class DjAudioEngine {
       },
       (err) => {
         if (this.keyLocked === job) {
-          this.keyLocked = null;
+          this.clearKeyLockJob();
           this.keyLockFailure = createKeyLockFailure(key, track.id, Date.now());
         }
         console.warn('Key lock unavailable', err);
@@ -874,7 +881,7 @@ export class DjAudioEngine {
     // A render for a removed incoming track must not be reused by a later mix.
     if (this.keyLockFailure?.trackId === trackId) this.keyLockFailure = null;
     if (this.keyLocked?.trackId === trackId) {
-      this.keyLocked = null;
+      this.clearKeyLockJob();
       // If executeTransition is awaiting this exact render, abort it as well.
       // Otherwise its post-await identity check can return while leaving
       // isTransitioning set, blocking every subsequent mix.
@@ -1001,7 +1008,7 @@ export class DjAudioEngine {
     this.generation++;
     this.preparing = false;
     // An aborted transition no longer owns its prewarm; prevent a late WASM render from repopulating it.
-    this.keyLocked = null;
+    this.clearKeyLockJob();
     let loopRollResume: {
       deck: ActiveDeckState;
       buffer: AudioBuffer;
@@ -1974,7 +1981,7 @@ export class DjAudioEngine {
     if (!needsKeyLock) {
       // A previous prewarm is irrelevant to this transition. Drop its full-track
       // copy so it cannot occupy memory until another key-lock job is prepared.
-      this.keyLocked = null;
+      this.clearKeyLockJob();
       job = null;
     }
     let keyLockFailed = false;
@@ -2002,13 +2009,14 @@ export class DjAudioEngine {
     }
     if (needsKeyLock && key && !keyLockFailed && (!job || job.key !== key)) {
       if (this.keyLockFailure?.key !== key) this.keyLockFailure = null;
-      job = { key, trackId: toTrack.id, rate: syncRate, buffer: null, promise: null };
+      this.clearKeyLockJob();
+      job = { key, trackId: toTrack.id, rate: syncRate, buffer: null, promise: null, controller: new AbortController() };
       this.keyLocked = job;
       job.promise = keyLockedCopy(ctx, inBuf, {
         entrySec, rate: syncRate,
         holdSec,
         glideSec,
-      });
+      }, job.controller.signal);
       void job.promise.then(
         (copy) => {
           if (this.keyLocked === job) {
@@ -2018,7 +2026,7 @@ export class DjAudioEngine {
         },
         (err) => {
           if (this.keyLocked === job) {
-            this.keyLocked = null;
+            this.clearKeyLockJob();
             this.keyLockFailure = createKeyLockFailure(key, toTrack.id, Date.now());
           }
           console.warn('Key lock unavailable', err);
@@ -2029,7 +2037,7 @@ export class DjAudioEngine {
       try { job.buffer = await awaitKeyLockReady(job.promise, KEY_LOCK_READY_TIMEOUT_MS); }
       catch {
         keyLockFailed = true;
-        if (this.keyLocked === job) this.keyLocked = null;
+        if (this.keyLocked === job) this.clearKeyLockJob();
         if (generation === this.generation && this.isPlaying && key) {
           this.keyLockFailure = createKeyLockFailure(key, toTrack.id, Date.now());
         }
@@ -2724,7 +2732,7 @@ export class DjAudioEngine {
     this.transitionTimer = window.setTimeout(() => {
       this.stopDeckSource(outDeck);
       // The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy.
-      if (job && this.keyLocked === job) this.keyLocked = null;
+      if (job && this.keyLocked === job) this.clearKeyLockJob();
       this.transitionLoopRestore = null;
       this.resetDeckProcessing(outDeck, 0);
       outDeck.role = 'idle';
@@ -2872,7 +2880,7 @@ export class DjAudioEngine {
     // Invalidate any transition awaiting an offline key-lock render. The render
     // itself may finish later, but it must not repopulate this engine's cache.
     this.generation += 1;
-    this.keyLocked = null;
+    this.clearKeyLockJob();
     this.keyLockFailure = null;
     this.stopLoopTicker();
     this.stopChopper();

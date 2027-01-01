@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
-import { awaitKeyLockReady, buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
+import { awaitKeyLockReady, buildKeyLockCacheKey, isKeyLockRenderAborted, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { createKeyLockFailure, isKeyLockRetryBlocked } from '../src/audio/keyLockRetry.js';
 import { isCurrentWakeLockRequest } from '../src/audio/wakeLockSchedule.js';
 import { measureChannelLoudness } from '../src/audio/channelLoudness.js';
@@ -242,9 +242,15 @@ assert.match(browserAudioVerification, /Math\.abs\(integratedTransitionSafety\.t
   'bass-swap K-weighted loudness must stay within the ±3 LU acceptance band');
 
 
+assert.equal(isKeyLockRenderAborted({ aborted: true }), true, 'cancelled key-lock owner must be detected');
+assert.equal(isKeyLockRenderAborted({ aborted: false }), false, 'active key-lock owner must remain valid');
+assert.equal(isKeyLockRenderAborted(null), false, 'missing signal preserves direct-call behaviour');
+
 const keyLockSource = await readFile(new URL('../src/audio/keyLock.ts', import.meta.url), 'utf8');
 assert.ok(keyLockSource.includes('resolveKeyLockRenderWindow('),
   'production key-lock renderer must validate and bound its offline render window');
+assert.match(keyLockSource, /throwIfAborted\(signal\);[\s\S]{0,260}offline\.startRendering\(\)[\s\S]{0,260}throwIfAborted\(signal\)/, 'stale offline output must be discarded after render');
+assert.match(keyLockSource, /throwIfAborted\(signal\);[\s\S]{0,180}const out = ctx\.createBuffer/, 'cancelled job must not allocate full-track output copy');
 assert.ok(keyLockSource.includes('isValidKeyLockRenderOutput(shifted, channels, length, sr)'),
   'production key-lock renderer must reject malformed or non-finite offline output before copying it');
 assert.match(keyLockSource, /finally \{[\s\S]{0,900}stretchWithBufferRelease\.dropBuffers\?\.\(\)[\s\S]{0,300}stretch\.disconnect\(\)/,
@@ -410,7 +416,10 @@ assert.match(prewarmBlock, /if \(Math\.abs\(12 \* Math\.log2\(rate \|\| 1\)\) < 
   'a prewarm plan below the pitch-correction threshold must release the previously cached full-track copy');
 assert.match(prewarmBlock, /if \(!key\) \{\s*this\.keyLocked = null;/,
   'an invalid replacement prewarm identity must not retain a stale key-lock copy');
-assert.match(source, /awaitKeyLockReady\(job\.promise, KEY_LOCK_READY_TIMEOUT_MS\)/,
+assert.match(source, /private clearKeyLockJob\(\): void[\s\S]{0,180}this\.keyLocked\?\.controller\.abort\(\)/, 'cache invalidation must abort the render owner');
+assert.match(source, /keyLockedCopy\(ctx, inBuf, \{[\s\S]{0,180}job\.controller\.signal\)/, 'transition render must receive owner signal');
+assert.match(source, /keyLockedCopy\(this\.ensureContext\(\), buffer, \{[\s\S]{0,180}job\.controller\.signal\)/, 'prewarm render must receive owner signal');
+assert.match(source, /awaitKeyLockReady\(job\.promise, KEY_LOCK_READY_TIMEOUT_MS\),
   'transition readiness must have a bounded key-lock wait');
 const keyLockReadinessStart = source.indexOf('if (needsKeyLock && key && job?.key === key && job.promise && !job.buffer)');
 const keyLockReadinessEnd = source.indexOf('const lockedBuf', keyLockReadinessStart);

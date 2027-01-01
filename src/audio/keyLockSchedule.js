@@ -1,3 +1,8 @@
+/** Return true when the owner has invalidated a key-lock render. */
+export function isKeyLockRenderAborted(signal) {
+  return signal?.aborted === true;
+}
+
 /**
  * Validate and bound the region that key-lock rendering will replace.
  * Returns null for invalid or too-short spans so callers can safely retain
