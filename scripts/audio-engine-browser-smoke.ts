@@ -365,8 +365,18 @@ async function runAudioSmoke(): Promise<void> {
     const activeDeckForStereo = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
     engineInternals.resetDeckProcessing(activeDeckForStereo, 1);
     const stereoNodes = (activeDeckForStereo as {
-      nodes: { crossover: BiquadFilterNode; sourceGain: GainNode; bass: GainNode; vocal: GainNode; gain: GainNode; delaySend: GainNode; reverbSend: GainNode };
+      nodes: { crossover: BiquadFilterNode; sourceGain: GainNode; bass: GainNode; vocal: GainNode; gain: GainNode; filterMix: GainNode; delaySend: GainNode; reverbSend: GainNode };
     }).nodes;
+    // Measure the production deck crossover before the master compressor and
+    // master FX. Their time-varying gain reduction must not masquerade as a
+    // crossover frequency-response error.
+    const responseAnalyser = transitionContext!.createAnalyser();
+    responseAnalyser.fftSize = 4096;
+    const responseSilence = transitionContext!.createGain();
+    responseSilence.gain.value = 0;
+    stereoNodes.filterMix.connect(responseAnalyser);
+    responseAnalyser.connect(responseSilence);
+    responseSilence.connect(transitionContext!.destination);
     stereoNodes.bass.gain.setValueAtTime(1, transitionContext!.currentTime);
     stereoNodes.vocal.gain.setValueAtTime(1, transitionContext!.currentTime);
     stereoNodes.gain.gain.setValueAtTime(1, transitionContext!.currentTime);
@@ -443,8 +453,8 @@ async function runAudioSmoke(): Promise<void> {
       source.start(transitionContext!.currentTime + 0.05);
       source.stop(transitionContext!.currentTime + 0.5);
       await wait(180);
-      const data = new Float32Array(leftAnalyser.fftSize);
-      leftAnalyser.getFloatTimeDomainData(data);
+      const data = new Float32Array(responseAnalyser.fftSize);
+      responseAnalyser.getFloatTimeDomainData(data);
       let energy = 0;
       for (const value of data) energy += value * value;
       source.stop(transitionContext!.currentTime + 0.02);
