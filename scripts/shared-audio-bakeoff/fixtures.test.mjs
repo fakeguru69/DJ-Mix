@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createToneFixture, createImpulseFixture, createNoiseFixture, createStereoFixture, cloneFixture } from './fixtures.mjs';
+import { createToneFixture, createImpulseFixture, createNoiseFixture, createStereoFixture, cloneFixture, encodeFloat32Wav } from './fixtures.mjs';
 import { measurePcm } from './audio-metrics.mjs';
 import { FROZEN_FIXTURE_REGISTRY } from './fixture-registry.mjs';
 const hash = (f) => createHash('sha256').update(Buffer.from(f.samples.buffer, f.samples.byteOffset, f.samples.byteLength)).digest('hex');
@@ -64,4 +64,30 @@ test('candidate fixture copies cannot mutate canonical PCM or another copy', () 
   assert.notEqual(first.samples, canonical.samples);
   assert.notEqual(second.samples, canonical.samples);
   assert.notEqual(first.samples, second.samples);
+});
+
+
+test('Float32 WAV transport preserves every fixture sample and declares correct layout', () => {
+  const fixture = createStereoFixture({ mode: 'anti-phase', durationSec: 0.025, sampleRate: 48000 });
+  const wav = encodeFloat32Wav(fixture);
+  const view = new DataView(wav);
+  const ascii = (offset, length) => String.fromCharCode(...new Uint8Array(wav, offset, length));
+  assert.equal(ascii(0, 4), 'RIFF');
+  assert.equal(ascii(8, 4), 'WAVE');
+  assert.equal(ascii(12, 4), 'fmt ');
+  assert.equal(view.getUint16(20, true), 3, 'WAV encoding is IEEE float, not lossy PCM16');
+  assert.equal(view.getUint16(22, true), fixture.channels);
+  assert.equal(view.getUint32(24, true), fixture.sampleRate);
+  assert.equal(view.getUint16(34, true), 32);
+  assert.equal(ascii(36, 4), 'data');
+  assert.equal(view.getUint32(40, true), fixture.samples.length * 4);
+  for (let i = 0; i < fixture.samples.length; i += 1) {
+    assert.equal(view.getFloat32(44 + i * 4, true), fixture.samples[i]);
+  }
+});
+
+test('Float32 WAV encoder rejects invalid PCM', () => {
+  assert.throws(() => encodeFloat32Wav({ samples: new Float32Array(0), sampleRate: 48000, channels: 1 }), /PCM length/);
+  assert.throws(() => encodeFloat32Wav({ samples: new Float32Array([0, 1, 2]), sampleRate: 48000, channels: 2 }), /PCM length/);
+  assert.throws(() => encodeFloat32Wav({ samples: new Float32Array([NaN]), sampleRate: 48000, channels: 1 }), /non-finite/);
 });
