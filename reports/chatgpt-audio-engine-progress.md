@@ -1148,3 +1148,23 @@ Added two deterministic regression fixtures to the peak estimator suite in commi
 These are deterministic signal-processing regression tests, not a full programme-material loudness or headroom certification. They do not exercise the complete production output graph or replace listening/true-peak reference testing.
 
 **Validation pending:** full Audio Engine CI `53112300383` and four-candidate bake-off `53112300392` were triggered on the test commit. Wait for Node, lint, build and Chromium smoke to pass before counting these additions as validated. The bake-off uses its established synthetic response fixture and is not a test of these new programme-material cases.
+
+
+## Review evidence standard: text, visual and functional (2027-01-01)
+
+A document or spreadsheet review must not be treated as complete merely because extracted text was readable. For Docs/PDFs and other page-oriented material, inspect rendered page images when screenshots, diagrams, charts, layout, or other visual content may carry meaning. For spreadsheets, inspect rendered sheets/charts and relevant formatting when those affect interpretation; separately check formulas or functional behaviour when required. Report these as distinct evidence layers:
+
+- **Text review:** extracted words, tables and available cell values.
+- **Visual review:** rendered pages/sheets, diagrams, screenshots, charts, layout and formatting.
+- **Functional review:** formulas, links, controls, calculations or runtime behaviour, where applicable.
+
+If a source or tool does not expose one of these layers, record that limitation explicitly and do not imply it was reviewed. This standard is now part of the DJ-Mix evidence discipline; no claim is made that additional Docs or Sheets were visually inspected in this update.
+
+## Latest validation checkpoint — 2027-01-01
+
+- Full audio CI run [53112300383](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300383), on code commit `26c2ab257970c702cb9a928ed58b2ee205010437`: `npm ci`, Node regression suite, lint/TypeScript, production build and Chromium dependency installation have passed. The production Chromium smoke step was still running at the last status check; this is **not yet a full CI pass**.
+- Four-way neutral bake-off [53112300392](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392): current ChatGPT candidate, repair branch, live `main`, and frozen Claude candidate all installed successfully and were in their browser-capture steps at the last status check. No new comparison result is claimed yet.
+- Added deterministic programme-material peak tests: a three-tone 48 kHz fixture compared with a 16× dense analytic reference (absolute amplitude error below 0.006), plus a high-crest transient fixture that must retain its 0.92 sample peak. These tests validate the estimator on bounded synthetic inputs; they do not certify BS.1770 compliance or validate the complete production output graph.
+- Working branch remains `chatgpt/audio-engine-stage-1-20270101`; `main` remains untouched. Stage 2 (detection) and Stage 3 (DJ technique) remain blocked until Stage 1 acceptance. Do not merge based on the current partial evidence.
+
+Next Stage 1 work: extend peak validation to stereo programme fixtures and rendered output/gain-staging paths, then inspect frame-edge behaviour and profile the estimator on mobile-class hardware. Continue to require exact-SHA comparisons, real-programme listening and device evidence before an integration recommendation.
