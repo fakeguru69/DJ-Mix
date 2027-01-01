@@ -125,3 +125,6 @@ The browser capture runner now measures three shared public-API states for every
 - `highpass`: `setLiveFilter(1)`, then 500 ms settling before capture.
 
 Both frozen engines expose the same `setLiveFilter(number)` contract. The comparator requires the complete frequency × scenario × repetition matrix, rejects duplicate/missing rows even when both candidates omit the same cell, and keeps response-span summaries separate by filter scenario. This is still a narrow filter smoke: it does not cover sweep calibration, EQ bands, filter phase/group delay, transitions, FX tails or real-track listening.
+
+
+The same browser pass also triggers the shared `echo_freeze` pad after restoring the neutral filter and captures the early FX tail after 500 ms. This is a first FX-path smoke only: it does not measure full decay envelope, feedback stability, tail termination, click artefacts or overlapping FX interactions.
