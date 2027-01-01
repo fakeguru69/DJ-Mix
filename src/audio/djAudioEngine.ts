@@ -1182,28 +1182,46 @@ export class DjAudioEngine {
   }
 
   public setLiveFilter(val: number): void {
-    this.filterValue = Math.max(-1, Math.min(1, val));
     if (this.ctx?.state === 'closed') this.ensureContext();
-    if (!this.ctx || !this.liveFilter) return;
+    this.filterValue = Math.max(-1, Math.min(1, val));
+    if (
+      !this.ctx ||
+      !this.liveFilterDry ||
+      !this.liveFilterLowpass ||
+      !this.liveFilterHighpass ||
+      !this.liveFilterDryGain ||
+      !this.liveFilterLowpassGain ||
+      !this.liveFilterHighpassGain
+    ) return;
     const now = this.ctx.currentTime;
+    const crossfade = (gain: GainNode, target: number) => {
+      gain.gain.cancelAndHoldAtTime(now);
+      gain.gain.linearRampToValueAtTime(target, now + 0.02);
+    };
     if (Math.abs(this.filterValue) < 0.05) {
-      this.liveFilter.type = 'allpass';
-      this.liveFilter.frequency.setTargetAtTime(1000, now, 0.03);
-      this.liveFilter.Q.value = 0.7;
+      this.liveFilterDry.frequency.setTargetAtTime(1000, now, 0.03);
+      this.liveFilterDry.Q.setTargetAtTime(0.7, now, 0.03);
+      crossfade(this.liveFilterDryGain, 1);
+      crossfade(this.liveFilterLowpassGain, 0);
+      crossfade(this.liveFilterHighpassGain, 0);
     } else if (this.filterValue < 0) {
-      // Low-pass darkening (left)
+      // Low-pass darkening (left); fixed topology, scheduled gain handoff.
       const norm = Math.abs(this.filterValue);
       const freq = 220 + Math.pow(1 - norm, 2.4) * 14000;
-      this.liveFilter.type = 'lowpass';
-      this.liveFilter.frequency.setTargetAtTime(freq, now, 0.03);
-      this.liveFilter.Q.value = 1.6 + norm * 3.5;
+      this.liveFilterLowpass.frequency.setTargetAtTime(freq, now, 0.03);
+      this.liveFilterLowpass.Q.setTargetAtTime(1.6 + norm * 3.5, now, 0.03);
+      crossfade(this.liveFilterDryGain, 0);
+      crossfade(this.liveFilterLowpassGain, 1);
+      crossfade(this.liveFilterHighpassGain, 0);
     } else {
-      // High-pass tension build (right)
+      // High-pass tension build (right); fixed topology, scheduled gain handoff.
       const norm = this.filterValue;
       const freq = 90 + Math.pow(norm, 2.2) * 5200;
-      this.liveFilter.type = 'highpass';
-      this.liveFilter.frequency.setTargetAtTime(freq, now, 0.03);
-      this.liveFilter.Q.value = 1.6 + norm * 4.2;
+      this.liveFilterHighpass.frequency.setTargetAtTime(freq, now, 0.03);
+      this.liveFilterHighpass.Q.setTargetAtTime(1.6 + norm * 4.2, now, 0.03);
+      crossfade(this.liveFilterDryGain, 0);
+      crossfade(this.liveFilterLowpassGain, 0);
+      crossfade(this.liveFilterHighpassGain, 1);
     }
     this.emitSnapshot(false);
   }
