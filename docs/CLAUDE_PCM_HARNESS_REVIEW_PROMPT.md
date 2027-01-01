@@ -193,3 +193,21 @@ Do not conclude that the production engine has audible dropouts based solely on 
 The immediate goal is to determine whether this is a capture instrumentation defect, a real AudioContext/render-thread issue, or an observation-method limitation. No production DSP/routing edits until the evidence identifies a production defect.
 
 Keep the existing requirements: exact current source line references, confirmed facts separated from hypotheses, no edits/commits, and Stage 1 remains the priority.
+
+
+## Latest successful capture follow-up — CI run 53155390042
+
+The immediately preceding 30-second-buffer run failed with a 512-frame gap. The next push run on documentation-only commit c4e314668dfece5336afd0f1dac48dff25492e87 completed **success**: [53155390042](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53155390042).
+
+All steps passed, including the complete production phrase-fade PCM capture, artifact upload, real-engine lifecycle, explicit 44.1 kHz and 48 kHz tests, and 4× CPU-emulation lifecycle.
+
+Artifact production-phrase-fade-pcm-and-trace (ID 18407199222) was downloaded and inspected:
+- Stereo Float32 WAV, 44.1 kHz, 868,736 frames, 19.6992 s.
+- Finite samples; peak 0.8095443; RMS 0.1060199.
+- Zero dropped frames; no gaps; no overflow.
+- Capture start 1.15229 s; transition scheduled 16.52587–20.39683 s; capture stop 20.74122 s.
+- Pre-roll 15.484 s; post-roll 344 ms.
+
+This confirms that a complete contiguous production PCM artifact can be generated. It does **not** resolve why the same implementation failed in run 53154396510 with one 512-frame gap. Treat the capture as intermittent until repeated controlled runs explain the discrepancy. It is not a fade-envelope or musical-quality acceptance result; technique PCM acceptance remains 0/7 first tranche and 0/24 overall.
+
+Please explicitly address how to interpret this pass/fail/pass sequence and recommend the next controlled experiment. Do not dismiss the failed run or claim the successful artifact proves tap transparency. No production DSP/routing changes without causal evidence.
