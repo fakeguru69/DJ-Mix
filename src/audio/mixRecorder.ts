@@ -45,6 +45,8 @@ export function onMixLogged(listener: () => void): () => void {
 export class MixRecorder {
   private all: AnalyserNode;
   private bass: AnalyserNode;
+  private low: BiquadFilterNode;
+  private disposed = false;
   private data = new Float32Array(2048);
   private samples: Sample[] = [];
   private pending: { meta: Meta; from: number; to: number } | null = null;
@@ -54,12 +56,23 @@ export class MixRecorder {
     this.all.fftSize = 2048;
     this.bass = ctx.createAnalyser();
     this.bass.fftSize = 2048;
-    const low = ctx.createBiquadFilter();
-    low.type = 'lowpass';
-    low.frequency.value = 150;
+    this.low = ctx.createBiquadFilter();
+    this.low.type = 'lowpass';
+    this.low.frequency.value = 150;
     source.connect(this.all);
-    source.connect(low);
-    low.connect(this.bass);
+    source.connect(this.low);
+    this.low.connect(this.bass);
+  }
+
+  /** Release the analysis graph when its owning audio engine is disposed. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.pending = null;
+    this.samples = [];
+    this.all.disconnect();
+    this.low.disconnect();
+    this.bass.disconnect();
   }
 
   private power(node: AnalyserNode): number {
