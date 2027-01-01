@@ -30,8 +30,13 @@ test('echo_out feedback envelope is not overwritten by generic transition feedba
 });
 
 test('backspin FX passes through the outgoing deck gain envelope', () => {
-  assert.match(source, /fireBackspinBuffer\(buffer: AudioBuffer, fromSec: number, durSec: number, deckGain: GainNode/);
-  assert.match(source, /g\.connect\(deckGain\);/);
+  const start = source.indexOf('private fireBackspinBuffer(');
+  const end = source.indexOf('// ---------- LIVE SEMI-AUTO FX PADS', start);
+  assert.ok(start >= 0 && end > start, 'backspin method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /deckGain: GainNode/);
+  assert.match(method, /g\.connect\(deckGain\);/);
+  assert.doesNotMatch(method, /g\.connect\(this\.liveFilter\)/);
   assert.match(source, /fireBackspinBuffer\(outBuffer, Math\.max\(2, startPos\), hitPoint, outDeck\.nodes\.gain, lead\)/);
 });
 
