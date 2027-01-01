@@ -488,3 +488,12 @@ test('manual transition requests cannot leave preparing stuck while playback is 
   assert.match(transition, /if \(!this\.isPlaying\) return/);
   assert.match(transition, /if \(generation === this\.generation\) this\.preparing = false/);
 });
+
+test('buffer loading errors resolve as null and clear the loading label', () => {
+  const start = source.indexOf('public async ensureBuffer(track: Track)');
+  const end = source.indexOf('public async analyzeTrack(', start);
+  assert.ok(start >= 0 && end > start, 'ensureBuffer method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /try \{/);
+  assert.match(method, /catch \{\s*this\.loadingLabel = null;\s*return null;/);
+});
