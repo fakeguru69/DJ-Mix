@@ -746,16 +746,20 @@ async function run() {
     const clickDeck = gainState.deckB;
     const clickNow = capturedContext!.currentTime;
     clickDeck.nodes.gain.gain.cancelScheduledValues(clickNow);
-    clickDeck.nodes.gain.gain.setValueAtTime(0.5, clickNow);
+    // Isolate the crossfader stage: mute the deck programme input, then inject
+    // a calibrated tone immediately after the programme-gain node. This keeps
+    // unrelated track material from contaminating the absolute peak measurement
+    // while still exercising the production crossfader and chopper output path.
+    clickDeck.nodes.gain.gain.setValueAtTime(0, clickNow);
     const clickTone = capturedContext!.createOscillator();
     const clickToneGain = trackGraphNode(capturedContext!.createGain());
     const clickTap = trackGraphNode(capturedContext!.createAnalyser());
     clickTone.type = 'sine';
     clickTone.frequency.value = 1000;
-    clickToneGain.gain.value = 0.05;
+    clickToneGain.gain.value = 0.025;
     clickTap.fftSize = 4096;
     clickTone.connect(clickToneGain);
-    clickToneGain.connect(clickDeck.nodes.body);
+    clickToneGain.connect(clickDeck.nodes.crossfaderGain);
     clickDeck.nodes.chopperGate.connect(clickTap);
     clickTone.start();
     await wait(120);
