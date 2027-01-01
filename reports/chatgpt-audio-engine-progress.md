@@ -1369,3 +1369,18 @@ The bake-off workflow is now configured to include `mixRecorder.ts` in its path 
 ### Second regression matcher correction
 
 The rerun [53113117227](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113117227) again stopped at Node test 90/91. The revised matcher contained an over-escaped regular expression, so it searched for literal backslashes not present in the TypeScript source. Replaced that brittle regex with a direct string-inclusion assertion in commit `d14291a223abdd30e39377d34ac2ea4610c7642a`. No production code changed. The next full CI run is the first one that can validate this corrected assertion plus the final stereo recorder smoke. Earlier test failures remain correctly recorded as failures, not passes.
+
+
+### Current validation checkpoint — 2027-01-01 16:30 Singapore time
+
+Full CI [53113200744](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200744) is running on the corrected assertion head. At the latest poll:
+- `npm ci`: passed.
+- `npm test`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed.
+- Chromium dependencies: installed successfully.
+- Production Chromium audio-engine smoke: still running; no pass/fail conclusion yet.
+
+Four-way comparison [53113200714](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200714) has been triggered, but all four candidate capture jobs are still queued. It has not yet produced captures or comparator output. Do not interpret it as a completed comparison.
+
+**Current assessment:** the Node, lint and build gates are now green on this head. The browser smoke is the immediate blocker. Even if it passes, Stage 1 is not complete: programme-material/output-path validation, lifecycle soak, mobile profiling and a broader same-harness candidate comparison remain outstanding. Detection has not started and should not start until the Stage 1 exit decision is documented.
