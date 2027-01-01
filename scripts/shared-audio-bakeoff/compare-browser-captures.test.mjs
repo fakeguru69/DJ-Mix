@@ -2,21 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compareCaptureReports } from './compare-browser-captures.mjs';
 
-function report(name, commit, scale = 1) {
+function report(name, commit, scale = 1, repetitions = 1) {
   const amplitude = 0.08;
+  const frequencies = [80, 1000, 4000];
   return {
-    schemaVersion: '1.3',
+    schemaVersion: '1.4',
     candidate: { name, branch: 'frozen/' + name, commit },
     harness: { commit: 'a'.repeat(40) },
-    fixture: { sampleRate: 48000, durationSec: 2, amplitude, frequencies: [80, 1000, 4000] },
-    results: [80, 1000, 4000].map(frequencyHz => ({
-      frequencyHz,
-      inputSha256: 'f'.repeat(64),
-      sampleRate: 44100,
-      channels: 2,
-      capturePositionSec: 1.26,
-      tone: { meanAmplitude: amplitude * scale * (frequencyHz === 4000 ? 0.99 : 1) },
-    })),
+    fixture: { sampleRate: 48000, durationSec: 2, amplitude, frequencies, repetitionCount: repetitions },
+    results: Array.from({ length: repetitions }, (_, index) => {
+      const repetition = index + 1;
+      return frequencies.map(frequencyHz => ({
+        frequencyHz,
+        repetition,
+        inputSha256: 'f'.repeat(64),
+        sampleRate: 44100,
+        channels: 2,
+        capturePositionSec: 1.26,
+        tone: { meanAmplitude: amplitude * scale * (frequencyHz === 4000 ? 0.99 : 1) * (repetition === 2 ? 1.001 : 1) },
+      }));
+    }).flat(),
   };
 }
 
@@ -63,4 +68,22 @@ test('rejects missing reference frequency and invalid measured amplitude', () =>
   b.results = report('b', '2'.repeat(40)).results;
   a.results[0].tone.meanAmplitude = 0;
   assert.throws(() => compareCaptureReports(a, b), /must be finite and positive/);
+});
+
+
+test('compares repeated captures by frequency and repetition with per-run 1 kHz references', () => {
+  const a = report('a', '1'.repeat(40), 0.9, 3);
+  const b = report('b', '2'.repeat(40), 0.9, 3);
+  const result = compareCaptureReports(a, b);
+  assert.equal(result.rows.length, 9);
+  assert.equal(result.summary.repetitionCount, 3);
+  assert.deepEqual(result.summary.firstResponseSpanDbByRepetition, result.summary.secondResponseSpanDbByRepetition);
+  assert.ok(result.rows.every(row => row.repetition >= 1 && row.repetition <= 3));
+});
+
+test('rejects different repetition counts', () => {
+  assert.throws(
+    () => compareCaptureReports(report('a', '1'.repeat(40), 1, 2), report('b', '2'.repeat(40), 1, 3)),
+    /repetition count mismatch/,
+  );
 });
