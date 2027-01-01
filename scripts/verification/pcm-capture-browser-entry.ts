@@ -72,7 +72,7 @@ async function run(): Promise<void> {
     assert(result.frames >= 48000 * 0.25,
       `PCM capture contains at least 250 ms of rendered samples (frames=${result.frames})`);
     assert(result.droppedFrames === 0 && result.contiguous,
-      `PCM frame stream is contiguous with no dropped frames (dropped=${result.droppedFrames}, first=${result.firstFrame}, last=${result.lastFrameExclusive})`);
+      `PCM frame stream is contiguous with no dropped frames (dropped=${result.droppedFrames}, first=${result.firstFrame}, last=${result.lastFrameExclusive}, ranges=${JSON.stringify(result.gapRanges)}, rangesTruncated=${result.gapRangesTruncated})`);
     assert(!result.limitExceeded, 'PCM capture stayed within its preallocated maximum frame budget');
     assert(result.firstFrame !== null && result.lastFrameExclusive !== null &&
       result.lastFrameExclusive - result.firstFrame === result.frames,
