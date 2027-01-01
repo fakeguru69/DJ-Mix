@@ -299,3 +299,11 @@ After each meaningful work unit, update this document with the exact branch/head
 - Expanded comparator to require the complete frequency × scenario × repetition matrix; it now rejects duplicate rows and a frequency/scenario cell missing from both candidates. Response-span summaries are separated by scenario and repetition.
 - Added tests for complete matrix coverage and duplicate-row rejection. The run at the latest code head is pending; do not mark this increment validated until both general CI and candidate capture workflow pass.
 - Caveat: this is a filter response smoke, not a calibrated EQ/crossover, phase/group-delay, transition, FX-tail or listening test. Next after CI: inspect the captured response curves and add transition/FX/fault scenarios using the common API.
+
+
+## Shared Echo Freeze FX capture — 1 January 2027
+
+- Added a fourth common scenario for every frozen tone/repetition: trigger public `triggerLiveFxPad('echo_freeze')` after resetting the filter and capture the early wet/feedback output after 500 ms.
+- Both frozen candidates expose this exact FX pad method and token. The shared comparator already keys on scenario × frequency × repetition and now checks this scenario as part of the complete matrix.
+- This is an initial FX-path smoke only. It does not yet measure decay envelope, feedback stability, tail termination, clicks, overlapping FX or transition/FX interruption.
+- Validation is pending at the latest harness head. The next meaningful step is to inspect measured filter/FX outputs, then add tail-envelope and cleanup tests rather than overinterpreting the fundamental-amplitude snapshot.
