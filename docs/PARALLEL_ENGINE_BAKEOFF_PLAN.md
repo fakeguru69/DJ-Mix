@@ -294,3 +294,14 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - New lifecycle evidence: pause aborts the transition with no delayed handoff; disposal disconnected 99/99 started BufferSourceNodes, 9/9 oscillator/ConstantSourceNodes and 200/200 created Web Audio graph nodes; AudioContext closed.
 - Current production branch head: `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`.
 - Stage 1 remains open for device-level screen-off/call/audio-focus, extended soak, cross-browser/device and representative listening. Detection and DJ technique stages remain blocked until the audio gate is complete. No merge to `main` without explicit approval.
+
+
+## Claude candidate freeze for the 6pm review — 1 January 2027
+
+- Claude workstream branch: `console-tools`, current head `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`.
+- The last commit that changed Claude's production audio engine is `69cfb1d6529a89c34924a0a179d4378aada26171`. Comparing that commit to the current `console-tools` head shows only workflow/documentation changes; `src/audio/djAudioEngine.ts` is unchanged. Treat `69cfb1d...` as the frozen Claude engine code SHA, and `7c6cbd4...` as the branch/test-harness/documentation head.
+- Claude's independent real-browser checks passed at current branch head: CI [53092885238](https://github.com/fakeguru69/DJ-Mix/actions/runs/53092885238), including the controls and awkward-moments tools plus lifecycle suite. Preserve that test suite unchanged for the first cross-run.
+- This does not mean Claude's suite is neutral: it was authored alongside Claude's engine and may favour its interfaces or assumptions. Use the shared adapter contract and fixture bytes for candidate-neutral comparisons, then retain Claude's native suite as an additional independent stress suite.
+- Live app baseline remains `main` at `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
+- ChatGPT audio candidate code is on `repair/audio-engine-stage-1` at `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`; latest documentation head at this record is `67e05ddcb351a842a59f171e6f3affe9e29895a9`. CI [53097116215](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097116215) passed on the exact code SHA, including the new pause-during-transition abort case.
+- Do not change Claude's branch or test assertions before the initial cross-run. At 6pm, request a bounded adversarial review of the frozen ChatGPT code and ask Claude to report findings with exact file/line, reproduction and severity. Keep candidate implementations separate until the shared matrix is ready.
