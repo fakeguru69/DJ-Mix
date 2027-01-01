@@ -1093,3 +1093,23 @@ The shared sweep helper now accepts an explicit FX configuration. The cancellati
 ### Peak-estimator calibration coverage added (2027-01-01)
 
 The 4x inter-sample peak estimator already had tests for a quarter-cycle sinusoid and constant full-scale input. Added deterministic calibration across five normalized frequencies (0.03–0.45 cycles/sample) and three phases at 0.8 amplitude, with a maximum absolute amplitude error of 0.012; also added linear-scaling and silence checks. These are algorithm regression bounds for the current short windowed-sinc estimator, not a claim of ITU-R BS.1770 compliance or certified true-peak accuracy. The latest complete CI run `53111113348` passed before these new tests; the calibration additions require a fresh full CI run.
+
+### Fresh peak-calibration CI and four-way bake-off completed (2027-01-01)
+
+- Full CI run `53111305206` passed on the peak-calibration test commit: `npm ci`, `npm test`, lint, production build, Chromium dependencies and production browser smoke. The smoke output reported `ok:true`, natural-end cleanup, transition completion, loop-source cleanup, cancellation recovery, context recovery, scrub cleanup and storage round-trip. It also measured peak/peak4x diagnostics and crossover response; these are smoke diagnostics, not certified mastering measurements.
+- Four-way bake-off run `53111113366` completed successfully. All four capture jobs and the comparison job passed. Each pairwise report contains 90 rows: six scenarios × five test frequencies × three repetitions, at 48 kHz on an 8-second, amplitude-0.08 synthetic fixture.
+- Current candidate engine source remains pinned at `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`; the capture checkout is `04b1241fe0c2972f8a18b013bfda174bba59b355`. The peak calibration work changes tests/report only, not engine DSP source.
+- Current vs live main: max absolute gain difference 0.04755 dB; max response-curve difference 0.04755 dB. Flat/lowpass/highpass differences are effectively zero (maximum 0.000032 dB); largest difference is Echo Freeze at 1.8 s.
+- Current vs repair candidate: max absolute gain difference 0.05428 dB; max response-curve difference 0.05435 dB. Flat/lowpass/highpass differences are effectively zero (maximum 0.000322 dB); largest difference is Echo Freeze at 1.8 s.
+- Current vs frozen Claude: max absolute gain difference 2.51990 dB; max response-curve difference 3.58551 dB. Flat/lowpass/highpass differences are effectively zero (maximum 0.000038 dB); differences are concentrated in Echo Freeze voicing/feedback response.
+- All comparison JSONs explicitly return `MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD`. This is not a quality ranking: the fixture is synthetic, the Echo Freeze differences are implementation/voicing differences, and this harness does not test full transitions, real programme material, loudness/true peak, subjective listening, extended sessions, or mobile-device performance. No merge or engine winner decision is justified.
+- Artifacts: current-vs-main, current-vs-repair and current-vs-frozen-Claude JSON comparison summaries are attached to run `53111113366`.
+
+### Remaining Stage 1 gates
+
+1. Expand behavioural browser coverage beyond fakeout/slip/drop/dub to remaining transition families and abort/restart interleavings, prioritizing real audible graph outcomes over source-text assertions.
+2. Build deterministic programme-material tests (multitone, impulses/transients, stereo/anti-phase, crest-factor and gain-staging cases) and characterize analyser peak vs 4x estimator limitations. Keep all claims diagnostic unless validated against a recognized true-peak reference.
+3. Profile analyser/peak estimation and lifecycle under sustained playback and constrained mobile-class CPU; browser CI alone does not establish Android/iOS performance.
+4. Complete side-by-side candidate evaluation with programme material and transition captures; only then make an evidence-based Stage 1 acceptance/merge recommendation.
+
+Detection engine and DJ technique phases remain blocked pending Stage 1 acceptance. `main` remains untouched.
