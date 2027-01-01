@@ -206,6 +206,20 @@ export class DjAudioEngine {
   private transientSources = new Set<AudioScheduledSourceNode>();
   private transientNodes = new Set<AudioNode>();
 
+  /** Own short-lived FX sources until they end or the engine is disposed. */
+  private trackTransient(source: AudioScheduledSourceNode, nodes: AudioNode[] = []): void {
+    this.transientSources.add(source);
+    for (const node of nodes) this.transientNodes.add(node);
+    source.onended = () => {
+      this.transientSources.delete(source);
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      for (const node of nodes) {
+        this.transientNodes.delete(node);
+        try { node.disconnect(); } catch { /* already disconnected */ }
+      }
+    };
+  }
+
   private deckA: ActiveDeckState | null = null;
   private deckB: ActiveDeckState | null = null;
   private activeDeckId: 'A' | 'B' = 'A';
@@ -1369,14 +1383,7 @@ export class DjAudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
     osc.connect(g);
     g.connect(this.liveFilter);
-    this.transientSources.add(osc);
-    this.transientNodes.add(g);
-    osc.onended = () => {
-      this.transientSources.delete(osc);
-      this.transientNodes.delete(g);
-      osc.disconnect();
-      g.disconnect();
-    };
+    this.trackTransient(osc, [g]);
     osc.start(now);
     osc.stop(now + 1.1);
   }
@@ -1407,11 +1414,7 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
-    src.onended = () => {
-      src.disconnect();
-      bp.disconnect();
-      g.disconnect();
-    };
+    this.trackTransient(src, [bp, g]);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
@@ -1440,11 +1443,7 @@ export class DjAudioEngine {
     src.connect(hp);
     hp.connect(g);
     g.connect(this.liveFilter);
-    src.onended = () => {
-      src.disconnect();
-      hp.disconnect();
-      g.disconnect();
-    };
+    this.trackTransient(src, [hp, g]);
     src.start(now);
     src.stop(now + durSec + 0.04);
   }
@@ -1475,11 +1474,7 @@ export class DjAudioEngine {
       src.connect(hp);
       hp.connect(g);
       g.connect(this.liveFilter);
-      src.onended = () => {
-        src.disconnect();
-        hp.disconnect();
-        g.disconnect();
-      };
+      this.trackTransient(src, [hp, g]);
       src.start(t);
       src.stop(t + 0.09);
       cursor += Math.max(0.05, step);
@@ -1528,11 +1523,7 @@ export class DjAudioEngine {
       src.connect(hp);
       hp.connect(g);
       g.connect(this.liveFilter!);
-      src.onended = () => {
-        src.disconnect();
-        hp.disconnect();
-        g.disconnect();
-      };
+      this.trackTransient(src, [hp, g]);
       src.start(t);
       src.stop(t + dur + 0.02);
     };
@@ -1592,11 +1583,7 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
-    src.onended = () => {
-      src.disconnect();
-      bp.disconnect();
-      g.disconnect();
-    };
+    this.trackTransient(src, [bp, g]);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
@@ -1660,10 +1647,7 @@ export class DjAudioEngine {
         g.gain.setValueAtTime(0.001, now + cursor + Math.min(div * 0.94, div));
         src.connect(g);
         g.connect(this.liveFilter!);
-        src.onended = () => {
-          src.disconnect();
-          g.disconnect();
-        };
+        this.trackTransient(src, [g]);
         src.start(now + cursor);
         src.stop(now + cursor + div);
         cursor += div;
