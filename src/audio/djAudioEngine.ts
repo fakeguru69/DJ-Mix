@@ -860,6 +860,14 @@ export class DjAudioEngine {
     this.stopLoopSources();
     this.clearScheduledTimers();
     if (!this.deckA || !this.deckB) return;
+    // A loop handoff may have ducked the active source. On cancellation,
+    // stop its scheduled automation and restore the original playhead path.
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      const active = this.getActiveDeck();
+      active.nodes.sourceGain.gain.cancelScheduledValues(now);
+      active.nodes.sourceGain.gain.setValueAtTime(1, now);
+    }
     const other = this.getOtherDeck();
     this.stopDeckSource(other);
     this.resetDeckProcessing(other, 0);
@@ -2173,11 +2181,6 @@ export class DjAudioEngine {
         outDeck.nodes.sourceGain.gain.cancelScheduledValues(ctxNow);
         outDeck.nodes.sourceGain.gain.setValueAtTime(1, now);
         outDeck.nodes.sourceGain.gain.linearRampToValueAtTime(0.0001, now + 0.02);
-        try {
-          outDeck.source.stop(now + 0.025);
-        } catch {
-          // Source may already have a scheduled stop.
-        }
       }
       const firstLoopEnd = tightenAt < hitCtx - 0.02 ? tightenAt : releaseAt;
       loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen, outRate, now, firstLoopEnd, outDeck.nodes.crossover);
