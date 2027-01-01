@@ -1649,3 +1649,14 @@ Successful browser-smoke measurements from run 53115054958:
 - Transition families (phrase cut, loop build, space drop, dub brake, drop tease, fakeout drop, slip roll, spiral riser, backspin, vinyl brake and echo out), cancellation, context recovery, scrub cleanup, storage round-trip and natural-end callback cleanup all reported true.
 
 This is a strong automated integration pass on the CI Chromium environment. It does not replace labelled music playback tests, mobile hardware soak/performance, or the remaining programme/FX transient and lifecycle coverage. Note that natural-end cleanup uses deterministic callback event simulation in headless Chromium, not proof of a physically elapsed natural playback end.
+
+
+### Successful full production browser smoke — 2027-01-01
+
+Audio engine checks run **53115054958** (branch head `06e1d27a4503b289916ce84b3c357650d4605228`) completed successfully. All workflow steps passed: clean dependency install, **91 unit tests**, lint, production build, Chromium setup and the production browser smoke. The smoke JSON reports `ok: true`, `deckProgrammeOutputPreserved: true`, `stereoRecorderAntiPhasePreserved: true`, `stereoRecorderAsymmetricPreserved: true`, and `stereoRecorderMonoPreserved: true`.
+
+Measured deck programme probe (synthetic 220 Hz signals through the production deck-to-master graph): A and B endpoint RMS were 0.1570 left / 0.1253 right; dual-deck centre RMS was 0.2219 left / 0.1773 right; anti-correlated centre output was exactly zero in both channels. This confirms routing and the tested crossfader/cancellation cases under this deterministic fixture. It does not establish true-peak safety, real-music sound quality, FX transient headroom, mobile-device performance, or all transition/lifecycle conditions. Recorder probes also preserved anti-phase, asymmetric stereo and mono inputs; 4x peak remains an estimate, not certified true peak.
+
+The later 180-second timeout-allowance run **53115294504** is still in progress at this report update. A separate run **53115154926** also completed all CI and browser-smoke steps successfully at SHA `631f60e63b13dd7f9f6e5129f3b38f7ac79de332`. The earliest four-candidate bake-off run **53114801468** completed all captures and the comparator successfully; its measurement findings and limitations are recorded above. A newer duplicate bake-off run **53115031958** still has its repair capture running, so it is not yet a complete second comparison.
+
+Next Stage 1 work is to expand programme testing beyond a single tone: transient/high-crest-factor and correlated/uncorrelated stereo fixtures, master output with delay/reverb combinations, repeated captures for the echo stereo-correlation outlier, and lifecycle/soak tests. Do not infer completion from the current smoke pass. No DSP change, candidate selection or merge to `main` is authorised by these results alone.
