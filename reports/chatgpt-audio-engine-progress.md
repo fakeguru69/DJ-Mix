@@ -421,3 +421,5 @@ The first TypeScript check after adding the new recorder fields found that the l
 The 4x estimator's interpolation coefficients are now precomputed once at module load. The per-sample path performs only bounded multiply-adds and absolute-value comparisons; it does not call `sin`/`cos` inside the analyser loop. Added a source regression to prevent expensive per-sample trigonometric work from being reintroduced.
 
 The periodic engine ticker now skips MixRecorder analyser/peak work whenever the AudioContext is suspended. This prevents repeatedly measuring stale buffers and avoids spending CPU on the new 4x interpolation while the audio device is suspended in the background. A source regression guards this condition.
+
+The Chromium smoke harness now reports both the conventional sampled peak and the 4x inter-sample peak estimate from the same output analyser windows. This makes it possible to see whether the rendered synthetic transition has appreciable inter-sample overshoot; it still does not certify BS.1770 compliance or replace a dedicated limiter.
