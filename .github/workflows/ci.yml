@@ -80,7 +80,7 @@ jobs:
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
       - name: Upload production transition PCM and event trace
-        if: always() && hashFiles('artifacts/dj-pcm/*') != ''
+        if: always() && (hashFiles('artifacts/dj-pcm/*') != '' || hashFiles('artifacts/dj-pcm-readiness-ab/**/*') != '')
         uses: actions/upload-artifact@v4
         with:
           name: production-phrase-fade-pcm-and-trace
