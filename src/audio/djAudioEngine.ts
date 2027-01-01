@@ -2181,12 +2181,14 @@ export class DjAudioEngine {
       t1: number,
       bassInto?: AudioNode
     ) => {
+      const safeFrom = Math.max(0, Math.min(buffer.duration, fromSec));
+      const loopEndBase = Math.min(buffer.duration, safeFrom + Math.max(0, lengthSec));
+      const loopLength = loopEndBase - safeFrom;
+      if (loopLength < 2 / buffer.sampleRate || t1 <= t0 || rate <= 0) return;
       const src = ctx.createBufferSource();
-      const loopEndBase = Math.min(buffer.duration, fromSec + lengthSec);
-      const loopLength = Math.max(0, loopEndBase - fromSec);
       const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
-      const offset = findBestLoopOffset(channels, buffer.sampleRate, fromSec, loopLength, 0.005);
-      const loopStart = Math.max(0, Math.min(buffer.duration - loopLength, fromSec + offset));
+      const offset = findBestLoopOffset(channels, buffer.sampleRate, safeFrom, loopLength, 0.005);
+      const loopStart = Math.max(0, Math.min(buffer.duration - loopLength, safeFrom + offset));
       const loopEnd = loopStart + loopLength;
       const envelope = ctx.createGain();
       const fade = Math.min(0.005, Math.max(0.001, (t1 - t0) * 0.1));
