@@ -323,7 +323,7 @@ async function runAudioSmoke(): Promise<void> {
 
     const audioEngine = engine;
     if (!audioEngine) throw new Error('Audio engine unavailable for sweep smoke');
-    const runSweepTransition = async (targetTrack: Track, fromTrackId: string, technique: TransitionPlan['technique']) => {
+    const runSweepTransition = async (targetTrack: Track, fromTrackId: string, technique: TransitionPlan['technique'], fx: TransitionPlan['fx'] = { riserRoll: false, subBoom: false, reverseSwell: false }) => {
       await audioEngine.ensureBuffer(targetTrack);
       const outgoingDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
       const position = engineInternals.getDeckPosition(outgoingDeck);
@@ -340,8 +340,8 @@ async function runAudioSmoke(): Promise<void> {
         showcase: false,
         scratchPattern: 'stab',
         entryPoint: 'beat1',
-        fx: { riserRoll: false, subBoom: false, reverseSwell: false },
-        reason: 'Chromium scheduled filter sweep smoke',
+        fx,
+        reason: 'Chromium transition-family browser smoke',
         isManualOverride: true,
         bpmRatio: 1,
         harmonicLabel: 'same',
@@ -393,6 +393,32 @@ async function runAudioSmoke(): Promise<void> {
     const dropTeaseCompleted = await runSweepTransition(teaseTrack, dubTrack.id, 'drop_tease');
     if (!dropTeaseCompleted) throw new Error('Production drop-tease transition did not complete');
 
+    const fakeoutTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-fakeout',
+      title: 'Browser Audio Smoke Fakeout',
+      demoKey: 'techhouse',
+      bpm: 120,
+      createdAt: Date.now() + 6,
+    };
+    const fakeoutDropCompleted = await runSweepTransition(fakeoutTrack, teaseTrack.id, 'fakeout_drop', {
+      riserRoll: true, subBoom: false, reverseSwell: true,
+    });
+    if (!fakeoutDropCompleted) throw new Error('Production fakeout-drop transition with riser and reverse-swell FX did not complete');
+
+    const slipTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-slip',
+      title: 'Browser Audio Smoke Slip',
+      demoKey: 'festival',
+      bpm: 120,
+      createdAt: Date.now() + 7,
+    };
+    const slipRollCompleted = await runSweepTransition(slipTrack, fakeoutTrack.id, 'slip_roll', {
+      riserRoll: true, subBoom: false, reverseSwell: false,
+    });
+    if (!slipRollCompleted) throw new Error('Production slip-roll transition with scheduled riser FX did not complete');
+
     // Start a drop-swap transition with future-scheduled riser FX, then interrupt it before its planned exit.
     // The outgoing source must still exist and continue advancing; an AudioBufferSourceNode
     // cannot be restarted after an irreversible scheduled stop.
@@ -407,9 +433,10 @@ async function runAudioSmoke(): Promise<void> {
     await audioEngine.ensureBuffer(cancelTrack);
     const cancelOutDeckId = engineInternals.activeDeckId;
     const cancelOutDeck = cancelOutDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    const cancelOutTrackId = (cancelOutDeck as { track?: Track }).track?.id;
     const cancelOutPosition = engineInternals.getDeckPosition(cancelOutDeck);
     const cancelPlan: TransitionPlan = {
-      fromTrackId: dubTrack.id,
+      fromTrackId: cancelOutTrackId ?? slipTrack.id,
       toTrackId: cancelTrack.id,
       technique: 'drop_swap',
       bars: 1,
@@ -440,9 +467,9 @@ async function runAudioSmoke(): Promise<void> {
     await wait(180);
     const cancellationRecovered = transientFxCancelled && engineInternals.activeDeckId === cancelOutDeckId &&
       (cancelOutDeck as { source: AudioBufferSourceNode | null }).source !== null &&
-      (cancelOutDeck as { track?: Track }).track?.id === teaseTrack.id &&
+      (cancelOutDeck as { track?: Track }).track?.id === slipTrack.id &&
       engineInternals.getDeckPosition(cancelOutDeck) > positionAtAbort + 0.05;
-    if (!cancellationRecovered) throw new Error('Filter-blend cancellation did not preserve and resume the outgoing source');
+    if (!cancellationRecovered) throw new Error('Drop-swap cancellation did not preserve and resume the outgoing source');
 
     audioEngine.startScrub();
     audioEngine.scrubMove(0.8);
