@@ -270,3 +270,21 @@ Mobile-emulated run: 390×844 viewport, 3× device scale factor, 4× CDP CPU thr
 The first 4× attempt timed out because the test expected the scheduled audio-clock transition to finish within 12 wall-clock seconds. The mobile test now allows 60s for transition completion and 300s overall; production audio-clock scheduling was not changed. The successful mobile-emulated full suite completed in about 55s versus about 39.5s desktop.
 
 This is a synthetic CPU/viewport stress check, not a real phone benchmark or a measured end-to-end latency/underrun result. Full engine acceptance still requires actual iOS/Android device CPU, memory, latency and underrun profiling, calibrated true-peak measurement, and listening to representative music.
+
+
+### Claude audit follow-up — browser fixes verified on desktop and mobile-emulated profile — 1 January 2027
+
+Full CI [53128402769](https://github.com/fakeguru69/DJ-Mix/actions/runs/53128402769) passed on branch head `82f10d9fb0c3ab1bd81ec5050ff06d052b74ea2c`. This run passed typecheck, unit tests, production build, production crossover render, the full real-engine Chromium lifecycle, and the same lifecycle under a mobile-emulated 390×844 viewport at 3× device scale with 4× CPU throttling. The browser checks are synthetic/deterministic; 4× CPU throttling is not a substitute for profiling a physical phone.
+
+Claude's six reported issues now have the following status:
+
+1. **Premature fade/volume dip before transition:** current transition setup explicitly anchors the outgoing deck's starting level before technique automation; sweep and loop-tighten scheduling were source-reviewed. The earlier correction is retained. A dedicated technique-by-technique rendered gain-envelope matrix is still desirable before overall engine acceptance.
+2. **Incorrect global playing state if outgoing source ends during a transition:** current source-end handler does not clear deck playing state while a transition owns the handoff; both-direction handoff and cancellation lifecycle tests pass. A dedicated forced-natural-end-during-overlap case remains a useful additional regression.
+3. **Unreadable tracks retried indefinitely:** verified in real Chromium. An unreadable local track returns unavailable, is reported exactly once, is not retried, and does not replace the active song or emit a false handoff. Queue selector unit tests also pass for unavailable and exhausted queues.
+4. **Mix Now while paused:** verified in desktop and 4× mobile-emulated Chromium. The selected track resumes, then Mix Now schedules a real transition.
+5. **Manual brake position drift:** fixed by modelling the same piecewise-linear playback-rate curve in the engine playhead as in the source AudioParam. Browser measurements after the brake: media position advanced 0.672s (desktop) and 0.664s (4× CPU) against approximately 0.69s expected.
+6. **Loop state leaking to incoming track:** verified in desktop and 4× mobile-emulated Chromium. The test seeds stale loop state on the inactive deck and confirms it is cleared when the incoming source is installed.
+
+Additional existing checks remain green: both-deck five-position equal-power fader sweeps, centre blend with non-unity trims, A→B and B→A handoffs, pause/seek/abort/replacement/disposal, Echo Freeze and convolution-reverb tails after dry/crossfader cuts, rapid-fader discontinuity fixture, and exact started/disconnected source accounting.
+
+**Status:** all six Claude findings are either corrected and browser-verified or source-corrected with existing broad lifecycle coverage; the forced natural-end-during-overlap and full technique fade-envelope matrix should still be added for stronger direct regression evidence. Do not call Stage 1 accepted yet. Remaining gates: standards-based oversampled true-peak/clipping analysis; blind listening on representative full-length music; and CPU, memory, output latency and underrun profiling on actual target phones. Detection and DJ-technique phases remain blocked.
