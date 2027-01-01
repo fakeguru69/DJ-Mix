@@ -96,6 +96,43 @@ export function compareCaptureReports(a, b) {
     const spans = responseSpans(prefix, scenario);
     return [scenario, { byRepetition: spans, meanDb: spans.reduce((sum, value) => sum + value, 0) / repetitions }];
   }));
+  const pcmMetricNames = [
+    'rms', 'rmsDbfs', 'peak', 'peakDbfs', 'truePeak4x', 'truePeak4xDbfs',
+    'dc', 'dcDbfs', 'stereoCorrelation', 'maxAdjacentStep', 'meanAdjacentStep',
+  ];
+  const metricSummary = values => {
+    const sorted = [...values].sort((x, y) => x - y);
+    const sum = sorted.reduce((total, value) => total + value, 0);
+    return {
+      count: sorted.length,
+      min: sorted[0],
+      median: sorted[Math.floor((sorted.length - 1) / 2)],
+      mean: sum / sorted.length,
+      p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
+      max: sorted[sorted.length - 1],
+    };
+  };
+  const pcmMetricsAvailable = keys.every(key => {
+    const firstMetrics = left.get(key)?.metrics;
+    const secondMetrics = right.get(key)?.metrics;
+    return firstMetrics && secondMetrics && pcmMetricNames.every(name =>
+      Number.isFinite(firstMetrics[name]) && Number.isFinite(secondMetrics[name]));
+  });
+  const pcmMetrics = pcmMetricsAvailable ? Object.fromEntries(scenarios.map(scenario => {
+    const rowsForScenario = keys.filter(key => key.startsWith(scenario + ':'));
+    const byMetric = Object.fromEntries(pcmMetricNames.map(name => {
+      const firstValues = rowsForScenario.map(key => left.get(key).metrics[name]);
+      const secondValues = rowsForScenario.map(key => right.get(key).metrics[name]);
+      const deltas = rowsForScenario.map(key => left.get(key).metrics[name] - right.get(key).metrics[name]);
+      return [name, {
+        first: metricSummary(firstValues),
+        second: metricSummary(secondValues),
+        signedDelta: metricSummary(deltas),
+        absoluteDelta: metricSummary(deltas.map(Math.abs)),
+      }];
+    }));
+    return [scenario, byMetric];
+  })) : null;
   return {
     schemaVersion: '1.1',
     judgement: 'MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD',
@@ -110,6 +147,8 @@ export function compareCaptureReports(a, b) {
       resultCount: rows.length,
       maxAbsoluteGainDifferenceDb: Math.max(...rows.map(row => Math.abs(row.absoluteGainDifferenceDb))),
       maxResponseCurveDifferenceDb: Math.max(...rows.map(row => Math.abs(row.responseCurveDifferenceDb))),
+      pcmMetricsAvailable,
+      pcmMetrics,
       firstResponseSpanDbByScenario: spanSummary('firstRelativeTo1kDb'),
       secondResponseSpanDbByScenario: spanSummary('secondRelativeTo1kDb'),
     },
