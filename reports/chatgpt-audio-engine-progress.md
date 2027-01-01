@@ -1282,3 +1282,20 @@ Workflow change commit: `2d15959932c8b5801d456ea0f9e8c840f453831a`. The earlier 
 In audio CI [53112788512](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788512), the corrected source regressions, clean install, lint/TypeScript and production build have all passed. Chromium dependency installation was still in progress at the last check; the new anti-phase MixRecorder runtime probe has not yet run on this workflow. Do not call this a full pass until the browser step completes.
 
 The updated source-pin bake-off [53112838463](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112838463) was queued. It will compare the current checkout with the same pinned repair, main and Claude candidates using the neutral harness; verify the output metadata and comparator completion before recording results.
+
+
+### Extend stereo preservation to RMS/power, not just peak
+
+A follow-up review found the same mandated mono downmix affected the recorder's existing RMS/power fields, not only its new peak diagnostics. A peak-only correction would have left anti-phase stereo looking like a silent mix in the level history.
+
+Refined `MixRecorder` again:
+- Removed the separate mono-downmixed full-mix and bass analysers.
+- Reuse the four channel-specific analysers (left/right full mix, left/right bass) for both power and peak measurement.
+- Compute RMS power as the arithmetic mean of left- and right-channel sample power, preserving normal dual-mono calibration while avoiding anti-phase cancellation.
+- Compute sampled peak and 4x estimate as the maximum across the two channels.
+
+The Chromium anti-phase fixture now requires **RMS > 0.2**, sampled peak > 0.3 and 4x estimate > 0.3 from a 0.4-amplitude 100 Hz signal with opposite-polarity channels. This tests both the RMS and peak diagnostics through the actual recorder class, rather than testing the interpolation helper alone.
+
+Implementation commit: `d86da96a7f8eaf3aef1e81846fb486c51b25d82b`. Test and smoke updates: `0706777357a992eed08aa79db7b11030feb8198d`, `202ea05d1bf9fc26bfd522ce5328dff0efe7d0e2`, `09b57ca8839379192468b8117ff254653bab4378`. The bake-off workflow source pin is updated to `d86da96...` in `3c7a5782a9dc0cb257f03a8184d8c4f72f3b52b3`.
+
+**Validation:** no CI run yet includes this final RMS+peak implementation and expanded browser assertion. Earlier passing Node tests and pending Chromium jobs apply to earlier versions only. A new full CI and bake-off run are required.
