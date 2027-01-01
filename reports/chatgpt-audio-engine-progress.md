@@ -322,3 +322,13 @@ Concurrent requests for the same track now share one in-flight decode/synthesis 
 Added a Chromium smoke page/runner that instantiates the production `DjAudioEngine`, synthesizes a demo track through its real buffer path, exercises the master filter, crossfader, slip-roll, vinyl brake, loop toggle and pause/resume, then samples the actual master output through an analyser tap. The GitHub Actions workflow installs Playwright/Chromium ephemerally and runs this smoke test after lint/build. This is a runtime smoke test, not a replacement for offline rendered DSP measurements or listening.
 
 Buffer-load cancellation uses a separate context generation, not the broader transition generation. Aborting a transition therefore does not invalidate a still-useful shared prewarm/decode promise, while disposing/rebuilding the AudioContext does invalidate stale work and prevents it from clearing a newer loading label.
+
+## First Chromium runtime validation passed
+
+GitHub Actions run `53078881845` at commit `4301c264a58c54a55fe3d1abbce2980800871155` passed all checks:
+- Node regression suite: **48/48 passed**.
+- Lint and production build: passed.
+- Playwright Chromium production-engine smoke: passed.
+- Runtime result: AudioContext `running`, engine `isPlaying=true`, finite master-output sample peak **0.6397** after demo playback, master-filter sweeps, crossfader action, manual slip-roll, vinyl-brake, loop toggle and pause/resume.
+
+This is the first real-browser evidence that the production engine graph can start and continue output through those controls. The sampled peak is not a true-peak or corpus-wide clipping certification; transitions and loop/filter discontinuities still need dedicated rendered tests.
