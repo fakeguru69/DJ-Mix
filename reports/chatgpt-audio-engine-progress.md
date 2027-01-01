@@ -332,3 +332,5 @@ GitHub Actions run `53078881845` at commit `4301c264a58c54a55fe3d1abbce298080087
 - Runtime result: AudioContext `running`, engine `isPlaying=true`, finite master-output sample peak **0.6397** after demo playback, master-filter sweeps, crossfader action, manual slip-roll, vinyl-brake, loop toggle and pause/resume.
 
 This is the first real-browser evidence that the production engine graph can start and continue output through those controls. The sampled peak is not a true-peak or corpus-wide clipping certification; transitions and loop/filter discontinuities still need dedicated rendered tests.
+
+Closed-context recovery now preserves the current master-filter and crossfader positions across the graph rebuild, then reapplies them to the new nodes. Explicit `dispose()` still resets the filter to neutral; recovery from an unexpected browser context closure preserves the user's active settings.
