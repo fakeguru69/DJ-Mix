@@ -783,3 +783,15 @@ test('offline track analysis suppresses waveform and metadata callbacks after di
   assert.match(method, /if \(analysisGeneration !== this\.contextGeneration\) return null;\s*this\.callbacks\.onTrackWaveformReady/);
   assert.match(method, /analyzeIfNeeded\(track, buffer, analysisGeneration\)/);
 });
+
+
+test('deck playback source disconnects and clears active state on natural end', () => {
+  const start = source.indexOf('private startDeckPlayback(');
+  const end = source.indexOf('private startLoopTicker(', start);
+  assert.ok(start >= 0 && end > start, 'deck playback method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /src\.onended = \(\) => \{[\s\S]*?src\.disconnect\(\)/);
+  assert.match(method, /if \(deck\.source === src\) \{\s*deck\.source = null;\s*deck\.isPlaying = false;/);
+  assert.match(method, /this\.isPlaying = false;\s*this\.emitSnapshot\(true\)/);
+  assert.ok(method.indexOf('src.onended =') < method.indexOf('src.start('));
+});
