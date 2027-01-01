@@ -394,3 +394,12 @@ Following the first common capture, the frozen source implementations were inspe
 This is a strong, testable explanation for the repeatable Echo Freeze spectral divergence, especially the much lower Claude attenuation at 4–10 kHz. It is not proof of which response is musically correct. Do not "fix" either candidate just to make the graphs match. First establish intended Echo Freeze behaviour using a documented reference response, broadband/impulse captures, tail decay and blind listening. Keep the candidates frozen for this comparison.
 
 Also note the ChatGPT candidate guards unsupported delay divisions with `resolveEchoDelaySeconds()`; Claude hardcodes the dotted-eighth value. The common benchmark currently exercises only the default setting and therefore does not cover division selection or invalid-range handling.
+
+
+## Echo Freeze semantic and time-domain coverage gap — 1 January 2027
+
+Static source review at both pinned candidate commits shows both implementations currently set delay feedback to 0.72 and ramp the delay send from 0.95 to 0.001 over four beats. This is a finite decaying echo throw. It does not latch an audio loop or sustain feedback near unity, so it is not a true indefinite delay freeze. Whether this is a bug depends on the intended control semantics; compare with a documented DJ reference and either rename to Echo Throw or implement a separate safe freeze/hold mode. Do not alter the frozen candidates.
+
+Current browser matrix samples only one 32,768-frame analyser window 900 ms after triggering the pad. It cannot prove decay envelope, feedback stability, sustained hold, release/unfreeze, repeat count or tail termination. Extend the candidate-neutral capture with impulse and seeded-noise inputs, multiple post-trigger windows, RMS envelope and spectral/peak/discontinuity metrics. Include deck pause/stop, repeated trigger, release, and long-tail checks. Compare both candidates without assuming matching is the quality objective.
+
+The existing filter differential (ChatGPT 1.1 kHz band-pass Q 0.4 vs Claude 250 Hz high-pass) plausibly explains the measured spectral delta, but the single-window tone test is insufficient to choose either design.
