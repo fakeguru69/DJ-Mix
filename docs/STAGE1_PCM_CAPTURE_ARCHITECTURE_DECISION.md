@@ -351,3 +351,15 @@ Next: same-context, same-graph, one-observer-at-a-time comparison of capture vs 
 Across five paired push/PR batches, 50 immediate-arm and 50 readiness-gated trials: immediate armed-window integrity passed 9/50; readiness-gated armed-window integrity passed 50/50. But only 7/50 gated traces were gap-free from first observed callback through capture; 43/50 contained a pre-arm gap. This confirms the gate is an arm-window guard, not a startup fix.
 
 In the e65d537 pair, fresh-context constant-source observers showed an 896-frame startup gap in 9/10 fresh contexts, while same-context constant-source observers were clean 10/10. The production-master observer during transition had one 128-frame gap in push and none in PR. The no-copy capture also had a gap, so sample copying alone is not the cause. These observations suggest worklet/fresh graph startup and/or observer scheduling, not a proven production signal dropout. Keep strict gates and startup/armed integrity separate. Next: compare the capture processor and minimal timeline processor one at a time on the same warmed context/graph, idle and transition-loaded.
+
+## 120-trial cumulative evidence and CI step-continuation fix — 2 January 2027
+
+The 90caebd pair adds ten immediate and ten readiness-gated trials:
+- Push [53184284195](https://github.com/fakeguru69/DJ-Mix/actions/runs/53184284195): immediate 0/5 armed passes; gated 5/5 armed passes, but 0/5 full-timeline passes (1,920 pre-arm gap frames).
+- PR [53184289055](https://github.com/fakeguru69/DJ-Mix/actions/runs/53184289055): immediate 1/5; gated 4/5 armed passes and 0/5 full-timeline passes (2,304 pre-arm gap frames). One gated trial had a 128-frame forward gap and one backwards overlap; the strict overlap check rejected it.
+
+Cumulative across six push/PR batches, 120 fresh contexts: immediate 10/60 armed passes; gated 59/60 armed passes; gated full-timeline passes 7/60; 53/60 gated traces had pre-arm gaps. Readiness is not a full continuity fix. One gated failure contained both a forward gap and a backwards overlap.
+
+Push [53184284195] completed successfully: strict PCM capture 4,211 callbacks, zero dropped frames/gaps/overlaps. Its no-copy diagnostic still had a 384-frame gap. PR [53184289055] failed the timeline-only observer with one 128-frame gap, so no-copy and strict capture were skipped by implicit GitHub Actions success() behaviour. Both artifacts uploaded; the A/B diagnostic completed in both.
+
+This commit changes the no-copy and strict PCM step conditions to !cancelled(), so later diagnostic evidence runs even if the timeline-only step fails. The workflow still fails on the earlier diagnostic; this is not a waiver. Artifact upload also now includes readiness-only artifacts (1357537). Keep Stage 1 open, no production DSP/routing changes, technique PCM acceptance 0/24. Next: controlled same-context, same-graph, single-observer capture-vs-timeline comparison, idle and transition-loaded.

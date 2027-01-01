@@ -709,3 +709,22 @@ The five-repeat minimal observer experiment on the same pair found fresh AudioCo
 Push workflow [53183095089] failed at the strict timeline-only master observer (one 128-frame gap), so later no-copy/strict PCM steps were skipped in that event. PR [53183099294] passed timeline-only, then no-copy and strict capture both failed with a 384-frame gap. The A/B diagnostic passed in both. Typecheck, unit tests, build and applicable lifecycle checks passed. The readiness artifact upload condition is corrected in commit 1357537 so artifacts upload even when an earlier diagnostic fails.
 
 Keep strict timeline and immediate PCM gates unchanged. Do not treat the 50/50 gated armed-window result as full continuity. Stage 1 remains open; technique PCM acceptance 0/24. Next: compare capture and minimal observer processors one at a time on the same already-running context/graph, idle and transition-loaded, while preserving startup telemetry.
+
+## 120-trial cumulative evidence and CI diagnostic continuation — 2 January 2027
+
+The 90caebd pair adds ten more immediate and ten more gated trials to the previous 100-trial summary:
+- Push [53184284195](https://github.com/fakeguru69/DJ-Mix/actions/runs/53184284195): immediate 0/5 armed-window passes; gated 5/5 armed-window passes, but 0/5 full observed-timeline passes (1,920 pre-arm gap frames across five callbacks).
+- PR [53184289055](https://github.com/fakeguru69/DJ-Mix/actions/runs/53184289055): immediate 1/5 armed-window pass; gated 4/5 armed-window passes, 0/5 full-timeline passes (2,304 pre-arm gap frames across five callbacks). One gated trial had both a 128-frame forward gap and one backwards overlap in the armed interval; the new integrity check correctly rejected it.
+
+Cumulative across six paired push/PR batches (120 fresh contexts):
+- Immediate arm: 10/60 armed-window integrity passes.
+- Readiness-gated: 59/60 armed-window integrity passes.
+- Readiness-gated full observed timeline: 7/60 gap-free.
+- 53/60 gated traces contain a pre-arm gap. The single gated armed-window failure includes a forward gap and a backwards overlap.
+Readiness gating is therefore not a complete continuity fix; it only makes the armed window more likely to pass. The one failed gated trial confirms why backwards overlaps must remain part of acceptance.
+
+The latest push workflow [53184284195] completed successfully, including strict PCM capture: 4,211 callback records, zero dropped frames, zero gap ranges, zero backwards overlaps. The same run's no-copy diagnostic still found a 384-frame gap [36,352,36,736], but this diagnostic is non-gating. The production-master timeline observer was continuous. The paired PR workflow [53184289055] failed earlier at the timeline-only observer with one 128-frame gap [558,336,558,464], so no-copy and strict PCM steps were skipped by GitHub Actions' default success() condition. Its A/B diagnostic still completed and emitted ten trials. Both runs uploaded the combined trace artifact after the earlier diagnostic failure.
+
+CI correction in this commit: the no-copy and strict PCM steps now use !cancelled() so they still execute after a preceding diagnostic step fails. The workflow remains failed if the timeline-only step fails; this change only ensures later evidence is collected rather than silently skipped. The artifact upload step also has an always() condition that recognises readiness-only artifacts (commit 1357537).
+
+Interpretation: a clean strict push capture is encouraging but not a stable fix, because the paired PR run's timeline-only observer failed and the A/B results remain highly variable. Keep the strict gates and do not declare Stage 1 complete. Next run the controlled same-context, same-graph, one-observer-at-a-time capture-vs-timeline processor comparison in idle and transition-loaded conditions. No production DSP/routing changes; technique-specific PCM acceptance remains 0/24.
