@@ -225,7 +225,7 @@ This section supersedes earlier progress statements above where they conflict. I
 - Do **not** treat this as proof that the current audio implementation still has the defect. The shared verification branch's checked-out production/test revision may predate the later correction on `repair/audio-engine-stage-1`.
 - On the audio branch, the investigation established that the test had counted two persistent deck low-cut ConstantSourceNodes as leaks. The corrected test snapshots the pre-existing auxiliary-source baseline, verifies exactly two Chopper sources are added, and verifies pause disconnects those two while preserving persistent deck controls.
 - Correction commit on the audio branch: `7d3470e2836fd89a38fa71a4e3c2a4fde57bb5a3`.
-- Audio-branch CI runs [53093694552](https://github.com/github/actions/runs/53093694552) and [53093700684](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093700684) passed; the latter included typecheck, unit tests, production build, crossover render and real-engine Chromium lifecycle checks.
+- Audio-branch CI runs [53093694552](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093694552) and [53093700684](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093700684) passed; the latter included typecheck, unit tests, production build, crossover render and real-engine Chromium lifecycle checks.
 - Therefore classify the shared-branch Chopper failure as **stale-revision / test-baseline mismatch pending exact cross-branch confirmation**, not as a newly reproduced production defect and not as a passing shared-harness test.
 
 ### Audio-stage evidence still valid, with scope limits
