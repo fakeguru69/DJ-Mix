@@ -2912,6 +2912,8 @@ export class DjAudioEngine {
     this.keyLockFailure = null;
     this.stopLoopTicker();
     this.stopChopper(true);
+    this.recorder?.dispose();
+    this.recorder = null;
     this.clearScheduledTimers();
     this.stopLoopSources();
     for (const deck of [this.deckA, this.deckB]) {
