@@ -659,3 +659,12 @@ test('Chromium smoke reports both sampled and 4x inter-sample peaks', () => {
   assert.match(smoke, /peak4x = Math\.max\(peak4x, estimatePeak4x\(samples\)\)/);
   assert.match(smoke, /peak4x,\s*filterValue:/);
 });
+
+test('phrase-cut and filter-blend keep outgoing deck sources cancellable until cleanup', () => {
+  const start = source.indexOf('public async executeTransition(');
+  const end = source.indexOf('public heardFrom(', start);
+  assert.ok(start >= 0 && end > start, 'transition method boundaries exist');
+  const transition = source.slice(start, end);
+  assert.doesNotMatch(transition, /outDeck\.source\?\.stop\(/);
+  assert.match(transition, /this\.stopDeckSource\(outDeck\)/);
+});
