@@ -97,3 +97,28 @@ The first tranche is complete only when all seven techniques have:
 6. documented limitations and no false claim of full Stage 1 acceptance.
 
 After this tranche, expand the remaining 17 techniques and perform representative-track listening and physical target-phone profiling. Detection remains blocked until the wider Stage 1 acceptance gates are met.
+
+
+## Production-graph inspection — 1 January 2027, 20:45 Singapore
+
+The current browser harness was inspected against the production engine before choosing a PCM-capture implementation.
+
+### Confirmed production topology
+
+- `DjAudioEngine` already accepts an `audioContextFactory?: () => AudioContext` constructor argument. The browser harness uses this seam to create and retain the real engine-owned AudioContext.
+- The production master path is `liveFilter → headroom → compressor → peakGuard → masterGain → destination`. Delay and convolution returns feed the shared `liveFilter` bus.
+- The current test can reach actual deck nodes and the shared pre-master node through test-only casts. It already uses live production routing for deck/fader and FX probes.
+- Existing analyser probes are useful rendered-signal checks, but they are not raw PCM artifacts. The 4096-frame analyser window is approximately 92.9 ms at 44.1 kHz or 85.3 ms at 48 kHz, so it cannot resolve 20 ms fader behaviour with sample-level precision.
+- The current browser runner creates a normal browser AudioContext and does not request or guarantee 44.1/48 kHz. The observed `audioContext.sampleRate` is recorded, but the harness does not control the rate.
+
+### Architecture implications
+
+1. The existing context-factory seam is a useful injection point, but it is typed to live `AudioContext`; it does not by itself make `OfflineAudioContext` compatible with the engine's lifecycle, resume, timers and async preparation.
+2. A passive capture tap should be attached to the actual production graph, preferably at a documented pre-master or post-master observation point. It must not replace, duplicate or reroute the production destination path.
+3. Raw sample capture and event tracing must be separate from the existing analyser assertions. Analyser output should not be relabelled as raw PCM.
+4. The initial capture design still needs an explicit sample-rate strategy and an explicit proof that instrumentation does not alter output. A test-only AudioWorklet tap is a candidate, not yet approved; Claude should challenge it against a production graph factory or a narrower adapter.
+5. The current test suite has valuable live-graph coverage, but it does not yet execute each of the seven named techniques against a raw-PCM capture fixture. Rendered-PCM acceptance remains 0/24.
+
+### Decision
+
+No production DSP or graph topology change is justified by this inspection. Hold implementation until the capture architecture is reviewed, then implement the smallest passive capture seam and validate instrumentation transparency with matched captured/uncaptured baselines.
