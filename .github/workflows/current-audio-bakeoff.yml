@@ -56,7 +56,7 @@ jobs:
             --candidate-root "$GITHUB_WORKSPACE/candidate" \
             --candidate-name "chatgpt-current" \
             --candidate-branch "chatgpt/audio-engine-stage-1-20270101" \
-            --candidate-source-sha "0206208c61b68142e81682d4f662574fb1a777b2" \
+            --candidate-source-sha "d86da96a7f8eaf3aef1e81846fb486c51b25d82b" \
             --candidate-checkout-sha "$GITHUB_SHA" \
             --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
             --output-dir "$GITHUB_WORKSPACE/results/chatgpt-current"
