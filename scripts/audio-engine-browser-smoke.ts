@@ -16,6 +16,9 @@ declare global {
       loopSourcesCleaned?: boolean;
       spaceDropCompleted?: boolean;
       dubBrakeCompleted?: boolean;
+      contextRecovered?: boolean;
+      positionBeforeRecovery?: number;
+      positionAfterRecovery?: number;
       transitionExecutionMs?: number;
       outgoingPosition?: number;
       snapshotPosition?: number;
@@ -128,6 +131,8 @@ async function runAudioSmoke(): Promise<void> {
       getDeckPosition: (deck: unknown) => number;
       resetDeckProcessing: (deck: unknown, targetGain: number) => void;
       masterGain: GainNode;
+      filterValue: number;
+      crossfader: number;
       bufferCache: Map<string, AudioBuffer>;
     };
     const outgoingDeckState = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
@@ -386,10 +391,35 @@ async function runAudioSmoke(): Promise<void> {
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
       await wait(60);
     }
-    const contextState = ctx.state;
+    const activeDeckIdBeforeRecovery = engineInternals.activeDeckId;
+    const activeDeckBeforeRecovery = activeDeckIdBeforeRecovery === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    const activeTrackIdBeforeRecovery = (activeDeckBeforeRecovery as { track?: Track }).track?.id ?? null;
+    const expectedCrossfader = activeDeckIdBeforeRecovery === 'A' ? -1 : 1;
+    audioEngine.setLiveFilter(0.35);
+    audioEngine.setCrossfader(expectedCrossfader);
+    await wait(80);
+    const positionBeforeRecovery = engineInternals.getDeckPosition(activeDeckBeforeRecovery);
+    audioEngine.pause();
+    const oldContext = engineInternals.ctx;
+    if (!oldContext) throw new Error('AudioContext missing before recovery test');
+    await oldContext.close();
+    await audioEngine.togglePlay(null);
+    const recoveredContext = engineInternals.ctx;
+    if (!recoveredContext) throw new Error('AudioContext was not recreated after close');
+    await recoveredContext.resume();
+    await wait(180);
+    const activeDeckAfterRecovery = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    const activeTrackIdAfterRecovery = (activeDeckAfterRecovery as { track?: Track }).track?.id ?? null;
+    const positionAfterRecovery = engineInternals.getDeckPosition(activeDeckAfterRecovery);
+    const contextRecovered = recoveredContext !== oldContext && recoveredContext.state === 'running' &&
+      activeTrackIdAfterRecovery === activeTrackIdBeforeRecovery &&
+      Math.abs(engineInternals.filterValue - 0.35) < 0.01 &&
+      Math.abs(engineInternals.crossfader - expectedCrossfader) < 0.01 &&
+      Math.abs(positionAfterRecovery - positionBeforeRecovery) < 1.0;
+    const contextState = recoveredContext.state;
     const snapshot = latestSnapshot;
     const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted &&
-      contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
+      contextRecovered && contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8;
     window.__audioSmokeResult = {
       ok,
@@ -402,6 +432,9 @@ async function runAudioSmoke(): Promise<void> {
       loopSourcesCleaned,
       spaceDropCompleted,
       dubBrakeCompleted,
+      contextRecovered,
+      positionBeforeRecovery,
+      positionAfterRecovery,
       transitionExecutionMs,
       fitLocalBeatMs,
       outgoingPosition,
