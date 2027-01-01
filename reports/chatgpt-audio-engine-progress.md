@@ -304,3 +304,5 @@ Loop phase wrapping is now a shared pure helper with numeric tests for exact bou
 The chopper's 64-bar gate pattern already schedules its gain changes on the AudioContext clock, but its UI completion timer could mark it inactive while the AudioContext was suspended. Completion now rechecks the scheduled audio end and retries while audio time is still ahead. A monotonically increasing token prevents an old timer from ending a newer chopper activation. This also handles a context closing during the pattern.
 
 Starting any new live pad now clears the prior pad's pending UI/completion timers before scheduling the new one. The chopper's token check makes this safe even if an old completion callback was already queued.
+
+Non-chopper pad completion timers now carry a live-pad activation token. A callback already queued when a new pad starts cannot clear the newer pad's active UI state; transition/disposal cleanup invalidates all outstanding pad tokens.
