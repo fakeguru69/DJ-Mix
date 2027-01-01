@@ -27,79 +27,92 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 async function idbGet<T>(store: string, key: string): Promise<T | null> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     const res = await new Promise<T | undefined>((resolve, reject) => {
-      const tx = db.transaction(store, 'readonly');
+      const tx = db!.transaction(store, 'readonly');
       const req = tx.objectStore(store).get(key);
       req.onsuccess = () => resolve(req.result as T | undefined);
       req.onerror = () => reject(req.error);
     });
-    db.close();
     return res ?? null;
   } catch {
     return null;
+  } finally {
+    db?.close();
   }
 }
 
 async function idbPut(store: string, key: string, value: unknown): Promise<void> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(store, 'readwrite');
+      const tx = db!.transaction(store, 'readwrite');
       tx.objectStore(store).put(value, key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
     });
-    db.close();
   } catch {
     // ignore
+  } finally {
+    db?.close();
   }
 }
 
 export async function saveAudioBlob(trackId: string, arrayBuffer: ArrayBuffer, mimeType: string): Promise<void> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db!.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put({ data: arrayBuffer, mimeType }, trackId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Audio save transaction aborted'));
     });
-    db.close();
   } catch {
     // Gracefully skip if browser storage quota or private mode blocks IndexedDB
+  } finally {
+    db?.close();
   }
 }
 
 export async function loadAudioBlob(trackId: string): Promise<ArrayBuffer | null> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     const res = await new Promise<{ data: ArrayBuffer } | undefined>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
+      const tx = db!.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get(trackId);
       req.onsuccess = () => resolve(req.result as { data: ArrayBuffer } | undefined);
       req.onerror = () => reject(req.error);
     });
-    db.close();
     return res ? res.data.slice(0) : null;
   } catch {
     return null;
+  } finally {
+    db?.close();
   }
 }
 
 export async function deleteAudioBlob(trackId: string): Promise<void> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise<void>((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db!.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).delete(trackId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     });
-    db.close();
   } catch {
     // ignore
+  } finally {
+    db?.close();
   }
 }
 
@@ -112,18 +125,20 @@ export async function deleteAudioBlob(trackId: string): Promise<void> {
 export async function findMissingLocalTracks(tracks: { id: string; source: string }[]): Promise<string[]> {
   const local = tracks.filter((t) => t.source === 'local').map((t) => t.id);
   if (local.length === 0) return [];
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
-      const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAllKeys();
+      const req = db!.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAllKeys();
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    db.close();
     const stored = new Set(keys);
     return local.filter((id) => !stored.has(id));
   } catch {
     return [];
+  } finally {
+    db?.close();
   }
 }
 
