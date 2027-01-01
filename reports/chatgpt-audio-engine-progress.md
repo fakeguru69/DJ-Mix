@@ -292,3 +292,5 @@ Both manual and transition slip-roll repeats now use short AudioContext-clock at
 Chopper cancellation now also cancels its scheduled gain automation while the AudioContext is suspended (AudioParams remain schedulable in that state); it skips only a closed context. This prevents a cancelled 64-bar gate pattern from resuming unexpectedly after the browser wakes.
 
 The stored crossfader position is also reapplied after a new graph is created, alongside the live-filter setting, so context recovery does not silently revert the A/B balance.
+
+Live-pad entry points now cancel prior deck-gain or delay-send automation before scheduling a new pad. The fakeout blackout uses a short 5 ms ramp rather than an instantaneous gain step, reducing click risk while preserving the intended silence/drop effect.
