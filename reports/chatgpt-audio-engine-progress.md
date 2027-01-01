@@ -1615,3 +1615,22 @@ The corrected smoke source at **8a7a5143b57c4f26242eb7948b9bcdfb896ec7ae** has n
 The corrected four-way capture run **53114801468** has now completed all four captures successfully (ChatGPT, frozen Claude, repair and live main). Its comparator job **164477427427** is queued and has not produced PCM comparisons yet. Later duplicate bake-off runs remain queued/in progress; the earliest complete capture set is the one to inspect first. No comparison result or winner is claimed. No DSP change and no merge to `main`.
 
 At the latest check, run **53115032048** has passed dependency installation, all 91 unit tests, lint, production build and Chromium dependency installation. The production browser smoke is now executing. The four capture artifacts from run **53114801468** are present (about 9.9–11.8 MB each); comparator job remains queued, so no PCM scorecard has yet been produced. The next report update will record the actual browser-smoke measurements and comparator output, not infer success from job start.
+
+
+### Four-candidate PCM bake-off results — 2027-01-01
+
+The candidate-neutral comparator completed successfully in run **53114801468**. It compared **90 captures per pair**: five fixed tones (80, 250, 1,000, 4,000 and 10,000 Hz), three repetitions, and six scenarios (flat, low-pass, high-pass, and three echo-freeze tail windows). The shared harness and fixture hashes/PCM format checks passed. Comparator judgement is explicitly measurement-only; it does not choose a winner or apply a quality threshold.
+
+Pinned engine source commits: ChatGPT **918ec636cbd13231d59fda5ff1f01e9ac1b3badc**; frozen Claude **69cfb1d6529a89c34924a0a179d4378aada26171**; live main **34c4215ea81e552e700dd298a86f335e74d1e578**; repair **055acc49bf151a99df5404722b8bfe2af41197bd**. Harness **95ea0d70a29dc648ca772eca18a62ef18776a161**.
+
+- ChatGPT vs live main: maximum absolute gain difference **0.0632 dB**, maximum response-curve difference **0.0687 dB** across the 90 rows. Flat, low-pass and high-pass measurements were extremely close. Echo-tail differences were also generally small.
+- ChatGPT vs repair: maximum absolute gain difference **0.0702 dB**, maximum response-curve difference **0.0708 dB**. Most RMS and response metrics were close; some individual echo peak/correlation rows differed more and need diagnosis.
+- ChatGPT vs frozen Claude: maximum absolute gain difference **2.5322 dB**, maximum response-curve difference **3.5450 dB**, concentrated in echo-freeze scenarios. Flat/filter responses were close. This establishes a measurable implementation difference, not which result sounds better or is safer.
+
+A notable outlier needs follow-up: ChatGPT's echo-freeze **80 Hz, repetition 2, 0.9 s** capture had stereo correlation **0.112**, while the corresponding live-main capture was approximately **1.0**; channel RMS remained almost identical. This was one row, not a broad failure, but it is enough to avoid declaring equivalence for stereo FX. Repeated captures and raw-PCM inspection are required. The scorecard's 4x peak is an oversampling estimate, not a standards-certified true-peak measurement.
+
+### Browser smoke timeout and repair
+
+Run **53115032048** passed npm ci, all **91 tests**, lint, build and Chromium installation, but the production browser smoke did not complete before the runner's **60-second waitForFunction timeout**. The log contains no browser assertion result, so this is a timeout/incomplete test, not evidence that the new deck-to-master assertions passed or failed. Increased the harness wait to **180 seconds** in commit **07b0082121f6835fab56828a0d99a920ba1d09c2** and started a fresh CI run. This is a test-harness allowance, not a DSP change; if the run still times out, add progress checkpoints and isolate the blocking operation rather than extending blindly.
+
+Stage 1 remains open. No engine candidate is selected, no DSP change is made from the bake-off alone, and nothing is merged to main.
