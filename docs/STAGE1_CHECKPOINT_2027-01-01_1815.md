@@ -918,3 +918,6 @@ The existing browser harness is run by the CI workflow at desktop, 44.1 kHz, 48 
 
 
 The browser regression was extended to cover seek/restart as well as Pause: it starts Slip Roll one-shots, seeks the active deck, then requires the only remaining started BufferSource to be the replacement deck source created by the seek. This verifies prior one-shots are disconnected without stopping the resumed programme. The deliberate sub-boom produced by the separate `skipToDrop` UI action is not treated as a stale effect; if the intended product policy is that skip should be completely silent, that should be decided separately.
+
+
+The existing source-structure regression in `scripts/check-crossover-response.mjs` was updated to assert the new target-identity cancellation rule rather than the old key-lock-only abort branch. This was required because the first CI attempt correctly exposed that stale static expectation. The run was cancelled by a later branch update before completing the suite; no test pass is claimed from it.
