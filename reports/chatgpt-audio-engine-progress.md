@@ -444,3 +444,5 @@ A further audit of the `loop_build` / `loop_tighten` helper found that it stoppe
 This is a safer handoff state machine. The browser smoke must still confirm that the loop-build transition completes and that source cleanup remains correct.
 
 The isolated `filterMix` measurement still returned the same 7.22 dB at 150 Hz, so the original result is not caused by the master compressor or FX stage. Added runtime reporting of the actual deck filter Q values, crossover frequencies and constant-source offset to the browser smoke output. This is diagnostic instrumentation only; no crossover coefficient has been changed without evidence.
+
+The first diagnostic-instrumentation commit exposed a TypeScript result-shape omission (the new `crossoverDiagnostics` field was not added to the declared `window.__audioSmokeResult` type). Added the complete field type in `9b55715`; the next CI run will validate the instrumentation before interpreting its measurements.
