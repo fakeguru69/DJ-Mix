@@ -11,7 +11,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createToneFixture, encodeFloat32Wav } from './fixtures.mjs';
 import { FROZEN_FIXTURE_REGISTRY } from './fixture-registry.mjs';
-import { measurePcm, measureToneAmplitude, measureResponseErrorDb } from './audio-metrics.mjs';
+import { measurePcm, measureToneAmplitude, measureResponseErrorDb, measureRmsEnvelope } from './audio-metrics.mjs';
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const sha = (value) => /^[a-f0-9]{40}$/i.test(value ?? '');
@@ -150,9 +150,18 @@ async function run() {
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
       engine.setLiveFilter(0);
       await engine.triggerLiveFxPad('echo_freeze');
-      await wait(900);
+      // Stop the dry programme after the delay has been seeded so the following
+      // windows measure the shared delay bus tail rather than the continuing song.
+      await wait(250);
+      engine.pause();
+      const tailSnapshots: any[] = [];
+      for (let windowIndex = 0; windowIndex < 5; windowIndex += 1) {
+        await wait(windowIndex === 0 ? 650 : 700);
+        tailSnapshots.push({ elapsedSec: 0.9 + windowIndex * 0.7, samples: Array.from(captureSamples()) });
+      }
       results.push({ id: fixture.id, scenario: 'echo_freeze', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
-        sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
+        sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(),
+        samples: tailSnapshots[0].samples, tailSnapshots });
       // Echo feedback can outlive its send envelope. Dispose this context so
       // its tail cannot contaminate the next fixture's flat/filter capture.
       const contextToClose = capture.context as AudioContext;
@@ -206,14 +215,22 @@ try {
     const samples = Float32Array.from(result.samples);
     const audio = { samples, sampleRate: result.sampleRate, channels: result.channels };
     const metrics = measurePcm(audio);
-    if (metrics.rms < 1e-6) throw new Error('captured output is silent for ' + result.frequencyHz + ' Hz');
+    if (metrics.rms < 1e-6 && result.scenario !== 'echo_freeze') throw new Error('captured output is silent for ' + result.frequencyHz + ' Hz');
     const tone = measureToneAmplitude(audio, result.frequencyHz);
     const rawPath = join(outputDir, candidateName + '-' + result.scenario + '-' + result.frequencyHz + 'Hz-r' + result.repetition + '.f32');
     writeFileSync(rawPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
+    const tailEnvelope = result.tailSnapshots?.map((snapshot, index) => {
+      const tailSamples = Float32Array.from(snapshot.samples);
+      const tailAudio = { samples: tailSamples, sampleRate: result.sampleRate, channels: result.channels };
+      const window = measureRmsEnvelope(tailAudio, { windowFrames: tailSamples.length / result.channels })[0];
+      const tailRawPath = join(outputDir, candidateName + '-echo-freeze-tail-' + result.frequencyHz + 'Hz-r' + result.repetition + '-t' + index + '.f32');
+      writeFileSync(tailRawPath, Buffer.from(tailSamples.buffer, tailSamples.byteOffset, tailSamples.byteLength));
+      return { elapsedSec: snapshot.elapsedSec, ...window, rawPcmPath: tailRawPath };
+    }) ?? null;
     measurements.push({ id: result.id, scenario: result.scenario, frequencyHz: result.frequencyHz, inputSha256: fixtures.find(f => f.id === result.id)?.inputSha256 ?? null, sampleRate: result.sampleRate,
       channels: result.channels, repetition: result.repetition, capturePositionSec: result.capturePositionSec,
       inputAmplitude: amplitude, tone, responseErrorDb: measureResponseErrorDb(tone.meanAmplitude, amplitude),
-      metrics, outputSha256: createHash('sha256').update(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)).digest('hex'),
+      metrics, tailEnvelope, outputSha256: createHash('sha256').update(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)).digest('hex'),
       rawPcmPath: rawPath, status: 'MEASURED_ONLY' });
   }
   const references1k = new Map(measurements.filter(row => row.frequencyHz === 1000)
