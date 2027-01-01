@@ -21,3 +21,9 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npm run build
+      - name: Install Chromium smoke-test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run production audio engine browser smoke test
+        run: node scripts/audio-engine-browser-smoke.mjs
