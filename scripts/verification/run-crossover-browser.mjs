@@ -663,7 +663,7 @@ try {
   assert.ok(chopperModulation, 'chopper modulation must resolve for a valid 120 BPM beat');
   const chopperRender = await page.evaluate(async (modulation) => {
     const sampleRate = 48000;
-    const context = new OfflineAudioContext(1, sampleRate, sampleRate);
+    const context = new OfflineAudioContext(1, Math.floor(sampleRate * 0.75), sampleRate);
     const source = context.createOscillator();
     source.frequency.value = 440;
     const sourceLevel = context.createGain();
@@ -684,9 +684,18 @@ try {
     depth.connect(gate.gain);
     offset.connect(gate.gain);
     source.start(0);
-    source.stop(0.5);
+    source.stop(0.75);
     lfo.start(0);
     offset.start(0);
+    // Mirror the production six-millisecond release and hand back to unity
+    // after both control sources stop.
+    depth.gain.setValueAtTime(modulation.depth, 0.5);
+    depth.gain.linearRampToValueAtTime(0, 0.506);
+    offset.offset.setValueAtTime(modulation.offset, 0.5);
+    offset.offset.linearRampToValueAtTime(1, 0.506);
+    lfo.stop(0.507);
+    offset.stop(0.507);
+    gate.gain.setValueAtTime(1, 0.507);
     const rendered = await context.startRendering();
     const samples = rendered.getChannelData(0);
     function rms(startSec, endSec) {
@@ -696,16 +705,21 @@ try {
       for (let i = first; i < last; i++) energy += samples[i] * samples[i];
       return Math.sqrt(energy / (last - first));
     }
-    return [rms(0.03, 0.09), rms(0.155, 0.215), rms(0.28, 0.34), rms(0.405, 0.465)];
+    return {
+      windows: [rms(0.03, 0.09), rms(0.155, 0.215), rms(0.28, 0.34), rms(0.405, 0.465)],
+      releaseRms: rms(0.56, 0.70),
+    };
   }, chopperModulation);
-  const chopperHigh = Math.max(...chopperRender);
-  const chopperLow = Math.min(...chopperRender);
+  const chopperHigh = Math.max(...chopperRender.windows);
+  const chopperLow = Math.min(...chopperRender.windows);
   assert.ok(chopperHigh > chopperLow * 6,
-    `audio-clock chopper must produce a clear open/closed gate (windows ${chopperRender.map((v) => v.toFixed(4)).join('/')})`);
-  assert.ok(Math.abs(chopperRender[0] - chopperRender[2]) < chopperHigh * 0.08 &&
-    Math.abs(chopperRender[1] - chopperRender[3]) < chopperHigh * 0.08,
+    `audio-clock chopper must produce a clear open/closed gate (windows ${chopperRender.windows.map((v) => v.toFixed(4)).join('/')})`);
+  assert.ok(Math.abs(chopperRender.windows[0] - chopperRender.windows[2]) < chopperHigh * 0.08 &&
+    Math.abs(chopperRender.windows[1] - chopperRender.windows[3]) < chopperHigh * 0.08,
     'audio-clock chopper gate must repeat at the requested tempo without wall-clock scheduling drift');
-  console.log(`CHOPPER RENDER: four 1/16 windows RMS ${chopperRender.map((v) => v.toFixed(4)).join('/')}; open/closed ratio ${(chopperHigh / chopperLow).toFixed(1)}x.`);
+  assert.ok(Math.abs(chopperRender.releaseRms - chopperHigh) < chopperHigh * 0.1,
+    `chopper release must restore unity smoothly (open ${chopperHigh.toFixed(4)}, released ${chopperRender.releaseRms.toFixed(4)})`);
+  console.log(`CHOPPER RENDER: four 1/16 windows RMS ${chopperRender.windows.map((v) => v.toFixed(4)).join('/')}; open/closed ratio ${(chopperHigh / chopperLow).toFixed(1)}x; release RMS ${chopperRender.releaseRms.toFixed(4)}.`);
 
   const rollSchedule = buildLoopRollSchedule(8, 0.5, 4);
   assert.ok(rollSchedule.length > 0, 'loop-roll diagnostic schedule must be valid');
