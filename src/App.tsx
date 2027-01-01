@@ -7,7 +7,7 @@ import { nextDifferent } from './audio/trackQueue';
 import { listenForVoice } from './audio/voice/listen';
 import { startListening, stopListening, timesDied } from './audio/voice/listenGuard';
 import { BEAT_VERSION, VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
-import { buildOrderedQueue, makePairKey, planTransition, scorePair, setStage, keyText } from './audio/transitionEngine';
+import { buildOrderedQueue, makePairKey, planTransition, setStage, keyText } from './audio/transitionEngine';
 import { MixNotesView } from './components/MixNotesView';
 import { MixSettingsBar } from './components/MixSettingsBar';
 import { PerformancePanel } from './components/PerformancePanel';
