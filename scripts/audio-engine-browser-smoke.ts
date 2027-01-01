@@ -567,7 +567,8 @@ async function runAudioSmoke(): Promise<void> {
       Math.abs(controlSnapshot.filterValue - 0.3) < 0.001);
     if (!controlsPassed) throw new Error(`Public crossfader/filter controls did not persist: ${JSON.stringify(controlSnapshot)}`);
 
-    publicOpsEngine.setLiveFilter(0);
+    // Keep the high-pass filter active while Echo Freeze and the one-bar
+    // loop are applied, so this checks a real combined public-control path.
     await publicOpsEngine.triggerLiveFxPad('echo_freeze');
     await wait(140);
     const fxSnapshot = latestSnapshot;
@@ -606,6 +607,7 @@ async function runAudioSmoke(): Promise<void> {
     if (!publicOperationSequencePassed) {
       throw new Error(`Public two-deck operation sequence failed: ${JSON.stringify(publicOperationMeasurements)}`);
     }
+    publicOpsEngine.setLiveFilter(0);
 
     const loopTrack: Track = {
       ...track,
