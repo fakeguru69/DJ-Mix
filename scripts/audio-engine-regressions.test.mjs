@@ -355,7 +355,8 @@ test('transition cleanup waits for AudioContext time rather than a wall-clock de
   assert.ok(start >= 0 && end > start, 'transition cleanup scheduler boundaries exist');
   const block = source.slice(start, end);
   assert.match(block, /const remaining = finishAt - ctx\.currentTime/);
-  assert.match(block, /ctx\.state !== 'running' \|\| remaining > 0\.02/);
+  assert.match(block, /if \(ctx\.state === 'closed'\)/);
+  assert.match(block, /if \(remaining > 0\.02\)/);
   assert.match(block, /window\.setTimeout\(finishTransition, retryMs\)/);
   assert.match(block, /generation !== this\.generation/);
 });
