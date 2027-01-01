@@ -1,6 +1,6 @@
 /**
  * Candidate-neutral scenario runner.
- * Usage: node scripts/shared-audio-bakeoff/run-scenarios.mjs ./path/to/adapter.mjs [--json result.json]
+ * Usage: node scripts/shared-audio-bakeoff/run-scenarios.mjs ./path/to/adapter.mjs --harness-sha <40-char-sha> [--json result.json]
  * Adapter module must export createAdapter() or default an AudioBakeoffAdapter object.
  */
 import { pathToFileURL } from 'node:url';
@@ -18,6 +18,14 @@ if (!adapterPath) {
   const module = await import(pathToFileURL(resolve(adapterPath)).href);
   const adapter = typeof module.createAdapter === 'function' ? await module.createAdapter() : (module.default ?? module.adapter);
   if (!adapter || typeof adapter.create !== 'function' || !adapter.candidate) throw new TypeError('Adapter must expose candidate metadata and create(options)');
+  for (const key of ['name', 'branch', 'commit', 'adapterVersion']) {
+    if (typeof adapter.candidate[key] !== 'string' || !adapter.candidate[key].trim()) {
+      throw new TypeError('Candidate metadata requires a non-empty ' + key);
+    }
+  }
+  if (!/^[a-f0-9]{40}$/i.test(adapter.candidate.commit)) {
+    throw new TypeError('Candidate commit must be a full 40-character Git SHA');
+  }
   const fixture = createToneFixture({ id: 'runner-tone-1k', frequencyHz: 1000, amplitude: 0.35, durationSec: 2 });
   const results = [];
   const record = async (id, fn) => {
@@ -55,8 +63,8 @@ if (!adapterPath) {
       return { disposedTwice: true };
     });
   }
-  const report = { schemaVersion: '1.0', startedAt, finishedAt: new Date().toISOString(),
-    candidate: adapter.candidate, harness: { name: 'shared-audio-bakeoff', version: '0.1.0' },
+  const report = { schemaVersion: '1.1', startedAt, finishedAt: new Date().toISOString(),
+    candidate: adapter.candidate, harness: { name: 'shared-audio-bakeoff', version: '0.1.0', commit: harnessSha },
     environment: { node: process.version, platform: process.platform, arch: process.arch },
     fixtureIds: [fixture.id, createImpulseFixture().id, createNoiseFixture().id, createStereoFixture().id],
     summary: { pass: results.filter(x => x.status === 'PASS').length, fail: results.filter(x => x.status === 'FAIL').length, unsupported: results.filter(x => x.status === 'UNSUPPORTED').length, inconclusive: results.filter(x => x.status === 'INCONCLUSIVE').length },
