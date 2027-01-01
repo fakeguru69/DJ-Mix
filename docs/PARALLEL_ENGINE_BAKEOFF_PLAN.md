@@ -415,3 +415,6 @@ Added candidate-neutral `measureRmsEnvelope()` to the shared PCM metrics. It rep
 ### CI correction log — 1 January 2027
 
 The first CI run for the new RMS-envelope tests failed in two test-fixture assertions, not in the metric implementation: the stepped-decay test had filled only one 2,000-frame window at each level while asserting two windows at the first level, and the stereo partial-window fixture used an invalid 10 Hz sample rate plus an incorrect right/left expectation. Both test fixtures were corrected (commits `8c60874` and `3655adb`). The corrected test suite and browser candidate capture are now running at `3655adb17631dadf4b6ef457b4a371fa6707a645`; no pass is claimed yet.
+
+
+The first corrected CI attempt passed the stepped-decay test but exposed one remaining off-by-one expectation in the final partial stereo window: three stereo frames are encoded by six samples, so a two-frame window leaves one frame (not two) in the final window. The assertion was corrected at `cc3a3a8d46995b56bb0ce7bec462ff8b0fd287f5`. Fresh general CI and frozen-candidate browser capture runs are queued at this exact head; their results remain pending.
