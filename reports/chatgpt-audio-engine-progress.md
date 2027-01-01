@@ -196,3 +196,7 @@ A further routing/gain audit found that scratch and live slip-roll one-shots byp
 - Added a source-level lifecycle regression guard. Browser lifecycle/reinitialization stress tests remain outstanding.
 
 - Disposal also cancels any pending mix-level measurement before dropping the recorder reference, so an interrupted/unmounted engine does not leave an incomplete measurement queued for later persistence.
+
+## Source cleanup hardening
+
+Deck and scrub source cleanup now separates `stop()` and `disconnect()` error handling. An already-stopped source can no longer skip its disconnect attempt just because `stop()` throws. Added a source-level guard for the cleanup order.
