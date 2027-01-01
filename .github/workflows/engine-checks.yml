@@ -28,8 +28,8 @@ jobs:
       - run: pip install playwright==1.57.0 && playwright install --with-deps chromium
       - name: Start the test server
         run: |
-          nohup npx vite --port 3200 --strictPort > vite.log 2>&1 &
-          for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:3200/ && break; sleep 1; done
+          nohup npx vite --port 3200 --strictPort --host 127.0.0.1 > vite.log 2>&1 &
+          for i in $(seq 90); do curl -sf -o /dev/null http://127.0.0.1:3200/scripts/mixlab/index.html && exit 0; sleep 1; done; cat vite.log; exit 1
       - run: python3 scripts/mixlab/tools.py
       - run: python3 scripts/mixlab/lifecycle.py
         if: success() || failure()

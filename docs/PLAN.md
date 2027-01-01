@@ -2,7 +2,7 @@
 
 Order, set by the owner: **1. audio engine robust, 2. detection engine robust, 3. DJ technique robust.** A stage is done only when its checks pass and it has been heard on the phone.
 
-Other work on the audio engine is going on in the `repair/...` and `fix/...` branches. When it is finished the two are compared with the same checks, and the better one is used.
+ChatGPT is working on the audio engine in the `repair/...`, `fix/...` and `spike/...` branches. Claude works only on `console-tools` and does not change those branches. When both are finished they are compared with the same checks, and the better one is used.
 
 ## Stage 1: audio engine (in progress)
 
