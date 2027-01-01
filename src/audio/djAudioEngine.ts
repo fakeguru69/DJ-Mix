@@ -904,11 +904,14 @@ export class DjAudioEngine {
         };
 
         await saveAudioBlob(trackId, copyForDb, file.type || 'audio/mpeg');
-        // Persistence may finish after disposal; never repopulate the disposed
-        // engine's in-memory cache with an AudioBuffer from its old context.
-        if (isImportContextCurrent()) {
-          this.cacheBuffer(trackId, decoded);
+        // Persistence may finish after disposal. Do not publish the imported
+        // track or retain an orphaned blob when its originating engine is stale.
+        if (!isImportContextCurrent()) {
+          await deleteAudioBlob(trackId);
+          failed.push(file.name);
+          continue;
         }
+        this.cacheBuffer(trackId, decoded);
         created.push(track);
       } catch {
         failed.push(file.name);
