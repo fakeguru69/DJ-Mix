@@ -927,3 +927,12 @@ The latest full audio-engine CI run [53109356645](https://github.com/fakeguru69/
 Workflow inspection confirms the repair job now checks out branch head `ed66011af409c5a94de21b9c69f7971f408ad12e` while asserting the actual audio source commit `055acc49bf151a99df5404722b8bfe2af41197bd`. The shared harness remains pinned at `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`; the six-scenario / 90-measurement matrix is unchanged. The report is no longer a workflow path trigger, avoiding documentation-only reruns.
 
 **Next gate:** wait for all four capture jobs and the compare job to finish, inspect each capture's source metadata and the complete JSON matrix, then record current-vs-repair deltas. After that, extend testing beyond steady-state tones to transitions/overlap and cancellation/cleanup. No production merge or audio-engine winner decision is made from the current pending run.
+
+
+## Repair-candidate SHA assertion correction — 2027-01-01 15:56 SGT
+
+The first corrected four-candidate rerun exposed a second pinning error. The repair capture correctly reported the actual engine-source commit as `055acc49bf151a99df5404722b8bfe2af41197bd`, while the workflow still passed the repair branch-head commit `ed66011af409c5a94de21b9c69f7971f408ad12e` to the harness's source-SHA assertion. This is a workflow metadata error, not an audio-engine failure. The capture was correctly rejected; its missing artifact means the run cannot produce a valid four-way comparison.
+
+Fixed in workflow commit `6e1daacfa4b6c067d605c5748e62c12da5b33a52`: repair checkout remains pinned to the branch head, while `--candidate-source-sha` now uses the actual source commit `055acc49bf151a99df5404722b8bfe2af41197bd`. The distinction is intentional and preserves provenance checking. A fresh workflow run is expected from this workflow change. Prior failed/in-progress runs are not comparison evidence.
+
+The current candidate's independent audio CI remains green on the last completed run. Continue to treat repair-vs-current as unmeasured until the corrected capture, all other candidate captures and comparator complete successfully.
