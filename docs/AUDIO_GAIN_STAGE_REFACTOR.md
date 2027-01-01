@@ -177,3 +177,12 @@ Full CI [53126586076](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126586
 - The prior A-handoff test failure was an inverted assertion (it expected B=1 rather than B=0); corrected test now passes. No product-code workaround or threshold weakening was involved.
 
 The independent programme/crossfader stage is now verified for single-deck trim, both deck identities, five positions, simultaneous centre blend, both successful handoff directions and abort. Remaining acceptance is FX-tail persistence during dry/crossfader cuts, sample discontinuity/click and true peak under fader automation, blind reference listening, and mobile device performance/underrun profiling. Do not mark full audio engine accepted until these are complete.
+
+
+### Two-deck blend, transition lock and reverse handoff pass — 1 January 2027
+
+PR workflow [53126591182](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126591182) passed all checks on `d935a541d944ef355ea190661b6ff60bc8192aee`: typecheck, unit tests, production build, rendered crossover and full real-engine Chromium lifecycle.
+
+Deck A and Deck B each pass rendered PCM sweeps at `-1,-0.5,0,0.5,1`; maximum equal-power coefficient errors are 0.000 (A) and 0.001 (B). Both programme trims remain 0.5 and are not touched by fader movement. Two independent 0.5-trim signals at centre blend measured RMS 0.01765 versus expected 0.01768; measured sample peak 0.03527 (synthetic fixture only, not a true-peak acceptance test). Manual fader input is ignored while automated transition envelopes own the blend. Both A-to-B and B-to-A successful handoffs pass, as does B-to-A seek-abort restoring B hard-pan. Lifecycle cancellation, pause/resume, seek, FX/loop/Chopper and disposal/source accounting also pass.
+
+Remaining audio-engine acceptance gates: programme gain continuity and click detection through real transitions, reconstructed true-peak/clipping with concurrent decks and FX tails, echo/reverb tail preservation through crossfader/transition/handoff, and representative music listening plus phone-class browser performance. Detection remains blocked.
