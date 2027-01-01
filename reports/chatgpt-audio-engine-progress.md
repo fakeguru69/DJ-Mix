@@ -187,3 +187,10 @@ The new rate model is source-tested but still needs rendered/browser timing vali
 ## Scratch FX gain matching
 
 A further routing/gain audit found that scratch and live slip-roll one-shots bypass the deck gain node, so their fixed output gain could ignore a track's loudness trim. Added a `volumeScale` to the scratch renderer and pass the relevant incoming/deck trim from transition scratch and manual stab calls. Manual slip-roll now scales its repeat gain by the active track trim. Added regression checks for the scaled paths. These FX still need rendered peak and true-peak measurements; trim matching alone does not prove safe headroom.
+
+## Audio engine disposal and lifecycle cleanup
+
+- `dispose()` now invalidates pending async preparation, stops and disconnects the active scrub source, releases scrub buffers/gain, clears banner and scheduled timers, stops deck and loop sources, and clears cached buffers/key-lock state.
+- It resets engine playback/transition/loading state and drops references to the closed AudioContext and its node graph so a later initialization can build a fresh graph.
+- Context closure is guarded against an already-closed context and its asynchronous rejection is handled.
+- Added a source-level lifecycle regression guard. Browser lifecycle/reinitialization stress tests remain outstanding.
