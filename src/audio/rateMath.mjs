@@ -46,3 +46,9 @@ export function rateAtSegments(baseRate, segments, now) {
   }
   return rate;
 }
+/** Wraps an absolute source position into a loop while preserving its phase. */
+export function wrapLoopPosition(rawPosition, loopStart, loopLength) {
+  if (!Number.isFinite(loopLength) || loopLength <= 0) return rawPosition;
+  const offset = ((rawPosition - loopStart) % loopLength + loopLength) % loopLength;
+  return loopStart + offset;
+}
