@@ -222,6 +222,8 @@ export class DjAudioEngine {
     this.keyLocked = null;
   }
   private callbacks: EngineCallbacks;
+  /** Optional AudioContext factory for deterministic browser lifecycle verification. */
+  private readonly audioContextFactory: () => AudioContext;
 
   private rafId: number | null = null;
   private isPlaying = false;
@@ -282,8 +284,12 @@ export class DjAudioEngine {
   private scrubFwdBuf: AudioBuffer | null = null;
   private scrubRevBuf: AudioBuffer | null = null;
 
-  constructor(callbacks: EngineCallbacks) {
+  constructor(callbacks: EngineCallbacks, audioContextFactory?: () => AudioContext) {
     this.callbacks = callbacks;
+    this.audioContextFactory = audioContextFactory ?? (() => {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      return new AudioCtx();
+    });
   }
 
   private ensureContext(): AudioContext {
@@ -294,8 +300,7 @@ export class DjAudioEngine {
       return this.ctx;
     }
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
+    const ctx = this.audioContextFactory();
     this.ctx = ctx;
 
     // Master chain: Live tension filter -> Soft Compressor/Limiter -> Master Gain -> Output
