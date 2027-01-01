@@ -180,3 +180,13 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Previous failed runs were debugged: TypeScript errors in the first wake-lock test were corrected; the recorder fake nodes were given the required connect methods; and the wake-lock test resumes playback before subsequent lifecycle cases. The passing run above is the evidence for those fixes.
 - Immediate next action: verify CI for `0aba96741088107cc6de188cf57a25529f231145`; fix any genuine failure, then add storage-failure and pending-recorder-disposal cases. Continue with interruption and longer soak testing.
 - Audio stage remains active, not signed off. Detection and DJ techniques remain queued. No merge to `main` without explicit user approval.
+
+
+## Audio progress update — recorder CI passed (1 January 2027)
+
+- Production branch `repair/audio-engine-stage-1` source head `62b31a23276dc5f452b5c1bab48ccf7bffc613b0`.
+- New MixRecorder tests cover completed-mix persistence/event dispatch, cancellation before the mix end, malformed prior storage and blocked storage writes.
+- End-to-end CI [53095046818](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095046818) passed all steps: typecheck, unit tests, production build, Chromium install, production crossover render and real-engine lifecycle.
+- Earlier run [53094824735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094824735) passed the deferred wake-lock request-after-pause race. The latest pass retains that lifecycle scenario.
+- Remaining recorder gap: explicit dispose-while-pending test and repeated save/cancel soak. Remaining device/listening gates remain open. Audio Stage 1 is active and not signed off.
+- Next: add dispose-while-pending and repeated recorder stress; then move to physical interruption/device test design and longer transport/FX soak. Do not start detection before audio comparison/gate. Do not merge to `main` without explicit user approval.
