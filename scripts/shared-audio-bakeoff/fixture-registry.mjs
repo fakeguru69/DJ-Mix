@@ -12,4 +12,12 @@ export const FROZEN_FIXTURE_REGISTRY = Object.freeze([
   Object.freeze({ id: 'impulse', kind: 'impulse', params: Object.freeze({ amplitude: 0.8, sampleRate: 48000, durationSec: 1, channels: 1 }), sha256: 'cb51976b5f5463f49559c9146eb1ed4842054d138b6b40a29b42dff464e894ba' }),
   Object.freeze({ id: 'noise-seeded-1', kind: 'noise', params: Object.freeze({ seed: 0x12345678, amplitude: 0.25, sampleRate: 48000, durationSec: 1, channels: 2 }), sha256: '4b7a3d9f424e888da759c2a3a3d182965c048991e333355f882f86042c5f8afb' }),
   Object.freeze({ id: 'stereo-anti-phase', kind: 'stereo', params: Object.freeze({ mode: 'anti-phase', frequencyHz: 220, amplitude: 0.5, sampleRate: 48000, durationSec: 1 }), sha256: '3b9253984570f3172e493124b90760e11b8f18a0fc04c143b0fc4ac002f2a2b2' }),
+
+  // Version 2: 8-second steady tones leave enough room for three filter/FX
+  // state changes plus a full 32768-frame (0.743 s at 44.1 kHz) capture window.
+  Object.freeze({ id: 'browser-tone-80Hz-v2', kind: 'tone', params: Object.freeze({ frequencyHz: 80, amplitude: 0.08, sampleRate: 48000, durationSec: 8, channels: 2 }), sha256: '2546ff96cb78c6a25904e07752e5f40cf285b0ebce211a8f53be50a866d2b1f5' }),
+  Object.freeze({ id: 'browser-tone-250Hz-v2', kind: 'tone', params: Object.freeze({ frequencyHz: 250, amplitude: 0.08, sampleRate: 48000, durationSec: 8, channels: 2 }), sha256: 'aecd00929aca1f14ecaa1a68be29524b5b74be8362c4d85b23cd6b4902bfb842' }),
+  Object.freeze({ id: 'browser-tone-1000Hz-v2', kind: 'tone', params: Object.freeze({ frequencyHz: 1000, amplitude: 0.08, sampleRate: 48000, durationSec: 8, channels: 2 }), sha256: '4a6d19a06f811fb4f24f00600835f17ff4bbac065b251408c4c53490089d5372' }),
+  Object.freeze({ id: 'browser-tone-4000Hz-v2', kind: 'tone', params: Object.freeze({ frequencyHz: 4000, amplitude: 0.08, sampleRate: 48000, durationSec: 8, channels: 2 }), sha256: '863f6e4de22ecf572cbef50f7860a34946f18c13b1c9a83578c64dfa26670eef' }),
+  Object.freeze({ id: 'browser-tone-10000Hz-v2', kind: 'tone', params: Object.freeze({ frequencyHz: 10000, amplitude: 0.08, sampleRate: 48000, durationSec: 8, channels: 2 }), sha256: 'd909bd5a4a73412376c278e35683d50a36d167b447fbcf266b80ef5a7ae5ed6b' }),
 ]);
