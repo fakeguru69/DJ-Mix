@@ -105,6 +105,7 @@ export class PcmCaptureTap {
     frames?: number;
     sampleRate?: number;
     droppedFrames?: number;
+    limitExceeded?: boolean;
     firstFrame?: number | null;
     lastFrameExclusive?: number | null;
   }): void {
@@ -133,7 +134,7 @@ export class PcmCaptureTap {
       firstFrame,
       lastFrameExclusive,
       contiguous,
-      limitExceeded: droppedFrames > 0 && frames === this.context.sampleRate * 10,
+      limitExceeded: message.limitExceeded ?? false,
     });
     this.dispose();
   }
