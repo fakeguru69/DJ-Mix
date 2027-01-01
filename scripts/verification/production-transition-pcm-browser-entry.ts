@@ -561,7 +561,11 @@ async function run(): Promise<void> {
         });
         const ready = await pairTap.waitUntilReady();
         pairTap.start();
-        await wait(100);
+        // The baseline window is [-750ms, -250ms] relative to transitionStartCtx.
+        // executeTransition schedules that start at least 350ms in the future;
+        // allow enough captured history before issuing the command, then enforce
+        // exact absolute-frame coverage below rather than silently clipping.
+        await wait(1000);
         const commandCtx = ctx!.currentTime;
         await engine.executeTransition(incoming, plan, 8.0);
         const startCtx = internal.transitionStartCtx;
@@ -575,25 +579,54 @@ async function run(): Promise<void> {
         await wait(700);
         const captured = await pairTap.stop();
         pairTap = null;
-        const rmsWindow = (channel: number, offsetSec: number, duration: number): number => {
-          if (captured.firstFrame === null) return 0;
-          const start = Math.max(0, Math.round((startCtx + offsetSec) * captured.sampleRate) - captured.firstFrame);
-          const end = Math.min(captured.frames, start + Math.max(1, Math.round(duration * captured.sampleRate)));
-          let squares = 0, count = 0;
-          for (let frame = start; frame < end; frame += 1) {
-            const value = captured.samples[frame * 2 + channel];
-            if (Number.isFinite(value)) { squares += value * value; count += 1; }
+        if (!captured.contiguous || captured.droppedFrames !== 0 || captured.limitExceeded) {
+          throw new Error('deck-pair PCM capture is not a contiguous absolute-frame sequence; refusing to calculate envelope windows ' +
+            JSON.stringify({ contiguous: captured.contiguous, droppedFrames: captured.droppedFrames, limitExceeded: captured.limitExceeded,
+              firstFrame: captured.firstFrame, lastFrameExclusive: captured.lastFrameExclusive, frames: captured.frames }));
+        }
+        if (captured.firstFrame === null || captured.lastFrameExclusive === null ||
+            captured.samples.length !== captured.frames * 2) {
+          throw new Error('deck-pair PCM capture has inconsistent frame metadata or sample payload');
+        }
+        const rmsWindow = (channel: number, offsetSec: number, duration: number): { rms: number; frames: number; startFrame: number; endFrameExclusive: number } => {
+          if (channel !== 0 && channel !== 1) throw new Error('deck-pair RMS channel must be 0 or 1');
+          if (!Number.isFinite(offsetSec) || !Number.isFinite(duration) || duration <= 0) {
+            throw new Error('deck-pair RMS window must have finite offset and positive duration');
           }
-          return count ? Math.sqrt(squares / count) : 0;
+          const startFrame = Math.round((startCtx + offsetSec) * captured.sampleRate);
+          const requestedFrames = Math.max(1, Math.round(duration * captured.sampleRate));
+          const endFrameExclusive = startFrame + requestedFrames;
+          if (startFrame < captured.firstFrame || endFrameExclusive > captured.lastFrameExclusive) {
+            throw new Error('deck-pair RMS window is not fully covered by captured PCM; refusing to clip ' +
+              JSON.stringify({ channel, startFrame, endFrameExclusive, firstFrame: captured.firstFrame,
+                lastFrameExclusive: captured.lastFrameExclusive, requestedFrames }));
+          }
+          const sampleStart = startFrame - captured.firstFrame;
+          let squares = 0;
+          for (let frame = 0; frame < requestedFrames; frame += 1) {
+            const value = captured.samples[(sampleStart + frame) * 2 + channel];
+            if (!Number.isFinite(value)) {
+              throw new Error('deck-pair RMS window contains a non-finite sample ' +
+                JSON.stringify({ channel, absoluteFrame: startFrame + frame, value }));
+            }
+            squares += value * value;
+          }
+          return { rms: Math.sqrt(squares / requestedFrames), frames: requestedFrames, startFrame, endFrameExclusive };
         };
         const beatSec = 60 / outgoing.bpm;
         const rawFadeSec = Math.max(0, durationSec - beatSec * 4);
-        const outgoingBaselineRms = rmsWindow(0, -0.75, 0.5);
-        const outgoingNearEndRms = rmsWindow(0, durationSec - 0.65, 0.35);
-        const outgoingAfterRms = rmsWindow(0, durationSec + 0.05, 0.2);
-        const incomingEarlyRms = rmsWindow(1, rawFadeSec * 0.15, 0.5);
-        const incomingLateRms = rmsWindow(1, Math.max(0, rawFadeSec - 0.65), 0.5);
-        const incomingAfterRms = rmsWindow(1, rawFadeSec + 0.15, 0.35);
+        const outgoingBaseline = rmsWindow(0, -0.75, 0.5);
+        const outgoingNearEnd = rmsWindow(0, durationSec - 0.65, 0.35);
+        const outgoingAfter = rmsWindow(0, durationSec + 0.05, 0.2);
+        const incomingEarly = rmsWindow(1, rawFadeSec * 0.15, 0.5);
+        const incomingLate = rmsWindow(1, Math.max(0, rawFadeSec - 0.65), 0.5);
+        const incomingAfter = rmsWindow(1, rawFadeSec + 0.15, 0.35);
+        const outgoingBaselineRms = outgoingBaseline.rms;
+        const outgoingNearEndRms = outgoingNearEnd.rms;
+        const outgoingAfterRms = outgoingAfter.rms;
+        const incomingEarlyRms = incomingEarly.rms;
+        const incomingLateRms = incomingLate.rms;
+        const incomingAfterRms = incomingAfter.rms;
         const summary = summarizeCaptureProbe(captured);
         const result: Record<string, number | string | boolean | null> = {
           direction: outgoingDeckId + '-to-' + (outgoingDeckId === 'A' ? 'B' : 'A'),
@@ -602,6 +635,11 @@ async function run(): Promise<void> {
           captureFrames: captured.frames, captureDroppedFrames: captured.droppedFrames,
           captureContiguous: captured.contiguous, captureTelemetryOverflow: captured.telemetryOverflow,
           preArmGapFrames: summary.preArmGapFrames, armedGapFrames: summary.armedGapFrames,
+          baselineWindowFrames: outgoingBaseline.frames, baselineWindowStartFrame: outgoingBaseline.startFrame,
+          baselineWindowEndFrameExclusive: outgoingBaseline.endFrameExclusive,
+          outgoingNearEndWindowFrames: outgoingNearEnd.frames, outgoingAfterWindowFrames: outgoingAfter.frames,
+          incomingEarlyWindowFrames: incomingEarly.frames, incomingLateWindowFrames: incomingLate.frames,
+          incomingAfterWindowFrames: incomingAfter.frames,
           outgoingBaselineRms, outgoingNearEndRms, outgoingAfterRms,
           outgoingFadeRatio: outgoingAfterRms / Math.max(1e-9, outgoingBaselineRms),
           incomingEarlyRms, incomingLateRms, incomingAfterRms,
@@ -619,8 +657,13 @@ async function run(): Promise<void> {
     };
     const deckPairFirst = await captureDeckPairPass();
     const deckPairSecond = await captureDeckPairPass();
+    const deckPairDirections = [deckPairFirst.direction, deckPairSecond.direction];
+    check(deckPairDirections.includes('A-to-B') && deckPairDirections.includes('B-to-A') &&
+      new Set(deckPairDirections).size === 2,
+      `independent deck-pair capture exercises both transition directions (directions=${deckPairDirections.join(', ')})`);
     const deckPairMetrics: Record<string, number | string | boolean | null> = {
       deckPairFirst: JSON.stringify(deckPairFirst), deckPairSecond: JSON.stringify(deckPairSecond),
+      deckPairBothDirectionsVerified: true,
     };
     retainedFailureMetrics = { ...metrics, ...deckPairMetrics };
 

@@ -838,3 +838,17 @@ Important limitation: these deck-envelope values are currently emitted as diagno
 CI for this commit is not evidence of a pass. Push run [53206446996](https://github.com/fakeguru69/DJ-Mix/actions/runs/53206446996) and PR run [53206452169](https://github.com/fakeguru69/DJ-Mix/actions/runs/53206452169) both ended **cancelled** during the 5-immediate/10-readiness-gated/5-delayed-context comparison step. Typecheck/unit/build job started but the job was cancelled; no result is claimed for the new deck-envelope capture path.
 
 Next: (1) inspect and correct the deck-pair fixture so each run explicitly alternates A→B and B→A; (2) derive expected fade envelopes from the production AudioParam schedule and the actual source programme; (3) add assertions for pre-transition baseline, first-audible timing, monotonic outgoing/incoming envelope trend, endpoint handoff, finite samples, no armed gaps/overlaps and bounded peak/RMS; (4) add abort-tail coverage separately; (5) run CI to completion and inspect the actual PCM artifacts. Do not promote the diagnostic to acceptance until the assertions and both directions are verified. Stage 1 remains open; technique-specific PCM acceptance remains **0/24**. Detection and technique intelligence remain blocked.
+
+
+## 2027-01-02 — Deck-envelope diagnostic validity correction
+
+A follow-up review found that the independent deck-pair PCM diagnostic previously started capture, waited only 100 ms, and then called `executeTransition`. The engine schedules `transitionStartCtx` at least 350 ms after the command, while the outgoing baseline is requested from 750 ms to 250 ms before that scheduled start. The requested baseline therefore began before capture in the old harness. Its RMS helper silently clipped the missing prefix and could include samples from after the transition began. Those baseline ratios are not valid evidence and must not be used to accept or reject production fade behaviour.
+
+The harness correction on branch `repair/audio-engine-stage-1-envelope-validation`:
+- Waits 1,000 ms after arming the pair tap before issuing the transition command.
+- Requires a contiguous capture with consistent absolute frame metadata before mapping sample indices to context frames.
+- Rejects any RMS window that is not fully covered; no silent clipping or shortened windows.
+- Rejects non-finite samples and records exact frame counts/bounds for every measurement window.
+- Verifies that the two sequential deck-pair passes cover both A→B and B→A rather than assuming direction from call order.
+
+This is a verification-harness correction, not a production DSP change. It does not establish audible quality, stereo correctness of each deck tap (the diagnostic remains mono-per-deck), physical output continuity, or acceptance of Phrase Fade. Existing CI runs on the source branch were still reported in progress at the last poll and were left untouched; the new branch isolates this harness work from those runs. The new branch's CI result must be inspected before treating the correction as validated.
