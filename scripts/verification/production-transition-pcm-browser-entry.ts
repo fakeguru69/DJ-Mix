@@ -202,6 +202,39 @@ function summarizeCaptureProbe(result: Awaited<ReturnType<typeof measureCaptureP
   };
 }
 
+async function runTransitionCaptureProbe(
+  ctx: AudioContext, master: GainNode, copySamples: boolean,
+): Promise<Record<string, unknown>> {
+  await engine.playTrack(outgoing);
+  const probeTap = await PcmCaptureTap.attach(ctx, master, {
+    maxFrames: ctx.sampleRate * 30, timeoutMs: 30000, copySamples,
+  });
+  try {
+    probeTap.start();
+    await wait(100);
+    const commandCtx = ctx.currentTime;
+    await engine.executeTransition(incoming, plan, 8.0);
+    const internal = engine as unknown as { transitionStartCtx: number; transitionDurSec: number; isTransitioning: boolean };
+    const transitionStartCtx = internal.transitionStartCtx;
+    const transitionEndCtx = transitionStartCtx + internal.transitionDurSec;
+    const remainingMs = Math.max(0, (transitionEndCtx - ctx.currentTime) * 1000);
+    const deadline = performance.now() + Math.max(15000, remainingMs + 10000);
+    while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
+    if (engine.getRunningMix() !== null || internal.isTransitioning) {
+      throw new Error(`same-context ${copySamples ? 'copy-enabled' : 'no-copy'} capture transition did not complete`);
+    }
+    await wait(300);
+    const capture = await probeTap.stop();
+    return {
+      commandCtx, transitionStartCtx, transitionEndCtx,
+      capture: summarizeCaptureProbe(capture),
+    };
+  } catch (error) {
+    probeTap.dispose();
+    throw error;
+  }
+}
+
 async function run(): Promise<void> {
   let tap: PcmCaptureTap | null = null;
   let timelineNode: AudioWorkletNode | null = null;
