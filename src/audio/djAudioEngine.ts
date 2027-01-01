@@ -1606,16 +1606,16 @@ export class DjAudioEngine {
       );
     } else if (pad === 'chopper') {
       if (this.chopperModulator) {
+        if (this.chopperModulator.stopping) {
+          this.setBanner('Chopper gate releasing');
+          return;
+        }
         this.stopChopper();
         this.setBanner('Chopper gate off');
       } else {
         const modulation = resolveChopperModulation(beat);
         if (!modulation) {
           this.setBanner('Chopper unavailable — invalid tempo');
-          return;
-        }
-        if (this.chopperModulator?.stopping) {
-          this.setBanner('Chopper gate releasing');
           return;
         }
         const gate = active.nodes.chopperGate.gain;
