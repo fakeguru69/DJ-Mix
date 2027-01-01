@@ -1261,3 +1261,8 @@ Artifact: [four-way comparison artifacts](https://github.com/fakeguru69/DJ-Mix/a
 The first CI run after introducing stereo-split peak analysers, [53112669610](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112669610), failed in `npm test` because two older source-level assertions still expected the former mono helper signature and interpolation buffer (`samplePeak(node)` and `estimatePeak4x(this.data)`). The new stereo implementation had changed these to `samplePeak(left, right)` and independent `peakLeftData` / `peakRightData` buffers. Updated those stale matchers in `38f8940`; also replaced `Array.at(-1)` with indexed-compatible `slice(-1)[0]` in the Chromium smoke to avoid depending on a newer JS library target.
 
 This is test synchronisation after a deliberate production refactor. The failed run did not reach lint, build or Chromium. The next full CI must validate both the updated regression suite and the anti-phase runtime scenario; no pass is claimed yet.
+
+
+### Stereo recorder corrected-head workflows queued
+
+The corrected smoke/test head triggered full audio CI [53112788512](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788512) and the four-candidate bake-off [53112788481](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788481). Both were queued when recorded. The bake-off workflow currently pins the candidate engine source separately from the later recorder-fix commit; therefore its output will be useful for regression comparison of the earlier candidate only, not as evidence about the new stereo peak recorder. A subsequent bake-off must pin the recorder-fix head after CI passes.
