@@ -804,3 +804,14 @@ test('Chromium smoke executes a short natural deck-source end and checks stopped
   assert.match(smoke, /naturalEndState\.source === null && naturalEndState\.isPlaying === false && Boolean\(latestSnapshot\?\.isPlaying\) === false/);
   assert.match(smoke, /mainPlaybackHealthy && naturalEndCleanup/);
 });
+
+
+test('playTrack next-track prewarm is invalidated by engine disposal', () => {
+  const start = source.indexOf('public async playTrack(');
+  const end = source.indexOf('public pause(): void', start);
+  assert.ok(start >= 0 && end > start, 'playTrack method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /const generation = this\.generation/);
+  assert.match(method, /if \(generation !== this\.generation \|\| !this\.deckA \|\| !this\.deckB\) return/);
+  assert.match(method, /this\.getActiveDeck\(\)\.track\?\.id === track\.id/);
+});
