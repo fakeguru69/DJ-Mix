@@ -42,7 +42,7 @@ test('frozen fixture registry hashes match exact Float32 PCM bytes', () => {
     noise: (params, id) => createNoiseFixture({ id, ...params }),
     stereo: (params, id) => createStereoFixture({ id, ...params }),
   };
-  assert.equal(FROZEN_FIXTURE_REGISTRY.length, 9);
+  assert.equal(FROZEN_FIXTURE_REGISTRY.length, 14);
   for (const entry of FROZEN_FIXTURE_REGISTRY) {
     const build = builders[entry.kind];
     assert.equal(typeof build, 'function', 'registry kind must have a fixture builder');
@@ -90,4 +90,16 @@ test('Float32 WAV encoder rejects invalid PCM', () => {
   assert.throws(() => encodeFloat32Wav({ samples: new Float32Array(0), sampleRate: 48000, channels: 1 }), /PCM length/);
   assert.throws(() => encodeFloat32Wav({ samples: new Float32Array([0, 1, 2]), sampleRate: 48000, channels: 2 }), /PCM length/);
   assert.throws(() => encodeFloat32Wav({ samples: new Float32Array([NaN]), sampleRate: 48000, channels: 1 }), /non-finite/);
+});
+
+
+test('v2 browser tone fixtures are long enough for complete filter and FX capture windows', () => {
+  const entries = FROZEN_FIXTURE_REGISTRY.filter(entry => entry.id.endsWith('-v2'));
+  assert.equal(entries.length, 5);
+  for (const entry of entries) {
+    assert.equal(entry.params.durationSec, 8);
+    const fixture = createToneFixture({ id: entry.id, ...entry.params });
+    assert.equal(fixture.durationSec, 8);
+    assert.equal(hash(fixture), entry.sha256);
+  }
 });
