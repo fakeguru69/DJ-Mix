@@ -175,6 +175,7 @@ test('chopper automation is restored on cancellation and when another pad takes 
   const end = source.indexOf('private setBanner(', start);
   assert.ok(start >= 0 && end > start);
   assert.match(source.slice(start, end), /this\.activePad = null/);
+  assert.match(source.slice(start, end), /this\.ctx && this\.ctx\.state !== 'closed'/);
 });
 
 test('deck position delegates playback-rate integration to pure rate helpers', () => {
