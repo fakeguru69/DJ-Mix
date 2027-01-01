@@ -482,3 +482,12 @@ The `d3877dd` workflow failed before executing tests because the previous edit i
 ### Import cancellation during the deliberate UI yield
 
 The import loop intentionally yields briefly before reading each file so the UI can show progress. A disposal during that 30 ms yield previously allowed an unnecessary `file.arrayBuffer()` read before the next lifecycle check. Added a guard immediately after the yield, before touching file bytes. Extended the regression to assert this exact boundary and all five context-current checks (loop entry, after UI yield, after file read, after decode/analysis, and before cache insertion). Commits: `1245509` (engine), `d5dc99e` and `66a16f0` (test coverage/count correction).
+
+
+### IndexedDB connection cleanup hardening (2027-01-01, continued)
+
+The local-import path persists decoded files through IndexedDB. Auditing its storage helpers found that database connections were closed only on successful transactions; transaction/open failures could leave a connection unclosed. Updated `idbGet`, `idbPut`, `saveAudioBlob`, `loadAudioBlob`, `deleteAudioBlob`, and `findMissingLocalTracks` to close any successfully opened connection in `finally`, including failure paths. Added explicit transaction-abort rejection for write helpers so their existing graceful-failure handling runs deterministically. Added a regression assertion covering all six helpers and the abort handlers.
+
+Commits: `db1ce2b` (storage cleanup), `ca76a4c` (regression).
+
+**Validation:** the prior code head passed Node tests, lint and production build, but its Chromium smoke was still running. These storage changes are newer and require a fresh complete CI run; do not count them as validated yet.
