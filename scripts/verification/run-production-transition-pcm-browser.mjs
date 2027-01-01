@@ -33,10 +33,6 @@ try {
   const result = await page.evaluate(() => window.__DJ_TRANSITION_PCM_TEST__);
   assert.equal(result?.status, 'passed', `production PCM transition failed: ${JSON.stringify(result)}\n${serverOutput}`);
   for (const detail of result.details) console.log(`PASS: ${detail}`);
-  if (timelineOnly) {
-    console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
-    console.log('PASS: production phrase_fade timeline-only diagnostic (no PCM capture tap attached).');
-  } else {
   assert.ok(Array.isArray(result.pcmSamples) && result.pcmSamples.length === result.metrics.frames * 2,
     'browser did not return the complete interleaved stereo PCM payload');
   const artifactDir = process.env.DJ_PCM_ARTIFACT_DIR || 'artifacts/dj-pcm';
@@ -70,7 +66,6 @@ try {
   console.log(`TRACE_ARTIFACT: ${jsonPath}`);
   console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
   console.log('PASS: complete production phrase_fade PCM capture and artifact export (not full technique acceptance).');
-  }
 } finally {
   await browser?.close();
   server.kill('SIGTERM');

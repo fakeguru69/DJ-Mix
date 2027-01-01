@@ -12,7 +12,6 @@ declare global {
       pcmSamples?: number[];
     };
     __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
-    };
   }
 }
 const details: string[] = [];
