@@ -115,3 +115,13 @@ node scripts/shared-audio-bakeoff/compare-browser-captures.mjs results/chatgpt/c
 ~~~
 
 The comparator matches every frequency/repetition pair, reports absolute gain error and each candidate's frequency-response shape relative to its own 1 kHz reference separately, and calculates response spans per repetition. It validates shared fixture hashes and capture formats. It deliberately emits no winner or PASS/FAIL judgement; the five-tone capture is an initial smoke test, not the full signal-quality suite.
+
+
+## Filter response scenarios
+
+The browser capture runner now measures three shared public-API states for every frozen tone and repetition:
+- `flat`: default neutral filter state.
+- `lowpass`: `setLiveFilter(-1)`, then 500 ms settling before capture.
+- `highpass`: `setLiveFilter(1)`, then 500 ms settling before capture.
+
+Both frozen engines expose the same `setLiveFilter(number)` contract. The comparator requires the complete frequency × scenario × repetition matrix, rejects duplicate/missing rows even when both candidates omit the same cell, and keeps response-span summaries separate by filter scenario. This is still a narrow filter smoke: it does not cover sweep calibration, EQ bands, filter phase/group delay, transitions, FX tails or real-track listening.
