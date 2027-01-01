@@ -125,3 +125,11 @@ The sweep topology, sample-accurate loop activation, FX routing ownership, and r
 ## Backspin routing re-audit correction (2027-01-01, continued)
 
 A stricter method-scoped review found that the earlier backspin change had added a `deckGain` parameter and updated the call site, but the method body still connected its output to `liveFilter`. The earlier broad source test could pass by matching an unrelated occurrence and therefore did not prove this route. Corrected the actual backspin connection to `deckGain` and rewrote the regression to inspect only the `fireBackspinBuffer` method, explicitly rejecting a direct master connection. This is a test-quality correction as well as a routing correction; earlier notes claiming the backspin route was already fixed should be read as premature.
+
+## CI evidence and corrective actions (2027-01-01, continued)
+
+GitHub Actions run `53074839165` executed at commit `d6f1f06507d6b2db9fdf577b6ccecffe4649df20`. `npm ci` completed successfully, but `npm test` failed: 8 passed, 2 failed. The failures were useful:
+1. The backspin method-scoped assertion exposed that the source still connected backspin to the master filter rather than its new deck-gain parameter. Fixed in `5ea4e5182dec263b87c0cbbd4248636451fd73f8`, and narrowed the test to inspect only that method in `6f31bcf3aa1ae788e98ea5773ccff4bcc3d3ca90`.
+2. The procedural-noise test searched for a method boundary that appears earlier in the file than the riser method. Fixed the test boundary in `ea1f694f18042a339b719ba2afd8cc189027890f`.
+
+Because the run checked out the earlier `d6f1f065` commit, it did not include those corrections or the subsequent filter-sweep work. The run therefore provides no passing evidence for the current branch head. Lint and build were skipped after the test failure. The current head still needs a fresh full CI run.
