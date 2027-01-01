@@ -2210,3 +2210,18 @@ The six items have regression coverage; this is not an independent Claude sign-o
 5. Blind-listen representative full-length commercial-pop and dance tracks; then run physical iOS/Android CPU, memory, output latency and underrun tests.
 
 **Gate unchanged:** Stage 1 remains open. Detection and DJ-technique phases remain blocked. PR #5 stays draft/unmerged; `main` untouched. Claude's six first-audit findings have regression coverage, but independent Claude second-audit sign-off is still outstanding.
+
+
+## Technique-envelope test slice 1 — six transition families — 1 January 2027
+
+Added a real-production-engine AudioParam instrumentation matrix in `scripts/verification/audio-engine-browser-entry.ts` for `phrase_fade`, `bass_swap`, `filter_blend`, `long_eq_blend`, `breakdown_swap` and `harmonic_fade`.
+
+The browser fixture records set-value, target, linear-ramp and exponential-ramp calls on actual GainNode and BiquadFilterNode AudioParams. For each plan it verifies production `executeTransition()` scheduling, matched outgoing programme-gain anchor at transition start, expected gain/bass/mid ramp presence, no early handoff, and internal transition ownership cleared on abort without a handoff.
+
+**Verification:** full CI [53131571830](https://github.com/fakeguru69/DJ-Mix/actions/runs/53131571830) passed on current head `f9cc31324cbc551faf9069d08fbd406942135300`: typecheck, unit tests, production build, production Chromium crossover render, full real-engine desktop lifecycle, and full lifecycle at 4× CPU mobile emulation.
+
+**Scope limitation:** schedule-level AudioParam regression only, not rendered PCM envelope acceptance. It does not yet capture/compare the full audible gain/EQ/filter trajectory at musical milestones or prove sound quality. The remaining techniques still need direct evidence. Next: add synchronized PCM/event-trace measurements for these six families, then extend by technique family while preserving technique-specific expectations.
+
+The first run exposed a stale-snapshot test assertion after abort. The corrected test checks internal transition ownership instead of the last emitted UI snapshot; the corrected desktop and 4× mobile-emulated suite now pass.
+
+Stage 1 remains open: standards-based oversampled true-peak/clipping validation, full-track blind listening and physical iOS/Android profiling are outstanding. Claude's six original findings remain covered by regressions; independent second audit from Claude is still requested. Detection and DJ-technique phases remain gated. PR #5 remains draft/unmerged; `main` untouched.
