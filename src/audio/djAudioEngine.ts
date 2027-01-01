@@ -2914,8 +2914,17 @@ export class DjAudioEngine {
     this.stopChopper(true);
     this.clearScheduledTimers();
     this.stopLoopSources();
-    if (this.deckA) this.stopDeckSource(this.deckA);
-    if (this.deckB) this.stopDeckSource(this.deckB);
+    for (const deck of [this.deckA, this.deckB]) {
+      if (!deck) continue;
+      this.stopDeckSource(deck);
+      // Each deck owns a persistent ConstantSourceNode for its crossover
+      // control. Stop it before disconnecting the complete deck graph; closing
+      // the context alone does not run the node's onended cleanup callback.
+      try { deck.nodes.lowCut.stop(); } catch { /* already stopped */ }
+      for (const node of Object.values(deck.nodes)) {
+        try { node.disconnect(); } catch { /* already disconnected */ }
+      }
+    }
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
