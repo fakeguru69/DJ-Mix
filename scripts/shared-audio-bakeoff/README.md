@@ -128,3 +128,6 @@ Both frozen engines expose the same `setLiveFilter(number)` contract. The compar
 
 
 The same browser pass also triggers the shared `echo_freeze` pad after restoring the neutral filter and captures the early FX tail after 500 ms. This is a first FX-path smoke only: it does not measure full decay envelope, feedback stability, tail termination, click artefacts or overlapping FX interactions.
+
+
+Each fixture now uses a fresh engine/AudioContext after its Echo Freeze capture. This is deliberate isolation: the delay feedback tail can outlive the send envelope, so reusing the same context for the next fixture could contaminate its flat/filter measurement. The runner disposes the engine, waits briefly for context teardown, and constructs a clean engine before continuing. Browser completion timeout is 120 seconds to accommodate the longer matrix.
