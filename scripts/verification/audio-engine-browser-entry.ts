@@ -281,16 +281,67 @@ async function run() {
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
 
+    // The two deck low-cut ConstantSourceNodes are intentionally long-lived
+    // graph controls. Capture that baseline so this assertion measures only
+    // the two additional Chopper sources, not unrelated deck infrastructure.
+    const auxActiveBeforeChopper = new Set(activeAuxSources);
+    const auxStartedBeforeChopper = auxSourcesStarted;
+    const auxDisconnectedBeforeChopper = auxSourcesDisconnected;
     await engine.triggerLiveFxPad('chopper');
-    assert(auxSourcesStarted > auxSourcesDisconnected,
-      `Chopper starts its production oscillator/constant-source modulation (started=${auxSourcesStarted}, disconnected=${auxSourcesDisconnected})`);
+    assert(auxSourcesStarted - auxStartedBeforeChopper === 2 &&
+      [...activeAuxSources].filter((source) => !auxActiveBeforeChopper.has(source)).length === 2,
+      `Chopper starts exactly its oscillator and ConstantSource modulation (new=${auxSourcesStarted - auxStartedBeforeChopper}, activeNew=${[...activeAuxSources].filter((source) => !auxActiveBeforeChopper.has(source)).length})`);
     engine.pause();
     await wait(80);
-    assert(activeAuxSources.size === 0,
-      `pause releases Chopper oscillator and constant-source modulation (active=${activeAuxSources.size})`);
+    assert([...activeAuxSources].every((source) => auxActiveBeforeChopper.has(source)) &&
+      auxSourcesDisconnected - auxDisconnectedBeforeChopper === 2,
+      `pause disconnects both Chopper sources while preserving deck controls (active=${activeAuxSources.size}, baseline=${auxActiveBeforeChopper.size}, disconnectedNew=${auxSourcesDisconnected - auxDisconnectedBeforeChopper})`);
     await engine.togglePlay(null);
     await wait(80);
     assert(Boolean(latest?.isPlaying), 'playback resumes cleanly after FX and loop stress');
+
+    // A screen-wake-lock request can resolve after playback has already stopped.
+    // It must be released, never retained by the now-idle engine.
+    engine.pause();
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    const priorWakeLockDescriptor = Object.getOwnPropertyDescriptor(nav, 'wakeLock');
+    let resolveDeferredWakeLock!: (lock: { release: () => Promise<void> }) => void;
+    const deferredWakeLock = new Promise<{ release: () => Promise<void> }>((resolve) => {
+      resolveDeferredWakeLock = resolve;
+    });
+    let wakeLockRequests = 0;
+    let staleWakeLockReleases = 0;
+    Object.defineProperty(nav, 'wakeLock', {
+      configurable: true,
+      value: {
+        request: async () => {
+          wakeLockRequests += 1;
+          return deferredWakeLock;
+        },
+      },
+    });
+    await engine.playTrack(track, 3);
+    assert(wakeLockRequests === 1, 'playback starts exactly one deferred screen-wake-lock request');
+    engine.pause();
+    resolveDeferredWakeLock({
+      release: async () => { staleWakeLockReleases += 1; },
+    });
+    await wait(30);
+    assert(staleWakeLockReleases === 1,
+      'wake lock resolving after pause is released instead of being retained');
+    assert((engine as unknown as { wakeLock: unknown }).wakeLock === null,
+      'stale wake-lock completion leaves no lock attached to the stopped engine');
+    if (priorWakeLockDescriptor) {
+      Object.defineProperty(nav, 'wakeLock', priorWakeLockDescriptor);
+    } else {
+      Reflect.deleteProperty(nav, 'wakeLock');
+    }
+    await engine.togglePlay(null);
+    await wait(80);
+    assert(Boolean(latest?.isPlaying),
+      'playback is restored after the deferred wake-lock race fixture');
 
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
