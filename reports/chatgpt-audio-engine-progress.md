@@ -1232,3 +1232,25 @@ Relevant commits:
 **Validation:** all of the above is new since the last completed CI run. The latest successful full CI [53112300383](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300383) predates these changes and must not be used as their validation. The corrected peak regression CI [53112537624](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112537624) was queued before the stereo recorder changes and also does not validate them. A fresh complete run on the current head is required, including the new Chromium anti-phase recorder scenario.
 
 **Performance trade-off:** the recorder now maintains four additional peak analysers (two channels for full mix and two for bass). This increases analyser read/interpolation work relative to the mono estimate. It has not been profiled on Android/iOS; measure device CPU/audio stability before claiming the added cost is negligible. The diagnostic remains a 4x short-window estimate, not certified BS.1770 true peak.
+
+
+## Four-candidate neutral response bake-off completed (2027-01-01)
+
+Run [53112300392](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392) completed successfully: all four Chromium captures and the common comparator passed. It used the shared harness commit `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`, 48 kHz / 8-second synthetic fixtures, six scenarios (flat, low-pass, high-pass, Echo Freeze at 0.9 s, 1.8 s and 3.0 s), five frequencies and three repetitions: **90 measurements per candidate pair**.
+
+Exact candidate pins:
+- ChatGPT candidate engine source `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`, branch checkout `26c2ab257970c702cb9a928ed58b2ee205010437`.
+- Repair candidate source/checkout `055acc49bf151a99df5404722b8bfe2af41197bd`.
+- Frozen Claude engine source `69cfb1d6529a89c34924a0a179d4378aada26171`, checkout `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`.
+- Live `main` source `34c4215ea81e552e700dd298a86f335e74d1e578`, checkout `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
+
+Maximum absolute gain / response-curve differences:
+- ChatGPT vs repair: **0.03942 dB / 0.03949 dB**.
+- ChatGPT vs live main: **0.04752 dB / 0.04981 dB**.
+- ChatGPT vs frozen Claude: **2.5134 dB / 3.5754 dB**.
+
+**Interpretation:** on this narrow synthetic EQ/FX response matrix, ChatGPT is extremely close to the repair candidate and live main. Claude differs materially in Echo Freeze response; the earlier source review points to different feedback-filter voicing. The comparator explicitly reports `MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD`. No quality winner follows from these numbers. This does not test real music, transition sound/clicks, gain/headroom under overlapping FX, long sessions, Android/iOS performance, or listener preference.
+
+**Important scope:** the measured ChatGPT source was pinned to `918ec636...` and its checkout to `26c2ab2...`, before the newest stereo recorder peak correction. This bake-off validates neither the latest branch head nor the full lifecycle/transition implementation. A follow-up same-harness run is already triggered for the later commit chain; compare current source and repair/main/Claude again after the recorder fix has passed CI.
+
+Artifact: [four-way comparison artifacts](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392).
