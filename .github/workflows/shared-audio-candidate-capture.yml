@@ -1,0 +1,74 @@
+name: Frozen Audio Candidate Capture
+
+on:
+  push:
+    branches: ["verification/shared-audio-bakeoff-20270101"]
+    paths:
+      - "scripts/shared-audio-bakeoff/**"
+      - ".github/workflows/shared-audio-candidate-capture.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frozen-audio-candidate-capture-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture ${{ matrix.name }} frozen engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: chatgpt
+            ref: benchmark/chatgpt-frozen-20270101
+            checkout_sha: 35c421bb63bbf0718db69f2d1f9e318e6fb993bd
+            source_sha: 055acc49bf151a99df5404722b8bfe2af41197bd
+          - name: claude
+            ref: benchmark/claude-frozen-20270101
+            checkout_sha: 7c6cbd4f08df7e83865efaa80b7d678ccf5b409b
+            source_sha: 69cfb1d6529a89c34924a0a179d4378aada26171
+    steps:
+      - name: Checkout shared harness
+        uses: actions/checkout@v4
+      - name: Checkout frozen candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: candidate
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Install candidate dependencies
+        run: npm ci --prefix candidate
+      - name: Install Playwright
+        run: npm install --prefix candidate --no-save --package-lock=false playwright@1.57.0
+      - name: Install Chromium
+        working-directory: candidate
+        run: npx playwright install chromium
+      - name: Run frozen candidate browser capture
+        run: |
+          node scripts/shared-audio-bakeoff/run-browser-candidate.mjs \
+            --candidate-root "$GITHUB_WORKSPACE/candidate" \
+            --candidate-name "${{ matrix.name }}" \
+            --candidate-branch "${{ matrix.ref }}" \
+            --candidate-source-sha "${{ matrix.source_sha }}" \
+            --candidate-checkout-sha "${{ matrix.checkout_sha }}" \
+            --harness-sha "$GITHUB_SHA" \
+            --output-dir "results/${{ matrix.name }}"
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
+      - name: Upload raw PCM and capture report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-audio-capture-${{ matrix.name }}
+          path: results/${{ matrix.name }}/
+          if-no-files-found: ignore
