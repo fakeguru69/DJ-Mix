@@ -253,6 +253,27 @@ async function run() {
         `resume creates only the expected bounded playback sources after cycle ${cycle + 1} (active=${activeSourceNodes.size})`);
     }
 
+    // Stress repeated seeks and periodic pause/resume without allowing stale
+    // BufferSourceNodes to accumulate. All operations use the public engine API.
+    await engine.playTrack(track, 1);
+    for (let cycle = 0; cycle < 25; cycle += 1) {
+      engine.seekActiveDeck(1 + (cycle % 15));
+      assert(activeSourceNodes.size <= 2,
+        `repeated seek keeps active playback sources bounded at cycle ${cycle + 1} (active=${activeSourceNodes.size}, started=${sourceNodesStarted}, disconnected=${sourceNodesDisconnected})`);
+      assert(sourceNodesStarted - sourceNodesDisconnected === activeSourceNodes.size,
+        `source accounting remains balanced after seek cycle ${cycle + 1}`);
+      if ((cycle + 1) % 5 === 0) {
+        engine.pause();
+        assert(activeSourceNodes.size === 0,
+          `periodic pause releases every playback source at seek cycle ${cycle + 1}`);
+        await engine.togglePlay(null);
+        assert(activeSourceNodes.size <= 2,
+          `periodic resume creates only bounded playback sources at seek cycle ${cycle + 1}`);
+      }
+    }
+    engine.pause();
+    assert(activeSourceNodes.size === 0, 'final seek-stress pause releases all playback sources');
+
     // Exercise production FX, loop and echo controls through the public API.
     await engine.playTrack(track, 2);
     engine.setEchoDivision('1/8D');
