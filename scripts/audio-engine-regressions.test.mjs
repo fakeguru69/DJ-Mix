@@ -22,3 +22,15 @@ test('transition-created loop and teaser sources feed both crossover branches', 
   assert.match(source, /loopPlay\(inBuf, inDeck\.nodes\.low,[^\n]+inDeck\.nodes\.crossover\)/);
   assert.match(source, /tease\.connect\(inDeck\.nodes\.low\);\s*tease\.connect\(inDeck\.nodes\.crossover\);/);
 });
+
+test('echo_out feedback envelope is not overwritten by generic transition feedback', () => {
+  assert.match(source, /if \(tech !== 'echo_out'\) this\.delayFeedback!\.gain\.setValueAtTime\(0\.2, now\);/);
+  assert.match(source, /this\.delayFeedback!\.gain\.setValueAtTime\(0\.62, throwAt\);\s*this\.delayFeedback!\.gain\.setValueAtTime\(0\.62, now\);/);
+  assert.match(source, /this\.delayFeedback!\.gain\.linearRampToValueAtTime\(0\.05, now \+ tail\);/);
+});
+
+test('backspin FX passes through the outgoing deck gain envelope', () => {
+  assert.match(source, /fireBackspinBuffer\(buffer: AudioBuffer, fromSec: number, durSec: number, deckGain: GainNode/);
+  assert.match(source, /g\.connect\(deckGain\);/);
+  assert.match(source, /fireBackspinBuffer\(outBuffer, Math\.max\(2, startPos\), hitPoint, outDeck\.nodes\.gain, lead\)/);
+});
