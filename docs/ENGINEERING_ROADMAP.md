@@ -1245,3 +1245,18 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Scope boundary: the Chromium harness is still a crossover / synthetic-audio verification. It does **not** exercise a live `DjAudioEngine` transition through suspend/resume, abort, natural end and restart. A green workflow is therefore not full Stage 1 acceptance.
 - Next engineering task: build a browser-level engine lifecycle harness that instantiates the real `DjAudioEngine` and verifies transition ownership and source cleanup against a controllable AudioContext clock. Keep the test separate from the existing crossover harness if that makes failure diagnosis clearer.
 - Continue to hold Stage 2 detection and Stage 3 DJ technique until the real-engine lifecycle, production graph, interruption, output safety and resource gates are evidenced. Do not merge to `main`; compare candidate branches before requesting merge approval.
+
+
+### Real-engine browser harness design audit — 1 January 2027
+
+- Inspected the production `DjAudioEngine` entry points and lifecycle paths after the scheduler CI passed.
+- A browser harness can instantiate the real engine using its public constructor and `playTrack()`; demo tracks are synthesised in-browser by `renderDemoTrack()`, avoiding user audio files and IndexedDB fixtures. Callbacks must be fully supplied, and the harness must dispose the engine in a `finally` path.
+- The transition path is reachable through public `executeTransition()`, but a credible fixture must provide a complete `TransitionPlan` and valid pair of demo tracks. Do not fake private deck state or assert only source text: observe snapshots, track-advanced callbacks, deck roles and actual AudioContext clock behaviour.
+- Proposed browser scenarios:
+  1. Play demo A and assert a live source / playing snapshot; pause and resume; seek and restart; verify no stale source remains.
+  2. Start a short phrase-cut transition to demo B; suspend the real AudioContext before the completion boundary; allow wall timers to elapse and assert the outgoing deck is not released and the handoff callback has not fired.
+  3. Resume the context; assert exactly one handoff after audio time reaches the scheduled boundary, active deck ownership changes once, and the old source is disconnected.
+  4. Start a second transition and abort via pause/restart/dispose; assert no late handoff callback and no retained transition timer.
+  5. Exercise natural source end and repeated play/stop cycles; verify `onended` cannot clear a newer source.
+- Harness acceptance needs bounded wall-clock timeouts, diagnostic snapshots on failure, and cleanup even on assertion failure. The existing Chromium crossover test remains a separate DSP check; do not conflate its green result with these lifecycle scenarios.
+- Status: design/audit only; no engine-browser lifecycle harness has been added or claimed yet. Next implementation step is a small dedicated browser entry/harness using the actual engine and demo fixtures, then validate it through PR CI.
