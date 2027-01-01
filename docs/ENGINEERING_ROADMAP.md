@@ -1572,3 +1572,14 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - Previously verified baseline: [run 53094824735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094824735) passed typecheck, unit tests, production build, production crossover render and real-engine Chromium lifecycle, including the recorder suspended-clock/disposal tests and deferred wake-lock resolution after pause.
 - Remaining: recorder storage-denial and malformed-storage behaviour; recorder disposal while a mix is pending; repeated start/cancel/save cycles; device interruption and screen-off testing; extended transport/FX soak; listening; cross-browser/device checks.
 - Current branch head at this checkpoint: `0aba96741088107cc6de188cf57a25529f231145`.
+
+
+## Recorder persistence, cancellation and storage-failure CI — 1 January 2027
+
+- Added direct recorder tests for successful completed-mix persistence, event dispatch, interrupted-mix cancellation and malformed/blocked storage.
+- The completed-mix test verifies metadata, pre/post-roll offsets, level arrays and exactly one event. The cancellation test advances beyond the save threshold after cancellation and confirms no log is written. The storage-failure test confirms malformed prior JSON and a throwing `localStorage.setItem` do not interrupt sampling or leave a pending mix.
+- Latest tested source commit: `62b31a23276dc5f452b5c1bab48ccf7bffc613b0`.
+- CI [run 53095046818](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095046818) passed TypeScript, unit tests, production build, Chromium setup, production crossover rendering and the real-engine Chromium lifecycle scenario. This run includes the new persistence/cancellation/storage-failure unit cases plus the previously verified deferred wake-lock race.
+- The parallel crossover workflow run 53095050856 was also triggered for the same commit; the primary end-to-end evidence is 53095046818.
+- This is not the audio-stage sign-off. Remaining gates: disposal while a mix is pending, repeated recorder start/cancel/save soak, physical device interruption/screen-off/audio-focus checks, extended transport/seek/FX soak, representative listening and cross-browser/device coverage.
+- Current branch head when this checkpoint was written: `62b31a23276dc5f452b5c1bab48ccf7bffc613b0`; documentation commits that follow will advance the branch without changing the tested source code.
