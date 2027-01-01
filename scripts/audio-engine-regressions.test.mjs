@@ -599,7 +599,7 @@ test('loop-build handoff fades the original playhead and remains abortable', () 
 test('browser crossover probes use bounded sources and allow each to end before the next frequency', () => {
   const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
   assert.match(smoke, /source\.stop\(transitionContext!\.currentTime \+ 0\.25\)/);
-  assert.match(smoke, /source\.onended = \(\) => source\.disconnect\(\)/);
+  assert.match(smoke, /source\.onended = \(\) => source\.disconnect\(\);/);
   assert.match(smoke, /await wait\(180\)[\s\S]*await wait\(120\)/);
   assert.doesNotMatch(smoke, /await sourceEnded/);
 });
