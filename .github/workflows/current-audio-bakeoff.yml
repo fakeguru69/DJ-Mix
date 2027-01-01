@@ -253,9 +253,9 @@ jobs:
       - name: Compare current ChatGPT with repair branch
         working-directory: harness
         run: |
-          node scripts/shared-audio-bakeoff/compare-browser-captures.mjs \\
-            "$GITHUB_WORKSPACE/results/chatgpt-current/chatgpt-current-browser-capture.json" \\
-            "$GITHUB_WORKSPACE/results/repair-candidate/repair-candidate-browser-capture.json" \\
+          node scripts/shared-audio-bakeoff/compare-browser-captures.mjs \
+            "$GITHUB_WORKSPACE/results/chatgpt-current/chatgpt-current-browser-capture.json" \
+            "$GITHUB_WORKSPACE/results/repair-candidate/repair-candidate-browser-capture.json" \
             "$GITHUB_WORKSPACE/results/current-vs-repair-comparison.json"
           cat "$GITHUB_WORKSPACE/results/current-vs-repair-comparison.json"
       - name: Compare identical scenario matrices
