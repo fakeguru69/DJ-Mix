@@ -105,3 +105,13 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - CI [run 53095281372](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095281372) passed TypeScript, unit tests (including unsupported/inconclusive runner cases), production build, Chromium setup, production crossover render and real-engine lifecycle. The lifecycle assertions include the corrected Chopper test and deferred wake-lock race.
 - Verification branch head for the tested code: `57b4e24d9083e48a957726caecc00fac03786c30`.
 - The harness remains a foundation rather than a completed bake-off product: candidate adapters/cross-matrix, frozen fixture corpus and hashes, browser capture/scenario abstraction, calibrated loudness/true-peak, fault injection and scorecards remain open.
+
+
+### Shared harness status refresh — 1 January 2027
+
+- Current verification branch head: `71ddba3450b693fc94d57807e337f3f736cf1a43`.
+- CI [53095426735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095426735) passed on that exact head. It includes the candidate-neutral runner's PASS/FAIL/UNSUPPORTED/INCONCLUSIVE classification tests and the corrected real-engine lifecycle test.
+- Runner behaviour is deliberately narrow: create/dispose plus load/play/pause/resume/seek/snapshot. It does not measure rendered audio or test the full engine. Its three status-classification tests are synthetic adapter contract tests, not evidence about any candidate engine.
+- No candidate-neutral browser capture adapter exists yet. There is no completed Claude adapter, ChatGPT adapter or cross-suite matrix. The fixture generators are deterministic, but the frozen binary corpus and published fixture SHA-256 registry are still absent.
+- Current next steps: (1) freeze and hash fixture outputs; (2) define the browser capture/report contract; (3) build candidate adapters only after the exact candidate SHAs and supported APIs are known; (4) run the cross-matrix without altering original suite assertions; (5) produce separate engine and test-suite scorecards.
+- The shared harness is not yet ready to declare an engine winner. Do not infer a comparative result from synthetic adapter tests or candidate-specific CI.
