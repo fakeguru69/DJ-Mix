@@ -518,3 +518,34 @@ This is a second captured case where the full pre-roll record fails while the ab
 Next test-only change: record callback index, currentFrame, actual quantum length, previous exclusive end, forward gap, overlap/regression and armed state from the first process() invocation using bounded preallocated telemetry. Record the exact callback/frame that processes the start message. Compare immediate arm with attach + fixed 250 ms warm-up + readiness handshake requiring 32 consecutive contiguous callbacks. Keep all startup telemetry; do not reset the previous-frame tracker. Run at least five fresh-context repetitions per condition at 44.1 kHz with identical fixture and schedule. Do not change production DSP/routing.
 
 Stage 1 remains open; technique-specific rendered-PCM acceptance remains **0/24**. Detection and DJ technique intelligence remain blocked. main untouched; PR #5 remains draft/unmerged.
+
+
+## Paired CI completion — commit 1050d8e (2 January 2027)
+
+Both workflow runs for the same branch head completed. Push run [53167886609](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167886609) concluded **failure** solely at strict full phrase-fade PCM capture; PR run [53167891420](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167891420) concluded **success**. Both jobs passed typecheck, unit tests, production build, Chromium crossover, bounded PCM calibration, timeline-only diagnostic, no-copy topology diagnostic, ordinary lifecycle, explicit 44.1 kHz, explicit 48 kHz and 4× CPU/mobile-emulated lifecycle.
+
+### Push failure — artifact 18413212411
+
+- 44.1 kHz stereo; 537,216 packed frames / 12.181769 s.
+- Strict full capture: **384 dropped frames** in absolute range **[45,184, 45,568)**; no overflow; complete gap list.
+- First packed frame 45,056; last exclusive frame 582,656.
+- Main-thread observer attach/start snapshot 1.030385 s (frame estimate approximately 45,440); the gap straddles that estimate. Transition command 1.140680 s; scheduled phrase fade 9.021678–12.892646 s.
+- Transition-only extraction remained contiguous: 170,710 frames / 3.870975 s, peak 0.7058392, RMS 0.0792671. The strict full-capture job correctly remains failed.
+
+### PR success — artifact from run 53167891420
+
+- 44.1 kHz stereo; 538,368 frames / 12.207891 s.
+- Full capture contiguous: **0 dropped frames**, no gaps, no overflow; first frame 26,112, last exclusive frame 564,480.
+- Main-thread observer attach/start snapshot 0.592109 s; transition command 0.702404 s; phrase fade scheduled 8.592109–12.463077 s.
+- Separate timeline-only probe: 3,776 callbacks, 483,328 rendered frames, zero detected gaps; observed quantum sizes 128 frames throughout this Chromium run. This probe is separate from the capture worklet and does not identify the capture worklet's exact start-message callback.
+- Capture output latency telemetry: base 10 ms, output 32 ms; getOutputTimestamp available; playbackStats/underrun counters unavailable.
+
+### Interpretation
+
+This pair is a full-capture pass/fail disagreement across two CI invocations of the same code. It confirms intermittency; it does not prove the cause. The PR's separate timeline-only probe had no gap, but it was a different AudioWorklet node and cannot be used to infer that the capture processor had no startup discontinuity in the failed push invocation. The 384-frame push gap again overlaps the main-thread arm-time estimate, strengthening the case for recording the capture worklet's own callback and message-processing boundary. It remains a hypothesis, not evidence of audible output loss. The transition-only WAV is a separate subrange and cannot override the full-capture failure.
+
+The 4× lifecycle and all other lifecycle profiles passed in both jobs. This is desktop Chromium CPU emulation, not physical phone verification. No production DSP/routing change is justified. Technique-specific rendered-PCM acceptance remains **0/24**; detection and DJ technique intelligence remain blocked. main unchanged; PR #5 remains draft/unmerged.
+
+### Next action
+
+Implement test-only callback telemetry from the capture processor's first process() invocation, including callback index, currentFrame, actual quantum length, previous exclusive end, signed frame delta, armed state and the exact callback/frame boundary at which the start message is applied. Use bounded preallocated storage and a single telemetry transfer at stop. Do not reset continuity history when arming. Compare immediate arm with fixed 250 ms warm-up plus readiness after 32 consecutive contiguous callbacks; at least five fresh-context repetitions per condition, fixed 44.1 kHz fixture/schedule and balanced order. Preserve strict full-capture acceptance unchanged.

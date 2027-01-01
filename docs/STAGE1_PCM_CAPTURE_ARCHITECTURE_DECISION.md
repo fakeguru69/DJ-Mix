@@ -256,3 +256,16 @@ The present processor starts continuity accounting only after capturing=true; it
 Compare immediate arm against a fixed 250 ms warm-up plus a processor-ready handshake after 32 consecutive contiguous callbacks. Retain startup gaps and never reset continuity state at arm. At least five fresh-context repetitions per condition, fixed 44.1 kHz fixture and transition schedule, balanced condition order. Report startup integrity and armed-window integrity separately; keep the current strict full-capture gate unchanged. A readiness-gated pass is evidence about observer instrumentation only, not a production engine fix or proof of destination continuity.
 
 No production DSP/routing change is justified by this run.
+
+
+## Paired CI completion — same commit, different full-capture outcomes (2 January 2027)
+
+For branch head `1050d8e7d14f58faed8aaff69e7655de1f3105fd`, push run [53167886609](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167886609) failed the strict full-capture gate and PR run [53167891420](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167891420) passed it. All non-capture checks passed in both, including typecheck, unit tests, build, Chromium crossover, PCM calibration, timeline-only/no-copy diagnostics, ordinary lifecycle, 44.1/48 kHz lifecycle and 4× CPU-emulated lifecycle.
+
+The failed push artifact [18413212411](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167886609) records 384 missing frames in [45,184, 45,568) at 44.1 kHz; its first packed frame is 45,056 and its main-thread arm snapshot estimates frame 45,440. Its scheduled phrase fade begins at 9.021678 s, well after the gap. The extracted transition-only window is contiguous (170,710 frames / 3.870975 s, peak 0.7058392, RMS 0.0792671).
+
+The passing PR capture records 538,368 frames, zero dropped frames/gaps/overflow, first frame 26,112 and last exclusive frame 564,480. Its attach/start snapshot is 0.592109 s and transition is scheduled at 8.592109 s. A separate timeline-only node observed 3,776 callbacks / 483,328 frames with zero gaps and 128-frame quanta in that run. This separate node does not expose the capture processor's own message-processing callback and cannot resolve the failed push run.
+
+Conclusion: same-commit pass/fail disagreement confirms capture intermittency. The recurring pre-transition gap near the main-thread arm estimate strengthens an arm-boundary investigation, but does not prove exact worklet scheduling cause or an audible dropout. Strict full capture remains failed for the push job; transition-only continuity remains a separate metric. No production DSP/routing change is warranted.
+
+Next: bounded preallocated per-callback telemetry in the capture worklet from its first process() callback; exact start-message application callback/frame; actual quantum lengths; prior exclusive frame, signed delta, armed flag; no per-callback allocation or post. Compare immediate arm with 250 ms warm-up + 32 contiguous-callback readiness, at least five fresh-context repetitions per condition, balanced order, identical 44.1 kHz fixture and schedule. Retain all startup gaps and strict full-capture gate.

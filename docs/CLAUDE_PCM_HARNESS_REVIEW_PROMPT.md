@@ -387,3 +387,16 @@ Please add this as a second full-capture failure with a contiguous transition-on
 Next experiment remains test-only: bounded preallocated callback telemetry from first process() invocation (index, currentFrame, actual quantum length, previous exclusive end, forward gap, overlap/regression, armed state), exact callback/frame processing the start message, and no per-quantum allocations or posts. Compare immediate arm with fixed 250 ms warm-up plus 32 consecutive contiguous callbacks; retain startup gaps and do not reset the tracker. At least five fresh-context repetitions per condition, fixed 44.1 kHz fixture/schedule and balanced order. Report startup and armed-window integrity separately. Do not propose production DSP/routing changes unless independent evidence establishes a production defect.
 
 Please also state that ordinary, 44.1 kHz, 48 kHz and 4× lifecycle checks passed in this run despite the overall strict PCM gate failure. Stage 1 remains open; rendered-PCM technique acceptance 0/24; detection and technique intelligence remain blocked.
+
+
+## Latest CI outcome — paired runs on 1050d8e (2 January 2027)
+
+Please treat the following as the latest current-state addendum. Push run [53167886609](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167886609) failed solely at strict full phrase-fade PCM capture; PR run [53167891420](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167891420) passed all steps. Both passed typecheck, unit tests, production build, Chromium crossover, PCM calibration, timeline-only/no-copy diagnostics, ordinary lifecycle, 44.1 kHz, 48 kHz and 4× CPU-emulated lifecycle.
+
+Push artifact 18413212411: 44.1 kHz, 537,216 frames, 384 missing frames in [45,184, 45,568), first packed frame 45,056, arm snapshot estimate frame 45,440, transition start 9.021678 s. Transition-only extraction contiguous (170,710 frames / 3.870975 s; peak 0.7058392; RMS 0.0792671).
+
+PR capture: 44.1 kHz, 538,368 frames, zero drops/gaps/overflow, first frame 26,112, last exclusive frame 564,480, attach/start snapshot 0.592109 s, transition scheduled 8.592109–12.463077 s. Its separate timeline-only node observed 3,776 callbacks, 483,328 frames, no gaps, 128-frame quantum throughout that run. Do not conflate this separate timeline node with callback history of the capture worklet.
+
+Interpretation: full-capture pass/fail disagreement on the same code confirms intermittency. The failed run's gap overlaps the main-thread arm-frame estimate, but exact message processing callback is unobserved; no audible dropout or production defect is established. Keep strict full-capture gate. Transition-only WAV continuity is not a substitute. No production DSP/routing change warranted.
+
+Independent review should challenge whether the capture node can report exact message-processing callback/frame without introducing render-thread overhead, whether the proposed bounded telemetry can retain sufficient history, and whether 250 ms + 32 callbacks is a defensible readiness criterion. Require at least five fresh-context repetitions per condition, balanced order, identical 44.1 kHz fixture/schedule, and retain pre-arm gaps. Stage 1 remains open; rendered-PCM technique acceptance 0/24; detection/technique intelligence blocked.
