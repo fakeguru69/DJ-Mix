@@ -1,7 +1,13 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 
-const mobileEmulation = new URLSearchParams(window.location.search).get('profile') === 'mobile';
+const browserParams = new URLSearchParams(window.location.search);
+const mobileEmulation = browserParams.get('profile') === 'mobile';
+const requestedSampleRateParam = browserParams.get('sampleRate');
+const requestedSampleRate = requestedSampleRateParam === null ? null : Number(requestedSampleRateParam);
+if (requestedSampleRate !== null && requestedSampleRate !== 44100 && requestedSampleRate !== 48000) {
+  throw new Error(`Unsupported requested AudioContext sample rate: ${requestedSampleRateParam}`);
+}
 const transitionCompletionTimeoutMs = mobileEmulation ? 60000 : 12000;
 
 declare global {
@@ -109,7 +115,12 @@ const engine = new DjAudioEngine({
   onTrackUnavailable: (trackId, reason) => { unavailableReports.push({ trackId, reason }); },
 }, () => {
   const AudioCtx = window.AudioContext;
-  capturedContext = new AudioCtx();
+  capturedContext = requestedSampleRate === null
+    ? new AudioCtx()
+    : new AudioCtx({ sampleRate: requestedSampleRate });
+  if (requestedSampleRate !== null && capturedContext.sampleRate !== requestedSampleRate) {
+    throw new Error(`Browser AudioContext sample-rate mismatch: requested ${requestedSampleRate} Hz, received ${capturedContext.sampleRate} Hz`);
+  }
   const originalCreateBufferSource = capturedContext.createBufferSource.bind(capturedContext);
   capturedContext.createBufferSource = (() => {
     const source = originalCreateBufferSource();
@@ -185,6 +196,10 @@ async function run() {
     await engine.playTrack(track);
     const audioContext = capturedContext!;
     assert(audioContext.sampleRate >= 32000, `AudioContext sample rate is usable (${audioContext.sampleRate} Hz)`);
+    if (requestedSampleRate !== null) {
+      assert(audioContext.sampleRate === requestedSampleRate,
+        `AudioContext exactly matches requested ${requestedSampleRate} Hz PCM test rate`);
+    }
     const baseLatency = Number.isFinite(audioContext.baseLatency) ? audioContext.baseLatency.toFixed(4) : 'unavailable';
     const outputLatency = Number.isFinite(audioContext.outputLatency) ? audioContext.outputLatency.toFixed(4) : 'unavailable';
     details.push(`AudioContext latency metadata: sampleRate=${audioContext.sampleRate}Hz baseLatency=${baseLatency}s outputLatency=${outputLatency}s`);
