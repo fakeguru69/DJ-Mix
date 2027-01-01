@@ -981,3 +981,45 @@ test('4x peak estimator catches a high-crest transient without smoothing it away
   assert.ok(peak >= 0.92, 'isolated transient sample must be retained');
   assert.ok(peak / rms > 5, 'fixture must remain a high-crest transient');
 });
+
+
+test('4x peak estimator preserves independent stereo programme peaks', () => {
+  const sampleRate = 48000;
+  const left = new Float32Array(4096);
+  const right = new Float32Array(4096);
+  let leftReference = 0;
+  let rightReference = 0;
+  for (let i = 0; i < left.length; i++) {
+    const t = i / sampleRate;
+    left[i] = 0.31 * Math.sin(2 * Math.PI * 733 * t + 0.2) +
+      0.19 * Math.sin(2 * Math.PI * 5171 * t + 0.7);
+    right[i] = 0.27 * Math.sin(2 * Math.PI * 1103 * t + 1.1) +
+      0.22 * Math.sin(2 * Math.PI * 8231 * t + 0.4);
+  }
+  for (let step = 6 * 16; step < (left.length - 8) * 16; step++) {
+    const t = step / (16 * sampleRate);
+    leftReference = Math.max(leftReference,
+      Math.abs(0.31 * Math.sin(2 * Math.PI * 733 * t + 0.2) +
+        0.19 * Math.sin(2 * Math.PI * 5171 * t + 0.7)));
+    rightReference = Math.max(rightReference,
+      Math.abs(0.27 * Math.sin(2 * Math.PI * 1103 * t + 1.1) +
+        0.22 * Math.sin(2 * Math.PI * 8231 * t + 0.4)));
+  }
+  const leftEstimate = estimatePeak4x(left);
+  const rightEstimate = estimatePeak4x(right);
+  assert.ok(Math.abs(leftEstimate - leftReference) < 0.006,
+    'left-channel inter-sample peak error ' + (leftEstimate - leftReference));
+  assert.ok(Math.abs(rightEstimate - rightReference) < 0.006,
+    'right-channel inter-sample peak error ' + (rightEstimate - rightReference));
+  assert.notEqual(leftEstimate, rightEstimate,
+    'stereo channels must be measured independently rather than folded together');
+});
+
+test('4x peak estimator remains conservative at both frame edges', () => {
+  const samples = new Float32Array(128);
+  // A full-scale impulse at either edge must never be hidden by interpolation.
+  samples[0] = -0.97;
+  samples[samples.length - 1] = 0.91;
+  const estimate = estimatePeak4x(samples);
+  assert.equal(estimate, 0.97);
+});
