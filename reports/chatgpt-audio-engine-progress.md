@@ -428,3 +428,11 @@ GitHub Actions run `53082273518` passed:
 - Scrub cleanup passed (`scrubSource`, `scrubGain`, `scrubFilter` all null after completion).
 - Stereo bass correlation: **−0.999981**.
 - Master-output sampled peak: **0.1012**.
+
+## Crossover response smoke: measurement isolation correction (2027-01-01)
+
+A new numerical browser assertion initially failed: the measured 150 Hz level was **+7.22 dB** relative to the 1 kHz reference, exceeding the ±3 dB acceptance bound. The same run showed all transition/runtime smoke checks passing, but the overall run correctly failed because the crossover response criterion failed.
+
+The first measurement tapped `masterGain`, which is downstream of the master dynamics compressor and shared FX mix. That is not an isolated measurement of the deck crossover and can conflate crossover response with master-stage behaviour. Changed the response measurement tap to the production deck's `filterMix` output, before deck gain, master filter, compressor and FX. The separate master-output peak and stereo-routing tests remain in place.
+
+**Not yet resolved:** the 7.22 dB reading is not being dismissed as a test issue. The isolated measurement must run before deciding whether the production crossover itself needs redesign. The next Chromium run will determine whether the response error persists at the deck output.
