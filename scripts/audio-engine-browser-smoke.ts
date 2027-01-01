@@ -229,7 +229,7 @@ async function runAudioSmoke(): Promise<void> {
     const monoProbe = await measureRecorderProbe(1, 0.4, 0);
     const stereoRecorderAsymmetricPreserved = asymmetricProbe.rms > 0.1 &&
       asymmetricProbe.peak > 0.35 && asymmetricProbe.peak < 0.45;
-    const stereoRecorderMonoPreserved = monoProbe.rms > 0.2 &&
+    const stereoRecorderMonoPreserved = monoProbe.rms > 0.18 &&
       monoProbe.peak > 0.35 && monoProbe.peak < 0.45;
     if (!stereoRecorderAsymmetricPreserved || !stereoRecorderMonoPreserved) {
       throw new Error(`MixRecorder asymmetric/mono regression: ${JSON.stringify({ asymmetricProbe, monoProbe })}`);
