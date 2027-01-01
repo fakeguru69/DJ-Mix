@@ -1530,3 +1530,14 @@ Changes now committed on the ChatGPT branch:
 CI and the bake-off have been triggered for the latest branch head. At the time of this update, Audio engine checks run **53114305717** is in progress and bake-off **53114305651** is queued / beginning candidate captures. Earlier checks for the intermediate comparator commits are also in progress; only the latest head's results will be used for acceptance. The expanded scorecard is not yet validated by CI, so this change is pending verification.
 
 The metric summaries intentionally do not apply sound-quality thresholds. The 4x peak estimate is not certified true peak, and adjacent-sample step is only a discontinuity proxy. Programme-material tests through the actual dual-deck master graph remain the next major Stage 1 task. No production engine DSP was changed in these comparator commits. `main` remains untouched.
+
+
+### CI findings from the first PCM-scorecard integration attempt — 2027-01-01
+
+Two integration issues were caught and are being corrected rather than hidden:
+
+1. The first bake-off rerun used harness pin `492f2f...` from the candidate branch. That commit contained the comparator changes but not the runner script because the original shared harness revision is a separate repository history line. Repair capture failed with `MODULE_NOT_FOUND` for `scripts/shared-audio-bakeoff/run-browser-candidate.mjs`. I created a dedicated harness branch from the actual pinned harness commit, ported the comparator and tests there, and changed the workflow pin to `6adf968eee6c7d4a7906ec9a9c2ed420fa3f6006`. New four-way run **53114418558** is in progress against that complete harness history.
+
+2. The expanded browser smoke exposed an over-tight mono recorder RMS assertion. Chromium measured 0.1992 for the mono probe: the recorder's stereo power average includes one populated channel and one zero channel, so the expected mono RMS is just below 0.2. Peak retention was 0.4000 and 4x estimate 0.4000, so the probe itself was preserved. I relaxed only the mono RMS lower bound from 0.20 to 0.18; this is a test-tolerance correction, not a DSP change. The first run **53114339520** therefore failed at this assertion. The correction is committed as `aafe40c64a82cc8406f31d073a16b48291e6db88`; a fresh CI run must confirm it.
+
+The scorecard comparator code and unit tests are on the dedicated harness branch; the candidate branch workflow now pins that complete harness. The first scorecard CI attempt is not considered validated until the dedicated-harness bake-off reaches the comparator test step and all capture jobs pass. No quality winner or Stage 1 acceptance is claimed.
