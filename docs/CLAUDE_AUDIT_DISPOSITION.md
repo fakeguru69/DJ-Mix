@@ -65,3 +65,20 @@ Commit `f132b189d45a1153b68d8f0d283ae15d977ff8cf` fixes the fixture by resuming 
 ## Corrected regression-fixture CI result — 1 January 2027
 
 Commit `bc82e3b9648f7f61c918b8b4061dcd0e92d4d10b` has a completed successful CI job [53135061932](https://github.com/fakeguru69/DJ-Mix/actions/runs/53135061932). The job's TypeScript, unit-test, production-build, Chromium crossover-render, real-engine lifecycle and 4× CPU mobile-emulation steps all passed. This verifies the corrected fixture path, including foreground-return wake-lock reacquisition and the resumed live-FX/transient-disposal checks. It closes the additional regression's CI-verification gap; physical-device wake-lock/interruption testing remains outstanding. This does not imply full audio-engine acceptance. The six original Claude findings remain independently documented, and the second adversarial Claude review is still outstanding.
+
+
+## Expanded technique regression checkpoint — 1 January 2027
+
+The 17 additional production-engine schedule probes in commit `0ef1f91efd26c6cb126bb00b1030f2cd7b719b52` executed successfully in the Chromium real-engine lifecycle step of CI run [53137100874](https://github.com/fakeguru69/DJ-Mix/actions/runs/53137100874). This brings direct schedule-level technique coverage to 24/24. It does not establish rendered PCM or audible technique quality.
+
+The same workflow's 4× CPU mobile-emulation step reported a rapid-fader transient-bound failure: baseline sample delta 0.00520, rapid sample delta 0.07326, sampled peak 0.08407 and 4× interpolated peak 0.08639, against the fixture's 0.03 peak bound. Treat this as unresolved. Do not relax the bound or mark the run green without reproducing the signal and identifying whether the transient is in production output or the measurement fixture.
+
+Initial source inspection shows the fixture injects a 1 kHz tone into the production deck graph and taps after the deck's crossfader/chopper stages. It pauses the engine before this probe, sets programme gain to 0.5, then steps the crossfader through nine positions with 20 ms waits. The large reported peak/delta is inconsistent with the nominal injected tone amplitude and requires investigation of source isolation, deck state, analyser capture window and automation timing before changing production code.
+
+Next:
+1. Reproduce the rapid-fader probe under both normal and 4× CPU profiles with per-position metrics and isolated source confirmation.
+2. Verify AudioParam target scheduling and measured output envelope against a known analytic reference; distinguish a real click/transient from a contaminated or mis-windowed analyser capture.
+3. If production output is responsible, fix the crossfader automation path and add a deterministic regression. If the fixture is responsible, correct the fixture while preserving a meaningful audible bound.
+4. Re-run the complete CI workflow and record the final evidence.
+
+The original Claude findings remain subject to the limitations in the table above. The independent second Claude adversarial review is still outstanding; the current 24/24 schedule probes are not a substitute for that review or for PCM/device acceptance.
