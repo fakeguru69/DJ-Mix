@@ -83,3 +83,10 @@ The initial live AudioParam trace passed CI [53123421578](https://github.com/fak
 Expected reproduction: approximately 2× RMS after the crossfader overwrites 0.5 with 1.0 (roughly +6 dB). This remains a deterministic demo-track browser test, not a representative-song or hardware listening test. The CI run for this new rendered measurement is pending; do not claim the audible effect verified until its log shows the measured ratio and the assertions pass.
 
 If this reproduction passes, extend to both deck identities and multiple fader positions before implementing a dedicated crossfader GainNode. The post-refactor test must verify that programme trim remains unchanged and that rendered output follows the product of programme gain and crossfader coefficient. Do not change production DSP before this baseline is captured.
+
+
+## Baseline defect now reproduced in rendered Chromium audio — 1 January 2027
+
+CI run [53124307384](https://github.com/fakeguru69/DJ-Mix/actions/runs/53124307384) passed the full PR job. The live deck analyser tap measured RMS `0.031964` before crossfader movement and `0.066133` after; ratio `2.069x`, approximately +6.31 dB. The source trace confirms that the crossfader schedules unity on the same AudioParam previously set to the 0.5 programme trim. This is a measured rendered-level defect on the deterministic browser fixture, not just static source suspicion.
+
+Still not a complete acceptance matrix: only one trim value, one deck/fader endpoint path and deterministic demo material were measured. Keep the refactor pending until both decks and all five normalized fader positions are tested, including transitions, interruption, gain automation continuity, peak behaviour and FX tails. Post-refactor regression must assert programme gain stays at 0.5 independently of crossfader changes and rendered RMS follows the intended composed gain law.
