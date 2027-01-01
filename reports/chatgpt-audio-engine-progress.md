@@ -1089,3 +1089,7 @@ After the successful corrected CI and bake-off, expanded the production Chromium
 The shared sweep helper now accepts an explicit FX configuration. The cancellation case now derives `fromTrackId` from the actual outgoing deck and asserts recovery to the actual outgoing track (`slipTrack`), removing a stale hard-coded track ID from the smoke fixture. Added a Node regression guard for the new cases. Commits: `04b1241fe0c2972f8a18b013bfda174bba59b355` (browser smoke) and `ea6efc06ec081955b8bd835e6c0f5605f4516028` (regression guard).
 
 **Validation pending:** the earlier successful CI runs predate this expansion. A fresh full workflow must pass, especially Chromium execution of the added FX/transition paths, before these new scenarios are counted as validated.
+
+### Peak-estimator calibration coverage added (2027-01-01)
+
+The 4x inter-sample peak estimator already had tests for a quarter-cycle sinusoid and constant full-scale input. Added deterministic calibration across five normalized frequencies (0.03–0.45 cycles/sample) and three phases at 0.8 amplitude, with a maximum absolute amplitude error of 0.012; also added linear-scaling and silence checks. These are algorithm regression bounds for the current short windowed-sinc estimator, not a claim of ITU-R BS.1770 compliance or certified true-peak accuracy. The latest complete CI run `53111113348` passed before these new tests; the calibration additions require a fresh full CI run.
