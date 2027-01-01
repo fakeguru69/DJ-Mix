@@ -135,3 +135,14 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - CI run [53096807065](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096807065) was observed in progress for the first fixture-isolation commit; it does not include later runner/test commits. Validation of current branch head is still pending.
 - Current verification branch head at this checkpoint: `9821bb527e86a1189c72cac988f690173340204a`.
 - Remaining major harness gaps: no complete browser audio capture/FX scenario runner, no candidate adapters, no scorecard generator, no calibrated BS.1770 true-peak/loudness, and no device/soak protocol automation. No candidate cross-run should start until adapters and scenarios are genuinely supported.
+
+
+## Candidate PCM isolation validation — 1 January 2027
+
+- Candidate adapters now receive a fresh PCM copy from `cloneFixture()`; canonical frozen fixture bytes remain owned by the harness.
+- Added a mutation-isolation test: overwrite the first candidate copy and assert both canonical bytes and a second candidate copy retain the original SHA-256.
+- The first CI attempt on head `6e289e4f43284aace1bcf4b5ca8d0a065354891d` failed in the new test because its import list omitted `cloneFixture`. This was a test integration error, not a fixture-hash or runner failure.
+- Fixed the import in commit `5256453fd63a2b6257c5cee3f23760dce8eb8bd7`.
+- CI [53096922899](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096922899) passed on that exact commit: typecheck, unit tests, production build, Chromium crossover render and real-engine lifecycle.
+- Current verification head at this record: `5256453fd63a2b6257c5cee3f23760dce8eb8bd7`.
+- The fixture-isolation foundation is validated. It does not complete the bake-off: the shared scenario matrix, browser render/capture adapter interface, candidate adapters, calibrated loudness/true-peak metrics, scorecard and device/soak protocol remain unfinished.
