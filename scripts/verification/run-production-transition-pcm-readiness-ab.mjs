@@ -67,4 +67,4 @@ const summarize=(condition)=>{
 const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, readiness-gated, and 3-second pre-attach warm-up; startup and armed-window continuity are separate; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
 await writeFile(join(artifactRoot,'readiness-ab-summary.json'),JSON.stringify(report,null,2)+'\n');
 console.log('READINESS_AB_SUMMARY: '+JSON.stringify(report.summary));
-if(results.length!==10||results.some(x=>!x.metrics))process.exitCode=1;
+if(results.length!==order.length||results.some(x=>!x.metrics))process.exitCode=1;
