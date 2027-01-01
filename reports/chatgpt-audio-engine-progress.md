@@ -517,3 +517,8 @@ Commits: `d71221d` (engine cleanup), `2b73afd` (source regression), `f0010de` (b
 ### Storage cleanup validation passed
 
 GitHub Actions runs `53101318563` (`db1ce2b`), `53101327393` (`ca76a4c`) and `53101336757` (`fd0c709`) have all completed successfully, including Node regressions, lint/TypeScript, production build and Chromium production smoke. This validates the IndexedDB `finally`-close changes and their regression assertions. The subsequent dedicated IndexedDB browser round-trip smoke (`26c5a44`) has passed tests, lint and build and is currently in its Chromium smoke step; the drop-tease cleanup and runtime scenario are newer still and await their own complete runs.
+
+
+### IndexedDB browser round-trip validation passed
+
+GitHub Actions run `53101410333` completed successfully on `26c5a44`: Node regressions, lint/TypeScript, production build, Chromium dependency installation and production browser smoke all passed. The smoke successfully included the IndexedDB save/read byte-for-byte check, present-vs-missing local-track detection, and deletion cleanup. This validates the dedicated storage round-trip scenario. The newer drop-tease cleanup/browser scenario is still pending full Chromium completion.
