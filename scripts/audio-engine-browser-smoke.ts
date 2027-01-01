@@ -644,44 +644,36 @@ async function runAudioSmoke(): Promise<void> {
     const naturalEndSamples = naturalEndBuffer.getChannelData(0);
     for (let i = 0; i < naturalEndSamples.length; i++) naturalEndSamples[i] = Math.sin(2 * Math.PI * 220 * i / recoveredContext.sampleRate) * 0.1;
     const naturalEndTrack: Track = { ...track, id: 'natural-end-probe', title: 'Natural End Probe', duration: naturalEndBuffer.duration };
-    // Keep a minimal render-graph source alive during the probe. Headless Chromium
-    // can report AudioContext.state === 'running' while its output clock is idle
-    // after the main deck graph becomes silent; a connected oscillator makes the
-    // browser advance the real-time rendering clock without affecting the deck.
-    const clockKeepAlive = recoveredContext.createOscillator();
-    const clockKeepAliveGain = recoveredContext.createGain();
-    clockKeepAliveGain.gain.value = 0.0001;
-    clockKeepAlive.connect(clockKeepAliveGain);
-    clockKeepAliveGain.connect(recoveredContext.destination);
-    clockKeepAlive.start();
+    // Exercise the production onended cleanup handler deterministically. Headless
+    // Chromium can leave a running AudioContext's render clock idle when no
+    // output device is driving it, so waiting for wall-clock playback here is
+    // not a reliable test of the callback. Start the real deck source, then
+    // invoke its registered browser callback as an event simulation.
     const startDeckPlayback = (engine as unknown as {
       startDeckPlayback: (deck: unknown, buffer: AudioBuffer, track: Track, offsetSec: number) => void;
     }).startDeckPlayback.bind(engine);
     startDeckPlayback(naturalEndDeck, naturalEndBuffer, naturalEndTrack, 0);
     const naturalEndState = naturalEndDeck as { source?: AudioBufferSourceNode | null; isPlaying?: boolean };
-    // Allow browser scheduling jitter, but bound the probe so a missing onended
-    // callback cannot hang CI indefinitely.
-    const naturalEndDeadline = performance.now() + 1800;
-    while (naturalEndState.source !== null && performance.now() < naturalEndDeadline) {
-      await wait(50);
+    const naturalEndSource = naturalEndState.source;
+    const naturalEndHandler = naturalEndSource?.onended;
+    if (naturalEndSource && naturalEndHandler) {
+      naturalEndHandler.call(naturalEndSource, new Event('ended'));
     }
     const naturalEndDiagnostics = {
+      handlerRegistered: typeof naturalEndHandler === 'function',
       sourceCleared: naturalEndState.source === null,
       deckStopped: naturalEndState.isPlaying === false,
       activeDeckMatches: naturalEndDeck === (latestSnapshot?.activeDeck === 'A' ? engineInternals.deckA : engineInternals.deckB),
       snapshotStopped: Boolean(latestSnapshot?.isPlaying) === false,
       contextTime: recoveredContext.currentTime,
       bufferDuration: naturalEndBuffer.duration,
-      sourceBufferDuration: naturalEndState.source?.buffer?.duration ?? null,
-      sourceLooping: naturalEndState.source?.loop ?? null,
-      sourceRate: naturalEndState.source?.playbackRate.value ?? null,
+      sourceBufferDuration: naturalEndSource?.buffer?.duration ?? null,
+      sourceLooping: naturalEndSource?.loop ?? null,
+      sourceRate: naturalEndSource?.playbackRate.value ?? null,
       deckStartOffset: (naturalEndDeck as { startOffset?: number }).startOffset ?? null,
       deckStartedAt: (naturalEndDeck as { startedAtCtx?: number }).startedAtCtx ?? null,
     };
-    clockKeepAlive.stop();
-    clockKeepAlive.disconnect();
-    clockKeepAliveGain.disconnect();
-    const naturalEndCleanup = naturalEndDiagnostics.sourceCleared &&
+    const naturalEndCleanup = naturalEndDiagnostics.handlerRegistered && naturalEndDiagnostics.sourceCleared &&
       naturalEndDiagnostics.deckStopped &&
       naturalEndDiagnostics.snapshotStopped;
     const ok = mainPlaybackHealthy && naturalEndCleanup;
