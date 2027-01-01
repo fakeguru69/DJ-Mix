@@ -52,6 +52,8 @@ declare global {
       stereoRecorderAsymmetricPeak?: number;
       stereoRecorderMonoRms?: number;
       stereoRecorderMonoPeak?: number;
+      deckProgrammeOutputPreserved?: boolean;
+      deckProgrammeMeasurements?: unknown;
       rms50?: number;
       rms150?: number;
       rms300?: number;
@@ -896,7 +898,7 @@ async function runAudioSmoke(): Promise<void> {
       Number.isFinite(peak4x) && peak4x > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
       crossoverMaxDeviationDb < 3 && stereoRecorderAntiPhasePreserved &&
-      stereoRecorderAsymmetricPreserved && stereoRecorderMonoPreserved;
+      stereoRecorderAsymmetricPreserved && stereoRecorderMonoPreserved && deckProgrammeOutputPreserved;
 
     // Exercise a real natural source end independently of the longer demo track.
     const naturalEndDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
@@ -982,6 +984,8 @@ async function runAudioSmoke(): Promise<void> {
       stereoRecorderAsymmetricPeak: asymmetricProbe.peak,
       stereoRecorderMonoRms: monoProbe.rms,
       stereoRecorderMonoPeak: monoProbe.peak,
+      deckProgrammeOutputPreserved,
+      deckProgrammeMeasurements: { deckAEndpoint, deckBEndpoint, dualDeckCentre, antiCorrelatedCentre },
       rms50,
       rms150,
       rms300,
