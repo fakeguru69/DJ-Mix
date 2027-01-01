@@ -402,3 +402,17 @@ GitHub Actions run `53081639001` passed:
 - Transition preparation: **22.4 ms**; local beat fit: **4.1 ms**.
 
 This validates scheduled sweep execution and transition completion in Chromium, not the detailed frequency response or phase response of every filter setting.
+
+## AudioContext close/recovery runtime test passed
+
+Extended Chromium smoke to close the active AudioContext deliberately, then resume playback through the engine's recovery path. It verifies a new context is created, the same active track resumes from the saved position, and the live filter and crossfader settings survive the graph rebuild.
+
+GitHub Actions run `53081791662` passed:
+- **52/52** Node regressions, lint and production build.
+- Phrase-cut, loop-build, space-drop and dub-brake transitions completed.
+- Loop sources cleaned up.
+- Stereo bass anti-phase correlation: **−0.9999704**.
+- AudioContext recovery: passed; filter restored to **0.35**, crossfader restored, and playhead moved from **0.6759 s** to **0.8559 s** after resume.
+- Master-output sampled peak: **0.5466**.
+
+This is a direct browser runtime check of the close/rebuild path. It does not yet simulate disposal during a concurrent file decode; context-generation guards cover that race at source level.
