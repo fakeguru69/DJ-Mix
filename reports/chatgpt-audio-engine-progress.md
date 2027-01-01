@@ -142,3 +142,5 @@ Because the run checked out the earlier `d6f1f065` commit, it did not include th
 - Loop sources now disconnect and remove themselves from the tracking array on `ended`, avoiding indefinite retention of completed sources.
 
 **Caveat:** this is an audio-clock source handoff, not yet a verified click-free handoff. The source switches to the chosen drum-safe loop point; actual rendered boundary discontinuity and phase must still be measured. The global loop source list also needs stress/cancellation tests. The source-level test suite now guards these handoffs and cleanup.
+
+- Follow-up edge-case review: when a one-bar loop-roll had no tightening phase, the first scheduled loop source would have stopped at the hit while the fade continued for another beat. Changed its stop time to the release point when the second phase is omitted, and added a regression assertion for that case.
