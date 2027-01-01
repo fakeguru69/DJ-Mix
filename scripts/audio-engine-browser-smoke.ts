@@ -10,6 +10,7 @@ declare global {
       isPlaying: boolean;
       peak: number;
       filterValue: number;
+      transitionCompleted?: boolean;
       error?: string;
     };
   }
@@ -148,7 +149,7 @@ async function runAudioSmoke(): Promise<void> {
     }
     const contextState = ctx.state;
     const snapshot = latestSnapshot;
-    const ok = contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6;
+    const ok = transitionCompleted && contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6;
     window.__audioSmokeResult = {
       ok,
       contextState,
@@ -156,7 +157,7 @@ async function runAudioSmoke(): Promise<void> {
       peak,
       filterValue: snapshot?.filterValue ?? 0,
       transitionCompleted,
-    } as typeof window.__audioSmokeResult & { transitionCompleted: boolean };
+    };
     if (output) output.textContent = JSON.stringify(window.__audioSmokeResult, null, 2);
   } catch (error) {
     window.__audioSmokeResult = {
