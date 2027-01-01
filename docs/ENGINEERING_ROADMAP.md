@@ -1560,3 +1560,15 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - **Test-debug history:** run 53094538358 first exposed an incomplete low-pass mock in the new recorder unit test. Run 53094692849 passed typecheck/unit/build/crossover but exposed that the wake-lock race fixture left playback paused before the next transition-disposal scenario. Both were test-fixture issues; mocks and playback restoration were corrected. The passing run above is the current evidence.
 - **Current production branch head:** `f1668ef485f865bb93b016e20155af524d90471c`.
 - **Remaining:** browser-level recorder storage/save/cancel stress, interruption/device tests, extended transport/seek/FX soak, representative listening and cross-browser/device checks remain open. Audio Stage 1 is not signed off.
+
+
+## Recorder persistence and cancellation coverage — 1 January 2027
+
+- Added two further direct `MixRecorder` tests in `src/audio/mixRecorder.test.ts`.
+- Completed-mix path: feeds advancing audio-clock samples through the pre-roll, scheduled mix and post-roll; verifies one persisted `cueflow_mixlog` entry, source/destination/move metadata, start/end offsets, level-array lengths and one `cueflow-mixlog` event.
+- Cancellation path: starts a pending mix, cancels it before its scheduled end, advances audio time beyond the save threshold and verifies no log entry or event is emitted.
+- Commit: `0aba96741088107cc6de188cf57a25529f231145`.
+- CI for this new test commit has not yet been observed as complete. Do not claim these two new cases passed until its typecheck, unit-test and browser jobs finish.
+- Previously verified baseline: [run 53094824735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094824735) passed typecheck, unit tests, production build, production crossover render and real-engine Chromium lifecycle, including the recorder suspended-clock/disposal tests and deferred wake-lock resolution after pause.
+- Remaining: recorder storage-denial and malformed-storage behaviour; recorder disposal while a mix is pending; repeated start/cancel/save cycles; device interruption and screen-off testing; extended transport/FX soak; listening; cross-browser/device checks.
+- Current branch head at this checkpoint: `0aba96741088107cc6de188cf57a25529f231145`.
