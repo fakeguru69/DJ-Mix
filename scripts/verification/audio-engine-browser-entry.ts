@@ -182,10 +182,8 @@ async function run() {
     testTone.frequency.value = 1000;
     testToneGain.gain.value = 0.1;
     testTone.connect(testToneGain);
-    // Bypass the track's lowshelf output and inject the oscillator at the
-    // following stage, isolating this fixture from any residual deck/bass source.
-    trimDeck.nodes.low.disconnect(trimDeck.nodes.body);
-    trimDeck.nodes.bass.gain.value = 0;
+    // Inject at the first body stage; the engine deck source is paused, so
+    // no production routing needs to be disconnected or mutated for the fixture.
     testToneGain.connect(trimDeck.nodes.body);
     testTone.start();
     await wait(100);
@@ -356,8 +354,6 @@ async function run() {
     bTone.frequency.value = 1000;
     bToneGain.gain.value = 0.1;
     bTone.connect(bToneGain);
-    gainState.deckB.nodes.low.disconnect(gainState.deckB.nodes.body);
-    gainState.deckB.nodes.bass.gain.value = 0;
     bToneGain.connect(gainState.deckB.nodes.body);
     bTone.start();
     const bOutputTap = trackGraphNode(capturedContext!.createAnalyser());
@@ -381,6 +377,11 @@ async function run() {
       engine.setCrossfader(position);
       await wait(150);
       bSweep.push({ position, rms: await captureBDeckRms() });
+      if (position === 0) {
+        const bCentreWrite = gainAutomationWrites.filter((write) => write.param === bCrossfaderParam).slice(-1)[0];
+        assert(bCentreWrite?.method === 'setTargetAtTime' && Math.abs(bCentreWrite.value - Math.SQRT1_2) < 0.002,
+          'Deck B centre coefficient is scheduled on its dedicated crossfader GainNode');
+      }
     }
     engine.setCrossfader(1);
     await wait(150);
