@@ -18,6 +18,7 @@ declare global {
       loopSourcesCleaned?: boolean;
       spaceDropCompleted?: boolean;
       dubBrakeCompleted?: boolean;
+      cancellationRecovered?: boolean;
       contextRecovered?: boolean;
       scrubNodesCleaned?: boolean;
       positionBeforeRecovery?: number;
@@ -599,7 +600,7 @@ async function runAudioSmoke(): Promise<void> {
     const contextState = recoveredContext.state;
     const snapshot = latestSnapshot;
     const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted &&
-      contextRecovered && scrubNodesCleaned && contextState === 'running' &&
+      cancellationRecovered && contextRecovered && scrubNodesCleaned && contextState === 'running' &&
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
       crossoverMaxDeviationDb < 3;
@@ -615,6 +616,7 @@ async function runAudioSmoke(): Promise<void> {
       loopSourcesCleaned,
       spaceDropCompleted,
       dubBrakeCompleted,
+      cancellationRecovered,
       contextRecovered,
       scrubNodesCleaned,
       positionBeforeRecovery,
