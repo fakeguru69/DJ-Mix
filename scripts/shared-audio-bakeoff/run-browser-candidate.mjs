@@ -39,6 +39,7 @@ const frequencies = [80, 250, 1000, 4000, 10000];
 const amplitude = 0.08;
 const sampleRate = 48000;
 const durationSec = 2;
+mkdirSync(join(candidateRoot, 'scripts', 'verification'), { recursive: true });
 const tempDir = mkdtempSync(join(candidateRoot, 'scripts', 'verification', 'shared-audio-candidate-'));
 const port = Number(process.env.SHARED_AUDIO_BAKEOFF_PORT ?? 4187);
 const fixtures = frequencies.map((frequencyHz) => {
