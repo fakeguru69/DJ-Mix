@@ -101,3 +101,8 @@ The browser lifecycle test instruments actual production GainNode and BiquadFilt
 Full CI [53131571830](https://github.com/fakeguru69/DJ-Mix/actions/runs/53131571830) passed on `f9cc31324cbc551faf9069d08fbd406942135300`, including desktop and 4× CPU mobile-emulated lifecycle tests.
 
 These six rows are **schedule-level tested only**. They are not rendered-envelope accepted: PCM trajectories, musical milestone alignment, filter frequency/Q traces and blind listening remain outstanding. All other rows retain their prior status. Do not treat this partial slice as acceptance of the full technique matrix or Stage 1.
+
+
+### Inventory integrity check — 1 January 2027
+
+The browser lifecycle fixture now contains an explicit, type-checked inventory of all 24 `TransitionTechnique` values and asserts that the inventory has 24 unique entries. This is a drift guard for the type union and test register; it is **not** evidence that all 24 techniques have been executed or accepted. The direct schedule-level regression coverage remains the six techniques listed above.
