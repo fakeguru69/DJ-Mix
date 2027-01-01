@@ -452,6 +452,7 @@ async function runAudioSmoke(): Promise<void> {
       getDeckPosition: (deck: unknown) => number;
       resetDeckProcessing: (deck: unknown, targetGain: number) => void;
       masterGain: GainNode;
+      delayNode: DelayNode;
       delayFeedback: GainNode;
       reverbWet: GainNode;
       filterValue: number;
@@ -920,6 +921,114 @@ async function runAudioSmoke(): Promise<void> {
     const crossover150Db = responseDb(rms150);
     const crossover300Db = responseDb(rms300);
     const crossoverMaxDeviationDb = Math.max(Math.abs(crossover50Db), Math.abs(crossover150Db), Math.abs(crossover300Db));
+
+    // Exercise delay and convolution reverb independently and together through
+    // the production deck sends, shared FX buses, compressor and master output.
+    // A short, asymmetric stereo tone burst makes the dry attack and FX tails
+    // measurable without relying on demo-track synthesis.
+    const measureCombinedFx = async (mode: 'dry' | 'delay' | 'reverb' | 'combined') => {
+      const fxNow = transitionContext!.currentTime;
+      for (const deck of [engineInternals.deckA, engineInternals.deckB] as Array<{ nodes: { delaySend: GainNode; reverbSend: GainNode } }>) {
+        deck.nodes.delaySend.gain.cancelScheduledValues(fxNow);
+        deck.nodes.delaySend.gain.setValueAtTime(deck === activeDeckForStereo ? (mode === 'delay' || mode === 'combined' ? 0.42 : 0) : 0, fxNow);
+        deck.nodes.reverbSend.gain.cancelScheduledValues(fxNow);
+        deck.nodes.reverbSend.gain.setValueAtTime(deck === activeDeckForStereo ? (mode === 'reverb' || mode === 'combined' ? 0.32 : 0) : 0, fxNow);
+      }
+      engineInternals.delayNode.delayTime.setValueAtTime(0.12, fxNow);
+      engineInternals.delayFeedback.gain.setValueAtTime(mode === 'delay' || mode === 'combined' ? 0.48 : 0, fxNow);
+      engineInternals.reverbWet.gain.setValueAtTime(mode === 'reverb' || mode === 'combined' ? 0.65 : 0, fxNow);
+      const fxBuffer = transitionContext!.createBuffer(2, Math.ceil(transitionContext!.sampleRate * 0.12), transitionContext!.sampleRate);
+      const fxLeft = fxBuffer.getChannelData(0);
+      const fxRight = fxBuffer.getChannelData(1);
+      for (let i = 0; i < fxLeft.length; i++) {
+        const envelope = Math.sin(Math.PI * i / fxLeft.length);
+        fxLeft[i] = 0.22 * envelope * Math.sin(2 * Math.PI * 880 * i / transitionContext!.sampleRate);
+        fxRight[i] = 0.14 * envelope * Math.sin(2 * Math.PI * 880 * i / transitionContext!.sampleRate + Math.PI / 3);
+      }
+      const fxSource = transitionContext!.createBufferSource();
+      fxSource.buffer = fxBuffer;
+      fxSource.connect(stereoNodes.sourceGain);
+      const fxSplitter = transitionContext!.createChannelSplitter(2);
+      const fxLeftAnalyser = transitionContext!.createAnalyser();
+      const fxRightAnalyser = transitionContext!.createAnalyser();
+      fxLeftAnalyser.fftSize = 4096;
+      fxRightAnalyser.fftSize = 4096;
+      const fxLeftMute = transitionContext!.createGain();
+      const fxRightMute = transitionContext!.createGain();
+      fxLeftMute.gain.value = 0;
+      fxRightMute.gain.value = 0;
+      engineInternals.masterGain.connect(fxSplitter);
+      fxSplitter.connect(fxLeftAnalyser, 0);
+      fxSplitter.connect(fxRightAnalyser, 1);
+      fxLeftAnalyser.connect(fxLeftMute);
+      fxRightAnalyser.connect(fxRightMute);
+      fxLeftMute.connect(transitionContext!.destination);
+      fxRightMute.connect(transitionContext!.destination);
+      const startAt = transitionContext!.currentTime + 0.06;
+      fxSource.start(startAt);
+      fxSource.onended = () => fxSource.disconnect();
+      let peak = 0;
+      let earlyEnergy = 0;
+      let tailEnergy = 0;
+      let earlyCount = 0;
+      let tailCount = 0;
+      const fxEndAt = startAt + 1.35;
+      while (transitionContext!.currentTime < fxEndAt) {
+        const left = new Float32Array(fxLeftAnalyser.fftSize);
+        const right = new Float32Array(fxRightAnalyser.fftSize);
+        fxLeftAnalyser.getFloatTimeDomainData(left);
+        fxRightAnalyser.getFloatTimeDomainData(right);
+        let frameEnergy = 0;
+        for (let i = 0; i < left.length; i++) {
+          peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+          frameEnergy += left[i] * left[i] + right[i] * right[i];
+        }
+        const frameRms = Math.sqrt(frameEnergy / (left.length * 2));
+        const elapsed = transitionContext!.currentTime - startAt;
+        if (elapsed >= 0.08 && elapsed < 0.28) {
+          earlyEnergy += frameRms * frameRms;
+          earlyCount++;
+        }
+        if (elapsed >= 0.55 && elapsed < 1.30) {
+          tailEnergy += frameRms * frameRms;
+          tailCount++;
+        }
+        await wait(45);
+      }
+      fxSplitter.disconnect();
+      fxLeftAnalyser.disconnect();
+      fxRightAnalyser.disconnect();
+      fxLeftMute.disconnect();
+      fxRightMute.disconnect();
+      return {
+        mode,
+        peak,
+        earlyRms: earlyCount ? Math.sqrt(earlyEnergy / earlyCount) : 0,
+        tailRms: tailCount ? Math.sqrt(tailEnergy / tailCount) : 0,
+        frames: earlyCount + tailCount,
+      };
+    };
+    const fxDry = await measureCombinedFx('dry');
+    const fxDelay = await measureCombinedFx('delay');
+    const fxReverb = await measureCombinedFx('reverb');
+    const fxCombined = await measureCombinedFx('combined');
+    const combinedFxPreserved =
+      fxDry.earlyRms > 1e-4 &&
+      fxDelay.tailRms > fxDry.tailRms * 1.02 &&
+      fxReverb.tailRms > fxDry.tailRms * 1.02 &&
+      fxCombined.earlyRms > 1e-4 &&
+      fxCombined.tailRms > fxDry.tailRms * 1.02 &&
+      fxCombined.peak < 0.98 &&
+      [fxDry, fxDelay, fxReverb, fxCombined].every((m) => Number.isFinite(m.peak) && Number.isFinite(m.tailRms) && m.frames > 0);
+    if (!combinedFxPreserved) {
+      throw new Error(`Combined production FX probe failed: ${JSON.stringify({ fxDry, fxDelay, fxReverb, fxCombined })}`);
+    }
+    for (const deck of [engineInternals.deckA, engineInternals.deckB] as Array<{ nodes: { delaySend: GainNode; reverbSend: GainNode } }>) {
+      deck.nodes.delaySend.setValueAtTime(0, transitionContext!.currentTime);
+      deck.nodes.reverbSend.setValueAtTime(0, transitionContext!.currentTime);
+    }
+    engineInternals.delayFeedback.gain.setValueAtTime(0, transitionContext!.currentTime);
+    engineInternals.reverbWet.gain.setValueAtTime(0, transitionContext!.currentTime);
     const crossoverProbeFrequency = new Float32Array([150]);
     const crossoverProbeMagnitude = new Float32Array(1);
     const crossoverProbePhase = new Float32Array(1);
@@ -980,7 +1089,7 @@ async function runAudioSmoke(): Promise<void> {
       Number.isFinite(peak4x) && peak4x > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
       crossoverMaxDeviationDb < 3 && stereoRecorderAntiPhasePreserved &&
-      stereoRecorderAsymmetricPreserved && stereoRecorderMonoPreserved && deckProgrammeOutputPreserved && transientProgrammePreserved;
+      stereoRecorderAsymmetricPreserved && stereoRecorderMonoPreserved && deckProgrammeOutputPreserved && transientProgrammePreserved && combinedFxPreserved;
 
     // Exercise a real natural source end independently of the longer demo track.
     const naturalEndDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
@@ -1070,6 +1179,8 @@ async function runAudioSmoke(): Promise<void> {
       deckProgrammeMeasurements: { deckAEndpoint, deckBEndpoint, dualDeckCentre, antiCorrelatedCentre },
       transientProgrammePreserved,
       transientProgramme,
+      combinedFxPreserved,
+      combinedFxMeasurements: { fxDry, fxDelay, fxReverb, fxCombined },
       rms50,
       rms150,
       rms300,
