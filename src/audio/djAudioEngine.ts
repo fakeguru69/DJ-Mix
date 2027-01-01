@@ -2960,13 +2960,7 @@ export class DjAudioEngine {
       if (!deck) continue;
       this.stopDeckSource(deck);
       // Disconnect persistent deck resources explicitly before closing the
-      // context. The crossover control is a running ConstantSourceNode and
-      // must be stopped; context closure is only the final safety net.
-      try {
-        deck.nodes.lowCut.stop();
-      } catch {
-        // The source may already have been stopped.
-      }
+      // context; AudioContext closure remains the final safety net.
       for (const node of Object.values(deck.nodes)) {
         try {
           node.disconnect();
