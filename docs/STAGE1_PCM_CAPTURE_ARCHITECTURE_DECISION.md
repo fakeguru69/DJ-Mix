@@ -412,3 +412,17 @@ This weakens sample-copy overhead as the primary explanation and strengthens a f
 Same pair A/B: immediate armed integrity 1/10; gated armed integrity 10/10, but full observed timeline only 2/10; delayed attach armed integrity 2/10. Four of ten gated traces had pre-arm gaps. Keep these categories separate.
 
 Next: fresh-context priming experiment comparing first-transition capture, capture after one uncaptured priming transition, and capture after readiness-gated preflight. Preserve pre-arm telemetry and strict armed-window continuity gate. No DSP/routing changes. Stage 1 open; technique PCM acceptance 0/24.
+
+## Controlled priming transition experiment — 2 January 2027
+
+d3eb5c3 adds an uncaptured production transition in a fresh AudioContext before strict PCM capture.
+
+- Push [53193347834](https://github.com/fakeguru69/DJ-Mix/actions/runs/53193347834): primary capture failed 512 frames; primed capture failed 512 frames. Both later same-context repeat captures (no-copy and copy-enabled) were contiguous.
+- PR [53193352269](https://github.com/fakeguru69/DJ-Mix/actions/runs/53193352269): primary capture passed; primed capture failed 384 frames. Both later same-context repeats were contiguous.
+- Lifecycle, sample-rate, CPU-emulation and other pre-capture checks passed.
+
+Priming is not a reliable fix. A completed uncaptured transition does not prevent a later first-observer capture gap. Primary first capture itself is intermittent (push fail, PR pass). Later captures are clean in both events. This weakens a simple cold-context explanation but does not identify cause or prove physical output dropout.
+
+Readiness A/B: push immediate 0/5 armed, gated 5/5 armed but 0/5 whole timeline, delayed 1/5 armed. PR immediate 0/5, gated 4/5 armed (one overlap and one gap), 1/5 whole timeline, delayed 2/5 armed. Keep startup and armed integrity separate.
+
+Next: test stronger readiness (longer warm-up and more consecutive contiguous callbacks) over at least 20 fresh contexts. If armed misses persist, investigate callback scheduling with minimal node / controlled render load rather than tuning thresholds indefinitely. Strict gate unchanged; no DSP changes. Stage 1 open; technique PCM acceptance 0/24.

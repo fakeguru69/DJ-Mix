@@ -526,3 +526,17 @@ The latest paired runs show primary strict capture gaps (push 384 frames, PR 512
 Fresh-context A/B in the same pair: immediate armed integrity 1/10; readiness-gated armed integrity 10/10, but full observed timeline only 2/10; delayed attach armed integrity 2/10. Four gated traces had pre-arm gaps. Please challenge whether this indicates a processor attach/startup transient, graph warm-up, engine transition state, or scheduling; consider that two later transitions may differ in graph state and timing. No production DSP changes and no relaxed strict gate.
 
 Next experiment: fresh context with (1) capture on first transition, (2) one uncaptured priming transition then capture, and (3) readiness-gated preflight then capture. Preserve full callback history and explicitly report pre-arm interval. Distinguish armed-window integrity from whole observed timeline. Stage 1 open; technique PCM acceptance 0/24.
+
+## Claude review update — priming transition did not solve capture gap
+
+New commit d3eb5c3 adds one uncaptured production transition before the strict PCM tap is attached.
+
+Paired results:
+- Push: primary capture 512-frame gap; primed capture 512-frame gap.
+- PR: primary capture passed; primed capture had a 384-frame gap.
+- In both events, subsequent same-context no-copy and copy-enabled repeat captures were contiguous.
+- Readiness A/B: immediate 0/10 armed passes; gated 9/10 armed passes but only 1/10 full observed timelines; delayed attach 3/10 armed passes across push+PR.
+
+This rules out "one warm-up transition reliably fixes it". It weakens a simple cold AudioContext explanation because the primed capture still fails, and the primary PR capture passed without priming. The later captures being clean still suggests first-observer/first-capture state or timing, but could be random scheduler variation.
+
+Please challenge whether the readiness test is correctly separating processor readiness from actual start-command delivery, and whether 250ms + 32 callbacks is sufficient. Proposed next step: stronger readiness threshold (e.g. 1s + 128 consecutive contiguous callbacks) tested over at least 20 fresh contexts, with pre-arm and armed gaps reported separately. If misses remain, investigate callback scheduling using minimal worklet and controlled load rather than further arbitrary warm-up tuning. Do not relax strict gate or change production DSP. Stage 1 remains open; technique PCM acceptance 0/24.

@@ -793,3 +793,21 @@ The repeated result across push and PR weakens the hypothesis that sample copyin
 The same pair's separate fresh-context A/B: immediate armed integrity 1/10; readiness-gated armed integrity 10/10, but only 2/10 gated full observed timelines were gap-free; delayed attach armed integrity 2/10. Four of ten gated traces had pre-arm gaps. Do not treat the 10/10 gated armed-window result as full timeline continuity.
 
 Next: test a controlled priming transition in a fresh production context before the acceptance capture, then compare (a) immediate strict capture on the first transition, (b) capture after one uncaptured priming transition, and (c) capture after a readiness-gated preflight. Keep all pre-arm telemetry, keep the strict armed-window no-gap gate, and record any omitted startup interval explicitly. This isolates engine/context warm-up from observer attachment. Do not change production DSP/routing or relax the gate. Stage 1 remains open; technique-specific PCM acceptance remains 0/24.
+
+## Controlled priming transition experiment — 2 January 2027
+
+Commit d3eb5c3 adds an uncaptured production transition in a fresh AudioContext before attaching the strict phrase-fade PCM tap. It then resets to the outgoing track, starts capture, and executes the acceptance phrase fade. This separates engine/context warm-up from the capture observer's own first attachment. Repeat no-copy and copy-enabled captures remain in the same context after the primary attempt.
+
+Paired CI:
+- Push [53193347834](https://github.com/fakeguru69/DJ-Mix/actions/runs/53193347834): primary first capture failed with 512 missing frames [43,392,43,904). Primed capture also failed with 512 missing frames [584,064,584,576). Both repeat captures in the primary run (no-copy then copy-enabled) were contiguous with zero gaps/overlaps.
+- PR [53193352269](https://github.com/fakeguru69/DJ-Mix/actions/runs/53193352269): primary first capture passed with zero dropped frames. Primed capture failed with 384 missing frames [564,224,564,608). Both repeat captures in the primary run were contiguous with zero gaps/overlaps.
+- Both CI events completed typecheck, unit tests, production build and lifecycle/sample-rate/CPU-emulation checks. Strict phrase capture and the added primed capture are diagnostic/acceptance failures as shown above; no production DSP or routing code changed.
+
+Interpretation: an uncaptured priming transition is not a reliable fix. A first capture can fail after a completed priming transition, while the unprimed primary capture may pass (PR). Later captures remain clean in both events. This is consistent with intermittent startup/first-capture scheduling, but does not identify a cause. It weakens the simple "cold AudioContext only" explanation. The callback-frame gap still cannot be equated with an audible device dropout; output underrun counters are unsupported in this Chromium environment.
+
+Readiness A/B in the same pair:
+- Push: immediate armed integrity 0/5; gated armed integrity 5/5 but full observed timeline 0/5; delayed attach armed integrity 1/5.
+- PR: immediate 0/5; gated armed integrity 4/5, with one armed overlap and one armed gap; full observed timeline 1/5; delayed attach armed integrity 2/5.
+- Gated pre-arm gaps remain visible and must not be described as whole-timeline clean.
+
+Next experiment: strengthen the readiness threshold (longer warm-up and a larger consecutive-contiguous callback run) and test it across at least 20 fresh contexts, recording pre-arm and armed gaps separately. If armed-window misses persist, stop tuning readiness heuristically and investigate callback delivery/AudioWorklet scheduling with a minimal node and controlled render load. Keep strict gate unchanged; no production DSP changes. Stage 1 remains open; technique-specific PCM acceptance 0/24.
