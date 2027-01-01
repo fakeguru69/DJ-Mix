@@ -1634,3 +1634,18 @@ A notable outlier needs follow-up: ChatGPT's echo-freeze **80 Hz, repetition 2, 
 Run **53115032048** passed npm ci, all **91 tests**, lint, build and Chromium installation, but the production browser smoke did not complete before the runner's **60-second waitForFunction timeout**. The log contains no browser assertion result, so this is a timeout/incomplete test, not evidence that the new deck-to-master assertions passed or failed. Increased the harness wait to **180 seconds** in commit **07b0082121f6835fab56828a0d99a920ba1d09c2** and started a fresh CI run. This is a test-harness allowance, not a DSP change; if the run still times out, add progress checkpoints and isolate the blocking operation rather than extending blindly.
 
 Stage 1 remains open. No engine candidate is selected, no DSP change is made from the bake-off alone, and nothing is merged to main.
+
+
+### Successful full production browser smoke — 2027-01-01
+
+Important correction to the preceding timeout note: Audio engine checks run **53115054958** completed successfully at branch commit **06e1d27a4503b289916ce84b3c357650d4605228**. The production Chromium smoke returned **ok=true**; the full browser test, including the new deck-to-master probe, passed. A separate duplicate run **53115032048** timed out at 60 seconds on the same test family, demonstrating runner-time variability rather than a confirmed audio assertion failure. The timeout was raised to 180 seconds in **07b0082121f6835fab56828a0d99a920ba1d09c2**; a fresh run is in progress.
+
+Successful browser-smoke measurements from run 53115054958:
+- Peak **0.2663**, 4x interpolated peak **0.2663** (the latter is an estimate, not standards-certified true peak).
+- Anti-phase stereo recorder: RMS **0.2817**, sampled peak **0.4000**, 4x estimate **0.4000**; anti-phase preserved.
+- Asymmetric L/R recorder and mono recorder checks both passed.
+- Deck A and B crossfader endpoint programme checks passed. Centre in-phase overlap RMS: left **0.22185**, right **0.17730**. Centre opposite-polarity overlap RMS: **0** in both channels.
+- Stereo bass crossover: left RMS **0.10541**, right RMS **0.10541**, correlation **−1.0000**. Measured crossover max deviation **0.1122 dB** across the 50/150/300 Hz probe points.
+- Transition families (phrase cut, loop build, space drop, dub brake, drop tease, fakeout drop, slip roll, spiral riser, backspin, vinyl brake and echo out), cancellation, context recovery, scrub cleanup, storage round-trip and natural-end callback cleanup all reported true.
+
+This is a strong automated integration pass on the CI Chromium environment. It does not replace labelled music playback tests, mobile hardware soak/performance, or the remaining programme/FX transient and lifecycle coverage. Note that natural-end cleanup uses deterministic callback event simulation in headless Chromium, not proof of a physically elapsed natural playback end.
