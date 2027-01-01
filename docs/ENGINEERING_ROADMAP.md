@@ -1941,3 +1941,19 @@ Additional browser evidence:
 - Both A-to-B and B-to-A successful handoffs now pass, as does B-to-A seek-abort restoring B hard-pan. The lifecycle still passes cancellation, pause/resume, seek, FX/loop/Chopper and disposal/source accounting.
 
 Remaining audio-engine acceptance gates: programme gain continuity and click detection through real transitions, reconstructed true-peak/clipping with concurrent decks and FX tails, echo/reverb tail preservation through crossfader/transition/handoff, and representative music listening plus phone-class browser performance. Do not start detection until these P0/P1 audio gates are resolved and documented.
+
+
+### Two-deck overlap and both transition directions verified — 1 January 2027
+
+Latest full CI [53126586076](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126586076) passed on `d935a541d944ef355ea190661b6ff60bc8192aee`: typecheck, unit/static checks, production build, production crossover render and real Chromium engine lifecycle.
+
+New rendered checks:
+- Both deck paths swept through `-1,-0.5,0,0.5,1`; A max coefficient error `0.000`, B `0.001`.
+- Simultaneous two-deck centre blend with both trims at 0.5: measured RMS `0.01765`, expected `0.01768`; peak `0.03527`.
+- Manual crossfader input during an automated transition is ignored while technique envelopes own the blend.
+- Both A-to-B and B-to-A transitions complete once and hard-pan the correct incoming deck; B-to-A abort restores B.
+- Existing transition neutralisation and source/node lifecycle checks pass.
+
+A previous CI attempt failed only because the newly added A-handoff assertion expected B's crossfader coefficient to be 1; the correct post-handoff pair is A=1, B=0. The assertion was corrected; no production DSP was changed for this test correction.
+
+Remaining audio-engine acceptance: explicit echo/reverb tail persistence when dry deck/crossfader is cut; fader automation click/discontinuity and true-peak measurement; representative-song blind listening; real mobile browser/device profiling for CPU, memory, latency and underruns. Detection remains blocked until these checks are complete.
