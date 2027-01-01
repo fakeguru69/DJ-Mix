@@ -53,3 +53,17 @@ export function createStereoFixture({ id = 'stereo-anti-phase', mode = 'anti-pha
   }
   return packageFixture(id, 'Stereo ' + mode, spec, samples, ['stereo', mode]);
 }
+
+/**
+ * Give each candidate/scenario an isolated PCM buffer. Typed arrays cannot be
+ * be frozen portably; copying prevents an adapter from mutating the canonical
+ * fixture bytes used by later measurements or candidate runs.
+ */
+export function cloneFixture(fixture) {
+  if (!fixture || !(fixture.samples instanceof Float32Array)) throw new TypeError('invalid audio fixture');
+  return Object.freeze({
+    ...fixture,
+    samples: fixture.samples.slice(),
+    tags: Object.freeze([...fixture.tags]),
+  });
+}
