@@ -108,3 +108,30 @@ test('deck processing reset restores the all-pass path and cancels sweep automat
   assert.match(method, /filterHighpassGain\.gain\.setValueAtTime\(0, now\)/);
   assert.match(method, /filterLowpassGain\.gain\.setValueAtTime\(0, now\)/);
 });
+
+test('deck playback passes through a separately controllable source gain', () => {
+  assert.match(source, /sourceGain\.connect\(low\);\s*sourceGain\.connect\(crossover\);/);
+  assert.match(source, /src\.connect\(deck\.nodes\.sourceGain\);/);
+  assert.match(source, /sourceGain\.gain\.setValueAtTime\(1, now\)/);
+});
+
+test('loop roll and loop bridge use scheduled loop sources, not wall-clock loop mutation', () => {
+  const rollStart = source.indexOf("} else if (tech === 'loop_roll') {");
+  const rollEnd = source.indexOf("} else {\n      // harmonic_fade / loop_bridge", rollStart);
+  assert.ok(rollStart >= 0 && rollEnd > rollStart, 'loop-roll branch boundaries exist');
+  const roll = source.slice(rollStart, rollEnd);
+  assert.match(roll, /loopPlay\(outBuffer, outDeck\.nodes\.low/);
+  assert.match(roll, /outDeck\.sourceGain\.gain\.linearRampToValueAtTime\(0\.0001, now \+ 0\.02\)/);
+  assert.doesNotMatch(roll, /setTimeout|\.loopEnd\s*=|\.loop\s*=/);
+
+  const bridgeStart = source.indexOf("if (tech === 'loop_bridge' && outDeck.source)");
+  const bridgeEnd = source.indexOf('takeOver(swap);', bridgeStart);
+  assert.ok(bridgeStart >= 0 && bridgeEnd > bridgeStart, 'loop-bridge handoff boundaries exist');
+  const bridge = source.slice(bridgeStart, bridgeEnd);
+  assert.match(bridge, /loopPlay\(outBuffer, outDeck\.nodes\.low/);
+  assert.doesNotMatch(bridge, /setTimeout|\.loopEnd\s*=|\.loop\s*=/);
+});
+
+test('scheduled loop sources disconnect and remove themselves when ended', () => {
+  assert.match(source, /src\.onended = \(\) => \{\s*src\.disconnect\(\);\s*this\.loopSources = this\.loopSources\.filter\(\(item\) => item !== src\);/);
+});
