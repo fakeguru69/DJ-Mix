@@ -95,3 +95,16 @@ test('procedural transition noise uses the seeded engine noise stream', () => {
   assert.match(methods, /this\.nextNoiseSample\(\)/);
   assert.doesNotMatch(methods, /Math\.random\(\)/);
 });
+
+test('deck processing reset restores the all-pass path and cancels sweep automation', () => {
+  const start = source.indexOf('private resetDeckProcessing(');
+  const end = source.indexOf('private stopDeckSource(', start);
+  assert.ok(start >= 0 && end > start, 'deck reset method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /filterDryGain\.gain\.cancelScheduledValues\(now\)/);
+  assert.match(method, /filterHighpassGain\.gain\.cancelScheduledValues\(now\)/);
+  assert.match(method, /filterLowpassGain\.gain\.cancelScheduledValues\(now\)/);
+  assert.match(method, /filterDryGain\.gain\.setValueAtTime\(1, now\)/);
+  assert.match(method, /filterHighpassGain\.gain\.setValueAtTime\(0, now\)/);
+  assert.match(method, /filterLowpassGain\.gain\.setValueAtTime\(0, now\)/);
+});
