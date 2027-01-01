@@ -472,3 +472,8 @@ Commits: `fcb2f9a` (predicate), `7e1582d` (test alignment). The earlier run `531
 A full-file re-read found two remaining inline `AudioContext.state === 'closed'` checks inside the import method after file-read and decode/analysis awaits. Although the first predicate correction removed the original lint failures at the initial guard, these repeated checks could still trigger TypeScript's stale control-flow narrowing. Replaced both with the same `isImportContextCurrent()` predicate. This is now covered by the regression's predicate-use assertion. Commit: `b2e3536`.
 
 The latest workflow run `53101098751` was started against the pre-follow-up commit `d3877dd`; it cannot validate `b2e3536`. A fresh workflow is expected for the new commit. Validation remains pending.
+
+
+### Regression syntax repair
+
+The `d3877dd` workflow failed before executing tests because the previous edit inserted a literal `\\n` sequence between two JavaScript assertions, making the test module syntactically invalid. Split the assertions onto separate source lines in `09f267a`. No application-code issue was implicated by that run; the test suite did not load. The latest engine source guard correction is `b2e3536`. Validation is pending a fresh run on the combined head.
