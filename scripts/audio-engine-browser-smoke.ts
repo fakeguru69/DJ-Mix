@@ -27,6 +27,10 @@ declare global {
       stereoBassRmsLeft?: number;
       stereoBassRmsRight?: number;
       stereoBassCorrelation?: number;
+      rms50?: number;
+      rms150?: number;
+      rms300?: number;
+      rms1000?: number;
       crossover50Db?: number;
       crossover150Db?: number;
       crossover300Db?: number;
@@ -500,6 +504,10 @@ async function runAudioSmoke(): Promise<void> {
       stereoBassRmsLeft,
       stereoBassRmsRight,
       stereoBassCorrelation,
+      rms50,
+      rms150,
+      rms300,
+      rms1000,
       crossover50Db,
       crossover150Db,
       crossover300Db,
