@@ -853,19 +853,34 @@ export class DjAudioEngine {
     failed: string[];
   }> {
     const ctx = this.ensureContext();
+    const importGeneration = this.contextGeneration;
     const list = Array.from(files);
     const created: Track[] = [];
     const failed: string[] = [];
 
     for (const file of list) {
+      // Do not start another decode on a context disposed while the previous
+      // file was being read or analysed.
+      if (importGeneration !== this.contextGeneration || this.ctx !== ctx || ctx.state === 'closed') {
+        failed.push(file.name);
+        continue;
+      }
       this.loadingLabel = `Analyzing ${file.name}…`;
       this.emitSnapshot(true);
       await new Promise((r) => setTimeout(r, 30));
       try {
         const rawBuf = await file.arrayBuffer();
+        if (importGeneration !== this.contextGeneration || this.ctx !== ctx || ctx.state === 'closed') {
+          failed.push(file.name);
+          continue;
+        }
         const copyForDb = rawBuf.slice(0);
         const decoded = await decodeSong(ctx, rawBuf);
         const analysis = await measureSong(decoded);
+        if (importGeneration !== this.contextGeneration || this.ctx !== ctx || ctx.state === 'closed') {
+          failed.push(file.name);
+          continue;
+        }
         const trackId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
         const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/_+/g, ' ').trim();
@@ -883,16 +898,22 @@ export class DjAudioEngine {
           createdAt: Date.now(),
         };
 
-        this.cacheBuffer(trackId, decoded);
         await saveAudioBlob(trackId, copyForDb, file.type || 'audio/mpeg');
+        // Persistence may finish after disposal; never repopulate the disposed
+        // engine's in-memory cache with an AudioBuffer from its old context.
+        if (importGeneration === this.contextGeneration && this.ctx === ctx && ctx.state !== 'closed') {
+          this.cacheBuffer(trackId, decoded);
+        }
         created.push(track);
       } catch {
         failed.push(file.name);
       }
     }
 
-    this.loadingLabel = null;
-    this.emitSnapshot(true);
+    if (importGeneration === this.contextGeneration && this.ctx === ctx) {
+      this.loadingLabel = null;
+      this.emitSnapshot(true);
+    }
     return { tracks: created, failed };
   }
 
