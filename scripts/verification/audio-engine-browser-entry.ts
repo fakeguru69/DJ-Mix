@@ -281,13 +281,21 @@ async function run() {
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
 
+    // The two deck low-cut ConstantSourceNodes are intentionally long-lived
+    // graph controls. Capture that baseline so this assertion measures only
+    // the two additional Chopper sources, not unrelated deck infrastructure.
+    const auxActiveBeforeChopper = new Set(activeAuxSources);
+    const auxStartedBeforeChopper = auxSourcesStarted;
+    const auxDisconnectedBeforeChopper = auxSourcesDisconnected;
     await engine.triggerLiveFxPad('chopper');
-    assert(auxSourcesStarted > auxSourcesDisconnected,
-      `Chopper starts its production oscillator/constant-source modulation (started=${auxSourcesStarted}, disconnected=${auxSourcesDisconnected})`);
+    assert(auxSourcesStarted - auxStartedBeforeChopper === 2 &&
+      [...activeAuxSources].filter((source) => !auxActiveBeforeChopper.has(source)).length === 2,
+      `Chopper starts exactly its oscillator and ConstantSource modulation (new=${auxSourcesStarted - auxStartedBeforeChopper}, activeNew=${[...activeAuxSources].filter((source) => !auxActiveBeforeChopper.has(source)).length})`);
     engine.pause();
     await wait(80);
-    assert(activeAuxSources.size === 0,
-      `pause releases Chopper oscillator and constant-source modulation (active=${activeAuxSources.size})`);
+    assert([...activeAuxSources].every((source) => auxActiveBeforeChopper.has(source)) &&
+      auxSourcesDisconnected - auxDisconnectedBeforeChopper === 2,
+      `pause disconnects both Chopper sources while preserving deck controls (active=${activeAuxSources.size}, baseline=${auxActiveBeforeChopper.size}, disconnectedNew=${auxSourcesDisconnected - auxDisconnectedBeforeChopper})`);
     await engine.togglePlay(null);
     await wait(80);
     assert(Boolean(latest?.isPlaying), 'playback resumes cleanly after FX and loop stress');
