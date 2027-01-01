@@ -211,3 +211,5 @@ A cancellation audit found that `abortTransition()` restored the outgoing source
 
 
 Deck reset now also cancels and normalizes playback-rate automation on both main and bass source paths, matching the reset of the deck's rate metadata. This prevents an aborted brake ramp from continuing audibly after processing has been restored.
+
+The transition rebase also handles the engine's older linear glide metadata, not only the new manual-brake segment array. When a transition takes ownership of the outgoing deck, any in-flight rate glide is frozen at the current audio-clock rate and the playhead is rebased before new transition automation is scheduled.
