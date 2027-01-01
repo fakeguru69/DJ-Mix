@@ -815,6 +815,16 @@ console.log(`PASS: ideal cascaded LP4 + HP4 sum; max magnitude deviation ${maxSu
 console.log(`PASS: summed response at crossover is ${crossoverDb.toFixed(3)} dB.`);
 console.log('NOTE: browser/device AudioContext rendering and phase/stereo routing still require separate integration measurements.');
 
+const deckPlaybackStart = wakeLockEngineSource.indexOf('private startDeckPlayback(');
+const deckPlaybackEnd = wakeLockEngineSource.indexOf('\n  private ', deckPlaybackStart + 1);
+assert.ok(deckPlaybackStart >= 0 && deckPlaybackEnd > deckPlaybackStart,
+  'production deck playback method must exist');
+const deckPlaybackBlock = wakeLockEngineSource.slice(deckPlaybackStart, deckPlaybackEnd);
+assert.match(deckPlaybackBlock, /src\.onended = \(\) => \{[\s\S]{0,220}src\.disconnect\(\)[\s\S]{0,180}if \(deck\.source === src\)[\s\S]{0,100}deck\.source = null/,
+  'naturally ended deck sources must disconnect and clear only their own current reference');
+assert.match(deckPlaybackBlock, /if \(!this\.isTransitioning\) deck\.isPlaying = false/,
+  'natural track completion must update deck playback state without interrupting scheduled transitions');
+
 const fxCleanupMethods = [
   { method: "private triggerSubBoom", callback: "osc.onended = () =>", label: "sub-boom oscillator" },
   { method: "private triggerNoiseRiser", callback: "src.onended = () =>", label: "noise-riser source" },
