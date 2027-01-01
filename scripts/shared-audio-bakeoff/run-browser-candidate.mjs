@@ -84,13 +84,14 @@ const attached = new WeakSet<AudioContext>();
   return result;
 };
 const wait = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms));
-const engine = new DjAudioEngine({
+const createEngine = () => new DjAudioEngine({
   onSnapshot: () => {},
   onTrackAdvanced: () => {},
   onTrackWaveformReady: () => {},
   getNextTransitionPlan: () => null,
   onTrackAnalyzed: () => {},
 });
+let engine = createEngine();
 async function run() {
   const results: any[] = [];
   try {
@@ -158,6 +159,11 @@ async function run() {
       await wait(500);
       results.push({ id: fixture.id, scenario: 'echo_freeze', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
+      // Echo feedback can outlive its send envelope. Dispose this context so
+      // its tail cannot contaminate the next fixture's flat/filter capture.
+      engine.dispose();
+      await wait(100);
+      engine = createEngine();
     }
     window.__SHARED_BAKEOFF_RESULT__ = { status: 'passed', results };
   } catch (error: any) {
