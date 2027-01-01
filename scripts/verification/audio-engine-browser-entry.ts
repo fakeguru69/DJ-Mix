@@ -625,6 +625,25 @@ async function run() {
       Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 1) - 0) < 0.001,
       'successful A-deck handoff hard-pans the independent crossfader stage to deck A');
 
+    // A naturally ended outgoing source during an overlap must not mark the
+    // entire player stopped or cancel the scheduled incoming-deck handoff.
+    await engine.playTrack(track, 0);
+    const overlapOutgoingId = latest?.activeDeck;
+    const overlapOutgoingDeck = overlapOutgoingId === 'A' ? gainState.deckA : gainState.deckB;
+    const handoffsBeforeNaturalEnd = advancedCount;
+    await engine.executeTransition(nextTrack, transitionPlan, 1.2);
+    assert(latest?.isTransitioning === true && Boolean(overlapOutgoingDeck.source),
+      'natural-end overlap fixture owns an outgoing source and active transition');
+    overlapOutgoingDeck.source!.stop(capturedContext!.currentTime + 0.12);
+    await wait(260);
+    assert(latest?.isTransitioning === true && latest?.isPlaying === true,
+      'outgoing source natural end during overlap does not clear global playing state or cancel transition');
+    const overlapDeadline = Date.now() + transitionCompletionTimeoutMs;
+    while (latest?.isTransitioning && Date.now() < overlapDeadline) await wait(100);
+    assert(advancedCount === handoffsBeforeNaturalEnd + 1 && latest?.isPlaying === true &&
+      latest?.activeDeck !== overlapOutgoingId,
+      'incoming deck completes handoff after outgoing source naturally ends during overlap');
+
     // Restore the original source track after the preceding reverse-direction cases;
     // the next transition must target a genuinely different active track.
     await engine.playTrack(track);
@@ -899,14 +918,16 @@ async function run() {
     await engine.playTrack(track, 8);
     assert(Boolean(latest?.isPlaying), 'Mix Now paused fixture resumes the selected track before requesting a mix');
     plannedNext = { nextTrack, plan: transitionPlan };
-    const state = engine as unknown as { deckA: { isLooping: boolean }; deckB: { isLooping: boolean } };
+    const state = engine as unknown as {
+      deckA: { isLooping: boolean; source: AudioBufferSourceNode | null };
+      deckB: { isLooping: boolean; source: AudioBufferSourceNode | null };
+    };
     const incomingDeck = latest?.activeDeck === 'A' ? state.deckB : state.deckA;
     incomingDeck.isLooping = true; // stale inactive-deck loop state must not leak into the new song.
     await engine.mixNowWith('phrase_cut');
     assert(latest?.isTransitioning === true, 'Mix Now after paused playback successfully schedules a real transition');
-    const incomingLoopAfterStart = () => incomingDeck.isLooping;
-    assert(incomingLoopAfterStart() === false,
-      'incoming deck clears stale loop state when the next track source is installed');
+    assert(incomingDeck.isLooping === false && incomingDeck.source?.loop === false,
+      'incoming deck clears stale deck and AudioBufferSource loop state when the next track source is installed');
 
     // Disposal while a transition is scheduled must cancel its completion task.
 
