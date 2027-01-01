@@ -102,6 +102,8 @@ export interface EngineCallbacks {
     forceTechnique?: TransitionTechnique
   ) => { nextTrack: Track; plan: TransitionPlan } | null;
   onTrackAnalyzed: (trackId: string, patch: Partial<Track>) => void;
+  /** Called once per track when its audio is missing or cannot be decoded. */
+  onTrackUnavailable?: (trackId: string, reason: string) => void;
 }
 
 function createReverbImpulse(ctx: AudioContext, seconds = 2.6, decay = 2.8): AudioBuffer {
@@ -227,6 +229,8 @@ export class DjAudioEngine {
   private activeDeckId: 'A' | 'B' = 'A';
 
   private bufferCache = new Map<string, AudioBuffer>();
+  /** A bad/missing file is not retried on every 60 ms auto-mix tick. */
+  private unavailableBufferIds = new Set<string>();
   /** The next song with its pitch corrected for the speed it will be mixed at (see keyLock.ts) */
   /** The playing level of each song, once matched to the song it was mixed with */
   private levels = new Map<string, number>();
@@ -781,28 +785,52 @@ export class DjAudioEngine {
     this.callbacks.onTrackAnalyzed(track.id, patch);
   }
 
+  private markBufferUnavailable(track: Track, reason: string): void {
+    if (this.unavailableBufferIds.has(track.id)) return;
+    this.unavailableBufferIds.add(track.id);
+    this.loadingLabel = null;
+    this.setBanner(`Skipped ${track.title} (audio unavailable)`);
+    this.callbacks.onTrackUnavailable?.(track.id, reason);
+  }
+
   public async ensureBuffer(track: Track): Promise<AudioBuffer | null> {
-    const ctx = this.ensureContext();
     const cached = this.bufferCache.get(track.id);
     if (cached) {
       await this.analyzeIfNeeded(track, cached).catch(() => undefined);
       return cached;
     }
+    if (this.unavailableBufferIds.has(track.id)) return null;
 
+    const ctx = this.ensureContext();
     if (track.source === 'demo' && track.demoKey) {
       this.loadingLabel = `Synthesizing ${track.title}…`;
       this.emitSnapshot(true);
-      await new Promise((r) => setTimeout(r, 12));
-      const rendered = renderDemoTrack(ctx, track.demoKey);
-      this.cacheBuffer(track.id, rendered.buffer);
-      await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
-      this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
-      this.loadingLabel = null;
-      return rendered.buffer;
+      try {
+        await new Promise((r) => setTimeout(r, 12));
+        const rendered = renderDemoTrack(ctx, track.demoKey);
+        this.cacheBuffer(track.id, rendered.buffer);
+        await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
+        this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
+        this.loadingLabel = null;
+        return rendered.buffer;
+      } catch {
+        this.markBufferUnavailable(track, 'demo render failed');
+        return null;
+      }
     }
 
-    const stored = await loadAudioBlob(track.id);
-    if (!stored) return null;
+    let stored: ArrayBuffer | null = null;
+    try {
+      stored = await loadAudioBlob(track.id);
+    } catch {
+      this.markBufferUnavailable(track, 'audio storage read failed');
+      return null;
+    }
+    if (!stored) {
+      this.markBufferUnavailable(track, 'audio file is missing');
+      return null;
+    }
+
     this.loadingLabel = `Decoding ${track.title}…`;
     this.emitSnapshot(true);
     try {
@@ -813,7 +841,7 @@ export class DjAudioEngine {
       this.loadingLabel = null;
       return decoded;
     } catch {
-      this.loadingLabel = null;
+      this.markBufferUnavailable(track, 'audio decode failed');
       return null;
     }
   }
