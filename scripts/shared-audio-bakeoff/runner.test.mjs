@@ -26,7 +26,7 @@ test('runner preserves UNSUPPORTED separately from FAIL', () => {
   const dir = mkdtempSync(join(tmpdir(), 'audio-bakeoff-unsupported-'));
   try {
     const adapter = join(dir, 'adapter.mjs');
-    writeFileSync(adapter, `export default { candidate:{name:'unsupported-adapter',branch:'test',commit:'abc',adapterVersion:'1'}, async create(){ let state='stopped'; return { async loadTrack(){}, async play(){state='playing'}, async pause(){state='paused'}, async resume(){ const e=new Error('resume not exposed'); e.code='UNSUPPORTED'; throw e; }, async seek(){}, async snapshot(){return {transportState:'playing'}}, async dispose(){} }; } };`);
+    writeFileSync(adapter, `export default { candidate:{name:'unsupported-adapter',branch:'test',commit:'abc',adapterVersion:'1'}, async create(){ let state='stopped'; return { async loadTrack(){}, async play(){state='playing'}, async pause(){state='paused'}, async resume(){ const e=new Error('resume not exposed'); e.code='UNSUPPORTED'; throw e; }, async seek(){}, async snapshot(){return {transportState:state}}, async dispose(){} }; } };`);
     const run = spawnSync(process.execPath, [resolve('scripts/shared-audio-bakeoff/run-scenarios.mjs'), adapter], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr + run.stdout);
     const report = JSON.parse(run.stdout);
@@ -40,7 +40,7 @@ test('runner preserves INCONCLUSIVE separately from FAIL', () => {
   const dir = mkdtempSync(join(tmpdir(), 'audio-bakeoff-inconclusive-'));
   try {
     const adapter = join(dir, 'adapter.mjs');
-    writeFileSync(adapter, `export default { candidate:{name:'inconclusive-adapter',branch:'test',commit:'abc',adapterVersion:'1'}, async create(){ return { async loadTrack(){}, async play(){state='playing'}, async pause(){state='paused'}, async resume(){ const e=new Error('browser clock unavailable'); e.code='INCONCLUSIVE'; throw e; }, async seek(){}, async snapshot(){return {transportState:'playing'}}, async dispose(){} }; } };`);
+    writeFileSync(adapter, `export default { candidate:{name:'inconclusive-adapter',branch:'test',commit:'abc',adapterVersion:'1'}, async create(){ let state='stopped'; return { async loadTrack(){}, async play(){state='playing'}, async pause(){state='paused'}, async resume(){ const e=new Error('browser clock unavailable'); e.code='INCONCLUSIVE'; throw e; }, async seek(){}, async snapshot(){return {transportState:state}}, async dispose(){} }; } };`);
     const run = spawnSync(process.execPath, [resolve('scripts/shared-audio-bakeoff/run-scenarios.mjs'), adapter], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr + run.stdout);
     const report = JSON.parse(run.stdout);
