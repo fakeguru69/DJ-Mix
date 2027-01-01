@@ -1,0 +1,147 @@
+# Stage 1 PCM capture architecture decision — 1 January 2027
+
+Status: provisional engineering recommendation; independent Claude challenge still required before production implementation.
+
+## Decision summary
+
+Use a **test-only, real-time AudioWorklet capture branch** attached in parallel to the existing production master output as the first PCM-capture experiment. Do not replace the direct production connection to `AudioContext.destination`. Do not refactor the production graph to use OfflineAudioContext as part of this first increment.
+
+This is a recommendation for a small, reversible harness experiment, not a claim that AudioWorklet capture is already implemented or transparent. The capture branch must pass the explicit transparency and overflow gates below before its samples can be used for technique acceptance.
+
+## Why this is the narrowest first experiment
+
+Current production master topology in `src/audio/djAudioEngine.ts` is:
+
+`liveFilter → headroom → compressor → peakGuard → masterGain → destination`
+
+The engine's `MixRecorder` independently taps `masterGain` into analyser nodes. It does not insert itself in series with the output and does not preserve PCM. A test-only parallel branch from `masterGain` can therefore observe the complete post-master graph, including the shared FX returns, while leaving the existing direct master-to-destination connection intact.
+
+The browser harness already retains the engine-owned live `AudioContext`, and the real engine's public `executeTransition()` drives the production deck and master graph. A separate PCM runner can use that existing seam without changing production DSP or the UI.
+
+## Architecture comparison
+
+| Candidate | Strength | Main problem | Decision |
+|---|---|---|---|
+| Parallel real-time AudioWorklet tap | Captures the actual live production graph after the master chain; keeps the existing direct output route | Adds test-only CPU and messaging; must prove no output perturbation and detect dropped frames | **First experiment** |
+| Inline pass-through AudioWorklet | Captures PCM in one serial path | Replaces the production master-to-destination edge and can alter behaviour/latency; unacceptable as the initial proof | Reject for first experiment |
+| OfflineAudioContext with copied/rebuilt graph | Deterministic and fast for isolated DSP | A reconstructed graph is not proof of the actual engine path; current engine relies on live context time, resume, async buffer/key-lock preparation, source lifecycle and timer coordination | Defer |
+| Shared graph factory plus OfflineAudioContext adapter | Could eventually enable deterministic offline renders with topology parity | Requires a broad BaseAudioContext/clock/lifecycle abstraction and careful parity proof; much larger change than a first capture harness | Defer until real-time capture establishes reference cases |
+| Repeated AnalyserNode reads / MediaRecorder | Easy to access | Analyser windows are not continuous raw PCM; MediaRecorder commonly encodes compressed media and is not suitable for sample-accurate measurements | Reject |
+
+## Proposed capture topology
+
+Keep the production edge unchanged:
+
+`masterGain → destination`
+
+Add only in the verification page:
+
+`masterGain → AudioWorkletNode capture input`
+
+The worklet should have an explicit stereo input and a silent output connected to the same destination, while the original direct master connection remains. The worklet must copy input samples to a bounded capture buffer and write zeros to its own output. The zero-output branch is intended to keep the processor actively pulled without placing the worklet in series with the audible path. This design is **not presumed transparent**: verify the output with matched tap-enabled and tap-disabled reference captures. If browser behaviour or channel configuration makes the silent branch unsafe, stop and choose another design rather than silently routing the signal through the worklet.
+
+Tap point is the production `masterGain` output: after the compressor and peak guard, with FX returns already summed through `liveFilter`. It is the Web Audio graph output before browser/device output resampling and hardware conversion. Report it as rendered graph PCM, not DAC capture.
+
+## Bounded data transport
+
+Prefer a fixed pool of transferable ArrayBuffers over SharedArrayBuffer for the first CI implementation. This avoids requiring cross-origin isolation headers just to run the harness on the repository's ordinary Vite/CI origin.
+
+- Use fixed-size stereo interleaved Float32 chunks (candidate: 4096 frames per chunk).
+- Preallocate a small pool (candidate: 8 buffers) and transfer buffers between main thread and worklet.
+- Never wait or allocate an unbounded queue in the render thread.
+- If the worklet has no free buffer, count the exact dropped frame range and mark the capture invalid. Never silently skip frames or report a partial capture as complete.
+- Return buffers to the worklet after the main thread has copied or consumed each chunk.
+- On stop, flush a final partial chunk and return a completion message containing total frames, first frame, last frame and overflow count.
+- Validate that chunk frame ranges are contiguous, ordered, non-overlapping and match the declared total frame count.
+
+The render callback must do only bounded copies, counter updates and bounded message transfer. It must not perform FFTs, file writes, DOM work, logging, or waits.
+
+## Synchronizing PCM with production events
+
+- The worklet reports `currentFrame` and `sampleRate` at capture start and for every chunk.
+- Keep the engine's `AudioContext.currentTime` schedule timestamps and the existing AudioParam write trace.
+- Convert scheduled context times to expected frame indices using the captured context sample rate; retain both original seconds and derived frame indices in the trace.
+- Store technique name, outgoing/incoming deck IDs, planned start, transition duration, source start/offset/rate, trim levels, sample rate and relevant AudioParam automation events.
+- Capture a pre-transition baseline, the full transition, and a post-transition tail. Do not stop immediately at the scheduled callback: allow the audio graph to render the entire envelope and any required FX tail.
+- Treat handoff callbacks and AudioParam writes as trace metadata only; they are not evidence that the waveform is correct.
+
+## Instrumentation transparency gate
+
+Before any technique can be marked PCM-captured, run a matched deterministic reference fixture with capture disabled and enabled. Compare the original production destination signal using a separate reference observation method or a calibrated loopback fixture that does not share the candidate capture output. Confirm:
+
+1. The direct `masterGain → destination` edge remains present in both cases.
+2. The tap is connected only in the test harness and is disconnected on teardown.
+3. Captured samples are finite, correctly channelled and contiguous.
+4. Tap-enabled and tap-disabled reference output agrees within a predeclared, calibrated tolerance. Explain any floating-point summation or browser implementation variance.
+5. CPU overhead is recorded; the test does not claim phone performance from desktop CI.
+6. Capture overflow, worklet errors, unsupported AudioWorklet, context suspension and early teardown all fail the capture explicitly.
+7. The capture branch is removed and all resources are released before engine disposal completes.
+
+Do not use the candidate tap itself as the only evidence that it is transparent. A zero-output branch is expected to leave the direct route unchanged, but only a matched comparison can validate that expectation.
+
+## Scope and first implementation sequence
+
+1. Add a separate PCM browser entry/runner so the existing lifecycle and schedule suite stays unchanged.
+2. Add a test-only worklet module and bounded transferable-buffer protocol. Attach it to the real engine's post-master node after the engine has created its context.
+3. Add one capture-only calibration case using a deterministic, known stereo fixture; verify channel identity, sample count, sample peak, RMS and frame continuity.
+4. Run the matched tap-on/tap-off transparency test and a deliberate overflow/error injection. Fail closed on any missing frames.
+5. Only after those gates pass, render one simple production transition end-to-end and inspect its raw PCM plus synchronized trace. Then expand to the seven initial techniques.
+
+Do not combine the architecture experiment with production DSP changes.
+
+## Important harness finding
+
+The existing browser entry's seven named fade/EQ/bass probes call production `executeTransition()`, inspect scheduled AudioParam automation, and abort each transition after roughly 25 ms. Their transition start is scheduled in the future. They are valuable schedule and cancellation regressions, but they do not render the complete transition envelope and must not be counted as PCM tests.
+
+The 17 additional technique probes similarly assert control writes/source creation and abort before the transition start. Keep these tests. Build a separate PCM path that deliberately lets a transition start and finish, then captures pre-roll, the complete transition and post-roll. Do not slow the existing lifecycle test by making its schedule probes run to completion.
+
+## Technique acceptance and evidence labels
+
+Keep evidence states separate:
+
+- `schedule-tested`: production method scheduled the expected controls and cancellation/ownership assertions passed.
+- `PCM-captured`: a complete, contiguous raw PCM capture and synchronized event trace exist for the production transition.
+- `PCM-accepted`: technique-specific metrics and thresholds passed on the required sample rates/directions/trim cases.
+- `listening-reviewed`: representative music has been listened to and reviewed.
+- `device-verified`: target physical device tests passed.
+
+A successful PCM capture does not automatically mean a technique is PCM-accepted, musically good, or device-verified.
+
+## First-seven matrix
+
+Initial PCM tranche remains:
+
+1. `phrase_fade`
+2. `phrase_cut`
+3. `bass_swap`
+4. `filter_blend`
+5. `long_eq_blend`
+6. `breakdown_swap`
+7. `harmonic_fade`
+
+Across the tranche, the representative CI matrix must cover both deck orientations, 44.1/48 kHz, unity and non-unity trim, and at least two BPM pairings. Keep an explicit table of which test covers each dimension. Add a wider local matrix if the full Cartesian product is too slow for CI.
+
+Report at minimum: 10 ms or similarly justified short-window programme RMS/envelope; first audible incoming sample against a calibrated fixture noise floor; low-band energy handover for bass swap; mid/high response for EQ/filter moves; sample peak; adjacent-sample discontinuity compared with a matched no-transition fixture; and post-abort/FX-tail behaviour where applicable.
+
+True-peak estimates must state the oversampling/reconstruction method and remain separate from sample peak. Do not invent universal click or loudness thresholds. Calibrate thresholds with fixtures and deliberate perturbations.
+
+## Open risks / review questions for Claude
+
+- Confirm that a zero-output worklet branch is reliably pulled by Chromium and supported target browsers when connected to destination.
+- Confirm channel count and channel interpretation remain deterministic (stereo, explicit channelCountMode/channelInterpretation).
+- Challenge the buffer-pool sizing and message-transfer protocol under a throttled main thread; prove overflow is detected.
+- Check whether worklet `currentFrame` and AudioContext timestamps are sufficient for exact event alignment through suspend/resume.
+- Verify the tap includes the actual production compressor, peak guard and FX return, with no duplicated sum.
+- Decide whether master-only capture is enough for first-stage technique metrics, or if isolated per-deck taps are required. Prefer master-only plus deterministic fixtures initially; add per-deck taps only where attribution is otherwise impossible.
+- Check AudioWorklet module loading on CI and Safari/iOS/Android browser targets before device claims.
+- Confirm that the existing test fixture can provide sufficiently independent stereo and multi-band material; if not, add dedicated deterministic fixture buffers without altering production graph code.
+- Confirm the transition runner can schedule a complete production transition in bounded CI time. Current schedule tests use a future start and abort before it.
+
+## Current evidence
+
+- CI run `53144627838` on `7ee0c03f624a283d0511cdd4f41d167395ad2874` passed typecheck, unit tests, production build, Chromium crossover render, default real-engine lifecycle, explicit real-engine 44.1 kHz and 48 kHz runs, and 4× CPU-emulation lifecycle.
+- The sample-rate harness is verified; raw PCM capture is not implemented.
+- Current branch has documentation-only follow-up commits `5d4879e` and `e0fe35c` after `7ee0c03`.
+- No independent Claude verdict is recorded yet.
+- Raw-PCM technique acceptance: 0/7 first tranche, 0/24 overall.
+- Stage 1 remains open. Detection remains blocked.
