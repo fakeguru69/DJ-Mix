@@ -2129,3 +2129,9 @@ The synthetic dual-deck + delay/reverb stress render reports sample peak and rec
 - **Next implementation gate (still Stage 1):** add a rendered technique-envelope matrix for the implemented transition techniques. At minimum record outgoing/incoming programme gain, bass and mid-EQ automation at transition start, bass handoff, phrase midpoint and end; assert no unintended pre-transition dip, no simultaneous full-bass overlap at swap, monotonic intended fades, and clean abort/handoff. Keep each technique's intended envelope distinct; do not impose one generic curve on techniques that intentionally cut, scratch, loop or echo.
 - Then complete calibrated oversampled true-peak/clipping validation (do not relabel the existing 4× cubic estimate as BS.1770 true peak), blind listening on representative full-length tracks, and physical iOS/Android profiling for CPU, memory, end-to-end output latency and underruns.
 - Stage 1 remains **not accepted**. Detection remains gated; DJ-technique phase remains gated behind Detection. PR #5 remains draft/unmerged and `main` untouched.
+
+
+
+### Technique-envelope matrix specified — implementation still outstanding
+
+Added [`docs/TECHNIQUE_ENVELOPE_ACCEPTANCE_MATRIX.md`](./TECHNIQUE_ENVELOPE_ACCEPTANCE_MATRIX.md), enumerating all 24 declared transition techniques and defining synchronized AudioParam + rendered-PCM captures, musical checkpoints, abort/replacement checks, and technique-specific acceptance assertions. It deliberately marks Phrase Cut as partial only and does not imply the other techniques have passed direct envelope measurement. This is a test specification, not a test result or product-code change. Next implementation should add the real-engine rendered matrix incrementally, beginning with fade, bass/EQ and cut families, then loop/scratch/brake/FX families.
