@@ -792,3 +792,24 @@ The flat/LP/HP readings show extremely close steady-state responses in these par
 Added `.github/workflows/current-audio-bakeoff.yml` at commit `61c9b43572e8c962e3b07b1a4f11fe17cb7b6002`. It pins the neutral harness at `e4c3f42...`, runs the current ChatGPT branch candidate against the same frozen Claude candidate, and compares identical four-scenario/three-repetition matrices. Current production source pin is `2accb38c5303a20c0675fa613283fd663c4358a2`; candidate checkout is pinned to the workflow-triggering branch head. Run [53107849663](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107849663) is in progress at this report update. Do not claim a result until both captures and comparator finish.
 
 The shared harness's frozen ChatGPT snapshot is not substituted for the current candidate. The direct run is intended to answer whether later lifecycle/storage/teardown changes preserved signal behaviour. The next expansion should add transition/overlap and FX decay/fault scenarios before any merge recommendation.
+
+### Direct current-candidate result — completed
+
+The direct run completed successfully:
+- Workflow [53107880949](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107880949): current ChatGPT capture, frozen Claude capture and comparator all passed.
+- Matching CI [53107880945](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107880945): npm ci, 77 Node regressions, lint, production build and Chromium production smoke all passed.
+- Exact current candidate engine source: `2accb38c5303a20c0675fa613283fd663c4358a2`; checkout `2465dcc16114969fe2443a6b5575af48a01bbe34`.
+- Exact Claude frozen engine source: `69cfb1d6529a89c34924a0a179d4378aada26171`; checkout `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`.
+- Harness: `e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd`.
+
+60 measurements (5 frequencies × 3 repetitions × 4 states):
+- Flat max absolute gain difference **0.00000121 dB**; max 1 kHz-normalised curve difference **0.00000151 dB**.
+- Low-pass max absolute gain difference **0.0000374 dB**; max normalised curve difference **0.0000203 dB**.
+- High-pass max absolute gain difference **0.00000103 dB**; max normalised curve difference **0.00000142 dB**.
+- Echo Freeze max absolute gain difference **2.513 dB**; max normalised curve difference **2.684 dB**.
+
+**Interpretation:** current ChatGPT and frozen Claude candidates are virtually indistinguishable on these flat/LP/HP synthetic tone captures. The Echo Freeze output differs materially and consistently; current ChatGPT's measured response span across the five frequencies is 5.165 dB versus 6.624 dB for the frozen Claude candidate in that capture window. This is not inherently better or worse: a single early capture window cannot establish which effect sounds more correct, has better decay, or is better controlled. Need time-resolved FX decay/feedback/click measurements plus listening before judging.
+
+The two separate current-candidate bake-off runs (on checkouts `61c9b435...` and `2465dcc1...`) both passed the same capture/comparator matrix, providing a repeat run at workflow level. Each run itself contains three repetitions per cell. This confirms harness repeatability at the coarse level; it is not an independent device/browser replication.
+
+**Scope boundary:** comparison is current ChatGPT source vs the pinned frozen Claude source, not the latest repair branch head, not the live `main` baseline, and not the other unmerged candidates. Those remain to be added to the candidate matrix. No merge or winner decision.
