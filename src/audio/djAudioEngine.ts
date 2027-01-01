@@ -1465,13 +1465,25 @@ export class DjAudioEngine {
     } else if (pad === 'vinyl_brake_hold') {
       this.activePad = 'vinyl_brake_hold';
       if (active.source) {
+        const position = this.getDeckPosition(active);
+        const currentRate = this.rateAt(active, now);
+        active.startOffset = position;
+        active.startedAtCtx = now;
+        active.playbackRate = currentRate;
+        active.rampStartCtx = 0;
+        active.rampEndCtx = 0;
+        active.rampRate = currentRate;
+        active.rateSegments = [
+          { startCtx: now, endCtx: now + 0.65, from: currentRate, to: 0.08, curve: 'exponential' },
+          { startCtx: now + 0.65, endCtx: now + 1.1, from: 0.08, to: 1, curve: 'exponential' },
+        ];
         active.source.playbackRate.cancelScheduledValues(now);
-        active.source.playbackRate.setValueAtTime(1, now);
+        active.source.playbackRate.setValueAtTime(currentRate, now);
         active.source.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
         active.source.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
         if (active.bassSource) {
           active.bassSource.playbackRate.cancelScheduledValues(now);
-          active.bassSource.playbackRate.setValueAtTime(1, now);
+          active.bassSource.playbackRate.setValueAtTime(currentRate, now);
           active.bassSource.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
           active.bassSource.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
         }
@@ -1479,6 +1491,16 @@ export class DjAudioEngine {
       this.setBanner('Turntable brake dip');
       this.pendingTimers.push(
         window.setTimeout(() => {
+          if (this.ctx && active.source && active.rateSegments.length) {
+            const t = this.ctx.currentTime;
+            active.startOffset = this.getDeckPosition(active);
+            active.startedAtCtx = t;
+            active.playbackRate = 1;
+            active.rampStartCtx = 0;
+            active.rampEndCtx = 0;
+            active.rampRate = 1;
+            active.rateSegments = [];
+          }
           this.activePad = null;
           this.emitSnapshot(true);
         }, 1150)
