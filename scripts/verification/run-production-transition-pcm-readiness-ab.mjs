@@ -24,17 +24,18 @@ function execute(condition,rep,port) {
     child.on('close',async code=>{
       const line=stdout.split(/\r?\n/).find(x=>x.startsWith('METRICS: '));
       let metrics=null;try{if(line)metrics=JSON.parse(line.slice(9));}catch{}
-      let startupGapFrames=0,startupGapCount=0,armedGapFrames=0,armedGapCount=0,overlapCount=0;
+      let startupGapFrames=0,startupGapCount=0,armedGapFrames=0,armedGapCount=0,overlapCount=0,traceAvailable=false;
       try {
         const trace=JSON.parse(await readFile(join(artifactDir,'production-phrase-fade-trace.json'),'utf8'));
         const records=trace.callbackTelemetry?.records??[],armFrame=trace.callbackTelemetry?.armFrame??-1;
+        traceAvailable=Array.isArray(records)&&records.length>0&&Number.isInteger(armFrame)&&armFrame>=0;
         for(let i=0;i+5<records.length;i+=6){
           const frameDelta=records[i+4],frame=records[i+1];
           if(frameDelta>0){if(frame<=armFrame){startupGapFrames+=frameDelta;startupGapCount+=1;}else{armedGapFrames+=frameDelta;armedGapCount+=1;}}
           else if(frameDelta<0)overlapCount+=1;
         }
       } catch {}
-      resolve({condition,rep,port,exitCode:code,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,overlapCount,
+      resolve({condition,rep,port,exitCode:code,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,overlapCount,traceAvailable,
         stdout:stdout.slice(-7000),stderr:stderr.slice(-3000),artifactDir});
     });
   });
@@ -49,9 +50,10 @@ for(let i=0;i<order.length;i++){
 const summarize=(condition)=>{
   const rows=results.filter(x=>x.condition===condition),complete=rows.filter(x=>x.metrics);
   const armedWindowPasses=complete.filter(x=>x.metrics.contiguous===true&&x.metrics.droppedFrames===0&&x.metrics.limitExceeded!==true).length;
-  const startupContinuousPasses=complete.filter(x=>x.startupGapFrames===0&&x.overlapCount===0).length;
+  const startupContinuousPasses=complete.filter(x=>x.traceAvailable&&x.startupGapFrames===0&&x.overlapCount===0).length;
   return {trials:rows.length,metricsReturned:complete.length,armedWindowPasses,startupContinuousPasses,
-    observedTimelinePasses:complete.filter(x=>x.startupGapFrames===0&&x.armedGapFrames===0&&x.overlapCount===0).length,
+    observedTimelinePasses:complete.filter(x=>x.traceAvailable&&x.startupGapFrames===0&&x.armedGapFrames===0&&x.overlapCount===0).length,
+    callbackTracesReturned:complete.filter(x=>x.traceAvailable).length,
     totalStartupGapFrames:complete.reduce((n,x)=>n+x.startupGapFrames,0),
     totalArmedGapFrames:complete.reduce((n,x)=>n+x.armedGapFrames,0),
     totalStartupGapCallbacks:complete.reduce((n,x)=>n+x.startupGapCount,0),
