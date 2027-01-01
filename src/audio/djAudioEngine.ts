@@ -279,13 +279,18 @@ export class DjAudioEngine {
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
-  private wakeLock: { release: () => Promise<void> } | null = null;
+  private wakeLock: { release: () => Promise<void>; addEventListener?: (type: 'release', listener: () => void) => void } | null = null;
   /** Invalidates wake-lock promises that resolve after playback has stopped or restarted. */
   private wakeLockGeneration = 0;
   private initializing = false;
   private loadingLabel: string | null = null;
   private lastSnapshotTime = 0;
   private chopperModulator: { deck: ActiveDeckState; oscillator: OscillatorNode; offset: ConstantSourceNode; depth: GainNode; stopping: boolean } | null = null;
+  private readonly handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'visible' && this.isPlaying && this.rafId !== null && !this.wakeLock) {
+      void this.requestWakeLock();
+    }
+  };
 
   // Virtual platter scrub state
   /** Extra loop players used during a mix */
@@ -314,6 +319,7 @@ export class DjAudioEngine {
 
   constructor(callbacks: EngineCallbacks, audioContextFactory?: () => AudioContext) {
     this.callbacks = callbacks;
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.audioContextFactory = audioContextFactory ?? (() => {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       return new AudioCtx();
@@ -1130,6 +1136,12 @@ export class DjAudioEngine {
         return;
       }
       this.wakeLock = lock;
+      lock?.addEventListener?.('release', () => {
+        if (this.wakeLock === lock) this.wakeLock = null;
+        if (this.isPlaying && this.rafId !== null && document.visibilityState === 'visible') {
+          void this.requestWakeLock();
+        }
+      });
     } catch {
       // not supported or refused; playback still works
     }
@@ -1306,6 +1318,10 @@ export class DjAudioEngine {
     // than relying on an AudioContext-clock release callback after playback stops.
     this.stopChopper(true);
     this.abortTransition();
+    // A first-track decode may still be pending. Invalidate its UI loading state
+    // as well as its generation so a late completion cannot leave the player stuck.
+    this.initializing = false;
+    this.loadingLabel = null;
     this.isPlaying = false;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
@@ -1392,8 +1408,13 @@ export class DjAudioEngine {
     // engine share the same finite DJ-console length set.
     if (!active?.track || !active.buffer || !this.isPlaying || !isSupportedLoopLength(bars)) return;
     const pos = this.getDeckPosition(active);
+    const beatSec = 60 / active.track.bpm;
+    const localBeat = fitLocalBeat(active.buffer, pos, beatSec);
+    const gridOrigin = Number.isFinite(active.track.gridOffsetSec) ? (active.track.gridOffsetSec ?? 0) : 0;
+    const gridBeat = gridOrigin + Math.round((pos - gridOrigin) / beatSec) * beatSec;
+    const loopStart = Math.max(0, Math.min(active.buffer.duration - 0.1, localBeat.reliable ? pos + localBeat.offsetSec : gridBeat));
     if (!(active.isLooping && active.loopBars === bars) &&
-        !resolveLoopWindow(pos, active.buffer.duration, active.track.bpm, bars)) {
+        !resolveLoopWindow(loopStart, active.buffer.duration, active.track.bpm, bars)) {
       this.setBanner(`Not enough track remaining for a ${formatLoopLength(bars)} loop`);
       this.emitSnapshot(true);
       return;
@@ -1403,7 +1424,7 @@ export class DjAudioEngine {
       this.activePad = null;
       this.setBanner('Loop released');
     } else {
-      this.restartActive(pos, true, bars);
+      this.restartActive(loopStart, true, bars);
       this.activePad = `loop-${bars}`;
       this.setBanner(`Locked ${formatLoopLength(bars)} loop`);
     }
@@ -1975,7 +1996,7 @@ export class DjAudioEngine {
     scratchPattern?: ScratchPattern
   ): Promise<void> {
     const active = this.getActiveDeck();
-    if (!active?.track || this.isTransitioning || this.preparing) return;
+    if (!active?.track || !this.isPlaying || this.isTransitioning || this.preparing) return;
     const next = this.callbacks.getNextTransitionPlan(active.track, overrideTechnique);
     if (!next) {
       this.setBanner('Add another song to mix into!');
@@ -1987,7 +2008,18 @@ export class DjAudioEngine {
 
   /** mixAtSec is a position in the current song; without it the mix starts on the next bar */
   public async executeTransition(toTrack: Track, plan: TransitionPlan, mixAtSec?: number): Promise<void> {
-    if (this.isTransitioning || this.preparing) return;
+    try {
+      await this.executeTransitionInternal(toTrack, plan, mixAtSec);
+    } catch (error) {
+      console.error('[DJ-Mix] Transition setup failed; restoring the current deck.', error);
+      this.abortTransition();
+      this.setBanner('Mix setup failed; continuing the current song');
+      this.emitSnapshot(true);
+    }
+  }
+
+  private async executeTransitionInternal(toTrack: Track, plan: TransitionPlan, mixAtSec?: number): Promise<void> {
+    if (!this.isPlaying || this.isTransitioning || this.preparing) return;
     const ctx = this.ensureContext();
     let outDeck = this.getActiveDeck();
     let inDeck = this.getOtherDeck();
@@ -3012,6 +3044,7 @@ export class DjAudioEngine {
   }
 
   public dispose(): void {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     // Invalidate any transition awaiting an offline key-lock render. The render
     // itself may finish later, but it must not repopulate this engine's cache.
     this.generation += 1;
