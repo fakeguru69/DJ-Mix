@@ -296,3 +296,5 @@ The stored crossfader position is also reapplied after a new graph is created, a
 Live-pad entry points now cancel prior deck-gain or delay-send automation before scheduling a new pad. The fakeout blackout uses a short 5 ms ramp rather than an instantaneous gain step, reducing click risk while preserving the intended silence/drop effect.
 
 Live pads now take exclusive ownership of the deck's gain and delay-send automation. Starting a new pad cancels prior scheduled gain/send events; starting a non-brake pad also cancels any in-flight manual playback-rate ramp while preserving the current playhead/rate. This prevents overlapping pad timers from fighting over the same AudioParams.
+
+Loop phase wrapping is now a shared pure helper with numeric tests for exact boundaries, multiple cycles, negative offsets and invalid loop lengths. The deck position model calls this helper directly, so the tested modulo behavior is the production path.
