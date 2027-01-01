@@ -756,3 +756,19 @@ test('local import deletes a blob and reports failure if persistence completes a
   assert.ok(method.indexOf('this.cacheBuffer(trackId, decoded)', stale) > remove);
   assert.ok(method.indexOf('failed.push(file.name)', stale) > stale);
 });
+
+
+test('async buffer analysis checks context generation before publishing track metadata', () => {
+  const start = source.indexOf('private async analyzeIfNeeded(');
+  const end = source.indexOf('public ensureBuffer(', start);
+  assert.ok(start >= 0 && end > start, 'analysis helper boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /contextGeneration\?: number/);
+  assert.match(method, /const a = await measureSong\(buffer\);\s*if \(contextGeneration !== undefined && contextGeneration !== this\.contextGeneration\) return;/);
+  const loadStart = source.indexOf('private async loadBuffer(');
+  const loadEnd = source.indexOf('public async analyzeTrack(', loadStart);
+  const loader = source.slice(loadStart, loadEnd);
+  assert.match(loader, /analyzeIfNeeded\(track, cached, contextGeneration\)/);
+  assert.match(loader, /analyzeIfNeeded\(track, rendered\.buffer, contextGeneration\)/);
+  assert.match(loader, /analyzeIfNeeded\(track, decoded, contextGeneration\)/);
+});
