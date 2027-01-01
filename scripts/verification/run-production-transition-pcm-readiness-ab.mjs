@@ -19,7 +19,7 @@ function execute(condition,rep,port) {
       DJ_TRANSITION_PCM_READINESS_GATED:condition==='gated'?'1':'0',
       DJ_TRANSITION_PCM_ATTACH_DELAY_MS:condition==='delayed'?'3000':'0',
       DJ_TRANSITION_PCM_READY_WARMUP_MS:condition==='gated'?'1000':'250',
-      DJ_TRANSITION_PCM_READY_CALLBACKS:condition==='gated'?'128':'32',DJ_PCM_ARTIFACT_DIR:artifactDir,
+      DJ_TRANSITION_PCM_READY_CALLBACKS:condition==='gated'?'128':'32',DJ_TRANSITION_PCM_READINESS_EXPERIMENT:'1',DJ_PCM_ARTIFACT_DIR:artifactDir,
     }});
     let stdout='',stderr='';
     child.stdout.on('data',x=>stdout+=String(x));child.stderr.on('data',x=>stderr+=String(x));

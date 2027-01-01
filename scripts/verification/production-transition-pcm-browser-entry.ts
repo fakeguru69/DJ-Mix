@@ -20,6 +20,7 @@ declare global {
     __DJ_TRANSITION_PCM_PRIME_BEFORE_CAPTURE__?: boolean;
     __DJ_TRANSITION_PCM_READY_WARMUP_MS__?: number;
     __DJ_TRANSITION_PCM_READY_CALLBACKS__?: number;
+    __DJ_TRANSITION_PCM_READINESS_EXPERIMENT__?: boolean;
   }
 }
 const details: string[] = [];
@@ -256,6 +257,7 @@ async function run(): Promise<void> {
     const readinessCallbacks = Math.max(32, window.__DJ_TRANSITION_PCM_READY_CALLBACKS__ ?? 32);
     const observerOrder = window.__DJ_TRANSITION_PCM_OBSERVER_ORDER__ ?? 'timeline-first';
     const primeBeforeCapture = window.__DJ_TRANSITION_PCM_PRIME_BEFORE_CAPTURE__ === true;
+    const readinessExperiment = window.__DJ_TRANSITION_PCM_READINESS_EXPERIMENT__ === true;
     if (timelineOnly) {
       // Repeat fresh-context startup five times before the production graph exists.
       const freshRuns: TimelineResult[] = [];
@@ -513,161 +515,166 @@ async function run(): Promise<void> {
     retainedPcmSamples = Array.from(pcm.samples);
     retainedCallbackTelemetry = Array.from(pcm.callbackTelemetry);
 
-    // After the primary (first-transition) strict capture, repeat the same
-    // transition twice in this still-running context. First no-copy, then
-    // copy-enabled. This tests whether later warmed transitions differ from
-    // the first capture without changing the strict acceptance gate.
-    const repeatObserverPass = async (copySamples: boolean) => {
-      await engine.playTrack(outgoing);
-      const repeatTap = await PcmCaptureTap.attach(ctx!, master!, {
-        maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples,
-      });
-      repeatTap.start();
-      await wait(100);
-      const commandCtx = ctx!.currentTime;
-      await engine.executeTransition(incoming, plan, 8.0);
-      const startCtx = internal.transitionStartCtx;
-      const endCtx = startCtx + internal.transitionDurSec;
-      const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
-      while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
-      check(engine.getRunningMix() === null && !internal.isTransitioning,
-        `same-context repeat transition completes (copySamples=${copySamples})`);
-      await wait(300);
-      const repeated = await repeatTap.stop();
-      const summary = summarizeCaptureProbe(repeated);
-      details.push(`DIAGNOSTIC: same-context repeat after primary capture, copySamples=${copySamples}, commandCtx=${commandCtx.toFixed(3)}, transitionStartCtx=${startCtx.toFixed(3)}, transitionEndCtx=${endCtx.toFixed(3)}, capture=${JSON.stringify(summary)}. This is observer telemetry, not physical output continuity.`);
-    };
-    await repeatObserverPass(false);
-    await repeatObserverPass(true);
-
-    // Diagnostic only: capture the two deck outputs independently in stereo-mono
-    // channels (ChannelMerger downmixes each deck to one channel). This verifies
-    // the actual production deck gain envelopes without adding a second worklet
-    // to the strict master-output acceptance capture above.
-    const captureDeckPairPass = async (): Promise<Record<string, number | string | boolean | null>> => {
-      await engine.playTrack(outgoing);
-      const outgoingDeckId = internal.activeDeckId;
-      const outgoingDeck = outgoingDeckId === 'A' ? internal.deckA : internal.deckB;
-      const incomingDeck = outgoingDeckId === 'A' ? internal.deckB : internal.deckA;
-      const merger = ctx!.createChannelMerger(2);
-      merger.channelInterpretation = 'speakers';
-      let pairTap: PcmCaptureTap | null = null;
-      try {
-        outgoingDeck.nodes.chopperGate.connect(merger, 0, 0);
-        incomingDeck.nodes.chopperGate.connect(merger, 0, 1);
-        pairTap = await PcmCaptureTap.attach(ctx!, merger, {
-          maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: true,
-          readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
+    let deckPairMetrics: Record<string, number | string | boolean | null> = {};
+    if (readinessExperiment) {
+      details.push('DIAGNOSTIC: readiness A/B experiment mode skips same-context repeat and deck-pair diagnostic transitions so each fresh context measures only its primary phrase_fade capture.');
+    } else {
+      // After the primary (first-transition) strict capture, repeat the same
+      // transition twice in this still-running context. First no-copy, then
+      // copy-enabled. This tests whether later warmed transitions differ from
+      // the first capture without changing the strict acceptance gate.
+      const repeatObserverPass = async (copySamples: boolean) => {
+        await engine.playTrack(outgoing);
+        const repeatTap = await PcmCaptureTap.attach(ctx!, master!, {
+          maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples,
         });
-        const ready = await pairTap.waitUntilReady();
-        pairTap.start();
-        // The baseline window is [-750ms, -250ms] relative to transitionStartCtx.
-        // executeTransition schedules that start at least 350ms in the future;
-        // allow enough captured history before issuing the command, then enforce
-        // exact absolute-frame coverage below rather than silently clipping.
-        await wait(1000);
+        repeatTap.start();
+        await wait(100);
         const commandCtx = ctx!.currentTime;
         await engine.executeTransition(incoming, plan, 8.0);
         const startCtx = internal.transitionStartCtx;
-        const durationSec = internal.transitionDurSec;
-        const endCtx = startCtx + durationSec;
+        const endCtx = startCtx + internal.transitionDurSec;
         const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
         while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
-        if (engine.getRunningMix() !== null || internal.isTransitioning) {
-          throw new Error('deck-pair diagnostic transition did not complete');
-        }
-        await wait(700);
-        const captured = await pairTap.stop();
-        pairTap = null;
-        if (!captured.contiguous || captured.droppedFrames !== 0 || captured.limitExceeded) {
-          throw new Error('deck-pair PCM capture is not a contiguous absolute-frame sequence; refusing to calculate envelope windows ' +
-            JSON.stringify({ contiguous: captured.contiguous, droppedFrames: captured.droppedFrames, limitExceeded: captured.limitExceeded,
-              firstFrame: captured.firstFrame, lastFrameExclusive: captured.lastFrameExclusive, frames: captured.frames }));
-        }
-        const captureFirstFrame = captured.firstFrame;
-        const captureLastFrameExclusive = captured.lastFrameExclusive;
-        if (captureFirstFrame === null || captureLastFrameExclusive === null ||
-            captured.samples.length !== captured.frames * 2) {
-          throw new Error('deck-pair PCM capture has inconsistent frame metadata or sample payload');
-        }
-        const rmsWindow = (channel: number, offsetSec: number, duration: number): { rms: number; frames: number; startFrame: number; endFrameExclusive: number } => {
-          if (channel !== 0 && channel !== 1) throw new Error('deck-pair RMS channel must be 0 or 1');
-          if (!Number.isFinite(offsetSec) || !Number.isFinite(duration) || duration <= 0) {
-            throw new Error('deck-pair RMS window must have finite offset and positive duration');
+        check(engine.getRunningMix() === null && !internal.isTransitioning,
+          `same-context repeat transition completes (copySamples=${copySamples})`);
+        await wait(300);
+        const repeated = await repeatTap.stop();
+        const summary = summarizeCaptureProbe(repeated);
+        details.push(`DIAGNOSTIC: same-context repeat after primary capture, copySamples=${copySamples}, commandCtx=${commandCtx.toFixed(3)}, transitionStartCtx=${startCtx.toFixed(3)}, transitionEndCtx=${endCtx.toFixed(3)}, capture=${JSON.stringify(summary)}. This is observer telemetry, not physical output continuity.`);
+      };
+      await repeatObserverPass(false);
+      await repeatObserverPass(true);
+  
+      // Diagnostic only: capture the two deck outputs independently in stereo-mono
+      // channels (ChannelMerger downmixes each deck to one channel). This verifies
+      // the actual production deck gain envelopes without adding a second worklet
+      // to the strict master-output acceptance capture above.
+      const captureDeckPairPass = async (): Promise<Record<string, number | string | boolean | null>> => {
+        await engine.playTrack(outgoing);
+        const outgoingDeckId = internal.activeDeckId;
+        const outgoingDeck = outgoingDeckId === 'A' ? internal.deckA : internal.deckB;
+        const incomingDeck = outgoingDeckId === 'A' ? internal.deckB : internal.deckA;
+        const merger = ctx!.createChannelMerger(2);
+        merger.channelInterpretation = 'speakers';
+        let pairTap: PcmCaptureTap | null = null;
+        try {
+          outgoingDeck.nodes.chopperGate.connect(merger, 0, 0);
+          incomingDeck.nodes.chopperGate.connect(merger, 0, 1);
+          pairTap = await PcmCaptureTap.attach(ctx!, merger, {
+            maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: true,
+            readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
+          });
+          const ready = await pairTap.waitUntilReady();
+          pairTap.start();
+          // The baseline window is [-750ms, -250ms] relative to transitionStartCtx.
+          // executeTransition schedules that start at least 350ms in the future;
+          // allow enough captured history before issuing the command, then enforce
+          // exact absolute-frame coverage below rather than silently clipping.
+          await wait(1000);
+          const commandCtx = ctx!.currentTime;
+          await engine.executeTransition(incoming, plan, 8.0);
+          const startCtx = internal.transitionStartCtx;
+          const durationSec = internal.transitionDurSec;
+          const endCtx = startCtx + durationSec;
+          const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
+          while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
+          if (engine.getRunningMix() !== null || internal.isTransitioning) {
+            throw new Error('deck-pair diagnostic transition did not complete');
           }
-          const startFrame = Math.round((startCtx + offsetSec) * captured.sampleRate);
-          const requestedFrames = Math.max(1, Math.round(duration * captured.sampleRate));
-          const endFrameExclusive = startFrame + requestedFrames;
-          if (startFrame < captureFirstFrame || endFrameExclusive > captureLastFrameExclusive) {
-            throw new Error('deck-pair RMS window is not fully covered by captured PCM; refusing to clip ' +
-              JSON.stringify({ channel, startFrame, endFrameExclusive, firstFrame: captureFirstFrame,
-                lastFrameExclusive: captureLastFrameExclusive, requestedFrames }));
+          await wait(700);
+          const captured = await pairTap.stop();
+          pairTap = null;
+          if (!captured.contiguous || captured.droppedFrames !== 0 || captured.limitExceeded) {
+            throw new Error('deck-pair PCM capture is not a contiguous absolute-frame sequence; refusing to calculate envelope windows ' +
+              JSON.stringify({ contiguous: captured.contiguous, droppedFrames: captured.droppedFrames, limitExceeded: captured.limitExceeded,
+                firstFrame: captured.firstFrame, lastFrameExclusive: captured.lastFrameExclusive, frames: captured.frames }));
           }
-          const sampleStart = startFrame - captureFirstFrame;
-          let squares = 0;
-          for (let frame = 0; frame < requestedFrames; frame += 1) {
-            const value = captured.samples[(sampleStart + frame) * 2 + channel];
-            if (!Number.isFinite(value)) {
-              throw new Error('deck-pair RMS window contains a non-finite sample ' +
-                JSON.stringify({ channel, absoluteFrame: startFrame + frame, value }));
+          const captureFirstFrame = captured.firstFrame;
+          const captureLastFrameExclusive = captured.lastFrameExclusive;
+          if (captureFirstFrame === null || captureLastFrameExclusive === null ||
+              captured.samples.length !== captured.frames * 2) {
+            throw new Error('deck-pair PCM capture has inconsistent frame metadata or sample payload');
+          }
+          const rmsWindow = (channel: number, offsetSec: number, duration: number): { rms: number; frames: number; startFrame: number; endFrameExclusive: number } => {
+            if (channel !== 0 && channel !== 1) throw new Error('deck-pair RMS channel must be 0 or 1');
+            if (!Number.isFinite(offsetSec) || !Number.isFinite(duration) || duration <= 0) {
+              throw new Error('deck-pair RMS window must have finite offset and positive duration');
             }
-            squares += value * value;
-          }
-          return { rms: Math.sqrt(squares / requestedFrames), frames: requestedFrames, startFrame, endFrameExclusive };
-        };
-        const beatSec = 60 / outgoing.bpm;
-        const rawFadeSec = Math.max(0, durationSec - beatSec * 4);
-        const outgoingBaseline = rmsWindow(0, -0.75, 0.5);
-        const outgoingNearEnd = rmsWindow(0, durationSec - 0.65, 0.35);
-        const outgoingAfter = rmsWindow(0, durationSec + 0.05, 0.2);
-        const incomingEarly = rmsWindow(1, rawFadeSec * 0.15, 0.5);
-        const incomingLate = rmsWindow(1, Math.max(0, rawFadeSec - 0.65), 0.5);
-        const incomingAfter = rmsWindow(1, rawFadeSec + 0.15, 0.35);
-        const outgoingBaselineRms = outgoingBaseline.rms;
-        const outgoingNearEndRms = outgoingNearEnd.rms;
-        const outgoingAfterRms = outgoingAfter.rms;
-        const incomingEarlyRms = incomingEarly.rms;
-        const incomingLateRms = incomingLate.rms;
-        const incomingAfterRms = incomingAfter.rms;
-        const summary = summarizeCaptureProbe(captured);
-        const result: Record<string, number | string | boolean | null> = {
-          direction: outgoingDeckId + '-to-' + (outgoingDeckId === 'A' ? 'B' : 'A'),
-          outgoingDeckId, commandCtx, transitionStartCtx: startCtx, transitionDurationSec: durationSec,
-          rawFadeSec, readinessCallbackIndex: ready.callbackIndex, readinessFrame: ready.frame,
-          captureFrames: captured.frames, captureDroppedFrames: captured.droppedFrames,
-          captureContiguous: captured.contiguous, captureTelemetryOverflow: captured.telemetryOverflow,
-          preArmGapFrames: summary.preArmGapFrames, armedGapFrames: summary.armedGapFrames,
-          baselineWindowFrames: outgoingBaseline.frames, baselineWindowStartFrame: outgoingBaseline.startFrame,
-          baselineWindowEndFrameExclusive: outgoingBaseline.endFrameExclusive,
-          outgoingNearEndWindowFrames: outgoingNearEnd.frames, outgoingAfterWindowFrames: outgoingAfter.frames,
-          incomingEarlyWindowFrames: incomingEarly.frames, incomingLateWindowFrames: incomingLate.frames,
-          incomingAfterWindowFrames: incomingAfter.frames,
-          outgoingBaselineRms, outgoingNearEndRms, outgoingAfterRms,
-          outgoingFadeRatio: outgoingAfterRms / Math.max(1e-9, outgoingBaselineRms),
-          incomingEarlyRms, incomingLateRms, incomingAfterRms,
-          incomingRiseRatio: incomingLateRms / Math.max(1e-9, incomingEarlyRms),
-        };
-        details.push('DIAGNOSTIC: independent deck PCM envelope capture ' + JSON.stringify(result) +
-          '. Channel 0 is outgoing deck mono, channel 1 incoming deck mono; no audible-quality verdict.');
-        return result;
-      } finally {
-        pairTap?.dispose();
-        try { outgoingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
-        try { incomingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
-        try { merger.disconnect(); } catch { /* already detached */ }
-      }
-    };
-    const deckPairFirst = await captureDeckPairPass();
-    const deckPairSecond = await captureDeckPairPass();
-    const deckPairDirections = [deckPairFirst.direction, deckPairSecond.direction];
-    check(deckPairDirections.includes('A-to-B') && deckPairDirections.includes('B-to-A') &&
-      new Set(deckPairDirections).size === 2,
-      `independent deck-pair capture exercises both transition directions (directions=${deckPairDirections.join(', ')})`);
-    const deckPairMetrics: Record<string, number | string | boolean | null> = {
-      deckPairFirst: JSON.stringify(deckPairFirst), deckPairSecond: JSON.stringify(deckPairSecond),
-      deckPairBothDirectionsVerified: true,
-    };
-    retainedFailureMetrics = { ...metrics, ...deckPairMetrics };
+            const startFrame = Math.round((startCtx + offsetSec) * captured.sampleRate);
+            const requestedFrames = Math.max(1, Math.round(duration * captured.sampleRate));
+            const endFrameExclusive = startFrame + requestedFrames;
+            if (startFrame < captureFirstFrame || endFrameExclusive > captureLastFrameExclusive) {
+              throw new Error('deck-pair RMS window is not fully covered by captured PCM; refusing to clip ' +
+                JSON.stringify({ channel, startFrame, endFrameExclusive, firstFrame: captureFirstFrame,
+                  lastFrameExclusive: captureLastFrameExclusive, requestedFrames }));
+            }
+            const sampleStart = startFrame - captureFirstFrame;
+            let squares = 0;
+            for (let frame = 0; frame < requestedFrames; frame += 1) {
+              const value = captured.samples[(sampleStart + frame) * 2 + channel];
+              if (!Number.isFinite(value)) {
+                throw new Error('deck-pair RMS window contains a non-finite sample ' +
+                  JSON.stringify({ channel, absoluteFrame: startFrame + frame, value }));
+              }
+              squares += value * value;
+            }
+            return { rms: Math.sqrt(squares / requestedFrames), frames: requestedFrames, startFrame, endFrameExclusive };
+          };
+          const beatSec = 60 / outgoing.bpm;
+          const rawFadeSec = Math.max(0, durationSec - beatSec * 4);
+          const outgoingBaseline = rmsWindow(0, -0.75, 0.5);
+          const outgoingNearEnd = rmsWindow(0, durationSec - 0.65, 0.35);
+          const outgoingAfter = rmsWindow(0, durationSec + 0.05, 0.2);
+          const incomingEarly = rmsWindow(1, rawFadeSec * 0.15, 0.5);
+          const incomingLate = rmsWindow(1, Math.max(0, rawFadeSec - 0.65), 0.5);
+          const incomingAfter = rmsWindow(1, rawFadeSec + 0.15, 0.35);
+          const outgoingBaselineRms = outgoingBaseline.rms;
+          const outgoingNearEndRms = outgoingNearEnd.rms;
+          const outgoingAfterRms = outgoingAfter.rms;
+          const incomingEarlyRms = incomingEarly.rms;
+          const incomingLateRms = incomingLate.rms;
+          const incomingAfterRms = incomingAfter.rms;
+          const summary = summarizeCaptureProbe(captured);
+          const result: Record<string, number | string | boolean | null> = {
+            direction: outgoingDeckId + '-to-' + (outgoingDeckId === 'A' ? 'B' : 'A'),
+            outgoingDeckId, commandCtx, transitionStartCtx: startCtx, transitionDurationSec: durationSec,
+            rawFadeSec, readinessCallbackIndex: ready.callbackIndex, readinessFrame: ready.frame,
+            captureFrames: captured.frames, captureDroppedFrames: captured.droppedFrames,
+            captureContiguous: captured.contiguous, captureTelemetryOverflow: captured.telemetryOverflow,
+            preArmGapFrames: summary.preArmGapFrames, armedGapFrames: summary.armedGapFrames,
+            baselineWindowFrames: outgoingBaseline.frames, baselineWindowStartFrame: outgoingBaseline.startFrame,
+            baselineWindowEndFrameExclusive: outgoingBaseline.endFrameExclusive,
+            outgoingNearEndWindowFrames: outgoingNearEnd.frames, outgoingAfterWindowFrames: outgoingAfter.frames,
+            incomingEarlyWindowFrames: incomingEarly.frames, incomingLateWindowFrames: incomingLate.frames,
+            incomingAfterWindowFrames: incomingAfter.frames,
+            outgoingBaselineRms, outgoingNearEndRms, outgoingAfterRms,
+            outgoingFadeRatio: outgoingAfterRms / Math.max(1e-9, outgoingBaselineRms),
+            incomingEarlyRms, incomingLateRms, incomingAfterRms,
+            incomingRiseRatio: incomingLateRms / Math.max(1e-9, incomingEarlyRms),
+          };
+          details.push('DIAGNOSTIC: independent deck PCM envelope capture ' + JSON.stringify(result) +
+            '. Channel 0 is outgoing deck mono, channel 1 incoming deck mono; no audible-quality verdict.');
+          return result;
+        } finally {
+          pairTap?.dispose();
+          try { outgoingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
+          try { incomingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
+          try { merger.disconnect(); } catch { /* already detached */ }
+        }
+      };
+      const deckPairFirst = await captureDeckPairPass();
+      const deckPairSecond = await captureDeckPairPass();
+      const deckPairDirections = [deckPairFirst.direction, deckPairSecond.direction];
+      check(deckPairDirections.includes('A-to-B') && deckPairDirections.includes('B-to-A') &&
+        new Set(deckPairDirections).size === 2,
+        `independent deck-pair capture exercises both transition directions (directions=${deckPairDirections.join(', ')})`);
+      deckPairMetrics = {
+        deckPairFirst: JSON.stringify(deckPairFirst), deckPairSecond: JSON.stringify(deckPairSecond),
+        deckPairBothDirectionsVerified: true,
+      };
+      retainedFailureMetrics = { ...metrics, ...deckPairMetrics };
+    }
 
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);

@@ -73,6 +73,7 @@ try {
   if (Number.isFinite(readyCallbacks) && readyCallbacks > 0) await page.addInitScript((value) => { window.__DJ_TRANSITION_PCM_READY_CALLBACKS__ = value; }, readyCallbacks);
   if (Number.isFinite(attachDelayMs) && attachDelayMs > 0) await page.addInitScript((delayMs) => { window.__DJ_TRANSITION_PCM_ATTACH_DELAY_MS__ = delayMs; }, attachDelayMs);
   if (copyDisabled) await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_COPY_DISABLED__ = true; });
+  if (process.env.DJ_TRANSITION_PCM_READINESS_EXPERIMENT === '1') await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_READINESS_EXPERIMENT__ = true; });
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__DJ_TRANSITION_PCM_TEST__?.status === 'passed' || window.__DJ_TRANSITION_PCM_TEST__?.status === 'failed', null, { timeout: 90000 });
   const result = await page.evaluate(() => window.__DJ_TRANSITION_PCM_TEST__);
