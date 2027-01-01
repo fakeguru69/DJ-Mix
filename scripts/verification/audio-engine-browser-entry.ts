@@ -100,8 +100,13 @@ async function run() {
     assert(advancedCount === handoffsBeforeResume, 'suspended AudioContext does not complete transition on wall-clock time');
     assert(latest?.isTransitioning === true, 'transition remains active while the audio clock is suspended');
     await ctx.resume();
-    await wait(6500);
-    assert(advancedCount === 1, 'resumed audio clock completes the transition exactly once');
+    // Browser CI scheduling can delay the wall-clock polling task even after
+    // the audio clock resumes. Wait for the public transition state to settle,
+    // with a strict bound, rather than assuming one fixed timer wake-up.
+    const completionDeadline = Date.now() + 12000;
+    while (latest?.isTransitioning && Date.now() < completionDeadline) await wait(100);
+    assert(advancedCount === 1,
+      `resumed audio clock completes the transition exactly once (handoffs=${advancedCount}, transitioning=${latest?.isTransitioning}, context=${ctx.state}, audioTime=${ctx.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
     assert(latest?.activeDeck === 'B' && latest?.deckB.trackId === nextTrack.id,
       'real engine snapshot hands active deck ownership to incoming track');
 
