@@ -73,3 +73,35 @@ jobs:
           name: shared-audio-capture-${{ matrix.name }}
           path: results/${{ matrix.name }}/
           if-no-files-found: ignore
+
+
+  compare:
+    name: Compare frozen candidate measurements
+    needs: capture
+    if: needs.capture.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout shared comparator
+        uses: actions/checkout@v4
+      - name: Download ChatGPT capture
+        uses: actions/download-artifact@v4
+        with:
+          name: shared-audio-capture-chatgpt
+          path: results/chatgpt
+      - name: Download Claude capture
+        uses: actions/download-artifact@v4
+        with:
+          name: shared-audio-capture-claude
+          path: results/claude
+      - name: Compare pinned capture reports
+        run: |
+          node scripts/shared-audio-bakeoff/compare-browser-captures.mjs \\
+            results/chatgpt/chatgpt-browser-capture.json \\
+            results/claude/claude-browser-capture.json \\
+            results/comparison.json
+      - name: Upload measurement-only comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-audio-candidate-comparison
+          path: results/comparison.json
