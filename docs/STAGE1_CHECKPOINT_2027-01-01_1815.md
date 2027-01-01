@@ -549,3 +549,29 @@ The 4× lifecycle and all other lifecycle profiles passed in both jobs. This is 
 ### Next action
 
 Implement test-only callback telemetry from the capture processor's first process() invocation, including callback index, currentFrame, actual quantum length, previous exclusive end, signed frame delta, armed state and the exact callback/frame boundary at which the start message is applied. Use bounded preallocated storage and a single telemetry transfer at stop. Do not reset continuity history when arming. Compare immediate arm with fixed 250 ms warm-up plus readiness after 32 consecutive contiguous callbacks; at least five fresh-context repetitions per condition, fixed 44.1 kHz fixture/schedule and balanced order. Preserve strict full-capture acceptance unchanged.
+
+
+## Paired CI result — startup-gap pattern reproduced (2 January 2027)
+
+Tested branch head: `892b4e32f22fcaf9a7e8a15d75a5d77da590641a`.
+
+Both workflow invocations completed with overall **failure** at the strict full production phrase-fade PCM capture:
+- Push [53168688433](https://github.com/fakeguru69/DJ-Mix/actions/runs/53168688433), artifact [18414135262](https://github.com/fakeguru69/DJ-Mix/actions/runs/53168688433).
+- PR [53168693272](https://github.com/fakeguru69/DJ-Mix/actions/runs/53168693272), artifact [18413052688](https://github.com/fakeguru69/DJ-Mix/actions/runs/53168693272).
+
+Both passed typecheck, unit tests, production build, Chromium crossover, bounded PCM calibration, timeline-only diagnostics, no-copy topology diagnostics, ordinary lifecycle, explicit 44.1 kHz, explicit 48 kHz and 4× CPU/mobile-emulated lifecycle. The capture failure did not prevent those independent lifecycle/sample-rate checks from completing.
+
+### Artifact facts
+
+- Push: 44.1 kHz stereo Float32; 537,472 packed frames; **512 dropped frames** in [43,392, 43,904); no overflow; complete gap list. Main-thread attach/start snapshot estimated frame 43,776; first captured frame 43,264. Transition scheduled 8.981043–12.852011 s.
+- PR: 44.1 kHz stereo Float32; 538,880 packed frames; **384 dropped frames** in [35,968, 36,352); no overflow; complete gap list. Main-thread attach/start snapshot estimated frame 36,224; first captured frame 35,840. Transition scheduled 8.812698–12.683666 s.
+- Both transition-only windows were contiguous and exactly 170,710 frames / 3.870975 s. Both report peak 0.7058392 and RMS 0.0792671 (channel RMS also matches to reported precision).
+- Both contexts remained running. Base/output latency telemetry was 10/32 ms and getOutputTimestamp was available; playbackStats/underrun counters were unavailable.
+
+### Interpretation
+
+The same startup-adjacent pattern is reproduced in both paired invocations. In each, the reported gap straddles the main-thread arm-time frame estimate. This increases the priority of observing the worklet's own message-processing boundary, but it still does not identify the callback that applied `start`, establish a cause, or demonstrate an audible/output-device dropout. The nearly identical contiguous transition subranges support repeatability of this particular scheduled transition window; they do not clear the strict full-capture gate or establish fade quality. The strict jobs correctly remain failed.
+
+### Next code increment
+
+Add bounded, preallocated callback telemetry to the test-only capture worklet from its first `process()` invocation, including pre-arm callbacks: callback index, `currentFrame`, actual quantum length, previous exclusive end, signed frame delta (forward gap / overlap / regression), and armed flag. Record the exact callback index/frame where the pending start message is applied. Do not reset the previous-frame tracker at arm. Track actual buffer lengths; do not assume a 128-frame quantum. Transfer one compact telemetry buffer at completion, not per-callback messages. Then implement immediate-arm versus 250 ms warm-up plus readiness after 32 consecutive contiguous callbacks, at least five fresh-context repetitions per condition, balanced order, fixed 44.1 kHz fixture/schedule. Preserve startup and armed-window integrity separately; keep the existing strict full-capture gate unchanged. No production DSP/routing change is justified. Stage 1 remains open; technique-specific rendered-PCM acceptance 0/24; detection and technique intelligence remain blocked.

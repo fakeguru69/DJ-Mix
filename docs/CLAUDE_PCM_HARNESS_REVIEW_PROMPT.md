@@ -400,3 +400,14 @@ PR capture: 44.1 kHz, 538,368 frames, zero drops/gaps/overflow, first frame 26,1
 Interpretation: full-capture pass/fail disagreement on the same code confirms intermittency. The failed run's gap overlaps the main-thread arm-frame estimate, but exact message processing callback is unobserved; no audible dropout or production defect is established. Keep strict full-capture gate. Transition-only WAV continuity is not a substitute. No production DSP/routing change warranted.
 
 Independent review should challenge whether the capture node can report exact message-processing callback/frame without introducing render-thread overhead, whether the proposed bounded telemetry can retain sufficient history, and whether 250 ms + 32 callbacks is a defensible readiness criterion. Require at least five fresh-context repetitions per condition, balanced order, identical 44.1 kHz fixture/schedule, and retain pre-arm gaps. Stage 1 remains open; rendered-PCM technique acceptance 0/24; detection/technique intelligence blocked.
+
+
+## New paired capture evidence — head 892b4e3 (2 January 2027)
+
+Two additional CI runs both failed strict full-capture phrase-fade continuity while passing all other steps, including ordinary, 44.1 kHz, 48 kHz and 4× CPU-emulated lifecycle:
+- Push [53168688433](https://github.com/fakeguru69/DJ-Mix/actions/runs/53168688433), artifact 18414135262: 512 frames missing in [43,392, 43,904); main-thread arm estimate frame 43,776.
+- PR [53168693272](https://github.com/fakeguru69/DJ-Mix/actions/runs/53168693272), artifact 18413052688: 384 frames missing in [35,968, 36,352); main-thread arm estimate frame 36,224.
+
+Both transition-only windows are contiguous, 170,710 frames / 3.870975 s, with matching peak 0.7058392 and RMS 0.0792671. The gaps again straddle the main-thread arm estimate. This makes exact processor-side arm-boundary telemetry the next priority, but does not prove a causal startup fault or audible output dropout. The transition-only window cannot override full-capture failure.
+
+Please assess the implementation design for bounded preallocated callback telemetry from the first `process()` call: callback index, `currentFrame`, actual quantum length, previous exclusive end, signed frame delta, armed flag, and exact callback/frame where the start message is applied. No per-quantum allocations or MessagePort posts; transfer compact records once at completion. Preserve history across arm. Then compare immediate arm with a 250 ms warm-up and readiness after 32 consecutive contiguous callbacks, at least five fresh-context repetitions per condition, balanced order and identical 44.1 kHz fixture/schedule. Report startup and armed-window gaps separately. Do not relax the strict gate or change production DSP/routing.
