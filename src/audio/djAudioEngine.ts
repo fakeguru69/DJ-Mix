@@ -2838,7 +2838,10 @@ export class DjAudioEngine {
       const following = this.callbacks.getNextTransitionPlan(toTrack);
       if (following) {
         window.setTimeout(() => {
-          if (this.getActiveDeck()?.track?.id === toTrack.id) void this.ensureBuffer(following.nextTrack);
+          // Transition completion can schedule pre-warm work just like playTrack;
+          // do not let that timer cross a dispose/reinitialization boundary.
+          if (generation !== this.generation || !this.deckA || !this.deckB) return;
+          if (this.getActiveDeck().track?.id === toTrack.id) void this.ensureBuffer(following.nextTrack);
         }, 600);
       }
 
