@@ -194,16 +194,17 @@ test('vinyl brake pad records its two exponential speed phases', () => {
   assert.match(source, /this\.ctx\?\.state === 'running'/);
 });
 
-test('transition brake records its exponential speed curve and manual brake is rebased before transition', () => {
+test('transition brake records its exponential speed curve and normalizes outgoing automation', () => {
   assert.match(source, /outDeck\.rateSegments = \[\{ startCtx: now, endCtx: hitCtx, from: brakeRate, to: 0\.05, curve: 'exponential' \}\]/);
-  const start = source.indexOf('// If a manual brake is still running');
+  const start = source.indexOf('// Cancel leftover live-pad/EQ/send automation');
   const end = source.indexOf('this.stopLoopSources();', start);
-  assert.ok(start >= 0 && end > start, 'transition rebase boundaries exist');
+  assert.ok(start >= 0 && end > start, 'transition normalization boundaries exist');
   const block = source.slice(start, end);
-  assert.match(block, /if \(outDeck\.rateSegments\.length \|\| outDeck\.rampEndCtx > outDeck\.rampStartCtx\)/);
-  assert.match(block, /const position = this\.getDeckPosition\(outDeck\)/);
+  assert.match(block, /const transitionPos = this\.getDeckPosition\(outDeck\)/);
+  assert.match(block, /const transitionRate = this\.rateAt\(outDeck, transitionCtx\)/);
+  assert.match(block, /this\.resetDeckProcessing\(outDeck, this\.levelOf\(outDeck\.track!\)\)/);
   assert.match(block, /outDeck\.rateSegments = \[\]/);
-  assert.match(block, /outDeck\.source\.playbackRate\.setValueAtTime\(rate, t\)/);
+  assert.match(block, /source\.playbackRate\.setValueAtTime\(transitionRate, transitionCtx\)/);
 });
 
 test('scratch and manual slip-roll FX respect deck trim', () => {
