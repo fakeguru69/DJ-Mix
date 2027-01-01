@@ -465,3 +465,10 @@ Commits: `7f07b42` (engine guard), `6b0d1c8` (regression test).
 The first run of the new import-race regression passed `npm test` but TypeScript rejected three direct `AudioContext.state === 'closed'` comparisons after asynchronous awaits: control-flow narrowing treated the context as non-closed based on the earlier guard. Replaced repeated inline comparisons with a small `isImportContextCurrent()` predicate, and updated the regression to assert the predicate is used before decode and before cache insertion. This is a typing/control-flow correction; the lifecycle behaviour remains the same.
 
 Commits: `fcb2f9a` (predicate), `7e1582d` (test alignment). The earlier run `53101032676` failed at TypeScript and did not run the production build or Chromium smoke. Validation remains pending for the corrected head.
+
+
+### Follow-up inspection: all post-await guards use the predicate
+
+A full-file re-read found two remaining inline `AudioContext.state === 'closed'` checks inside the import method after file-read and decode/analysis awaits. Although the first predicate correction removed the original lint failures at the initial guard, these repeated checks could still trigger TypeScript's stale control-flow narrowing. Replaced both with the same `isImportContextCurrent()` predicate. This is now covered by the regression's predicate-use assertion. Commit: `b2e3536`.
+
+The latest workflow run `53101098751` was started against the pre-follow-up commit `d3877dd`; it cannot validate `b2e3536`. A fresh workflow is expected for the new commit. Validation remains pending.
