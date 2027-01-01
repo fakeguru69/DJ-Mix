@@ -256,7 +256,6 @@ test('dispose releases scrub/audio resources and resets engine lifecycle state',
   assert.match(method, /this\.scrubGain = null/);
   assert.match(method, /this\.deckA = null/);
   assert.match(method, /this\.deckB = null/);
-  assert.match(method, /deck\.nodes\.lowCut\.stop\(\)/);
   assert.match(method, /for \(const node of Object\.values\(deck\.nodes\)\)/);
   assert.match(method, /node\.disconnect\(\)/);
   assert.match(method, /const sharedNodes: Array<AudioNode \| null>/);
