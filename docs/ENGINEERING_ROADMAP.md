@@ -1185,3 +1185,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 
 - Follow-up hardening (commits `139aa12`, `26e7c5c`): invalid/non-finite audio-clock readings now fail closed and defer cleanup using a safe polling interval; invalid poll configuration falls back to the default rather than allowing early deck cleanup. Added regression assertions for both cases.
+
+
+### Transition timer abort/disposal lifecycle guard — 2027-01-01
+
+- Follow-up audit checked the new AudioContext-clock completion recheck against transition abort and engine disposal. The recheck uses the existing single `transitionTimer` handle; `clearScheduledTimers()` clears that handle and nulls it, and both `abortTransition()` and `dispose()` call the cleanup helper. This prevents a deferred wall-clock poll from continuing after ownership has been cancelled or the engine has been torn down.
+- Added source-regression assertions for timer-handle cancellation, handle reset, abort wiring and disposal wiring in `scripts/check-crossover-response.mjs`.
+- Test commit: `00d8fdf7e114c26576790f9e1b749fdbd8239b3e`. This is a test-coverage addition only; it does not claim runtime browser/device validation. A current-head test/build run is still required, and the previous Vercel build-rate-limit status must not be treated as a code-test result.
+- Next Stage 1 focus: add rendered/integration coverage for AudioContext suspend/resume and scheduled transition completion; exercise natural end/stop/restart/handoff; then complete the shared production-graph render and key-lock latency/memory/device gates. Stage 2 and Stage 3 remain blocked.
