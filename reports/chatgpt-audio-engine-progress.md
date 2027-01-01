@@ -353,3 +353,12 @@ GitHub Actions run `53080487682` at commit `f66ecbb8687b75eab84a1ebd28c5e6462d21
 - Master-output sampled peak: **0.5056**; AudioContext remained running and the engine was playing at completion.
 
 These measurements are from a synthetic demo track in headless Chromium, not a real-song benchmark or true-peak certification.
+
+## Production stereo-bass runtime check passed
+
+The Chromium smoke now pauses the deck after a completed phrase-cut transition, injects a 100 Hz anti-phase stereo signal directly into the production bass crossover, and measures the two master-output channels independently. GitHub Actions run `53080691643` passed with:
+- Left RMS: **0.18151546**
+- Right RMS: **0.18151544**
+- Left/right correlation: **−0.9999999999998**
+
+This confirms the production bass crossover preserves the opposite-polarity stereo channels instead of folding them to mono and cancelling them. The same run passed **49/49** Node regressions, lint, build and the Chromium phrase-cut smoke. Master-output sampled peak was **0.5466**.
