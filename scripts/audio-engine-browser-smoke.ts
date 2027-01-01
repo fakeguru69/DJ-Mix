@@ -25,6 +25,7 @@ declare global {
       scrubNodesCleaned?: boolean;
       storageRoundTrip?: boolean;
       naturalEndCleanup?: boolean;
+      naturalEndDiagnostics?: { sourceCleared: boolean; deckStopped: boolean; activeDeckMatches: boolean; snapshotStopped: boolean; contextTime: number };
       positionBeforeRecovery?: number;
       positionAfterRecovery?: number;
       transitionExecutionMs?: number;
