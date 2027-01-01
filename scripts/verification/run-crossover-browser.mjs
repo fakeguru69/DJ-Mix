@@ -12,6 +12,7 @@ import { buildLoopRollCycleEnvelope, buildLoopRollSchedule } from '../../src/aud
 import { resolveEchoOutSchedule } from '../../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, resolveEchoDelaySeconds } from '../../src/audio/echoDivision.js';
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
+import { resolveChopperModulation } from '../../src/audio/chopperModulation.js';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to the installed Playwright module');
@@ -657,6 +658,54 @@ try {
   assert.ok(integratedTransitionSafety.transitionRms > integratedTransitionSafety.beforeRms * 0.15 &&
     integratedTransitionSafety.transitionRms < integratedTransitionSafety.beforeRms * 2,
     'integrated transition must avoid a near-silent gap or runaway loudness during the combined handoff');
+
+  const chopperModulation = resolveChopperModulation(0.5);
+  assert.ok(chopperModulation, 'chopper modulation must resolve for a valid 120 BPM beat');
+  const chopperRender = await page.evaluate(async (modulation) => {
+    const sampleRate = 48000;
+    const context = new OfflineAudioContext(1, sampleRate, sampleRate);
+    const source = context.createOscillator();
+    source.frequency.value = 440;
+    const sourceLevel = context.createGain();
+    sourceLevel.gain.value = 0.5;
+    const gate = context.createGain();
+    gate.gain.value = 0;
+    const lfo = context.createOscillator();
+    lfo.type = 'square';
+    lfo.frequency.value = modulation.frequencyHz;
+    const depth = context.createGain();
+    depth.gain.value = modulation.depth;
+    const offset = context.createConstantSource();
+    offset.offset.value = modulation.offset;
+    source.connect(sourceLevel);
+    sourceLevel.connect(gate);
+    gate.connect(context.destination);
+    lfo.connect(depth);
+    depth.connect(gate.gain);
+    offset.connect(gate.gain);
+    source.start(0);
+    source.stop(0.5);
+    lfo.start(0);
+    offset.start(0);
+    const rendered = await context.startRendering();
+    const samples = rendered.getChannelData(0);
+    function rms(startSec, endSec) {
+      const first = Math.floor(startSec * sampleRate);
+      const last = Math.floor(endSec * sampleRate);
+      let energy = 0;
+      for (let i = first; i < last; i++) energy += samples[i] * samples[i];
+      return Math.sqrt(energy / (last - first));
+    }
+    return [rms(0.03, 0.09), rms(0.155, 0.215), rms(0.28, 0.34), rms(0.405, 0.465)];
+  }, chopperModulation);
+  const chopperHigh = Math.max(...chopperRender);
+  const chopperLow = Math.min(...chopperRender);
+  assert.ok(chopperHigh > chopperLow * 10,
+    `audio-clock chopper must produce a clear open/closed gate (windows ${chopperRender.map((v) => v.toFixed(4)).join('/')})`);
+  assert.ok(Math.abs(chopperRender[0] - chopperRender[2]) < chopperHigh * 0.08 &&
+    Math.abs(chopperRender[1] - chopperRender[3]) < chopperHigh * 0.08,
+    'audio-clock chopper gate must repeat at the requested tempo without wall-clock scheduling drift');
+  console.log(`CHOPPER RENDER: four 1/16 windows RMS ${chopperRender.map((v) => v.toFixed(4)).join('/')}; open/closed ratio ${(chopperHigh / chopperLow).toFixed(1)}x.`);
 
   const rollSchedule = buildLoopRollSchedule(8, 0.5, 4);
   assert.ok(rollSchedule.length > 0, 'loop-roll diagnostic schedule must be valid');
