@@ -389,6 +389,13 @@ async function run() {
     assert(pendingFxTimers.length === 0,
       `completed FX timers are removed from the pending registry (remaining=${pendingFxTimers.length})`);
 
+    // Leave multiple scheduled Slip Roll one-shots active at disposal. They
+    // must be stopped and disconnected even though their future onended times
+    // have not arrived yet.
+    await engine.triggerLiveFxPad('slip_roll');
+    assert(activeSourceNodes.size > 2,
+      `Slip Roll leaves scheduled transient sources active for disposal coverage (active=${activeSourceNodes.size})`);
+
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
