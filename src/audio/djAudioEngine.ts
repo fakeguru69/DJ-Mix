@@ -631,7 +631,7 @@ export class DjAudioEngine {
 
   private stopChopper(immediate = false): void {
     const modulator = this.chopperModulator;
-    if (!modulator || modulator.stopping) return;
+    if (!modulator || (modulator.stopping && !immediate)) return;
     const ctx = this.ctx;
     const now = ctx?.currentTime ?? 0;
     const releaseEnd = now + 0.006;
