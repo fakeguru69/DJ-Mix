@@ -2162,42 +2162,50 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec * 4);
       endAfter = rawDur + beatSec * 4;
     } else if (tech === 'loop_roll') {
-      // Shorten the loop to build, then release on the 1.
+      // Replace the dry playhead on the audio clock. A second scheduled source
+      // takes over halfway with a half-bar loop; no timer mutates loop properties.
+      const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
+      const loopLen = 4 * outBeat.periodSec;
+      const tightenAt = now + rawDur / 2;
+      const releaseAt = hitCtx + beatSec;
       if (outDeck.source) {
-        const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
-        const loopLen = 4 * outBeat.periodSec;
-        outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
-        // Halve the loop halfway through
-        this.pendingTimers.push(
-          window.setTimeout(() => {
-            source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen / 2);
-          }, Math.max(0, lead + rawDur / 2) * 1000),
-        );
+        outDeck.nodes.sourceGain.gain.cancelScheduledValues(ctxNow);
+        outDeck.nodes.sourceGain.gain.setValueAtTime(1, now);
+        outDeck.nodes.sourceGain.gain.linearRampToValueAtTime(0.0001, now + 0.02);
+        try {
+          outDeck.source.stop(now + 0.025);
+        } catch {
+          // Source may already have a scheduled stop.
+        }
       }
+      loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen, outRate, now, tightenAt, outDeck.nodes.crossover);
+      loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen / 2, outRate, tightenAt, releaseAt, outDeck.nodes.crossover);
       startUnder();
       const swap = hitCtx;
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - beatSec);
       inDeck.nodes.bass.gain.linearRampToValueAtTime(1, swap);
-      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, releaseAt);
       endAfter = rawDur + beatSec;
     } else {
       // harmonic_fade / loop_bridge
+      startUnder();
+      const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
       if (tech === 'loop_bridge' && outDeck.source) {
         const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
-        outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        // switch looping on only once the loop region has been reached
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
+        const releaseAt = Math.min(hitCtx, swap + barSec);
+        outDeck.nodes.sourceGain.gain.cancelScheduledValues(ctxNow);
+        outDeck.nodes.sourceGain.gain.setValueAtTime(1, now);
+        outDeck.nodes.sourceGain.gain.linearRampToValueAtTime(0.0001, now + 0.02);
+        try {
+          outDeck.source.stop(now + 0.025);
+        } catch {
+          // Source may already have a scheduled stop.
+        }
+        loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen, outRate, now, releaseAt, outDeck.nodes.crossover);
       }
-      startUnder();
-      const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
       takeOver(swap);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, now);
       inDeck.nodes.bass.gain.setValueAtTime(0.01, swap - 0.02);
