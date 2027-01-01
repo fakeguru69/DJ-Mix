@@ -897,3 +897,13 @@ The earlier single-window comparison had reported a smaller Echo Freeze delta. T
 The discrepancy persists across the tail, but shrinks by 3.0 s. This is consistent with the earlier source inspection finding different feedback-filter voicing. It still does not establish which effect is preferable; no sound-quality threshold or listener preference test has been applied.
 
 The three-window test is a stronger decay comparison than the previous single capture, but it remains a synthetic tone test with analyser windows, not a full programme-material, loudness, click, or perceptual assessment. Also note the measured candidate source is the pinned production source commit `2accb38c...`; the run's candidate checkout includes the workflow commit `2c274a3b...`. No production audio source changes occurred between those two commits.
+
+### Same-harness comparison expanded to the repair branch
+
+The current bake-off workflow now adds the pinned `repair/audio-engine-stage-1` head `ed66011af409c5a94de21b9c69f7971f408ad12e` as a fourth candidate, using the same six-scenario / 90-measurement matrix and exact harness commit `ee49777b...`. The comparator will emit a direct current-vs-repair JSON result in addition to current-vs-Claude and current-vs-main.
+
+Workflow commits:
+- `dc718e7fca4d`: added repair capture and comparison.
+- `ed54efd34787`: corrected shell line continuations in the new repair capture job before relying on its result.
+
+The run triggered by the first workflow commit is not accepted as evidence because it contains the shell-continuation defect; the corrected workflow commit is expected to launch a fresh run. No repair-vs-current measurement is claimed yet.
