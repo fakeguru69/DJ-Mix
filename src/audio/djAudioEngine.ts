@@ -1028,9 +1028,9 @@ export class DjAudioEngine {
 
     src.connect(bp);
     bp.connect(g);
-    // Route through the owning deck gain so the effect obeys the same
-    // transition ducking and handover envelope as the outgoing programme.
-    g.connect(deckGain);
+    // This is a shared transition riser, not a deck-owned source. Keep it
+    // on the master FX path; deck-owned scratch/backspin sources use deck gain.
+    g.connect(this.liveFilter);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
