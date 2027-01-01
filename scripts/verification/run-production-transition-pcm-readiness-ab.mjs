@@ -21,7 +21,7 @@ function execute(condition,rep,port) {
     let stdout='',stderr='';
     child.stdout.on('data',x=>stdout+=String(x));child.stderr.on('data',x=>stderr+=String(x));
     child.on('error',reject);
-    child.on('close',code=>{
+    child.on('close',async code=>{
       const line=stdout.split(/\r?\n/).find(x=>x.startsWith('METRICS: '));
       let metrics=null;try{if(line)metrics=JSON.parse(line.slice(9));}catch{}
       let startupGapFrames=0,startupGapCount=0,armedGapFrames=0,armedGapCount=0,overlapCount=0;
