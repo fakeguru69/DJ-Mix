@@ -27,7 +27,7 @@ jobs:
       - name: Checkout pinned shared harness
         uses: actions/checkout@v4
         with:
-          ref: e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd
+          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
           path: harness
       - name: Checkout current candidate
         uses: actions/checkout@v4
@@ -57,7 +57,7 @@ jobs:
             --candidate-branch "chatgpt/audio-engine-stage-1-20270101" \
             --candidate-source-sha "2accb38c5303a20c0675fa613283fd663c4358a2" \
             --candidate-checkout-sha "$GITHUB_SHA" \
-            --harness-sha "e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd" \
+            --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
             --output-dir "$GITHUB_WORKSPACE/results/chatgpt-current"
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
@@ -77,7 +77,7 @@ jobs:
       - name: Checkout pinned shared harness
         uses: actions/checkout@v4
         with:
-          ref: e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd
+          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
           path: harness
       - name: Checkout frozen Claude candidate
         uses: actions/checkout@v4
@@ -107,7 +107,7 @@ jobs:
             --candidate-branch "benchmark/claude-frozen-20270101" \
             --candidate-source-sha "69cfb1d6529a89c34924a0a179d4378aada26171" \
             --candidate-checkout-sha "7c6cbd4f08df7e83865efaa80b7d678ccf5b409b" \
-            --harness-sha "e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd" \
+            --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
             --output-dir "$GITHUB_WORKSPACE/results/claude-frozen"
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
@@ -127,7 +127,7 @@ jobs:
       - name: Checkout pinned shared harness
         uses: actions/checkout@v4
         with:
-          ref: e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd
+          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
           path: harness
       - name: Checkout live main baseline
         uses: actions/checkout@v4
@@ -158,7 +158,7 @@ jobs:
             --candidate-branch "main" \
             --candidate-source-sha "$SOURCE_SHA" \
             --candidate-checkout-sha "3b2a3175ed2c73969bb083c9700ed04278aa222b" \
-            --harness-sha "e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd" \
+            --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
             --output-dir "$GITHUB_WORKSPACE/results/main-live"
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
@@ -179,7 +179,7 @@ jobs:
       - name: Checkout pinned shared comparator
         uses: actions/checkout@v4
         with:
-          ref: e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd
+          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
           path: harness
       - name: Download current ChatGPT capture
         uses: actions/download-artifact@v4
