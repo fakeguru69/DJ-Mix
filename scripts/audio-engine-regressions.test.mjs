@@ -403,3 +403,19 @@ test('manual master filter changes are gain-crossfaded without changing BiquadFi
   assert.match(method, /crossfade\(this\.liveFilterLowpassGain, 1\)/);
   assert.match(method, /crossfade\(this\.liveFilterHighpassGain, 1\)/);
 });
+
+test('manual and transition slip-roll slices have short attack and release ramps', () => {
+  const manualStart = source.indexOf("} else if (pad === 'slip_roll') {");
+  const manualEnd = source.indexOf("} else if (pad === 'stab')", manualStart);
+  assert.ok(manualStart >= 0 && manualEnd > manualStart);
+  const manual = source.slice(manualStart, manualEnd);
+  assert.match(manual, /linearRampToValueAtTime\(sliceLevel, sliceStart \+ attack\)/);
+  assert.match(manual, /linearRampToValueAtTime\(0\.0001, sliceEnd\)/);
+  assert.match(manual, /linearRampToValueAtTime\(0\.001, now \+ 0\.005\)/);
+  const transitionStart = source.indexOf("} else if (tech === 'slip_roll') {");
+  const transitionEnd = source.indexOf("} else if (tech === 'fakeout_drop')", transitionStart);
+  assert.ok(transitionStart >= 0 && transitionEnd > transitionStart);
+  const transition = source.slice(transitionStart, transitionEnd);
+  assert.match(transition, /linearRampToValueAtTime\(sliceLevel, sliceStart \+ attack\)/);
+  assert.match(transition, /linearRampToValueAtTime\(0\.0001, sliceEnd\)/);
+});
