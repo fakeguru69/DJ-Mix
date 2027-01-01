@@ -2359,3 +2359,10 @@ Added a real browser-fixture visibility lifecycle test in `scripts/verification/
 - This closes the CI-verification gap for the additional foreground-return wake-lock regression and confirms that the fixture now resumes playback before testing live FX/transient disposal.
 - Scope limitation: 4× CPU emulation is not a physical iOS/Android device test. This run does not establish PCM quality, real-track listening, true-peak safety, full production-graph routing, physical-device latency/memory/underrun behaviour, or long-session stability.
 - Stage 1 remains active. Do not begin Stage 2 detection or Stage 3 technique intelligence until the remaining audio-engine acceptance gates are met. The independent second Claude adversarial review remains outstanding.
+
+
+### Expanded technique schedule coverage — 1 January 2027
+- Added 17 direct production-engine schedule probes in commit `0ef1f91efd26c6cb126bb00b1030f2cd7b719b52`, completing direct schedule coverage for the 24 techniques in the current inventory. The Chromium real-engine lifecycle step passed all these new technique-specific assertions (control automation, source/loop state, handoff timing and abort cleanup).
+- CI run [53137100874](https://github.com/fakeguru69/DJ-Mix/actions/runs/53137100874) is **not green**: typecheck, unit tests, production build, Chromium crossover render and real-engine lifecycle passed, but the later 4× CPU mobile-emulation step failed the rapid-fader click-bound assertion: baselineDelta=0.00520, rapidDelta=0.07326, samplePeak=0.08407, interpolatedPeak=0.08639.
+- Next action: investigate whether this is a genuine crossfader transient, a scheduling defect or a fragile test measurement. Do not relax the threshold without a justified signal-quality basis. Re-run the full workflow after a fix or a demonstrated test correction.
+- Schedule coverage is now exercised 24/24; rendered-PCM technique acceptance remains 0/24. Stage 1 remains active; detection and technique-intelligence stages remain blocked. Physical-device testing and the independent second Claude adversarial review remain outstanding.
