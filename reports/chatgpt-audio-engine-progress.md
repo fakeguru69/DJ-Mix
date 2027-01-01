@@ -1443,3 +1443,12 @@ Audit of pinned harness `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`:
 7. Complete physical-device/mobile and blind listening checks before claiming overall sound-quality superiority. CI cannot establish those properties.
 
 **Recorder coverage addition:** production Chromium smoke now includes separate asymmetric stereo (0.4 left / 0.1 right) and mono-input probes in addition to anti-phase stereo. They assert RMS and peak retention and are included in the main smoke health gate. These are recorder checks only, not full master-output programme tests. CI is running against the new change; results are pending.
+
+
+### Latest CI and bake-off status — 2027-01-01, 16:50 Singapore time
+
+The full CI rerun [53113704228](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704228) has completed successfully. All steps passed, including the expanded production Chromium smoke with anti-phase, asymmetric stereo and mono MixRecorder probes. This validates the new recorder assertions on CI's Chromium environment.
+
+The corrected four-way bake-off [53113704177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177) has successfully passed setup, dependency installation and Chromium installation for all four candidate jobs. At the latest poll, all four capture steps were still running and no comparison artifacts were yet available. Each candidate capture runs 15 fixtures (5 frequencies × 3 repetitions) through six output scenarios, with separate AudioContext isolation between fixtures. Do not interpret in-progress captures as a pass or failure; inspect final job conclusions and capture artifacts when they finish.
+
+**Important test-engine boundary:** the common bake-off harness remains a narrow response-characterisation test, not a complete audio-quality certification. Its current scenarios are flat, low-pass, high-pass and three Echo Freeze tail windows using steady tones. It does not yet measure dual-deck programme mixing, true-peak headroom, transition clicks, stereo correlation, real FX tails across programme material, or mobile performance. The combined testing strategy above remains the acceptance plan. No winner is selected and Stage 1 is not yet accepted.
