@@ -1627,3 +1627,14 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - Browser evidence: one settling sample (11 → 12) over the 2.3-second suspend window; timestamps remained strictly increasing; sampling resumed after context resume. The same run also passed the 25-seek stress, wake-lock race, Chopper cleanup and disposal accounting (81/81 BufferSourceNodes; 156/156 graph nodes).
 - Remaining Stage 1 work is device/listening and cross-browser validation; the checklist is `docs/AUDIO_STAGE_1_DEVICE_VALIDATION.md` and remains unexecuted.
 - Current production branch head at this checkpoint: `c7742249f3814a22781ee708eaa3bd3ad60d1091`.
+
+
+## Transient FX source ownership and disposal — 1 January 2027
+
+- **Confirmed lifecycle defect:** the real-engine Chromium disposal test failed on commit `6a08b8b83bf50eafce8105bae081c4885c8513d8`: 9 oscillator/ConstantSourceNodes had been started, but only 4 were disconnected after disposal (5 active). The five were pending sub-boom one-shots; their scheduled `onended` callbacks could not be relied on after context close.
+- **Fix 1:** commit `5e1d33d418c33bb322b6e3601b34b1e7d3b4aa5e` added explicit ownership of sub-boom oscillator/gain nodes and stops/disconnects pending sources during engine disposal.
+- **Evidence:** CI [53096203812](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096203812) passed typecheck, unit tests, production build, Chromium crossover render and real-engine lifecycle. The disposal test recorded 81/81 BufferSourceNodes disconnected, 9/9 oscillator/ConstantSourceNodes disconnected, 166/166 created graph nodes disconnected, and AudioContext closed.
+- **Fix 2 (broader ownership):** commits `a023c8e05f29a08b1ec9ea4e1f9fc0c3957ecd21` and `3b51bd1b1a97a97a389ffb3ed6d586f154a024b1` add a shared transient-source ownership helper and apply it to short-lived FX one-shots, including sub-boom, noise riser, reverse swell, snare roll, scratch/backspin, Slip Roll and transition tease sources. The helper removes ended sources from the registry and disconnects their source and companion nodes; disposal stops/disconnects any still pending.
+- **New regression:** commit `14442b850928ea740033e8324958d5d31f9831f4` leaves multiple Slip Roll one-shots pending at disposal so the browser lifecycle gate verifies the general transient-source cleanup path, not only sub-boom. CI for this latest test commit is pending; no pass is claimed yet.
+- **Important scope:** CI run 53096203812 proves the sub-boom disposal fix at its exact SHA. It does not yet validate the broader helper and pending Slip Roll test added afterwards.
+- **Next:** inspect CI for `14442b850928ea740033e8324958d5d31f9831f4`; fix failures without weakening source-accounting assertions. Then continue long-running FX/transport soak, and keep physical-device interruption, screen-off, cross-browser/device and representative listening as explicit open gates.
