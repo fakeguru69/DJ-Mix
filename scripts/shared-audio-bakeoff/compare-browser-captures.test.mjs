@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { compareCaptureReports } from './compare-browser-captures.mjs';
+
+function report(name, commit, scale = 1) {
+  const amplitude = 0.08;
+  return {
+    schemaVersion: '1.3',
+    candidate: { name, branch: 'frozen/' + name, commit },
+    harness: { commit: 'a'.repeat(40) },
+    fixture: { sampleRate: 48000, durationSec: 2, amplitude, frequencies: [80, 1000, 4000] },
+    results: [80, 1000, 4000].map(frequencyHz => ({
+      frequencyHz,
+      inputSha256: 'f'.repeat(64),
+      sampleRate: 44100,
+      channels: 2,
+      capturePositionSec: 1.26,
+      tone: { meanAmplitude: amplitude * scale * (frequencyHz === 4000 ? 0.99 : 1) },
+    })),
+  };
+}
+
+test('compares only pinned candidates with identical fixture bytes and capture format', () => {
+  const a = report('a', '1'.repeat(40), 0.9);
+  const b = report('b', '2'.repeat(40), 0.9);
+  const result = compareCaptureReports(a, b);
+  assert.equal(result.judgement, 'MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD');
+  assert.equal(result.rows.length, 3);
+  assert.ok(Math.abs(result.summary.maxAbsoluteGainDifferenceDb) < 1e-12);
+  assert.ok(Math.abs(result.summary.maxResponseCurveDifferenceDb) < 1e-12);
+  assert.ok(Math.abs(result.rows.find(row => row.frequencyHz === 4000).firstRelativeTo1kDb + 0.087296) < 0.001);
+});
+
+test('reports absolute gain and response-curve differences separately', () => {
+  const result = compareCaptureReports(report('a', '1'.repeat(40), 0.9), report('b', '2'.repeat(40), 0.8));
+  assert.ok(result.summary.maxAbsoluteGainDifferenceDb > 0.9);
+  assert.ok(Math.abs(result.summary.maxResponseCurveDifferenceDb) < 1e-12);
+});
+
+test('rejects mismatched harness, fixture bytes, sample rate and candidate pins', () => {
+  const a = report('a', '1'.repeat(40));
+  const b = report('b', '2'.repeat(40));
+  b.harness.commit = 'b'.repeat(40);
+  assert.throws(() => compareCaptureReports(a, b), /harness commit mismatch/);
+  b.harness.commit = a.harness.commit;
+  b.results[0].inputSha256 = '0'.repeat(64);
+  assert.throws(() => compareCaptureReports(a, b), /input fixture hash mismatch/);
+  b.results[0].inputSha256 = a.results[0].inputSha256;
+  b.results[1].sampleRate = 48000;
+  assert.throws(() => compareCaptureReports(a, b), /captured PCM format mismatch/);
+  b.results[1].sampleRate = 44100;
+  b.candidate.commit = a.candidate.commit;
+  assert.throws(() => compareCaptureReports(a, b), /candidate commits must be distinct/);
+});
+
+test('rejects missing reference frequency and invalid measured amplitude', () => {
+  const a = report('a', '1'.repeat(40));
+  const b = report('b', '2'.repeat(40));
+  a.results = a.results.filter(row => row.frequencyHz !== 1000);
+  assert.throws(() => compareCaptureReports(a, b), /1 kHz reference/);
+  a.results = report('a', '1'.repeat(40)).results;
+  a.results[0].tone.meanAmplitude = 0;
+  assert.throws(() => compareCaptureReports(a, b), /must be finite and positive/);
+});
