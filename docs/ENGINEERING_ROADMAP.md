@@ -2352,3 +2352,10 @@ Added a real browser-fixture visibility lifecycle test in `scripts/verification/
 - The failure was a test setup defect, not evidence of a production-engine Slip Roll defect. The preceding foreground/wake-lock lifecycle probe intentionally paused playback; the later FX timer and Slip Roll disposal probes called `triggerLiveFxPad` without resuming. That API correctly refuses live FX while transport is paused, so the test's later assertions were not exercising the intended path.
 - Corrected the fixture in `f132b189d45a1153b68d8f0d283ae15d977ff8cf`: explicitly resume playback and assert it is playing before the FX timer and transient-source disposal tests. This makes those checks exercise actual live FX rather than silently passing/no-op or failing on zero sources.
 - Next: inspect the CI run triggered by this code commit. Do not close the foreground-return regression until the real-engine lifecycle and 4× CPU jobs pass on this commit.
+
+
+### CI verification checkpoint — 1 January 2027 (commit `bc82e3b9648f7f61c918b8b4061dcd0e92d4d10b`)
+- The corrected browser regression fixture now has a completed successful CI run: [53135061932](https://github.com/fakeguru69/DJ-Mix/actions/runs/53135061932). The job reports success for TypeScript, unit tests, production build, Chromium crossover rendering, real-engine lifecycle, and the 4× CPU mobile-emulation lifecycle step.
+- This closes the CI-verification gap for the additional foreground-return wake-lock regression and confirms that the fixture now resumes playback before testing live FX/transient disposal.
+- Scope limitation: 4× CPU emulation is not a physical iOS/Android device test. This run does not establish PCM quality, real-track listening, true-peak safety, full production-graph routing, physical-device latency/memory/underrun behaviour, or long-session stability.
+- Stage 1 remains active. Do not begin Stage 2 detection or Stage 3 technique intelligence until the remaining audio-engine acceptance gates are met. The independent second Claude adversarial review remains outstanding.
