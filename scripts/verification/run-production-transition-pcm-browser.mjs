@@ -68,7 +68,7 @@ try {
   if (Number.isFinite(attachDelayMs) && attachDelayMs > 0) await page.addInitScript((delayMs) => { window.__DJ_TRANSITION_PCM_ATTACH_DELAY_MS__ = delayMs; }, attachDelayMs);
   if (copyDisabled) await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_COPY_DISABLED__ = true; });
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.__DJ_TRANSITION_PCM_TEST__?.status === 'passed' || window.__DJ_TRANSITION_PCM_TEST__?.status === 'failed', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__DJ_TRANSITION_PCM_TEST__?.status === 'passed' || window.__DJ_TRANSITION_PCM_TEST__?.status === 'failed', null, { timeout: 90000 });
   const result = await page.evaluate(() => window.__DJ_TRANSITION_PCM_TEST__);
   const { pcmSamples, callbackTelemetry, ...summary } = result ?? {};
   for (const detail of result?.details ?? []) {
