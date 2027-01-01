@@ -907,3 +907,12 @@ Workflow commits:
 - `ed54efd34787`: corrected shell line continuations in the new repair capture job before relying on its result.
 
 The run triggered by the first workflow commit is not accepted as evidence because it contains the shell-continuation defect; the corrected workflow commit is expected to launch a fresh run. No repair-vs-current measurement is claimed yet.
+
+
+## Four-candidate bake-off workflow correction — 2027-01-01
+
+The first four-candidate run exposed a candidate-pinning error before any repair audio was captured: the repair branch head is a documentation/branch tip commit, while the shared runner validates the commit that last changed `src/audio/djAudioEngine.ts`. The runner reported actual source SHA `055acc49bf151a99df5404722b8bfe2af41197bd`, not branch head `ed66011af409c5a94de21b9c69f7971f408ad12e`. This is a harness metadata failure, not an audio-engine failure; no repair-vs-current measurement was produced.
+
+Corrected the workflow to pin the repair candidate's actual audio-engine source SHA, and corrected the compare step's shell line continuations. Also removed the progress report from the bake-off path filter so ordinary report updates do not trigger another costly four-way browser capture. Workflow correction commits: `58ee8fb7e93c`, `26f5a72a6635`, and `c546a40a75c8`. A fresh run is now triggered from the corrected workflow; accept no comparison until all four capture jobs and the comparison job pass.
+
+The separate audio-engine CI run on `ed54efd34787` had passed npm install, regression tests, lint and build when last inspected; Chromium smoke was still running. The earlier bake-off's repair capture failed solely at the explicit source-SHA assertion described above. Other candidate captures were still running at that inspection point. No new audio-quality conclusions are drawn.
