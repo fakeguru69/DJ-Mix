@@ -68,6 +68,7 @@ jobs:
           DJ_TRANSITION_PCM_TEST_PORT: '4186'
           DJ_TRANSITION_PCM_COPY_DISABLED: '1'
       - name: Capture a complete production phrase fade in Chromium
+        id: production_pcm_capture
         if: hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != ''
         run: node scripts/verification/run-production-transition-pcm-browser.mjs
         env:
@@ -82,26 +83,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Exercise real audio engine lifecycle in Chromium
-        if: hashFiles('scripts/verification/run-audio-engine-browser.mjs') != ''
+        if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
         run: node scripts/verification/run-audio-engine-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
       - name: Verify real audio engine at 44.1 kHz
-        if: hashFiles('scripts/verification/run-audio-engine-browser.mjs') != ''
+        if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
         run: node scripts/verification/run-audio-engine-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_ENGINE_SAMPLE_RATE: '44100'
           DJ_ENGINE_TEST_PORT: '4181'
       - name: Verify real audio engine at 48 kHz
-        if: hashFiles('scripts/verification/run-audio-engine-browser.mjs') != ''
+        if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
         run: node scripts/verification/run-audio-engine-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_ENGINE_SAMPLE_RATE: '48000'
           DJ_ENGINE_TEST_PORT: '4182'
       - name: Exercise audio engine under mobile CPU emulation (4x)
-        if: hashFiles('scripts/verification/run-audio-engine-browser.mjs') != ''
+        if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
         run: node scripts/verification/run-audio-engine-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
