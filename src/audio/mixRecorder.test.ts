@@ -141,3 +141,35 @@ test('MixRecorder discards an interrupted mix instead of saving it', () => {
     else Reflect.deleteProperty(globalThis, 'window');
   }
 });
+
+
+test('MixRecorder treats malformed or unavailable storage as non-fatal', () => {
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  let dispatched = 0;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem() { return '{not-json'; },
+      setItem() { throw new Error('storage denied'); },
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { dispatchEvent() { dispatched += 1; return true; } },
+  });
+  try {
+    const { context, recorder } = makeRecorder();
+    recorder.start({ from: 'A', to: 'B', move: 'storage-failure', outSec: 1, inSec: 1, bars: 1, rate: 1 }, 0, 1);
+    context.currentTime = 9.1;
+    assert.doesNotThrow(() => recorder.sample());
+    assert.equal((recorder as unknown as { pending: unknown }).pending, null);
+    assert.equal(dispatched, 0);
+    recorder.dispose();
+  } finally {
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
