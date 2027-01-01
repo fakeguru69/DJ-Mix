@@ -33,7 +33,7 @@ async function run(): Promise<void> {
     const masterGain = context.createGain();
     masterGain.gain.value = 1;
     const sourceGain = context.createGain();
-    sourceGain.gain.value = 0.1;
+    sourceGain.gain.value = 0.14;
     const panner = context.createStereoPanner();
     panner.pan.value = 0;
     const analyser = context.createAnalyser();
@@ -74,7 +74,7 @@ async function run(): Promise<void> {
     assert(result.frames >= 48000 * 0.25,
       `PCM capture contains at least 250 ms of rendered samples (frames=${result.frames})`);
     assert(result.droppedFrames === 0 && result.contiguous,
-      `PCM frame stream is contiguous with no dropped frames (dropped=${result.droppedFrames}, chunks=${result.chunkCount})`);
+      `PCM frame stream is contiguous with no dropped frames (dropped=${result.droppedFrames}, chunks=${result.chunkCount}, gaps=${JSON.stringify(result.frameGaps)})`);
     assert(!result.limitExceeded, 'PCM capture stayed within its preallocated maximum frame budget');
     assert(result.firstFrame !== null && result.lastFrameExclusive !== null &&
       result.lastFrameExclusive - result.firstFrame === result.frames,
@@ -95,7 +95,7 @@ async function run(): Promise<void> {
     }
     const capturedRms = Math.sqrt(capturedPower / Math.max(1, measuredFrames));
     assert(allFinite, 'PCM samples are finite');
-    assert(samplePeak > 0.08 && samplePeak < 0.12,
+    assert(samplePeak > 0.09 && samplePeak < 0.11,
       `captured 0.1-amplitude calibration tone has expected sample peak (peak=${samplePeak.toFixed(4)})`);
     assert(Math.abs(capturedRms - referenceRms) < 0.015,
       `raw PCM RMS agrees with the parallel analyser reference within 0.015 (pcm=${capturedRms.toFixed(4)}, analyser=${referenceRms.toFixed(4)})`);
