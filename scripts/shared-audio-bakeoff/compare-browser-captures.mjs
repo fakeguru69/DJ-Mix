@@ -57,7 +57,7 @@ export function compareCaptureReports(a, b) {
     if (x.sampleRate !== y.sampleRate || x.channels !== y.channels) throw new Error('captured PCM format mismatch at ' + key);
     finitePositive(x.tone?.meanAmplitude, 'first candidate amplitude at ' + key);
     finitePositive(y.tone?.meanAmplitude, 'second candidate amplitude at ' + key);
-    if (scenarioForKey(key) === 'echo_freeze') {
+    if (key.startsWith('echo_freeze:')) {
       const firstTail = x.tailEnvelope, secondTail = y.tailEnvelope;
       if (!Array.isArray(firstTail) || !Array.isArray(secondTail) || firstTail.length < 2 || firstTail.length !== secondTail.length) {
         throw new Error('echo_freeze tail envelope windows are missing or mismatched at ' + key);
@@ -75,7 +75,6 @@ export function compareCaptureReports(a, b) {
     const refKey = [scenario, 1000, repetition].join(':');
     if (!expected.has(refKey)) throw new Error('fixture matrix must include 1 kHz for every scenario and repetition');
   }
-  const scenarioForKey = key => key.split(':')[0];
   const keys = [...expected].sort((x, y) => {
     const [xs, xf, xr] = x.split(':'), [ys, yf, yr] = y.split(':');
     return xs.localeCompare(ys) || Number(xf) - Number(yf) || Number(xr) - Number(yr);
