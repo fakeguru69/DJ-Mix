@@ -82,6 +82,47 @@ async function run(): Promise<void> {
     }> | null = null;
     if (timelineOnly) {
       await ctx!.audioWorklet.addModule(new URL('./dj-pcm-capture-worklet.js', import.meta.url).href);
+
+      // Run a minimal source -> timeline probe -> destination baseline first,
+      // then disconnect it completely before observing the production master.
+      // Both windows share the live production AudioContext, but never run two
+      // diagnostic AudioWorklets concurrently.
+      const baselineNode = new AudioWorkletNode(ctx!, 'dj-pcm-timeline-probe', {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+        channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete',
+      });
+      const baselineSource = ctx!.createConstantSource();
+      baselineSource.offset.value = 0.125;
+      baselineSource.connect(baselineNode);
+      baselineNode.connect(ctx!.destination);
+      const baselineComplete = new Promise<{
+        callbackCount: number; renderedFrames: number; droppedFrames: number;
+        firstFrame: number | null; lastFrameExclusive: number | null;
+        firstGap: { startFrame: number; endFrame: number } | null;
+        lastGap: { startFrame: number; endFrame: number } | null;
+        gapCount: number; largestGapFrames: number;
+        minQuantumFrames: number | null; maxQuantumFrames: number;
+      }>((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error('minimal baseline timeline probe timed out')), 8000);
+        baselineNode.port.onmessage = (event: MessageEvent) => {
+          if (event.data?.type !== 'timeline-complete') return;
+          window.clearTimeout(timeout);
+          resolve(event.data);
+        };
+      });
+      baselineSource.start();
+      baselineNode.port.postMessage({ type: 'start' });
+      await wait(1200);
+      baselineNode.port.postMessage({ type: 'stop' });
+      const baseline = await baselineComplete;
+      baselineSource.stop();
+      baselineSource.disconnect();
+      baselineNode.disconnect();
+      baselineNode.port.close();
+      details.push(`same-context minimal baseline: callbacks=${baseline.callbackCount}, frames=${baseline.renderedFrames}, dropped=${baseline.droppedFrames}, gaps=${baseline.gapCount}, firstGap=${JSON.stringify(baseline.firstGap)}`);
+      check(baseline.callbackCount > 0 && baseline.droppedFrames === 0,
+        `same-context minimal source-to-destination baseline is contiguous (callbacks=${baseline.callbackCount}, dropped=${baseline.droppedFrames}, gaps=${baseline.gapCount})`);
+
       timelineNode = new AudioWorkletNode(ctx!, 'dj-pcm-timeline-probe', {
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
         channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete',
