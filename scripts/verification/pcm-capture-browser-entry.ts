@@ -53,8 +53,6 @@ async function run(): Promise<void> {
     silentReference.connect(context.destination);
 
     tap = await PcmCaptureTap.attach(context, masterGain, {
-      chunkFrames: 4096,
-      poolSize: 8,
       maxFrames: context.sampleRate * 2,
       timeoutMs: 5000,
     });
