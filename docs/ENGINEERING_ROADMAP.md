@@ -1146,3 +1146,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Important Web Audio limitation: `OfflineAudioContext.startRendering()` is not cancellable once started. Aborting prevents stale output from being copied into an additional full-track buffer and lets Signalsmith buffers be released in `finally`, but the browser may continue consuming CPU/memory until the offline render completes. This is mitigation, not true render cancellation.
 - Added deterministic cancellation-state and production-wiring regression assertions. A fresh CI run is required; do not mark this work verified until it passes.
 - Still open: timeout/pause/remove/retry browser lifecycle tests, render latency and peak-memory measurements, and real-device behaviour. Stage 1 remains active; Stage 2 and Stage 3 remain gated.
+
+
+### Production audio-route inventory — 2027-01-01
+
+- Static source audit enumerated 71 Web Audio `.connect()` sites in `djAudioEngine.ts`.
+- Normal deck playback and managed loop/drop-tease sources feed both the full-band EQ path and the dedicated bass crossover path. The deck paths converge at the deck gain/chopper gate, then enter the live master filter.
+- Procedural one-shots and scratch/roll sources feed the live master filter; delay and convolution-reverb returns also rejoin there. The master path is live filter → headroom → compressor → oversampled peak guard → master gain → destination; the recorder taps master gain.
+- This is a source-level route inventory, not a rendered proof of every effect/source combination. The full production-graph OfflineAudioContext harness and measured source-by-source routing/phase/peak assertions remain open.
+- Current code head is `a924c5c2008399f12e8829fb295d48ed030a132e`. Cancellation changes typecheck, but the first two CI attempts failed in newly added regression assertions (not production typecheck); assertions were corrected. Fresh full CI is still required before validation status changes.
