@@ -543,3 +543,10 @@ Commits: `8f25c94` (engine fix), `87385f1` (regression). Full CI is pending for 
 ### Stale-import fix: CI correction
 
 The first CI run on `8f25c94` failed because the engine file had not imported `deleteAudioBlob`; this was a compile-time integration omission, not a runtime test failure. The next run on `87385f1` passed all 70 Node regression tests but failed TypeScript for that missing import. Added the missing import in `06911fe`. A fresh full CI run is required; until it passes, the stale-import cleanup remains unvalidated. This failure and correction are recorded rather than treating the earlier partial pass as a successful build.
+
+
+### Async metadata callback lifecycle hardening
+
+The next pass through `loadBuffer()` found a second stale-context side-effect: `analyzeIfNeeded()` awaited `measureSong()` and then mutated the `Track` and called `onTrackAnalyzed()` without rechecking whether its originating engine context had been disposed. Added an optional context-generation guard to `analyzeIfNeeded()` and passed the captured generation from all three `loadBuffer()` paths (cached, synthesized demo, and stored local audio). Standalone/offline `analyzeTrack()` remains independent of the live engine generation. Added regression coverage to ensure the generation check occurs after analysis and before metadata mutation/callback.
+
+Commits: `06911fe` (missing import compile correction), `9fc86ad` (CI status note), `152e537` (stale analysis guard), `bca02a3` (regression). The `06911fe` CI run is still the first run after the missing-import correction; the later async-analysis changes require a fresh complete CI run. No validation claim for these latest changes yet.
