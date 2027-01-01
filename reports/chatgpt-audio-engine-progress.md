@@ -985,3 +985,12 @@ Commits: engine `04824ad756869373b4961063d395c3ecce577bd5`; regression `95ead804
 **Validation pending:** Audio engine CI run `53110000309` and a fresh bake-off run `53110000329` were queued against the engine commit when this note was written. The previous four-candidate result remains valid for the earlier pinned source SHA, not this new change. Do not treat this fix as validated until full CI passes. The bake-off harness is still static-state only and will need separate transition/abort coverage before Stage 1 acceptance.
 
 The first queued bake-off definition still pinned the previous engine-source SHA. Corrected `.github/workflows/current-audio-bakeoff.yml` to pin the new engine commit `04824ad756869373b4961063d395c3ecce577bd5`; this prevents the harness's source-identity assertion from rejecting the updated candidate. Workflow correction commit: `0c1d4339132ee8b7b31e2a32e73dd64443f11da8`. The run queued before this workflow correction is not valid evidence for the new source. A new run triggered by the corrected workflow must be used.
+
+
+## Corrected-source CI validation — 2027-01-01, continued
+
+The live-pad/chopper transition-start fix and the corrected bake-off source pin have now passed the complete independent Audio engine CI workflow. Run [53110026338](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110026338), branch head `0c1d4339132ee8b7b31e2a32e73dd64443f11da8`: clean `npm ci`, Node regression suite, lint/TypeScript, production build, Chromium dependency setup, and production browser smoke all completed successfully. This validates the current branch head, including the new live-pad/chopper regression guard.
+
+The corrected four-candidate bake-off [53110026325](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110026325) is still in progress. The live-main, repair, and current-ChatGPT capture jobs have completed successfully; the frozen-Claude capture is still running, and the comparison job is queued. Therefore, no updated comparison result is claimed yet. The earlier four-way result remains valid only for its earlier pinned ChatGPT source SHA, not the newly fixed source.
+
+A follow-up source audit confirmed that abort already calls `clearScheduledTimers()`, which invalidates live-pad and chopper tokens and clears the active-pad/chopper metadata before restoring the active deck. No additional abort patch was justified by this inspection; avoid duplicating cleanup logic without a failing behavioural test.
