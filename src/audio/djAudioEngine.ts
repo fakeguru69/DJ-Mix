@@ -2534,14 +2534,59 @@ export class DjAudioEngine {
   }
 
   public dispose(): void {
+    this.generation++;
     this.stopLoopTicker();
     this.clearScheduledTimers();
     this.stopLoopSources();
+    if (this.scrubSource) {
+      try {
+        this.scrubSource.stop();
+        this.scrubSource.disconnect();
+      } catch {
+        // Scrub source may already have ended.
+      }
+    }
+    this.scrubSource = null;
+    this.scrubGain?.disconnect();
+    this.scrubGain = null;
+    this.scrubFwdBuf = null;
+    this.scrubRevBuf = null;
+    if (this.bannerTimeout !== null) {
+      window.clearTimeout(this.bannerTimeout);
+      this.bannerTimeout = null;
+    }
     if (this.deckA) this.stopDeckSource(this.deckA);
     if (this.deckB) this.stopDeckSource(this.deckB);
-    if (this.ctx) {
-      void this.ctx.close();
-      this.ctx = null;
+
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.deckA = null;
+    this.deckB = null;
+    this.recorder = null;
+    this.masterGain = null;
+    this.compressor = null;
+    this.delayNode = null;
+    this.delayFeedback = null;
+    this.delayFilter = null;
+    this.reverbNode = null;
+    this.reverbWet = null;
+    this.liveFilter = null;
+    this.bufferCache.clear();
+    this.keyLocked = null;
+    this.warmingId = null;
+    this.runningMix = null;
+    this.isPlaying = false;
+    this.isTransitioning = false;
+    this.preparing = false;
+    this.initializing = false;
+    this.loadingLabel = null;
+    this.activeTransition = null;
+    this.activeTransitionLabel = null;
+    this.activePad = null;
+    this.chopperActive = false;
+    this.chopperDeckId = null;
+    if (ctx && ctx.state !== 'closed') {
+      void ctx.close().catch(() => undefined);
     }
   }
 }
