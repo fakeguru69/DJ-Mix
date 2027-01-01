@@ -101,12 +101,12 @@ test('deck processing reset restores the all-pass path and cancels sweep automat
   const end = source.indexOf('private stopDeckSource(', start);
   assert.ok(start >= 0 && end > start, 'deck reset method boundaries exist');
   const method = source.slice(start, end);
-  assert.match(method, /filterDryGain\.gain\.cancelScheduledValues\(now\)/);
-  assert.match(method, /filterHighpassGain\.gain\.cancelScheduledValues\(now\)/);
-  assert.match(method, /filterLowpassGain\.gain\.cancelScheduledValues\(now\)/);
-  assert.match(method, /filterDryGain\.gain\.setValueAtTime\(1, now\)/);
-  assert.match(method, /filterHighpassGain\.gain\.setValueAtTime\(0, now\)/);
-  assert.match(method, /filterLowpassGain\.gain\.setValueAtTime\(0, now\)/);
+  assert.match(method, /deck\.nodes\.filterDryGain\.gain\.cancelScheduledValues\(now\)/);
+  assert.match(method, /deck\.nodes\.filterHighpassGain\.gain\.cancelScheduledValues\(now\)/);
+  assert.match(method, /deck\.nodes\.filterLowpassGain\.gain\.cancelScheduledValues\(now\)/);
+  assert.match(method, /deck\.nodes\.filterDryGain\.gain\.setValueAtTime\(1, now\)/);
+  assert.match(method, /deck\.nodes\.filterHighpassGain\.gain\.setValueAtTime\(0, now\)/);
+  assert.match(method, /deck\.nodes\.filterLowpassGain\.gain\.setValueAtTime\(0, now\)/);
 });
 
 test('deck playback passes through a separately controllable source gain', () => {
