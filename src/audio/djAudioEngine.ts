@@ -1787,9 +1787,8 @@ export class DjAudioEngine {
     if (this.scrubSource) {
       try {
         this.scrubSource.stop();
-        this.scrubSource.disconnect();
       } catch {
-        // ignore
+        // source may already have ended
       }
     }
 
@@ -1813,6 +1812,17 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
+    src.onended = () => {
+      try {
+        src.disconnect();
+        bp.disconnect();
+        g.disconnect();
+      } catch {
+        // context may already be closed
+      }
+      if (this.scrubSource === src) this.scrubSource = null;
+      if (this.scrubGain === g) this.scrubGain = null;
+    };
     src.start(now);
     src.stop(now + 0.15);
 
@@ -1829,6 +1839,7 @@ export class DjAudioEngine {
       this.scrubGain.gain.setTargetAtTime(0.001, this.ctx.currentTime, 0.02);
     }
     this.scrubSource = null;
+    this.scrubGain = null;
   }
 
   /** Do not mix out until the song just started has actually been heard. Two phrases, about half a minute.
