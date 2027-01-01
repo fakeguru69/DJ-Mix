@@ -936,3 +936,24 @@ A further code-path review found that `vinyl_brake` and `dub_brake` schedule exp
 Run `53215787018` (commit `4114a451`) exposed a TypeScript error in the new seek browser fixture: its local `restartedDeck` name collided with an earlier fixture variable, so TypeScript resolved it as a public `DeckSnapshot` and rejected access to the private source field. The seek fixture variable has been renamed to `restartedDeckAfterSeek`. This is a test-only correction; the next CI run must confirm typecheck passes.
 
 Before the run was cancelled during the 20-context readiness A/B step, the corrected PCM capture itself reported a contiguous 170,710-frame Phrase Fade transition window, zero dropped frames, full stereo output, complete 500 ms baseline window coverage, and both A→B and B→A deck-pair directions. These remain capture/diagnostic results, not fade acceptance or physical speaker continuity. The run was cancelled before all A/B trials and before the new F1/F2 Chromium lifecycle tests; no full CI pass is claimed.
+
+
+## PR #6 — completed 20-context PCM readiness comparison (2027-01-02)
+
+Workflow run `53217553080`, commit `dda4cd5a4a9fb50a8777fce1186be3646f45b1f6`, completed the planned 5-immediate / 10-readiness-gated / 5-delayed PCM comparison and uploaded artifact `production-phrase-fade-pcm-and-trace` (artifact ID `18432518346`, 79,864,029 bytes).
+
+The artifact's `readiness-ab-summary.json` gives these exact results:
+
+| Condition | Trials | Armed-window passes | Armed dropped frames | Startup-gap frames before armed capture |
+|---|---:|---:|---:|---:|
+| Immediate attach | 5 | 1/5 | 1,792 total (384–512 per failed trial) | 0 |
+| 1 s / 128-callback readiness gate | 10 | 10/10 | 0 | 3,072 total across 8 trials |
+| 3 s pre-attach delay | 5 | 4/5 | 384 total (one failed trial) | 0 |
+
+Interpretation must preserve the measurement boundary. Immediate attachment was unreliable: four of five armed capture windows had gaps. The readiness gate produced ten gap-free armed windows, but eight trials reported gaps in the startup/pre-arm timeline before the capture was armed. Therefore this is evidence that readiness gating makes the measured PCM capture window reliable; it is not evidence that the entire output timeline from engine startup is gap-free. A fixed 3-second delay was not sufficient: one of five delayed trials still had an armed-window gap. The summary also records no callback overlaps or telemetry overflow in any condition.
+
+The artifact reports that Chromium did not expose playback-stats/underrun telemetry. These results are production-master PCM capture evidence only, not proof of physical speaker/device output continuity. They do not establish audible transition quality or acceptance of the 24 DJ techniques.
+
+The artifact is available for independent inspection in GitHub Actions. Keep the readiness gate in the test harness, but do not reinterpret its successful armed-window checks as eliminating earlier browser audio-clock gaps.
+
+At the latest poll after artifact upload, run `53217553080` had moved to **Exercise real audio engine lifecycle in Chromium**; 44.1 kHz, 48 kHz and 4× CPU mobile-emulation checks were still pending. The overall job had not completed. F1 scheduled-stop/source-recreation and F2 delayed one-shot cancellation remain open acceptance concerns; no Stage 1 pass is claimed.
