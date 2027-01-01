@@ -1696,3 +1696,19 @@ Implementation commits: **f75213538a62734b83c442295e1a21ba33a9ab5b** (probe) and
 The new transient programme probe is committed and the latest Audio engine checks run **53115628086** is executing against branch head **5fe9a237bc74eeb4d60cb5c25ea294c91a75cdaf** (the report-only commit after probe gate commit `bf173d7314c0fa5912d1ab9e8522d94bcf8dda50`). Clean install, all 91 unit tests, lint, production build and Chromium dependency installation have passed; the production browser smoke step is still in progress. A parallel run **53115614936** on the probe gate commit has reached the same stage. Thus the new transient assertion itself remains unverified until the browser smoke emits its result.
 
 The parallel four-way bake-off runs **53115614933** and **53115605530** have installed their candidate dependencies and Chromium successfully; the capture steps are still running. No new candidate comparison data is available yet. Avoid interpreting long-running capture/smoke steps as success or failure. Next action is to inspect completed logs/artifacts, verify the transient metrics, and only then extend to delay/reverb overlap and lifecycle soak. No DSP code changes and no merge to `main`.
+
+
+### Transient probe passed; intermittent deck-programme cancellation failure — 2027-01-01
+
+The production browser smoke on run **53115628086** (commit `5fe9a237bc74eeb4d60cb5c25ea294c91a75cdaf`) completed successfully. Its new high-crest-factor two-deck pulse fixture measured:
+
+- Left: RMS **0.17550**, sampled peak **0.43394**, crest factor **2.4725**.
+- Right: RMS **0.13739**, sampled peak **0.37608**, crest factor **2.7373**.
+
+The fixture's non-silence, crest-factor and sampled-peak assertions all passed. These are sampled programme-path measurements, not a true-peak or universal limiter certification.
+
+However, a later run **53115729036** on report-only commit `89d5f0b20bbd848498eebe4e9ec400fb5c5f0cb4` failed the existing full deck-to-master probe. Unit tests, lint and production build passed; failure occurred only in Chromium browser smoke. In that run, the ordinary dual-deck centre RMS was **0.2220 L / 0.1771 R**, while the opposite-polarity centre was **0.2187 L / 0.1747 R** instead of approaching zero. Both are near full programme output. This is inconsistent with the successful run's dual-deck centre RMS **0.0375 L / 0.0301 R** and exact-zero opposite-polarity output. The endpoint levels were similar in both runs.
+
+This is an intermittent integration-test result, not evidence that the new transient fixture caused it: the failing commit changed only this progress report, not the audio smoke code. The result could reflect browser audio render/capture timing, crossfader state settling, or a real intermittent graph/state issue; cause is not yet established. Do not loosen the cancellation gate or change DSP based on one failure. Next diagnostic is to add explicit context-time/scheduled-start diagnostics and repeat the exact four programme cases, ensuring the analyser window is inside the source-active interval and crossfader automation has settled. Record multiple repetitions and compare raw channel samples/correlation before changing production code.
+
+The transient test is therefore **validated in one complete CI run**, but the browser integration suite is **not yet repeatably green**. Stage 1 remains open; no candidate selection or merge to `main`.
