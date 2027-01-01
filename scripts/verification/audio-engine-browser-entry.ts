@@ -1024,6 +1024,13 @@ async function run() {
       Reflect.deleteProperty(document, 'visibilityState');
     }
 
+    // The visibility lifecycle probe deliberately paused transport. Resume before
+    // exercising live FX: triggerLiveFxPad correctly refuses to create sources
+    // while paused, so otherwise the timer and transient-disposal checks are vacuous.
+    await engine.togglePlay(null);
+    assert(latest?.isPlaying === true,
+      'playback resumes before live FX timer and transient-source disposal checks');
+
     // Repeated FX completion timers must remove themselves from the engine's
     // registry instead of accumulating stale timeout IDs during long sessions.
     for (let cycle = 0; cycle < 5; cycle += 1) {
