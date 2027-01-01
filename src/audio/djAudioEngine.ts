@@ -588,6 +588,7 @@ export class DjAudioEngine {
   }
 
   private clearScheduledTimers(): void {
+    const chopperWasActive = this.chopperActive;
     if (this.transitionTimer !== null) {
       window.clearTimeout(this.transitionTimer);
       this.transitionTimer = null;
@@ -604,6 +605,7 @@ export class DjAudioEngine {
     }
     this.chopperActive = false;
     this.chopperDeckId = null;
+    if (chopperWasActive) this.activePad = null;
   }
 
   private setBanner(text: string, durationMs = 3400): void {
@@ -1290,6 +1292,18 @@ export class DjAudioEngine {
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const beat = 60 / active.track.bpm;
+
+    // A different live pad takes ownership of the deck gain automation.
+    if (this.chopperActive && pad !== 'chopper') {
+      const chopperDeck = this.chopperDeckId === 'A' ? this.deckA : this.chopperDeckId === 'B' ? this.deckB : null;
+      if (chopperDeck) {
+        chopperDeck.nodes.gain.gain.cancelScheduledValues(now);
+        chopperDeck.nodes.gain.gain.setValueAtTime(this.chopperLevel, now);
+      }
+      this.chopperActive = false;
+      this.chopperDeckId = null;
+      this.activePad = null;
+    }
 
     if (pad === 'echo_freeze') {
       this.activePad = 'echo_freeze';
