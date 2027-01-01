@@ -1400,6 +1400,37 @@ async function run() {
       Math.abs(restoredGainWrite.value - (deleteState.levels.get(track.id) ?? track.gainTrim ?? 1)) < 0.001,
       'deleting incoming track restores the outgoing source and matched programme gain, and stops the incoming source');
 
+    // Drop Swap schedules the outgoing source to stop at its handoff. Deleting
+    // the incoming song just before that point must recreate the outgoing source.
+    await engine.playTrack(track, 8);
+    const dropSwapIncoming: Track = {
+      ...nextTrack, id: 'browser-engine-delete-drop-swap-incoming',
+      title: 'Delete Drop Swap Incoming',
+    };
+    await engine.executeTransition(dropSwapIncoming,
+      { ...deletePlan, technique: 'drop_swap' as const, toTrackId: dropSwapIncoming.id }, 8.6);
+    const dropSwapState = engine as unknown as {
+      activeDeckId: 'A' | 'B';
+      deckA: { track: Track | null; source: AudioBufferSourceNode | null; isPlaying: boolean; nodes: { gain: GainNode } };
+      deckB: { track: Track | null; source: AudioBufferSourceNode | null; isPlaying: boolean; nodes: { gain: GainNode } };
+      transitionStartCtx: number;
+      transitionDurSec: number;
+    };
+    const outgoingDropSwap = dropSwapState.activeDeckId === 'A' ? dropSwapState.deckA : dropSwapState.deckB;
+    const sourceBeforeDropSwapAbort = outgoingDropSwap.source;
+    assert(sourceBeforeDropSwapAbort !== null, 'Drop Swap has an outgoing source before cancellation');
+    const cancelBeforeDropSwapHandoffMs = Math.max(0,
+      (dropSwapState.transitionStartCtx + dropSwapState.transitionDurSec -
+        capturedContext!.currentTime - 0.12) * 1000);
+    await wait(cancelBeforeDropSwapHandoffMs);
+    engine.removeTrackCache(dropSwapIncoming.id);
+    await wait(40);
+    assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
+      outgoingDropSwap.track?.id === track.id && outgoingDropSwap.isPlaying &&
+      outgoingDropSwap.source !== null && outgoingDropSwap.source !== sourceBeforeDropSwapAbort &&
+      outgoingDropSwap.nodes.gain.gain.value > 0.95,
+      'deleting incoming during Drop Swap recreates the scheduled-to-stop outgoing source and restores full gain');
+
     // F1 also covers Vinyl Brake: its source playbackRate is automated directly,
     // so cancellation must cancel that ramp and restore the pre-transition rate.
     await engine.playTrack(track, 8);
