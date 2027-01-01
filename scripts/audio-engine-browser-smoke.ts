@@ -19,6 +19,7 @@ declare global {
       loopSourcesCleaned?: boolean;
       spaceDropCompleted?: boolean;
       dubBrakeCompleted?: boolean;
+      dropTeaseCompleted?: boolean;
       cancellationRecovered?: boolean;
       contextRecovered?: boolean;
       scrubNodesCleaned?: boolean;
@@ -378,6 +379,17 @@ async function runAudioSmoke(): Promise<void> {
     const dubBrakeCompleted = await runSweepTransition(dubTrack, spaceTrack.id, 'dub_brake');
     if (!dubBrakeCompleted) throw new Error('Production low-pass dub-brake sweep did not complete');
 
+    const teaseTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-tease',
+      title: 'Browser Audio Smoke Tease',
+      demoKey: 'festival',
+      bpm: 120,
+      createdAt: Date.now() + 5,
+    };
+    const dropTeaseCompleted = await runSweepTransition(teaseTrack, dubTrack.id, 'drop_tease');
+    if (!dropTeaseCompleted) throw new Error('Production drop-tease transition did not complete');
+
     // Start a filter-blend transition, then interrupt it before its planned exit.
     // The outgoing source must still exist and continue advancing; an AudioBufferSourceNode
     // cannot be restarted after an irreversible scheduled stop.
@@ -422,7 +434,7 @@ async function runAudioSmoke(): Promise<void> {
     await wait(180);
     const cancellationRecovered = engineInternals.activeDeckId === cancelOutDeckId &&
       (cancelOutDeck as { source: AudioBufferSourceNode | null }).source !== null &&
-      (cancelOutDeck as { track?: Track }).track?.id === dubTrack.id &&
+      (cancelOutDeck as { track?: Track }).track?.id === teaseTrack.id &&
       engineInternals.getDeckPosition(cancelOutDeck) > positionAtAbort + 0.05;
     if (!cancellationRecovered) throw new Error('Filter-blend cancellation did not preserve and resume the outgoing source');
 
@@ -617,7 +629,7 @@ async function runAudioSmoke(): Promise<void> {
       Math.abs(positionAfterRecovery - positionBeforeRecovery) < 1.0;
     const contextState = recoveredContext.state;
     const snapshot = latestSnapshot;
-    const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted &&
+    const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted && dropTeaseCompleted &&
       cancellationRecovered && contextRecovered && scrubNodesCleaned && storageRoundTrip && contextState === 'running' &&
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       Number.isFinite(peak4x) && peak4x > 1e-6 &&
