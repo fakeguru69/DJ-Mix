@@ -649,3 +649,15 @@ On commit `4f27322`, CI has passed all 77 Node regression tests, TypeScript lint
 ### Chromium natural-end failure: evidence and next diagnostic pass
 
 The bounded-wait Chromium run completed and confirmed a reproducible failure: after 1.8 s, the probe still reported `sourceCleared=false`, `deckStopped=false`, and `snapshotStopped=false`; `activeDeckMatches=true`, AudioContext remained running, and all other smoke checks (transition, loop cleanup, effects, cancellation/context recovery, IndexedDB, peaks, stereo bass and crossover) passed. This is not a mere fixed-wait timing issue. The new diagnostic payload now captures buffer duration, source buffer duration, loop flag, playback rate, deck start offset and scheduled start time to determine why the 120 ms one-shot source is not ending. Commits `aaac62f` and `8e2be85`. Full validation remains blocked on this specific Chromium failure; do not sign off audio yet.
+
+## Natural-end browser probe — clock diagnosis and harness adjustment (2027-01-01)
+
+The latest Chromium run (53103633582, commit 8e2be8588bfdbbfc3d10abc57fdca6d5a0935c8a) passed npm ci, all 77 Node tests, lint and build, but failed the natural-end browser probe. The failure diagnostics were unusually specific:
+
+- The probe buffer was 0.12 s, non-looping, playback rate 1, and offset 0.
+- AudioContext.state was running, but currentTime remained exactly equal to startedAtCtx (2.0114285714 s) through the 1.8 s wall-clock wait.
+- The source and deck therefore remained active and no end callback could be observed.
+
+This indicates the headless browser's real-time rendering clock was idle during this isolated probe; it does not establish that production onended cleanup is faulty. The smoke harness now connects a near-silent oscillator to the recovered context destination while the short deck source runs, then stops and disconnects the keep-alive nodes. This is intended to keep Chromium's render graph advancing without materially changing the deck signal. The production implementation was not changed in this step.
+
+**Status:** unverified until the next Chromium run. If it still fails, inspect the new clock progression and isolate a standalone source-end probe before changing production lifecycle code. Audio Stage 1 remains open; Stage 2 and Stage 3 remain blocked. No merge to main.
