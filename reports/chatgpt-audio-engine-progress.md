@@ -423,3 +423,9 @@ The 4x estimator's interpolation coefficients are now precomputed once at module
 The periodic engine ticker now skips MixRecorder analyser/peak work whenever the AudioContext is suspended. This prevents repeatedly measuring stale buffers and avoids spending CPU on the new 4x interpolation while the audio device is suspended in the background. A source regression guards this condition.
 
 The Chromium smoke harness now reports both the conventional sampled peak and the 4x inter-sample peak estimate from the same output analyser windows. This makes it possible to see whether the rendered synthetic transition has appreciable inter-sample overshoot; it still does not certify BS.1770 compliance or replace a dedicated limiter.
+
+## Transition cancellation audit: scheduled source stops (2027-01-01, continued)
+
+A further audit of every `AudioBufferSourceNode.stop()` call found two outgoing-deck stops scheduled inside the transition planner: `phrase_cut` stopped the outgoing source shortly after the cut, and `filter_blend` stopped it at the end of its filter fade. Those scheduled stops cannot be cancelled once submitted. If the user interrupted after the stop was scheduled, `abortTransition()` could restore deck gain but could not restore the already-stopped source. Removed both premature stops. The existing transition-finish cleanup now owns stopping the outgoing deck after the scheduled fade has completed. Added a method-scoped regression guard against reintroducing direct outgoing-source stops inside transition planning.
+
+This is distinct from one-shot FX and loop sources, whose scheduled stops are intentional and whose sources are independently owned/cleaned up. It also remains a source-level correctness check; browser interruption smoke coverage is still needed.
