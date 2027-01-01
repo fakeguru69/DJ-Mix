@@ -259,3 +259,14 @@ test('aborting a transition resets processing on both decks', () => {
   assert.match(method, /this\.resetDeckProcessing\(other, 0\)/);
   assert.match(method, /this\.resetDeckProcessing\(active, active\.track \? this\.levelOf\(active\.track\) : active\.gainValue\)/);
 });
+
+test('deck reset cancels playback-rate automation on both source paths', () => {
+  const start = source.indexOf('private resetDeckProcessing(');
+  const end = source.indexOf('private stopDeckSource(', start);
+  assert.ok(start >= 0 && end > start, 'deck reset method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /for \(const source of \[deck\.source, deck\.bassSource\]\)/);
+  assert.match(method, /source\.playbackRate\.cancelScheduledValues\(now\)/);
+  assert.match(method, /source\.playbackRate\.setValueAtTime\(1, now\)/);
+  assert.match(method, /deck\.rateSegments = \[\]/);
+});
