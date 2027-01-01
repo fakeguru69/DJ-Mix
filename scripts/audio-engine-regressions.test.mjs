@@ -542,7 +542,7 @@ test('loop sources use boundary alignment and short start/stop envelopes on both
   const end = source.indexOf('/** The last bar of', start);
   assert.ok(start >= 0 && end > start, 'loopPlay method boundaries exist');
   const method = source.slice(start, end);
-  assert.match(method, /findBestLoopOffset\(channels, buffer\.sampleRate, fromSec, loopLength, 0\.005\)/);
+  assert.match(method, /findBestLoopOffset\(channels, buffer\.sampleRate, safeFrom, loopLength, 0\.005\)/);
   assert.match(method, /envelope\.gain\.linearRampToValueAtTime\(1, t0 \+ fade\)/);
   assert.match(method, /envelope\.gain\.linearRampToValueAtTime\(0\.0001, t1\)/);
   assert.match(method, /envelope\.connect\(into\)/);
