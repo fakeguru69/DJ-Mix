@@ -52,3 +52,16 @@ These are extremely close readings in this particular smoke test. They are not a
 3. Expand from clean tone transparency into shared FX, crossover, transition, fault and lifecycle scenarios.
 4. Preserve unsupported operations as UNSUPPORTED and environmental/measurement limitations as INCONCLUSIVE.
 5. Keep the frozen candidate refs unchanged; no merge to `main`.
+
+
+## Automated comparator confirmation — 1 January 2027
+
+The later end-to-end workflow [53099446100](https://github.com/fakeguru69/DJ-Mix/actions/runs/53099446100) reran both candidate captures and automatically compared the reports. Both capture jobs and the comparator job passed. The comparison artifact is `shared-audio-candidate-comparison` (artifact ID `18385498153`); raw candidate artifacts are `18385642535` (ChatGPT) and `18385890663` (Claude).
+
+Exact comparator output:
+- Maximum absolute gain difference: **0.000008494 dB**.
+- Maximum difference between the 1 kHz-normalised response curves: **0.000006324 dB**.
+- Response span: **0.001399022 dB** (ChatGPT) and **0.001393001 dB** (Claude).
+- Candidate/harness pins, input fixture hashes, sample rates and channel counts all matched the comparator's required checks.
+
+General CI [53099446137](https://github.com/fakeguru69/DJ-Mix/actions/runs/53099446137) also passed at the same harness head. These numbers remain measurement-only and do not establish a winner.
