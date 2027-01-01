@@ -524,7 +524,7 @@ test('buffer loading errors resolve as null and clear the loading label', () => 
 test('mix recorder captures overlapping RMS and sampled peak diagnostics', () => {
   assert.match(recorderSource, /this\.all\.fftSize = 4096/);
   assert.match(recorderSource, /this\.bass\.fftSize = 4096/);
-  assert.match(recorderSource, /private samplePeak\(node: AnalyserNode\)/);
+  assert.match(recorderSource, /private samplePeak\(left: AnalyserNode, right: AnalyserNode\)/);
   assert.match(recorderSource, /peakAllDbfs: peakLevel\('peakAll'\)/);
   assert.match(recorderSource, /peakBassDbfs: peakLevel\('peakBass'\)/);
   assert.match(recorderSource, /not true peak/);
@@ -639,7 +639,7 @@ test('4x inter-sample peak estimator preserves constant full-scale signals', () 
 test('mix recorder stores sampled and 4x inter-sample peak diagnostics', () => {
   assert.match(recorderSource, /peakAll4xDbfsEstimate/);
   assert.match(recorderSource, /peakBass4xDbfsEstimate/);
-  assert.match(recorderSource, /estimatePeak4x\(this\.data\)/);
+  assert.match(recorderSource, /estimatePeak4x\(this\.peakLeftData\)/);
 });
 
 test('4x peak interpolation coefficients are precomputed outside the sampling loop', () => {
