@@ -923,20 +923,21 @@ assert.match(wakeLockEngineSource.slice(stopTickerStart, stopTickerEnd), /lock\.
   'a browser-revoked wake lock must not cause an unhandled release rejection on stop');
 
 const fxCleanupMethods = [
-  { method: "private triggerSubBoom", callback: "osc.onended = () =>", label: "sub-boom oscillator" },
-  { method: "private triggerNoiseRiser", callback: "src.onended = () =>", label: "noise-riser source" },
-  { method: "private triggerReverseSwell", callback: "src.onended = () =>", label: "reverse-swell source" },
-  { method: "private triggerSnareRoll", callback: "src.onended = () =>", label: "snare-roll source" },
-  { method: "private fireScratchPattern", callback: "src.onended = () =>", label: "scratch-stroke source" },
-  { method: "private fireBackspinBuffer", callback: "src.onended = () =>", label: "backspin source" },
+  { method: "private triggerSubBoom", label: "sub-boom oscillator" },
+  { method: "private triggerNoiseRiser", label: "noise-riser source" },
+  { method: "private triggerReverseSwell", label: "reverse-swell source" },
+  { method: "private triggerSnareRoll", label: "snare-roll source" },
+  { method: "private fireScratchPattern", label: "scratch-stroke source" },
+  { method: "private fireBackspinBuffer", label: "backspin source" },
 ];
-for (const { method, callback, label } of fxCleanupMethods) {
+for (const { method, label } of fxCleanupMethods) {
   const start = source.indexOf(method);
   const next = source.indexOf('\n  private ', start + method.length);
   assert.ok(start >= 0 && next > start, `${label} method must exist`);
-  assert.ok(source.slice(start, next).includes(callback), `${label} must install onended cleanup`);
+  assert.ok(source.slice(start, next).includes("this.trackTransient("), `${label} must register owned transient cleanup`);
 }
-console.log('PASS: transient synth and scratch FX disconnect their source/filter/gain nodes onended.');
+assert.ok(source.includes("private trackTransient(") && source.includes("source.onended = () => {"), "shared transient helper must disconnect ended sources and companion nodes");
+console.log("PASS: transient synth and scratch FX are owned until onended or disposal.");
 
 const transientCleanupChecks = [
   { start: source.indexOf("} else if (pad === 'slip_roll') {"), end: source.indexOf("} else if (pad === 'stab') {", source.indexOf("} else if (pad === 'slip_roll') {")), label: 'live slip-roll pad' },
@@ -945,13 +946,13 @@ const transientCleanupChecks = [
 ];
 for (const { start, end, label } of transientCleanupChecks) {
   assert.ok(start >= 0 && end > start, `${label} block must exist`);
-  assert.ok(source.slice(start, end).includes('src.onended = () => {'), `${label} must disconnect its transient graph onended`);
+  assert.ok(source.slice(start, end).includes("this.trackTransient("), `${label} must register its transient graph for disposal`);
 }
 
 const dropTeaseCleanupStart = source.indexOf("} else if (tech === 'drop_tease') {");
 const dropTeaseCleanupEnd = source.indexOf("} else if (tech === 'drop_swap') {", dropTeaseCleanupStart);
 assert.ok(dropTeaseCleanupStart >= 0 && dropTeaseCleanupEnd > dropTeaseCleanupStart, 'drop-tease block must exist');
-assert.ok(source.slice(dropTeaseCleanupStart, dropTeaseCleanupEnd).includes('tease.onended = () => tease.disconnect();'), 'drop-tease source must disconnect after its scheduled stop');
+assert.ok(source.slice(dropTeaseCleanupStart, dropTeaseCleanupEnd).includes('this.trackTransient(tease)'), 'drop-tease source must be owned through disposal');
 
 const stopDeckStart = source.indexOf('private stopDeckSource(');
 const stopDeckEnd = source.indexOf('private clearScheduledTimers(', stopDeckStart);
