@@ -2248,11 +2248,6 @@ export class DjAudioEngine {
         outDeck.nodes.sourceGain.gain.cancelScheduledValues(ctxNow);
         outDeck.nodes.sourceGain.gain.setValueAtTime(1, now);
         outDeck.nodes.sourceGain.gain.linearRampToValueAtTime(0.0001, now + 0.02);
-        try {
-          outDeck.source.stop(now + 0.025);
-        } catch {
-          // Source may already have a scheduled stop.
-        }
         loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen, outRate, now, releaseAt, outDeck.nodes.crossover);
       }
       takeOver(swap);
