@@ -257,17 +257,17 @@ async function runAudioSmoke(): Promise<void> {
     const channelSplitter = ctx.createChannelSplitter(2);
     const deckLeftAnalyser = ctx.createAnalyser();
     const deckRightAnalyser = ctx.createAnalyser();
-    leftAnalyser.fftSize = 4096;
-    rightAnalyser.fftSize = 4096;
+    deckLeftAnalyser.fftSize = 4096;
+    deckRightAnalyser.fftSize = 4096;
     const leftSilent = ctx.createGain();
     const rightSilent = ctx.createGain();
     leftSilent.gain.value = 0;
     rightSilent.gain.value = 0;
     masterGain.connect(channelSplitter);
-    channelSplitter.connect(leftAnalyser, 0);
-    channelSplitter.connect(rightAnalyser, 1);
-    leftAnalyser.connect(leftSilent);
-    rightAnalyser.connect(rightSilent);
+    channelSplitter.connect(deckLeftAnalyser, 0);
+    channelSplitter.connect(deckRightAnalyser, 1);
+    deckLeftAnalyser.connect(leftSilent);
+    deckRightAnalyser.connect(rightSilent);
     leftSilent.connect(ctx.destination);
     rightSilent.connect(ctx.destination);
 
@@ -296,10 +296,10 @@ async function runAudioSmoke(): Promise<void> {
       if (useDeckA) sources.push(makeSource(graph.deckA.nodes.sourceGain, 1));
       if (useDeckB) sources.push(makeSource(graph.deckB.nodes.sourceGain, polarityB));
       await wait(260);
-      const leftData = new Float32Array(leftAnalyser.fftSize);
-      const rightData = new Float32Array(rightAnalyser.fftSize);
-      leftAnalyser.getFloatTimeDomainData(leftData);
-      rightAnalyser.getFloatTimeDomainData(rightData);
+      const leftData = new Float32Array(deckLeftAnalyser.fftSize);
+      const rightData = new Float32Array(deckRightAnalyser.fftSize);
+      deckLeftAnalyser.getFloatTimeDomainData(leftData);
+      deckRightAnalyser.getFloatTimeDomainData(rightData);
       const stats = (data: Float32Array) => {
         let sum = 0;
         let peak = 0;
