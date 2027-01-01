@@ -27,7 +27,7 @@ import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.
 import { createKeyLockFailure, isKeyLockRetryBlocked } from './keyLockRetry.js';
 import { isCurrentWakeLockRequest } from './wakeLockSchedule.js';
 import { measureChannelLoudness } from './channelLoudness.js';
-import { resolveAudioClockDelayMs } from './audioClockSchedule.js';
+import { scheduleAudioClockTask } from './audioClockSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -230,7 +230,7 @@ export class DjAudioEngine {
   private activeTransitionLabel: string | null = null;
   private transitionStartCtx = 0;
   private transitionDurSec = 0;
-  private transitionTimer: number | null = null;
+  private transitionTimer: { cancel: () => void } | null = null;
   private pendingTimers: number[] = [];
   /** Restore the active deck's pre-transition loop state if a loop technique is aborted. */
   private transitionLoopRestore: {
@@ -655,7 +655,7 @@ export class DjAudioEngine {
 
   private clearScheduledTimers(): void {
     if (this.transitionTimer !== null) {
-      window.clearTimeout(this.transitionTimer);
+      this.transitionTimer.cancel();
       this.transitionTimer = null;
     }
     this.pendingTimers.forEach((id) => window.clearTimeout(id));
@@ -2731,16 +2731,12 @@ export class DjAudioEngine {
     const finishAtCtx = this.transitionStartCtx + endAfter;
     const swapIn = Math.max(0.05, finishAtCtx - ctx.currentTime);
     this.transitionDurSec = endAfter;
-    // A wall-clock timeout can fire while the AudioContext is suspended (or
-    // before its clock catches up after a device interruption). Re-check the
-    // audio clock before mutating deck ownership or releasing the outgoing deck.
-    const finishTransition = () => {
-      const remainingMs = resolveAudioClockDelayMs(finishAtCtx, ctx.currentTime);
-      if (remainingMs > 0) {
-        this.transitionTimer = window.setTimeout(finishTransition, remainingMs);
-        return;
-      }
-      this.transitionTimer = null;
+    // Completion is gated only by AudioContext.currentTime. The task's
+    // cancellable polling handle is cleared by abortTransition() and dispose().
+    this.transitionTimer = scheduleAudioClockTask(
+      finishAtCtx,
+      () => ctx.currentTime,
+      () => {
       this.stopDeckSource(outDeck);
       // The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy.
       if (job && this.keyLocked === job) this.clearKeyLockJob();
@@ -2805,8 +2801,10 @@ export class DjAudioEngine {
       }
 
       this.emitSnapshot(true);
-    };
-    this.transitionTimer = window.setTimeout(finishTransition, swapIn * 1000 + 40);
+      },
+      (callback, delayMs) => window.setTimeout(callback, delayMs),
+      (timerId) => window.clearTimeout(timerId)
+    );
 
     this.emitSnapshot(true);
   }
