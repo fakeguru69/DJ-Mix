@@ -98,3 +98,13 @@ These are audit findings, not fixes. The next code change should address sweep t
 - **Transition slip-roll level overlap:** the repeated slice was mixed over the outgoing deck at full dry level. The dry deck now ramps to 12% of its outgoing level at the start of the roll, remains ducked during the repeats, then fades out at the hit. Added a source-level regression guard for this schedule. This is a bounded mitigation, not a rendered loudness/peak validation.
 
 The sweep topology, sample-accurate loop activation, FX routing ownership, and rendered DSP acceptance remain open. No test, build, lint, or listening result is claimed from these source changes.
+
+## Filter-sweep topology repair (2027-01-01, continued)
+
+- Replaced the transition sweep's immediate `BiquadFilterNode.type` mutation with three fixed parallel paths: all-pass/dry, high-pass and low-pass.
+- Both the deck's main and bass branches feed each path. Their outputs are gain-crossfaded into one summed filter bus, which then feeds the deck gain and the existing delay/reverb sends.
+- Sweep frequency and path-gain changes are scheduled against `AudioContext.currentTime`; the handoff uses `cancelAndHoldAtTime` and a short 5–20 ms crossfade. The sweep helper rejects unsupported filter types instead of silently changing the live topology.
+- Deck reset and transition completion restore the all-pass path and cancel pending sweep automation.
+- Added source-level regression checks for fixed filter types, parallel routing, common summing, FX-send routing and scheduled gain handoff.
+
+**Limitations:** this repairs the unschedulable type mutation at source level, but it does not yet prove the summed response is flat during handoff, that the LP/HP curves have the intended musical response, or that stereo phase/peak levels are acceptable. Those require OfflineAudioContext/browser rendering and numerical analysis. The project-level checks still have not been executed in CI.
