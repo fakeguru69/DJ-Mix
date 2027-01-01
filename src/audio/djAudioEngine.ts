@@ -1740,12 +1740,13 @@ export class DjAudioEngine {
     const transitionCtx = ctx.currentTime;
     const transitionPos = this.getDeckPosition(outDeck);
     const transitionRate = this.rateAt(outDeck, transitionCtx);
-    const loopStart = outDeck.source?.loopStart ?? outDeck.startOffset;
+    const loopStart = outDeck.source?.loopStart ?? outDeck.loopStartSec;
+    const loopEnd = outDeck.source?.loopEnd ?? outDeck.loopEndSec;
     this.resetDeckProcessing(outDeck, this.levelOf(outDeck.track!));
-    outDeck.startOffset = outDeck.isLooping ? loopStart : transitionPos;
-    outDeck.startedAtCtx = outDeck.isLooping
-      ? transitionCtx - Math.max(0, transitionPos - loopStart) / Math.max(0.05, transitionRate)
-      : transitionCtx;
+    outDeck.loopStartSec = loopStart;
+    outDeck.loopEndSec = loopEnd;
+    outDeck.startOffset = transitionPos;
+    outDeck.startedAtCtx = transitionCtx;
     outDeck.playbackRate = transitionRate;
     outDeck.rampStartCtx = 0;
     outDeck.rampEndCtx = 0;
