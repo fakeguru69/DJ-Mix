@@ -129,6 +129,8 @@ async function runAudioSmoke(): Promise<void> {
       inShift: { applied: 0, canEarlier: false, canLater: false },
       alternatives: [],
     };
+    const transitionContext = (engine as unknown as { ctx: AudioContext | null }).ctx;
+    const contextTimeAtTransition = transitionContext?.currentTime ?? 0;
     await engine.executeTransition(nextTrack, plan, outgoingPosition + 0.4);
     let transitionCompleted = false;
     for (let i = 0; i < 80; i++) {
@@ -145,6 +147,7 @@ async function runAudioSmoke(): Promise<void> {
       throw new Error(`Production phrase-cut transition did not complete: ${JSON.stringify({
         snapshot: latestSnapshot,
         contextState: debugContext?.state,
+        contextTimeAtTransition,
         contextTime: debugContext?.currentTime,
       })}`);
     }
