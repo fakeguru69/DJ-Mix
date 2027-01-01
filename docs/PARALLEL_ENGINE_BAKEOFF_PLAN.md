@@ -161,3 +161,12 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Latest known audio PR CI run 53092458117 failed the live lifecycle scenario: Chopper pause still left two active auxiliary sources. The earlier production fix is not verified. Keep this as an open defect; do not mark the audio stage complete.
 - No production-engine winner, test-engine winner, combined test suite or integration candidate has been selected.
 - The next work is to finish the portable test engine and continue fixing/verifying the audio engine in parallel. Detection and DJ-technique stages remain queued.
+
+## Latest audio work checkpoint — 1 January 2027
+
+- Current production branch head: `repair/audio-engine-stage-1` at `b48088a85a331607bafb1eac1c9998745d64e228`.
+- Current verification branch head was separately refreshed at `cebcef35c3bf77cc91d3c8cffcb7b3651fd672a2`; it is intentionally not merged into the production branch.
+- Reconfirmed that the Chopper test correction exists on the production branch at `83105092c4beea6d6e5901eed745aa132dce9642`; the shared verification branch still has the earlier browser-entry revision `5371f27272ffda77defde0cf89a7412fcd8475c8`. This explains why the shared branch's older Chopper assertion cannot be treated as a current production regression. The exact test difference is the baseline-relative count of the two Chopper-created sources while preserving persistent deck controls.
+- New production finding: `MixRecorder.sample()` ran on a wall-clock interval while using AudioContext time. A suspended audio clock could therefore cause duplicate sample timestamps to be appended repeatedly without pruning. Added a strict-advance guard and tests; see the recorder checkpoint in `docs/ENGINEERING_ROADMAP.md`.
+- Latest CI run [53094475701](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094475701) is queued for `b48088a85a331607bafb1eac1c9998745d64e228`. Do not claim it passed until all jobs finish.
+- Immediate next work: inspect CI; then build browser-level recorder start/sample/cancel/dispose stress and a deterministic deferred-wake-lock race test. Keep Claude's review packet independent and bounded when available. Audio stage remains open; no merge to `main`.
