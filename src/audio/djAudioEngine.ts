@@ -85,9 +85,16 @@ function createReverbImpulse(ctx: AudioContext, seconds = 2.6, decay = 2.8): Aud
   const impulse = ctx.createBuffer(2, len, rate);
   for (let ch = 0; ch < 2; ch++) {
     const data = impulse.getChannelData(ch);
+    // Deterministic, decorrelated stereo noise: repeatable renders make DSP
+    // regression measurements comparable across runs and devices.
+    let state = (0x9e3779b9 ^ Math.imul(ch + 1, 0x85ebca6b)) >>> 0;
     for (let i = 0; i < len; i++) {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      const noise = (state >>> 0) / 0xffffffff * 2 - 1;
       const env = Math.pow(1 - i / len, decay);
-      data[i] = (Math.random() * 2 - 1) * env;
+      data[i] = noise * env;
     }
   }
   return impulse;
