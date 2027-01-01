@@ -490,7 +490,7 @@ test('manual transition requests cannot leave preparing stuck while playback is 
 });
 
 test('buffer loading errors resolve as null and clear the loading label', () => {
-  const start = source.indexOf('public async ensureBuffer(track: Track)');
+  const start = source.indexOf('private async loadBuffer(track: Track)');
   const end = source.indexOf('public async analyzeTrack(', start);
   assert.ok(start >= 0 && end > start, 'ensureBuffer method boundaries exist');
   const method = source.slice(start, end);
