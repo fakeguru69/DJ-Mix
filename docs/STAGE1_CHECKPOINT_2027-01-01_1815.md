@@ -752,3 +752,29 @@ The same-context same-master-graph observer experiment ran in both CI events:
 This result is intentionally not over-interpreted. A no-copy capture and timeline observer can both be clean in a same-context transition-loaded diagnostic, while separate capture runs still show gaps. The gap is intermittent and dependent on the exact run/graph schedule. The 3-second pre-attachment delay does not fix it. The current evidence cannot distinguish test-runner scheduling, graph complexity, AudioWorklet processor differences, or output-device underruns; playback-stats underrun counters are unsupported. It does not prove physical output dropout.
 
 Next: add a same-context transition-loaded copy-enabled capture pass alongside the no-copy capture and timeline pass, using the same track pair and schedule, one observer at a time. This tests sample-copy cost directly in the same warmed context. Keep strict PCM and timeline gates. No production DSP/routing changes; Stage 1 remains open and technique-specific PCM acceptance remains 0/24.
+
+## 200 immediate/gated trials plus 20 delayed controls; same-context copy comparison — 2 January 2027
+
+The latest pair on commit 26739a9 adds ten immediate, ten readiness-gated and ten delayed-attach trials:
+- Push [53189331149](https://github.com/fakeguru69/DJ-Mix/actions/runs/53189331149): immediate 0/5 armed passes; gated 5/5 armed passes but 0/5 full-timeline passes; delayed 1/5 armed/full pass.
+- PR [53189335249](https://github.com/fakeguru69/DJ-Mix/actions/runs/53189335249): immediate 0/5; gated 5/5 armed but 0/5 full-timeline; delayed 2/5 armed/full pass.
+The delayed condition waits three seconds after production playback starts and before attaching the capture observer. It passed only 3/10, so pre-attachment warm-up does not solve the armed-window gap.
+
+Cumulative across ten paired push/PR batches:
+- Immediate arm: 15/100 armed-window integrity passes.
+- Readiness-gated arm: 98/100 armed-window integrity passes.
+- Readiness-gated full observed timeline: 13/100 gap-free.
+- 86/100 gated traces contain pre-arm gaps.
+- Additional delayed-attach controls: 5/20 armed-window passes and 5/20 full-timeline passes.
+These are test-only Chromium callback observations, not physical output measurements.
+
+The same-context, same-master-graph comparisons now include copy-enabled capture:
+- Idle: five alternating-order timeline/no-copy pairs per CI event; all 10/10 pairs were clean.
+- Transition-loaded, same AudioContext/master graph, one observer at a time: timeline observer, no-copy capture, and copy-enabled capture were each clean in both CI events (2/2 each).
+- In those same workflows, the separate no-copy diagnostic failed in both (push 512 gap frames [43,392,43,904); PR 384 [34,688,35,072)), and the separate strict copy-enabled capture failed in both (push 384 [46,080,46,464); PR 512 [44,672,45,184)).
+- The same-context idle capture-vs-timeline comparison is clean, and the same-context transition-loaded copy-enabled pass is clean, while separate strict runs still fail. This does not prove copy cost is harmless or that the output is continuous; it demonstrates run/graph-schedule sensitivity and that a single pass is not enough.
+- Fresh-context minimal graph had startup gaps in 9/10 contexts. The warmed same-context baseline had one gap in push and none in PR. The production-master timeline observer and both same-context transition comparison observers were clean in both runs.
+
+The A/B runner now has 15 trials per run (five each immediate/gated/delayed), and the final count assertion uses order.length. Gap classification is by callback index, so a gap on the arm callback is armed. The runner wait timeout was extended to 90 seconds to accommodate the three sequential transition comparisons. All CI workflows reached the later A/B and lifecycle steps despite strict capture failures; both runs failed at the strict capture step only.
+
+Next: repeat the same-context transition-loaded three-observer comparison with reversed order (copy-enabled first vs no-copy first), and under controlled 4× CPU throttling. This checks order and load sensitivity without changing production DSP. Keep strict acceptance gates. Stage 1 remains open; technique-specific PCM acceptance remains 0/24.

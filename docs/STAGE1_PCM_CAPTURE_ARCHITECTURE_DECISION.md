@@ -380,3 +380,21 @@ Same-context same-master-graph comparison:
 - Fresh-context minimal graph startup gap: 10/10; same-context baseline: one gap in push, none in PR.
 
 The result shows intermittent behaviour; it does not prove the capture processor or physical output is defective. Delayed attachment does not fix it. Next compare copy-enabled capture with no-copy capture and timeline observer in the same context under the same transition schedule. Keep strict gates and no production DSP/routing changes. Stage 1 remains open; technique PCM acceptance 0/24.
+
+## 200 immediate/gated trials plus 20 delayed controls — 2 January 2027
+
+The 26739a9 pair adds ten immediate, ten gated and ten delayed-attach trials:
+- Push [53189331149](https://github.com/fakeguru69/DJ-Mix/actions/runs/53189331149]: immediate 0/5; gated 5/5 armed but 0/5 full-timeline; delayed 1/5.
+- PR [53189335249](https://github.com/fakeguru69/DJ-Mix/actions/runs/53189335249): immediate 0/5; gated 5/5 armed but 0/5 full-timeline; delayed 2/5.
+Three-second pre-attachment warm-up passed only 3/10; it does not fix the armed-window gaps.
+
+Cumulative: immediate 15/100 armed passes; gated 98/100 armed passes; gated full-timeline passes 13/100; 86/100 gated traces contain pre-arm gaps. Delayed condition 5/20 armed passes and 5/20 full-timeline passes.
+
+Same-context, same-master-graph comparisons:
+- Idle: timeline and no-copy capture clean in all 10/10 alternating-order pairs.
+- Transition-loaded: timeline, no-copy capture and copy-enabled capture each clean in both CI runs (2/2 each), one observer at a time on sequential transitions in the same context.
+- Separate no-copy diagnostic failed in both runs (512 and 384 gap frames), and separate strict copy-enabled capture failed in both (384 and 512 gap frames).
+
+This discrepancy suggests strong run/graph-schedule sensitivity; it does not prove sample-copy cost harmless or establish physical output continuity. Fresh-context startup gaps occurred 9/10; same-context baseline had one gap in push and none in PR. The A/B now has 15 trials per run and index-based arm classification; timeout is 90 seconds. Later diagnostics continued after strict failure.
+
+Next: reverse the order of same-context transition-loaded no-copy/copy-enabled passes and repeat under controlled 4× CPU throttling. Keep strict gates; no production DSP/routing changes. Stage 1 remains open; technique PCM acceptance 0/24.

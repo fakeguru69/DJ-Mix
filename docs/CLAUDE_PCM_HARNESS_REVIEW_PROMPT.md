@@ -510,3 +510,11 @@ Commit 297e1c8 adds a same-context/same-master-graph observer comparison:
 - But separate no-copy capture diagnostics still showed gaps in both runs, and strict copy-enabled capture also failed in both (512 and 384 frames respectively).
 
 Please challenge the interpretation and test equivalence. Why can the no-copy capture pass during one same-context transition while a separate no-copy run fails? Does the extra engine restart / second transition alter graph or scheduler state? Does the copy loop add enough load to matter? The delayed attach condition does not help. Next: same-context transition-loaded copy-enabled capture pass alongside no-copy and timeline passes, one observer at a time. Do not infer physical output dropout from currentFrame gaps. Keep strict gates and Stage 1 open; technique PCM acceptance 0/24.
+
+## Review update: 200 immediate/gated trials, delayed control and same-context copy comparison
+
+Across ten paired CI batches (200 immediate/gated trials): immediate armed-window integrity passed 15/100; readiness-gated passed 98/100; gated full observed timeline passed 13/100; 86/100 gated traces contained pre-arm gaps. Additional 20 delayed-attach controls (3 seconds after playback starts, before observer attach) passed 5/20 armed and 5/20 full timeline. Delay does not fix the gap.
+
+Commit 26739a9 adds a same-context/same-master-graph copy-enabled transition pass after the no-copy pass. In both CI events, timeline, no-copy capture and copy-enabled capture were each clean (2/2 each) under sequential transition-loaded passes. The idle comparison also remained clean in 10/10 pairs. Yet separate no-copy diagnostics and strict copy-enabled capture failed in both CI runs (384–512 frame gaps). This discrepancy needs adversarial review: are repeated transition passes in one context actually comparable to independent fresh-context runs? Could graph restart/warm-up/order or load explain the difference? Do not conclude copy cost is harmless or output is continuous from two clean passes.
+
+Fresh-context minimal gaps occurred 9/10; same-context baseline had one gap in push and none in PR. The runner now has 15 A/B trials per run and index-based arm classification. Next: reverse transition observer order and repeat under controlled 4× CPU throttling, keeping strict gates. Stage 1 open; 0/24 technique PCM acceptance.
