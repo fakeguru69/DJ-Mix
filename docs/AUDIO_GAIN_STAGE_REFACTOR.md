@@ -164,3 +164,16 @@ PR workflow [53126103728](https://github.com/fakeguru69/DJ-Mix/actions/runs/5312
 The browser fixture now tests both Deck A and Deck B with an isolated 1 kHz signal and `gainTrim: 0.5`. At each of `-1,-0.5,0,0.5,1`, both dedicated GainNodes receive the expected equal-power coefficients. Rendered RMS follows the expected cosine/sine coefficient law on each deck: Deck A maximum coefficient error `0.000`; Deck B maximum error `0.001`. The test also confirms fader movement across the full range does not write to either programme trim AudioParam. The lifecycle still verifies A-to-B handoff, B-to-A abort, pause/seek/replacement cancellation, FX/loop/Chopper, and complete Web Audio node cleanup.
 
 Scope is improved but not complete. Remaining: successful B-to-A handoff (the current reverse-direction case is abort), manual fader input semantics during an automated transition, gain continuity/click/true-peak tests, FX-tail preservation across handoff, and representative music/device/mobile profiling. Detection remains gated.
+
+
+### Two-deck overlap and both handoff directions passed — 1 January 2027
+
+Full CI [53126586076](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126586076) passed on `d935a541d944ef355ea190661b6ff60bc8192aee`.
+
+- Deck A and Deck B each follow the equal-power fader law at all five canonical positions; maximum rendered coefficient errors are `0.000` and `0.001`.
+- Simultaneous two-deck centre blend with both programme trims at 0.5 measured RMS `0.01765` versus `0.01768` expected and peak `0.03527`.
+- Manual fader input during automated transition is ignored; the transition envelopes retain control.
+- A-to-B and B-to-A successful handoffs both hard-pan the newly active deck, and the B-to-A abort restores B.
+- The prior A-handoff test failure was an inverted assertion (it expected B=1 rather than B=0); corrected test now passes. No product-code workaround or threshold weakening was involved.
+
+The independent programme/crossfader stage is now verified for single-deck trim, both deck identities, five positions, simultaneous centre blend, both successful handoff directions and abort. Remaining acceptance is FX-tail persistence during dry/crossfader cuts, sample discontinuity/click and true peak under fader automation, blind reference listening, and mobile device performance/underrun profiling. Do not mark full audio engine accepted until these are complete.
