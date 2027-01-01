@@ -199,3 +199,17 @@ Full CI [53126586076](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126586
 - The previous A-handoff test failure was a test expectation typo (expected B=1 rather than B=0); the corrected test passes without product changes or relaxed thresholds.
 
 Still not accepted as complete: FX-tail persistence during crossfader/dry cuts, fader discontinuity/click and true-peak tests, reference listening, and mobile CPU/latency/memory/underrun profiling.
+
+
+### Reverse handoff and transition fader-lock regression pass — 1 January 2027
+
+PR workflow [53126591182](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126591182) passed all CI steps on `d935a541d944ef355ea190661b6ff60bc8192aee`. In addition to the previously recorded both-deck five-position PCM sweep and two-deck centre-sum test, the real-engine lifecycle now verifies:
+
+- Manual `setCrossfader()` input during an automated transition is ignored before mutating stored fader state or scheduling gain writes; both dedicated stages remain unity while technique envelopes own the blend.
+- Successful A-to-B handoff hard-pans B; successful B-to-A handoff hard-pans A.
+- B-to-A seek-abort restores B hard-pan and does not emit a delayed handoff.
+- The complete pause/seek/replacement/abort, FX/loop/Chopper and disposal/source-accounting checks still pass.
+
+The first reverse-handoff run failed only because the test expected the wrong B-deck coefficient after switching to A; the assertion was corrected to expect A=1/B=0. No production change was required for that test correction. Latest CI confirms the corrected expectation.
+
+Remaining audio-engine gates: programme-gain continuity and click detection across transitions, reconstructed true-peak/clipping under concurrent decks and FX, explicit echo/reverb tail persistence through fader moves/handoffs, representative music listening, and phone-class browser performance. Detection remains blocked.
