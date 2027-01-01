@@ -1761,8 +1761,12 @@ export class DjAudioEngine {
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.85, lead + hitPoint);
     } else if (tech === 'slip_roll') {
-      // The record keeps playing. A drum hit repeats over the last bar, then both release on the 1.
+      // The record keeps time underneath, but duck its dry path while the repeated
+      // slice plays. Without this, the roll is layered at near full programme level.
       const rollFrom = Math.max(now, hitCtx - beatSec * 4);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel, rollFrom);
+      outDeck.nodes.gain.gain.linearRampToValueAtTime(outLevel * 0.12, rollFrom + 0.02);
+      outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.12, hitCtx - 0.03);
       const slice = createForwardSlice(ctx, outBuffer, drumStart(fromTrack, startPos, outBeat.periodSec), outBeat.periodSec / 2);
       let cursor = rollFrom - now;
       while (cursor < hitPoint - 0.02) {
@@ -1780,7 +1784,6 @@ export class DjAudioEngine {
         src.stop(now + cursor + div);
         cursor += div;
       }
-      outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - 0.03);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
       landAt(hitCtx);
     } else if (tech === 'fakeout_drop') {
