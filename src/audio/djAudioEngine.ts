@@ -217,6 +217,7 @@ export class DjAudioEngine {
   private activeDeckId: 'A' | 'B' = 'A';
 
   private bufferCache = new Map<string, AudioBuffer>();
+  private bufferLoads = new Map<string, Promise<AudioBuffer | null>>();
   /** The next song with its pitch corrected for the speed it will be mixed at (see keyLock.ts) */
   /** The playing level of each song, once matched to the song it was mixed with */
   private levels = new Map<string, number>();
@@ -764,7 +765,18 @@ export class DjAudioEngine {
     this.callbacks.onTrackAnalyzed(track.id, patch);
   }
 
-  public async ensureBuffer(track: Track): Promise<AudioBuffer | null> {
+  public ensureBuffer(track: Track): Promise<AudioBuffer | null> {
+    const pending = this.bufferLoads.get(track.id);
+    if (pending) return pending;
+    const task = this.loadBuffer(track);
+    this.bufferLoads.set(track.id, task);
+    void task.finally(() => {
+      if (this.bufferLoads.get(track.id) === task) this.bufferLoads.delete(track.id);
+    }).catch(() => undefined);
+    return task;
+  }
+
+  private async loadBuffer(track: Track): Promise<AudioBuffer | null> {
     try {
       const ctx = this.ensureContext();
       const cached = this.bufferCache.get(track.id);
@@ -2823,6 +2835,7 @@ export class DjAudioEngine {
     this.liveFilterMix = null;
     this.filterValue = 0;
     this.bufferCache.clear();
+    this.bufferLoads.clear();
     this.keyLocked = null;
     this.warmingId = null;
     this.runningMix = null;
