@@ -14,43 +14,72 @@ export function compareCaptureReports(a, b) {
   }
   if (a.harness.commit !== b.harness.commit) throw new Error('harness commit mismatch');
   if (a.candidate.commit === b.candidate.commit) throw new Error('candidate commits must be distinct');
-  for (const field of ['sampleRate', 'durationSec', 'amplitude']) {
+  for (const field of ['sampleRate', 'durationSec', 'amplitude', 'repetitionCount']) {
     if (a.fixture?.[field] !== b.fixture?.[field]) throw new Error('fixture ' + field + ' mismatch');
   }
-  if (a.fixture?.repetitionCount !== b.fixture?.repetitionCount) throw new Error('fixture repetition count mismatch');
-  const byKey = (report) => new Map((report.results ?? []).map(row => [String(row.frequencyHz) + ':' + String(row.repetition ?? 1), row]));
-  const left = byKey(a), right = byKey(b);
-  if (left.size === 0 || left.size !== right.size) throw new Error('candidate frequency/repetition sets differ or are empty');
-  const keys = [...left.keys()].sort((x, y) => {
-    const [xf, xr] = x.split(':').map(Number), [yf, yr] = y.split(':').map(Number);
-    return xf - yf || xr - yr;
-  });
-  for (const key of keys) {
+  const frequencies = [...(a.fixture?.frequencies ?? [])].sort((x, y) => x - y);
+  const otherFrequencies = [...(b.fixture?.frequencies ?? [])].sort((x, y) => x - y);
+  if (!frequencies.length || JSON.stringify(frequencies) !== JSON.stringify(otherFrequencies)) {
+    throw new Error('fixture frequency sets differ or are empty');
+  }
+  const scenarios = [...(a.fixture?.scenarios ?? ['flat'])].sort();
+  const otherScenarios = [...(b.fixture?.scenarios ?? ['flat'])].sort();
+  if (!scenarios.length || JSON.stringify(scenarios) !== JSON.stringify(otherScenarios)) {
+    throw new Error('fixture scenario sets differ or are empty');
+  }
+  if (!scenarios.includes('flat')) throw new Error('fixture scenarios must include flat');
+  const repetitions = Number(a.fixture.repetitionCount ?? 1);
+  if (!Number.isInteger(repetitions) || repetitions < 1) throw new Error('invalid fixture repetition count');
+  const keyOf = row => [row.scenario ?? 'flat', Number(row.frequencyHz), Number(row.repetition ?? 1)].join(':');
+  const expected = new Set();
+  for (const scenario of scenarios) for (const frequencyHz of frequencies) {
+    for (let repetition = 1; repetition <= repetitions; repetition++) {
+      expected.add([scenario, frequencyHz, repetition].join(':'));
+    }
+  }
+  const index = (report, label) => {
+    const map = new Map();
+    for (const row of report.results ?? []) {
+      const key = keyOf(row);
+      if (map.has(key)) throw new Error(label + ' has duplicate result ' + key);
+      map.set(key, row);
+    }
+    if (map.size !== expected.size) throw new Error(label + ' result matrix is incomplete or has extra rows');
+    for (const key of expected) if (!map.has(key)) throw new Error(label + ' missing result ' + key);
+    for (const key of map.keys()) if (!expected.has(key)) throw new Error(label + ' unexpected result ' + key);
+    return map;
+  };
+  const left = index(a, 'first candidate');
+  const right = index(b, 'second candidate');
+  for (const key of expected) {
     const x = left.get(key), y = right.get(key);
-    if (!y || x.inputSha256 !== y.inputSha256) throw new Error('input fixture hash mismatch at ' + key);
+    if (x.inputSha256 !== y.inputSha256) throw new Error('input fixture hash mismatch at ' + key);
     if (x.sampleRate !== y.sampleRate || x.channels !== y.channels) throw new Error('captured PCM format mismatch at ' + key);
     finitePositive(x.tone?.meanAmplitude, 'first candidate amplitude at ' + key);
     finitePositive(y.tone?.meanAmplitude, 'second candidate amplitude at ' + key);
   }
-  const repetitions = Number(a.fixture.repetitionCount ?? 1);
-  if (!Number.isInteger(repetitions) || repetitions < 1) throw new Error('invalid fixture repetition count');
-  for (let repetition = 1; repetition <= repetitions; repetition += 1) {
-    if (!left.has('1000:' + repetition)) throw new Error('both reports must include a 1 kHz reference for repetition ' + repetition);
+  for (const scenario of scenarios) for (let repetition = 1; repetition <= repetitions; repetition++) {
+    const refKey = [scenario, 1000, repetition].join(':');
+    if (!expected.has(refKey)) throw new Error('fixture matrix must include 1 kHz for every scenario and repetition');
   }
+  const keys = [...expected].sort((x, y) => {
+    const [xs, xf, xr] = x.split(':'), [ys, yf, yr] = y.split(':');
+    return xs.localeCompare(ys) || Number(xf) - Number(yf) || Number(xr) - Number(yr);
+  });
   const rows = keys.map(key => {
     const x = left.get(key), y = right.get(key);
-    const repetition = x.repetition ?? 1;
-    const refA = left.get('1000:' + repetition).tone.meanAmplitude;
-    const refB = right.get('1000:' + repetition).tone.meanAmplitude;
-    const aAbsoluteDb = 20 * Math.log10(x.tone.meanAmplitude / a.fixture.amplitude);
-    const bAbsoluteDb = 20 * Math.log10(y.tone.meanAmplitude / b.fixture.amplitude);
+    const [scenario, , repetitionText] = key.split(':');
+    const repetition = Number(repetitionText);
+    const refA = left.get([scenario, 1000, repetition].join(':')).tone.meanAmplitude;
+    const refB = right.get([scenario, 1000, repetition].join(':')).tone.meanAmplitude;
     const aRelativeTo1kDb = 20 * Math.log10(x.tone.meanAmplitude / refA);
     const bRelativeTo1kDb = 20 * Math.log10(y.tone.meanAmplitude / refB);
     return {
+      scenario,
       frequencyHz: x.frequencyHz,
       repetition,
-      firstAbsoluteGainErrorDb: aAbsoluteDb,
-      secondAbsoluteGainErrorDb: bAbsoluteDb,
+      firstAbsoluteGainErrorDb: 20 * Math.log10(x.tone.meanAmplitude / a.fixture.amplitude),
+      secondAbsoluteGainErrorDb: 20 * Math.log10(y.tone.meanAmplitude / b.fixture.amplitude),
       absoluteGainDifferenceDb: 20 * Math.log10(x.tone.meanAmplitude / y.tone.meanAmplitude),
       firstRelativeTo1kDb: aRelativeTo1kDb,
       secondRelativeTo1kDb: bRelativeTo1kDb,
@@ -59,12 +88,16 @@ export function compareCaptureReports(a, b) {
       secondCapturePositionSec: y.capturePositionSec ?? null,
     };
   });
-  const responseSpans = (prefix) => Array.from({ length: repetitions }, (_, i) => {
-    const values = rows.filter(row => row.repetition === i + 1).map(row => row[prefix]);
+  const responseSpans = (prefix, scenario) => Array.from({ length: repetitions }, (_, i) => {
+    const values = rows.filter(row => row.scenario === scenario && row.repetition === i + 1).map(row => row[prefix]);
     return Math.max(...values) - Math.min(...values);
   });
+  const spanSummary = (prefix) => Object.fromEntries(scenarios.map(scenario => {
+    const spans = responseSpans(prefix, scenario);
+    return [scenario, { byRepetition: spans, meanDb: spans.reduce((sum, value) => sum + value, 0) / repetitions }];
+  }));
   return {
-    schemaVersion: '1.0',
+    schemaVersion: '1.1',
     judgement: 'MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD',
     harnessCommit: a.harness.commit,
     firstCandidate: a.candidate,
@@ -72,13 +105,13 @@ export function compareCaptureReports(a, b) {
     fixture: a.fixture,
     rows,
     summary: {
+      scenarioCount: scenarios.length,
       repetitionCount: repetitions,
+      resultCount: rows.length,
       maxAbsoluteGainDifferenceDb: Math.max(...rows.map(row => Math.abs(row.absoluteGainDifferenceDb))),
       maxResponseCurveDifferenceDb: Math.max(...rows.map(row => Math.abs(row.responseCurveDifferenceDb))),
-      firstResponseSpanDbByRepetition: responseSpans('firstRelativeTo1kDb'),
-      secondResponseSpanDbByRepetition: responseSpans('secondRelativeTo1kDb'),
-      firstMeanResponseSpanDb: responseSpans('firstRelativeTo1kDb').reduce((sum, value) => sum + value, 0) / repetitions,
-      secondMeanResponseSpanDb: responseSpans('secondRelativeTo1kDb').reduce((sum, value) => sum + value, 0) / repetitions,
+      firstResponseSpanDbByScenario: spanSummary('firstRelativeTo1kDb'),
+      secondResponseSpanDbByScenario: spanSummary('secondRelativeTo1kDb'),
     },
   };
 }
