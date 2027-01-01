@@ -688,6 +688,8 @@ test('local file imports reject stale contexts and never repopulate a disposed e
   assert.match(method, /const importGeneration = this\.contextGeneration/);
   assert.match(method, /const isImportContextCurrent = \(\) => importGeneration === this\.contextGeneration && this\.ctx === ctx && ctx\.state !== 'closed'/);
   assert.match(method, /if \(!isImportContextCurrent\(\)\)/);
+  assert.match(method, /await new Promise\(\(r\) => setTimeout\(r, 30\)\);\s*if \(!isImportContextCurrent\(\)\)/);
+  assert.equal((method.match(/isImportContextCurrent\(\)/g) || []).length, 6, 'guard every async import boundary and cache insertion');
   assert.match(method, /await saveAudioBlob\([\s\S]*?if \(isImportContextCurrent\(\)\) \{\s*this\.cacheBuffer\(trackId, decoded\)/);
   assert.match(method, /if \(importGeneration === this\.contextGeneration && this\.ctx === ctx\) \{\s*this\.loadingLabel = null/);
 });
