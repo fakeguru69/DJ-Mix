@@ -406,6 +406,12 @@ assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, bufferLength: Number.NaN
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 const masterOutputSource = await readFile(new URL('../src/audio/masterOutput.js', import.meta.url), 'utf8');
+const audioClockEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.match(audioClockEngineSource, /resolveAudioClockDelayMs\(finishAtCtx, ctx\.currentTime\)/,
+  'transition completion must re-check AudioContext.currentTime before deck cleanup');
+assert.match(audioClockEngineSource, /if \(remainingMs > 0\) \{[\s\S]{0,180}setTimeout\(finishTransition, remainingMs\)/,
+  'a suspended audio clock must defer transition cleanup instead of firing from wall time');
+
 assert.ok(source.includes('gain.connect(chopperGate)') && source.includes('chopperGate.connect(this.liveFilter!)'),
   'chopper must use a dedicated gate after deck level automation');
 assert.match(source, /resolveChopperModulation\(beat\)/,
