@@ -1175,6 +1175,8 @@ async function runAudioSmoke(): Promise<void> {
       ok,
       naturalEndCleanup,
       naturalEndDiagnostics,
+      lifecycleSoakPassed,
+      lifecycleSoakMeasurements,
       contextState,
       isPlaying: Boolean(snapshot?.isPlaying),
       peak,
