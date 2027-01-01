@@ -12,6 +12,8 @@ declare global {
       peak: number;
       filterValue: number;
       transitionCompleted?: boolean;
+      loopBuildCompleted?: boolean;
+      loopSourcesCleaned?: boolean;
       transitionExecutionMs?: number;
       outgoingPosition?: number;
       snapshotPosition?: number;
@@ -198,6 +200,60 @@ async function runAudioSmoke(): Promise<void> {
       })}`);
     }
 
+    const loopTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-loop',
+      title: 'Browser Audio Smoke Loop',
+      demoKey: 'breakbeat',
+      bpm: 120,
+      createdAt: Date.now() + 2,
+    };
+    await engine.ensureBuffer(loopTrack);
+    const loopOutDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    const loopOutPosition = engineInternals.getDeckPosition(loopOutDeck);
+    const loopPlan: TransitionPlan = {
+      fromTrackId: nextTrack.id,
+      toTrackId: loopTrack.id,
+      technique: 'loop_build',
+      bars: 1,
+      mixOutSec: loopOutPosition + 2.0,
+      mixInSec: 0,
+      syncRate: 1,
+      punch: false,
+      midCutDb: 0,
+      showcase: false,
+      scratchPattern: 'stab',
+      entryPoint: 'beat1',
+      fx: { riserRoll: false, subBoom: false, reverseSwell: false },
+      reason: 'Chromium loop routing smoke',
+      isManualOverride: true,
+      bpmRatio: 1,
+      harmonicLabel: 'same',
+      check: { verdict: 'works', items: [], penalty: 0 },
+      cueShift: { applied: 0, canEarlier: false, canLater: false },
+      inShift: { applied: 0, canEarlier: false, canLater: false },
+      alternatives: [],
+    };
+    await engine.executeTransition(loopTrack, loopPlan, loopOutPosition + 2.0);
+    let loopBuildCompleted = false;
+    for (let i = 0; i < 80; i++) {
+      const snapshot = latestSnapshot;
+      const active = snapshot?.activeDeck === 'A' ? snapshot.deckA : snapshot?.deckB;
+      if (snapshot && !snapshot.isTransitioning && active?.trackId === loopTrack.id) {
+        loopBuildCompleted = true;
+        break;
+      }
+      await wait(100);
+    }
+    const loopSourcesCleaned = (engine as unknown as { loopSources: AudioBufferSourceNode[] }).loopSources.length === 0;
+    if (!loopBuildCompleted || !loopSourcesCleaned) {
+      throw new Error(`Production loop-build transition/cleanup failed: ${JSON.stringify({
+        snapshot: latestSnapshot,
+        loopBuildCompleted,
+        loopSourcesRemaining: (engine as unknown as { loopSources: AudioBufferSourceNode[] }).loopSources.length,
+      })}`);
+    }
+
     // Inject a stereo anti-phase 100 Hz signal directly into the production bass crossover.
     // A mono fold-down would cancel this signal; the production stereo path must retain both sides.
     engine.pause();
@@ -269,7 +325,8 @@ async function runAudioSmoke(): Promise<void> {
     }
     const contextState = ctx.state;
     const snapshot = latestSnapshot;
-    const ok = transitionCompleted && contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
+    const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && contextState === 'running' &&
+      Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8;
     window.__audioSmokeResult = {
       ok,
@@ -278,6 +335,8 @@ async function runAudioSmoke(): Promise<void> {
       peak,
       filterValue: snapshot?.filterValue ?? 0,
       transitionCompleted,
+      loopBuildCompleted,
+      loopSourcesCleaned,
       transitionExecutionMs,
       fitLocalBeatMs,
       outgoingPosition,
