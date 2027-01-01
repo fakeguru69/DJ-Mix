@@ -81,3 +81,10 @@ The version 1.1 report includes `candidate.commit` and `harness.commit`. A branc
 ## PCM render smoke
 
 When an adapter exposes `render({ fixture })`, the runner validates the returned PCM shape and reports candidate-neutral RMS, peak, DC, stereo correlation and adjacent-sample metrics. Missing render support is UNSUPPORTED, not PASS. This smoke check does not assert sound-quality thresholds or replace the later shared frequency-response, loudness, true-peak, decay and click suite.
+
+
+## Tone response measurement primitive
+
+The metrics module now exports `measureToneAmplitude(audio, frequencyHz)`, a Hann-windowed single-frequency projection that returns per-channel fundamental amplitude and dBFS, plus `measureResponseErrorDb(measured, reference)` for relative gain error. Tests include non-bin-centred frequencies, independent stereo channel amplitudes, exact 0 dB and -6.02 dB ratios, and invalid inputs.
+
+This is a measurement primitive, not a calibrated or standards-certified frequency-response analyser. It does not yet provide a complete sweep, octave/third-octave aggregation, uncertainty bounds, phase/group-delay analysis or BS.1770 true-peak/loudness. Do not use it alone to declare an engine transparent or compliant.
