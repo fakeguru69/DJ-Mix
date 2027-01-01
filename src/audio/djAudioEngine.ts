@@ -2183,12 +2183,16 @@ export class DjAudioEngine {
     ) => {
       const safeFrom = Math.max(0, Math.min(buffer.duration, fromSec));
       const loopEndBase = Math.min(buffer.duration, safeFrom + Math.max(0, lengthSec));
-      const loopLength = loopEndBase - safeFrom;
-      if (loopLength < 2 / buffer.sampleRate || t1 <= t0 || rate <= 0) return;
+      const requestedLength = loopEndBase - safeFrom;
+      const loopSamples = Math.round(requestedLength * buffer.sampleRate);
+      if (loopSamples < 2 || t1 <= t0 || rate <= 0) return;
+      const loopLength = loopSamples / buffer.sampleRate;
+      const maxStart = Math.max(0, buffer.duration - loopLength);
+      const loopStartBase = Math.min(maxStart, safeFrom);
       const src = ctx.createBufferSource();
       const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
-      const offset = findBestLoopOffset(channels, buffer.sampleRate, safeFrom, loopLength, 0.005);
-      const loopStart = Math.max(0, Math.min(buffer.duration - loopLength, safeFrom + offset));
+      const offset = findBestLoopOffset(channels, buffer.sampleRate, loopStartBase, loopLength, 0.005);
+      const loopStart = Math.max(0, Math.min(maxStart, Math.round((loopStartBase + offset) * buffer.sampleRate) / buffer.sampleRate));
       const loopEnd = loopStart + loopLength;
       const envelope = ctx.createGain();
       const fade = Math.min(0.005, Math.max(0.001, (t1 - t0) * 0.1));
