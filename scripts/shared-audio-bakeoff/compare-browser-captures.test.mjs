@@ -94,7 +94,7 @@ test('rejects different repetition counts', () => {
 
 
 test('requires the complete frequency by scenario by repetition matrix', () => {
-  const a = report('a', '1'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass']);
+  const a = report('a', '1'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass', 'echo_freeze']);
   const b = report('b', '2'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass']);
   const result = compareCaptureReports(a, b);
   assert.equal(result.rows.length, 27);
