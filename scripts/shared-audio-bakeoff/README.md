@@ -61,3 +61,18 @@ The hashes identify generated PCM bytes, not only fixture labels or metadata. Ca
 ## Candidate PCM isolation
 
 The canonical fixture buffers are the frozen reference corpus. Typed arrays cannot be made immutable portably, so the runner gives each candidate adapter a fresh `Float32Array` copy via `cloneFixture()`. Adapter-side mutation therefore cannot alter the canonical samples or contaminate another candidate's run. The isolation test mutates one copy and verifies the canonical fixture and a second copy retain the original byte hash.
+
+
+## Reproducible candidate and harness pins
+
+The portable runner requires both:
+- `candidate.commit`: a full 40-character Git commit SHA in adapter metadata;
+- `--harness-sha`: the full 40-character commit SHA of the harness revision being executed.
+
+Example:
+
+~~~sh
+node scripts/shared-audio-bakeoff/run-scenarios.mjs ./adapters/my-engine.mjs --harness-sha 0123456789abcdef0123456789abcdef01234567 --json ./results/my-engine.json
+~~~
+
+The version 1.1 report includes `candidate.commit` and `harness.commit`. A branch name or short SHA is not a substitute for either pin. Runs without a valid harness SHA or candidate SHA are rejected before engine creation.

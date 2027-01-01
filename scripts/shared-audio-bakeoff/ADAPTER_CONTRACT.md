@@ -83,3 +83,10 @@ Use `UNSUPPORTED` only when the candidate genuinely lacks the capability. Use `I
 ## Fixture ownership and mutation
 
 The canonical fixture is owned by the harness. Before handing PCM to an adapter, the runner creates an isolated copy of the sample buffer. An adapter may receive a mutable typed array because JavaScript cannot portably freeze non-empty typed arrays; it must not mutate the copy intentionally. Any mutation cannot affect the canonical fixture or another adapter's copy. Hashes and signal measurements are always calculated from canonical bytes, never an adapter-mutated buffer.
+
+
+## Reproducibility pins
+
+Candidate metadata must provide non-empty `name`, `branch`, `commit` and `adapterVersion` strings. `commit` must be a full 40-character Git SHA, not a branch name or abbreviated hash.
+
+Every runner invocation must supply `--harness-sha <40-character-git-sha>`. The result report records this exact value as `harness.commit`, alongside `candidate.commit`. Do not compare reports unless both hashes are present and refer to the exact source versions under test.

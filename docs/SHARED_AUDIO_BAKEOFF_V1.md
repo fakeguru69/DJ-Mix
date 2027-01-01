@@ -146,3 +146,16 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - CI [53096922899](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096922899) passed on that exact commit: typecheck, unit tests, production build, Chromium crossover render and real-engine lifecycle.
 - Current verification head at this record: `5256453fd63a2b6257c5cee3f23760dce8eb8bd7`.
 - The fixture-isolation foundation is validated. It does not complete the bake-off: the shared scenario matrix, browser render/capture adapter interface, candidate adapters, calibrated loudness/true-peak metrics, scorecard and device/soak protocol remain unfinished.
+
+
+## Exact candidate/harness pinning — 1 January 2027
+
+- The portable runner now requires an explicit full 40-character harness SHA via `--harness-sha`, and rejects candidate adapters whose `candidate.commit` is not a full 40-character Git SHA.
+- Result schema is now `1.1`; each JSON report carries both `candidate.commit` and `harness.commit`. This closes a reproducibility gap where a report named the candidate but did not pin the harness source revision.
+- Added tests for valid candidate/harness pins, missing or malformed harness SHA and malformed candidate SHA.
+- First CI run [53097299917](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097299917) failed because the initial runner edit referenced `harnessSha` without parsing it. The test failure exposed the missing CLI binding; fixed in commit `9c11e74d07f9ab0f8949ac0b1b7bab9120e75a46`.
+- CI [53097397598](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097397598) passed on that exact code/test commit: typecheck, unit tests, production build, Chromium crossover render and real-engine lifecycle.
+- Current verification head before this documentation checkpoint: `9c11e74d07f9ab0f8949ac0b1b7bab9120e75a46`.
+- Frozen candidate references for preparation (not yet cross-run): Claude production engine code last changed at `69cfb1d6529a89c34924a0a179d4378aada26171`, with current Claude test/workflow branch head `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`; ChatGPT production engine code last changed at `055acc49bf151a99df5404722b8bfe2af41197bd`, with latest passing lifecycle test head `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`. Live app baseline is main `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
+- Claude native workflow [53092885238](https://github.com/fakeguru69/DJ-Mix/actions/runs/53092885238) passed on the `console-tools` branch. Preserve its original tests and run them unchanged as a separate suite; do not treat them as neutral because they were authored with Claude's engine.
+- The harness is still only a transport smoke layer plus deterministic fixture/metric tests. Do not start the cross-candidate bake-off until real thin adapters and the full shared browser/audio scenario matrix are ready.
