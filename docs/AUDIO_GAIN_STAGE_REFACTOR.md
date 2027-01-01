@@ -1,0 +1,68 @@
+# Audio gain-stage separation plan
+
+Status: design/audit specification only. No production DSP changes are included in this document.
+
+## Why this is required
+
+The current deck signal path uses one `GainNode` (`deck.nodes.gain`) for multiple independent responsibilities:
+
+- Track gain trim / loudness-matched level, via `levelOf(track)`, `resetDeckProcessing()`, and transition `inLevel` / `outLevel` automation.
+- Transition envelopes and technique-specific cuts/rises.
+- Crossfader equal-power coefficients, written by `setCrossfader()`.
+
+The crossfader setter writes `cos(angle)` and `sin(angle)` directly to the same gain AudioParams used by trim and transition automation. For example, at the A endpoint it writes A=1, B=0; at centre it writes approximately 0.707 to both. This overwrites any non-unity track trim stored on that same parameter when the crossfader is moved outside a transition. The source-level collision is confirmed; exact audible impact across all states still needs a rendered-output regression.
+
+## Target ownership
+
+Keep independent gain controls in series on the dry programme path:
+
+1. **Deck programme/transition gain** — existing `gain` node remains responsible for track trim, loudness matching, transition ramps, technique cuts and other deck envelope automation.
+2. **Crossfader gain** — a new `crossfaderGain` node is solely controlled by the equal-power crossfader law.
+3. **Chopper gate** — remains a separate modulation stage.
+
+Target dry-path topology:
+
+`EQ / filter / sweep sum -> deck programme gain -> crossfader gain -> chopper gate -> master path`
+
+Do not move the existing post-filter echo/reverb send taps as part of this change. Their current placement intentionally allows effect tails to persist when the deck's dry gain is cut; any change to post-fader send semantics is a separate product/DSP decision.
+
+## State and transition rules to implement
+
+- Store one authoritative crossfader position and derive A/B coefficients from it; do not store crossfader coefficients in the deck programme-gain field.
+- Initialise both programme gains to unity and initialise crossfader gains from the initial crossfader endpoint. A silent/idle deck must be silenced by its crossfader stage or explicit deck state, not by reusing the trim parameter.
+- `playTrack()` must reset programme gain to `levelOf(track)` and synchronise crossfader stage to the active deck endpoint without altering the programme gain.
+- At transition start, preserve the existing transition envelope semantics. The design must explicitly decide whether crossfader is bypassed (both crossfader stages unity) during an automated handoff or whether transition envelopes are composed with the current crossfader coefficients. Preserve current observable behaviour unless a reference test demonstrates otherwise.
+- On transition completion, abort, seek, pause, replacement play, and disposal, restore or cancel crossfader automation deterministically. Do not leave stale automation on either gain stage.
+- Keep `gainValue` semantics explicit: either rename it to `programmeGainValue` and add `crossfaderGainValue`, or remove redundant cached values if snapshots can be derived safely.
+- Preserve FX send persistence and prevent crossfader movement from unintentionally changing FX tail gain.
+
+## Required regression matrix (rendered PCM, not just UI/state)
+
+Use deterministic stereo fixtures with known amplitude and non-unity trim values (e.g. A=0.5, B=0.25). Capture pre/post change PCM through the actual engine output.
+
+1. **Single-deck trim:** A-only and B-only playback at trim 1.0, 0.5, 0.25; verify measured gain ratios against expected values.
+2. **Crossfader law:** positions -1, -0.5, 0, +0.5, +1; verify equal-power coefficients and expected channel/deck contribution.
+3. **Movement while playing:** move crossfader repeatedly after playback starts; trim must remain multiplicative and stable.
+4. **Both decks:** load both decks, use distinct tones, and verify each deck's contribution independently at endpoints and centre.
+5. **Transition interaction:** start from both active-deck orientations; matched loudness inLevel/outLevel must remain intact during and after handoff.
+6. **Interruption:** pause, seek, replace track, abort transition, loop-roll, technique cut, and resume while crossfader automation is pending.
+7. **Automation continuity:** no abrupt discontinuity/click beyond a documented threshold; verify sample peak, RMS window, and discontinuity around automation boundaries.
+8. **FX:** confirm echo/reverb tails continue according to existing send policy when dry deck/crossfader gain is cut.
+9. **Lifecycle:** repeated loads/transitions and dispose leave no stale AudioParam automation or extra graph nodes.
+
+Do not call the refactor accepted based only on `AudioParam.value`, mocked nodes, source inspection, or a passing typecheck. The decisive test is rendered PCM from the real Web Audio graph.
+
+## Implementation sequence
+
+1. Add a browser experiment that reproduces the current trim/crossfader overwrite with a non-unity trim and records the output/parameter trace as a known defect.
+2. Implement the new crossfader stage and centralise crossfader synchronisation.
+3. Add the full rendered-PCM regression matrix and test all transition/interruption paths.
+4. Compare pre/post audio, listen blind to representative programme material, then profile CPU/latency on desktop and mobile browsers.
+5. Only then mark gain-stage ownership fixed and continue remaining audio-engine acceptance. Detection and DJ-technique phases remain blocked until the audio engine is accepted.
+
+## Non-goals
+
+- Do not rewrite the entire engine or transition planner.
+- Do not alter loudness matching, EQ, effect-send topology, or candidate DSP as collateral changes.
+- Do not copy either frozen bake-off candidate implementation wholesale.
+- Do not merge the draft PR or change `main` without explicit approval.
