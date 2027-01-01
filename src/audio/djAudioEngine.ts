@@ -26,6 +26,7 @@ import { formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from './lo
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
 import { createKeyLockFailure, isKeyLockRetryBlocked } from './keyLockRetry.js';
 import { isCurrentWakeLockRequest } from './wakeLockSchedule.js';
+import { measureChannelLoudness } from './channelLoudness.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -156,19 +157,9 @@ function createForwardSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: nu
 /** Where the kick and bass hand over to the rest of the song. A live filter, not a copied file. */
 const BASS_HZ = 150;
 
-/** How loud a stretch of a song is where it is playing properly: the upper part of its half-second levels */
+/** Short-window level estimate used for transition gain matching; all channels contribute equally. */
 function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
-  const data = buffer.getChannelData(0);
-  const step = Math.floor(buffer.sampleRate / 2);
-  const end = Math.min(data.length, Math.floor(toSec * buffer.sampleRate));
-  const levels: number[] = [];
-  for (let i = Math.max(0, Math.floor(fromSec * buffer.sampleRate)); i + step <= end; i += step) {
-    let sum = 0;
-    for (let j = i; j < i + step; j += 4) sum += data[j] * data[j];
-    levels.push(Math.sqrt(sum / (step / 4)));
-  }
-  levels.sort((a, b) => a - b);
-  return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
+  return measureChannelLoudness(buffer, fromSec, toSec);
 }
 // Web Audio defines lowpass/highpass Q in dB, not as a linear quality factor.
 // -3.0103 dB gives the Butterworth section magnitude 1/sqrt(2) at cutoff.
