@@ -277,3 +277,16 @@ After each meaningful work unit, update this document with the exact branch/head
 - The runner now tests and reports PASS/FAIL/UNSUPPORTED/INCONCLUSIVE distinctly. This is tested with synthetic adapters only; it is not an engine comparison.
 - Outstanding harness work: frozen fixture corpus with hashes, browser capture/report layer, actual candidate adapters, cross-run matrix, fault injection, calibrated metrics and independent test-suite scorecards.
 - Audio production branch remains separate; its latest disposal and broader transient-source changes are being validated there. No code from the verification branch is merged into production.
+
+
+## Frozen browser capture + automated comparator — 1 January 2027
+
+- Candidate workflow [53099446100](https://github.com/fakeguru69/DJ-Mix/actions/runs/53099446100) passed end-to-end at harness commit `d39c9547557d1956ed5bab76bb490dc581ba02e4`: both frozen candidate browser-capture jobs passed, then the comparison job downloaded both artifacts, validated pins/fixture hashes/capture formats and produced a measurement-only comparison JSON.
+- General CI [53099446137](https://github.com/fakeguru69/DJ-Mix/actions/runs/53099446137) passed on the same exact head: typecheck, unit tests (including comparator guardrails), production build, Chromium crossover render and real-engine lifecycle.
+- The capture runner injects identical 48 kHz IEEE Float32 WAV tone fixtures into both frozen engines, waits until deck position >= 1.25 s, then captures the final destination path. Both candidates ran at 44.1 kHz stereo in Chromium 143.0.7499.4.
+- Comparator result artifact: `shared-audio-candidate-comparison` (workflow artifact ID `18385498153`). Raw PCM/report artifacts: ChatGPT `18385642535`; Claude `18385890663`.
+- Measured smoke result only: max absolute gain difference across 80/250/1k/4k/10k Hz = **0.00000850 dB**; max difference between each candidate's 1 kHz-normalised response curves = **0.00000633 dB**. Response spans were 0.001399 dB (ChatGPT) and 0.001393 dB (Claude).
+- This is an extremely close result for the clean single-deck tone path, not a calibrated metrology claim, quality threshold pass, engine winner or broad sound-quality verdict. It does not test transitions, EQ, FX, overlap, failure recovery, device interruptions, long soak or listening.
+- Initial comparator job failed because a multi-line shell command was escaped incorrectly; the CLI entry check and workflow invocation were corrected. The subsequent full workflow passed. Earlier comparator unit-test failures were test-fixture reset mistakes, corrected before the passing general CI run.
+- Frozen native suite coverage audit: `docs/FROZEN_NATIVE_TEST_SUITE_AUDIT_20270101.md`. ChatGPT's frozen browser entry has 64 explicit assertions across transport, transition aborts, source/graph cleanup, FX, wake-lock and disposal; Claude's frozen lifecycle suite has 12 scenario rows with stronger explicit bad-file/setup-fault cases. This is static coverage analysis only; the suites have not yet been cross-run against each other's candidate.
+- Next: repeat the same capture at least three times per candidate; then add shared EQ/crossover, transition, FX decay and interruption/fault scenarios. Preserve the frozen native suites unchanged for the first 2x2 cross-run matrix. No merge to `main`.
