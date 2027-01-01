@@ -176,7 +176,7 @@ try {
     const metrics = measurePcm(audio);
     if (metrics.rms < 1e-6) throw new Error('captured output is silent for ' + result.frequencyHz + ' Hz');
     const tone = measureToneAmplitude(audio, result.frequencyHz);
-    const rawPath = join(outputDir, candidateName + '-' + result.frequencyHz + 'Hz.f32');
+    const rawPath = join(outputDir, candidateName + '-' + result.frequencyHz + 'Hz-r' + result.repetition + '.f32');
     writeFileSync(rawPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
     measurements.push({ id: result.id, frequencyHz: result.frequencyHz, inputSha256: fixtures.find(f => f.id === result.id)?.inputSha256 ?? null, sampleRate: result.sampleRate,
       channels: result.channels, repetition: result.repetition, capturePositionSec: result.capturePositionSec,
