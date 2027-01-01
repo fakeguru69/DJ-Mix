@@ -388,8 +388,8 @@ assert.match(source.slice(transitionKeyLockStart, transitionKeyLockEnd), /if \(!
 
 assert.ok((source.match(/if \(this\.keyLocked === job\) \{\s*this\.keyLocked = null;/g) ?? []).length >= 2,
   'failed key-lock prewarm and transition jobs must clear only their own current cache entry so a later attempt can retry');
-assert.match(source, /\(copy\) => \{ if \(this\.keyLocked === job\) job\.buffer = copy; \}/,
-  'a stale prewarm completion must not repopulate the current key-lock cache');
+assert.ok((source.match(/if \(this\.keyLocked === job\) \{[\s\S]{0,120}job!?\.buffer = copy;/g) ?? []).length >= 2,
+  'prewarm and transition completions must populate only the still-current key-lock cache entry');
 assert.match(source, /trackId: track\.id/,
   'prewarm key-lock jobs must retain the incoming track identity for invalidation');
 assert.match(source, /trackId: toTrack\.id/,
