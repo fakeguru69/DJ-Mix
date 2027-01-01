@@ -219,3 +219,12 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Current source/checklist commit: `00eb832a036812e4bc60a01ac8dd9e4714449db8`.
 - Audio Stage 1 remains open solely in part because real-device interruption, screen-off, cross-browser/device and representative listening gates are not yet evidenced. These must be executed on supported physical devices or explicitly scoped out with reasons and user decision.
 - Next: execute the device checklist when devices are available; in parallel, continue candidate-neutral bake-off adapter and fixture work. Detection remains queued until audio comparison and gate are complete. No merge to `main` without explicit user approval.
+
+
+## Recorder real-browser suspend/resume regression — CI passed (1 January 2027)
+
+- Added a real-engine Chromium check for recorder behaviour across AudioContext suspension: at most one final settling sample is allowed, all recorded timestamps must remain strictly increasing, and sampling must resume when audio time resumes.
+- First attempt failed because it required exactly zero samples after the suspend promise resolved; Chromium emitted one final sample at a later audio timestamp. The corrected assertion permits that single settling sample but rejects ongoing growth and duplicate timestamps. No production change was needed for this assertion.
+- Commit `c7742249f3814a22781ee708eaa3bd3ad60d1091`; CI [53095758467](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095758467) passed all jobs.
+- Observed browser result: 11 samples at suspend completion, 12 after the 2.3-second settling window; strict timestamp monotonicity passed and recorder sampling resumed after context resume.
+- Device validation checklist remains unexecuted; Audio Stage 1 remains open for physical screen-off/call/audio-focus, long soak, cross-browser/device and representative listening evidence.
