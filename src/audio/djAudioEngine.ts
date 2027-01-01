@@ -200,6 +200,8 @@ export class DjAudioEngine {
   private reverbNode: ConvolverNode | null = null;
   private reverbWet: GainNode | null = null;
   private liveFilter: BiquadFilterNode | null = null;
+  /** Nodes in the shared output/FX graph, disconnected as one owned resource group. */
+  private outputGraphNodes: AudioNode[] = [];
 
   private deckA: ActiveDeckState | null = null;
   private deckB: ActiveDeckState | null = null;
@@ -371,6 +373,11 @@ export class DjAudioEngine {
     this.delayFilter = delayFilter;
     this.reverbNode = reverbNode;
     this.reverbWet = reverbWet;
+    this.outputGraphNodes = [
+      liveFilter, compressor, peakGuard, masterGain,
+      delayNode, delayFilter, delayFeedback,
+      reverbNode, reverbHp, reverbWet, headroom,
+    ];
 
     this.deckA = this.createDeckState('A');
     this.deckB = this.createDeckState('B');
@@ -2916,6 +2923,26 @@ export class DjAudioEngine {
     this.recorder = null;
     this.clearScheduledTimers();
     this.stopLoopSources();
+    if (this.scrubSource) {
+      const source = this.scrubSource;
+      source.onended = null;
+      try { source.stop(); } catch { /* already ended */ }
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      this.scrubSource = null;
+    }
+    if (this.scrubGain) {
+      try { this.scrubGain.disconnect(); } catch { /* already disconnected */ }
+      this.scrubGain = null;
+    }
+    this.scrubFwdBuf = null;
+    this.scrubRevBuf = null;
+    this.pendingLoopRollStop = null;
+    this.transitionLoopRestore = null;
+    this.runningMix = null;
+    if (this.bannerTimeout !== null) {
+      window.clearTimeout(this.bannerTimeout);
+      this.bannerTimeout = null;
+    }
     for (const deck of [this.deckA, this.deckB]) {
       if (!deck) continue;
       this.stopDeckSource(deck);
@@ -2927,6 +2954,22 @@ export class DjAudioEngine {
         try { node.disconnect(); } catch { /* already disconnected */ }
       }
     }
+    for (const node of this.outputGraphNodes) {
+      try { node.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.outputGraphNodes = [];
+    this.deckA = null;
+    this.deckB = null;
+    this.liveFilter = null;
+    this.compressor = null;
+    this.masterGain = null;
+    this.delayNode = null;
+    this.delayFeedback = null;
+    this.delayFilter = null;
+    this.reverbNode = null;
+    this.reverbWet = null;
+    this.bufferCache.clear();
+    this.levels.clear();
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
