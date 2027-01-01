@@ -75,6 +75,14 @@ jobs:
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_TRANSITION_PCM_TEST_PORT: '4184'
+      - name: Capture after one uncaptured production priming transition
+        if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != '' }}
+        run: node scripts/verification/run-production-transition-pcm-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          DJ_TRANSITION_PCM_TEST_PORT: '4187'
+          DJ_TRANSITION_PCM_PRIME_BEFORE_CAPTURE: '1'
+          DJ_PCM_ARTIFACT_DIR: artifacts/dj-pcm-primed
       - name: Compare immediate and readiness-gated PCM capture (5 fresh contexts each)
         if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-readiness-ab.mjs') != '' }}
         run: node scripts/verification/run-production-transition-pcm-readiness-ab.mjs
@@ -88,6 +96,7 @@ jobs:
           path: |
             artifacts/dj-pcm/
             artifacts/dj-pcm-readiness-ab/
+            artifacts/dj-pcm-primed/
           if-no-files-found: error
           retention-days: 14
       - name: Exercise real audio engine lifecycle in Chromium
