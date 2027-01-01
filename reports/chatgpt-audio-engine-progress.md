@@ -676,3 +676,10 @@ Do not claim native natural-end runtime validation from this test. The next CI r
 ## Regression assertion repair (2027-01-01)
 
 The first CI attempt after switching to deterministic callback simulation failed in the Node source-regression test because that test still required the removed 1.8-second polling loop. The production and browser smoke changes were not reached by that test. Updated the regression to require registration and invocation of the onended handler and the handlerRegistered cleanup condition. This is a test expectation update, not a production change. New CI is required to validate the corrected harness end-to-end.
+## Async lifecycle follow-up sweep (2027-01-01)
+
+Reviewed every await in src/audio/djAudioEngine.ts. The buffer-load paths check contextGeneration after asynchronous IndexedDB/decode/analysis boundaries before caching or publishing; analyzeIfNeeded checks generation after measureSong before mutating track metadata and invoking onTrackAnalyzed; analyzeTrack checks before waveform/metadata publication; local import checks around file read/decode/analysis and compensates for a save that completes after disposal by deleting the just-written blob. playTrack and executeTransition use the separate engine generation to invalidate prewarm/transition continuations after disposal.
+
+One remaining architectural limitation is that these guards suppress stale completion rather than actively aborting all underlying decode/analysis work; that is acceptable for correctness but can leave transient CPU/IO work running until the promise settles. No new production defect was confirmed in this pass.
+
+Latest CI run 53106162477: npm ci, npm test, lint and build have passed; Chromium dependency installation is still in progress, so browser smoke result is not yet known. Audio Stage 1 remains open.
