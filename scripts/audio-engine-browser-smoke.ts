@@ -12,6 +12,8 @@ declare global {
       peak: number;
       filterValue: number;
       transitionCompleted?: boolean;
+      transitionExecutionMs?: number;
+      fitLocalBeatMs?: number;
       error?: string;
     };
   }
@@ -189,6 +191,8 @@ async function runAudioSmoke(): Promise<void> {
       peak,
       filterValue: snapshot?.filterValue ?? 0,
       transitionCompleted,
+      transitionExecutionMs,
+      fitLocalBeatMs,
     };
     if (output) output.textContent = JSON.stringify(window.__audioSmokeResult, null, 2);
   } catch (error) {
