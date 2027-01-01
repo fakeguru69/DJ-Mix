@@ -15,6 +15,11 @@ export interface PcmCaptureResult {
   telemetryOverflow: boolean;
   armCallbackIndex: number;
   armFrame: number;
+  ready: boolean;
+  readyCallbackIndex: number;
+  readyFrame: number;
+  readyElapsedFrames: number;
+  readyConsecutiveCallbacks: number;
 }
 
 const moduleLoads = new WeakMap<AudioContext, Promise<void>>();
@@ -33,6 +38,9 @@ export class PcmCaptureTap {
   private rejectComplete!: (error: Error) => void;
   private timeoutId: number | null = null;
   private stopped = false;
+  private readyResolved = false;
+  private resolveReady!: (value: { callbackIndex: number; frame: number; elapsedFrames: number; consecutiveCallbacks: number }) => void;
+  private readyComplete: Promise<{ callbackIndex: number; frame: number; elapsedFrames: number; consecutiveCallbacks: number }>;
 
   private constructor(
     private readonly context: AudioContext,
@@ -40,6 +48,7 @@ export class PcmCaptureTap {
     node: AudioWorkletNode,
   ) {
     this.node = node;
+    this.readyComplete = new Promise((resolve) => { this.resolveReady = resolve; });
     this.complete = new Promise<PcmCaptureResult>((resolve, reject) => {
       this.resolveComplete = resolve;
       this.rejectComplete = reject;
@@ -107,6 +116,11 @@ export class PcmCaptureTap {
     return this.complete;
   }
 
+  waitUntilReady(): Promise<{ callbackIndex: number; frame: number; elapsedFrames: number; consecutiveCallbacks: number }> {
+    if (this.stopped) throw new Error('PCM capture tap has already stopped');
+    return this.readyComplete;
+  }
+
   private onMessage(message: {
     type?: string;
     buffer?: ArrayBuffer;
@@ -120,7 +134,13 @@ export class PcmCaptureTap {
     lastFrameExclusive?: number | null;
     telemetryBuffer?: ArrayBuffer; callbackCount?: number; totalCallbackCount?: number;
     telemetryOverflow?: boolean; armCallbackIndex?: number; armFrame?: number;
+    ready?: boolean; readyCallbackIndex?: number; readyFrame?: number;
+    readyElapsedFrames?: number; readyConsecutiveCallbacks?: number;
   }): void {
+    if (message.type === 'ready') {
+      if (!this.readyResolved) { this.readyResolved = true; this.resolveReady({ callbackIndex: message.callbackIndex ?? -1, frame: message.frame ?? -1, elapsedFrames: message.elapsedFrames ?? 0, consecutiveCallbacks: message.consecutiveCallbacks ?? 0 }); }
+      return;
+    }
     if (message.type !== 'complete') return;
     if (this.timeoutId !== null) window.clearTimeout(this.timeoutId);
     this.timeoutId = null;
@@ -156,6 +176,9 @@ export class PcmCaptureTap {
       callbackCount, totalCallbackCount: message.totalCallbackCount ?? callbackCount,
       telemetryOverflow: message.telemetryOverflow ?? false,
       armCallbackIndex: message.armCallbackIndex ?? -1, armFrame: message.armFrame ?? -1,
+      ready: message.ready ?? false, readyCallbackIndex: message.readyCallbackIndex ?? -1,
+      readyFrame: message.readyFrame ?? -1, readyElapsedFrames: message.readyElapsedFrames ?? 0,
+      readyConsecutiveCallbacks: message.readyConsecutiveCallbacks ?? 0,
     });
     this.dispose();
   }

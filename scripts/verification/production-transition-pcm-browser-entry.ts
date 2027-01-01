@@ -14,6 +14,7 @@ declare global {
     };
     __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
     __DJ_TRANSITION_PCM_COPY_DISABLED__?: boolean;
+    __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
   }
 }
 const details: string[] = [];
@@ -143,6 +144,7 @@ async function run(): Promise<void> {
   try {
     const timelineOnly = window.__DJ_TRANSITION_TIMELINE_ONLY__ === true;
     const pcmCopyDisabled = window.__DJ_TRANSITION_PCM_COPY_DISABLED__ === true;
+    const readinessGated = window.__DJ_TRANSITION_PCM_READINESS_GATED__ === true;
     if (timelineOnly) {
       // Establish an environment-only reference before the production engine
       // creates its graph. Compare it with the same minimal branch in the live
@@ -215,6 +217,10 @@ async function run(): Promise<void> {
       // being measured. Its own currentFrame gap detector is the acceptance source.
       tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: !pcmCopyDisabled });
       observerAttachCtx = ctx!.currentTime;
+      if (readinessGated) {
+        const ready = await tap.waitUntilReady();
+        details.push(`DIAGNOSTIC: readiness gate observed 250 ms worklet warm-up and ${ready.consecutiveCallbacks} consecutive contiguous callbacks (ready callback=${ready.callbackIndex}, frame=${ready.frame}, elapsedFrames=${ready.elapsedFrames}).`);
+      }
       observerStartCommandCtx = ctx!.currentTime;
       outputStart = readOutputPathSnapshot(ctx!, 'outputStart');
       tap.start();
@@ -307,6 +313,9 @@ async function run(): Promise<void> {
       peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
       callbackCount: pcm.callbackCount, totalCallbackCount: pcm.totalCallbackCount,
       telemetryOverflow: pcm.telemetryOverflow, armCallbackIndex: pcm.armCallbackIndex, armFrame: pcm.armFrame,
+      readinessGated, workletReady: pcm.ready, readyCallbackIndex: pcm.readyCallbackIndex,
+      readyFrame: pcm.readyFrame, readyElapsedFrames: pcm.readyElapsedFrames,
+      readyConsecutiveCallbacks: pcm.readyConsecutiveCallbacks,
       observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,
         ...outputStart, ...outputStop, transitionStartCtx, transitionEndCtx, preRollMs, postRollMs,
     };
