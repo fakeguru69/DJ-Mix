@@ -140,7 +140,7 @@ async function run() {
     const endedDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
     assert(endedDeck?.isPlaying === false, 'natural demo-buffer end releases the active deck playback state');
 
-    await engine.playTrack(track, 81.05);
+    await engine.playTrack(track, 81.22);
     await wait(100);
     await engine.playTrack(track, 0);
     await wait(550);
