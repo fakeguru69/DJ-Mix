@@ -134,3 +134,10 @@ Each fixture now uses a fresh engine/AudioContext after its Echo Freeze capture.
 
 
 Fixture isolation now also asserts that each previous engine's AudioContext reaches `closed` within two seconds after `dispose()` before the next engine is created. A failure is a real lifecycle FAIL, not silently tolerated; this both prevents FX-tail contamination and exercises context teardown repeatedly.
+
+
+## Capture-window correction — versioned 8-second fixtures
+
+The first filter/FX capture pass used 2-second source fixtures and 500 ms state waits. Because the analyser reads 32,768 frames (about 0.743 s at the 44.1 kHz output rate), those later windows included samples from the previous state and could extend beyond the end of the source track. The candidate workflow itself passed, but **its filter and Echo Freeze measurements are invalid and must not be used for comparison**. The flat-only result remains a separate earlier smoke measurement.
+
+Corrected corpus v2 adds five 8-second stereo tones with new immutable SHA-256 hashes. The runner now waits 900 ms after each filter/FX state change, so the complete analyser window is after the new state has settled and the source track remains playing. A fixture test regenerates and verifies all five v2 hashes. The new candidate capture and general CI runs are pending; no corrected filter/FX result is claimed yet.
