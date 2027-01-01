@@ -67,3 +67,31 @@ export function cloneFixture(fixture) {
     tags: Object.freeze([...fixture.tags]),
   });
 }
+
+
+/** Encode frozen interleaved Float32 PCM as a little-endian IEEE-float WAV. */
+export function encodeFloat32Wav(fixture) {
+  const { samples, sampleRate, channels } = fixture ?? {};
+  if (!(samples instanceof Float32Array)) throw new TypeError('samples must be Float32Array');
+  if (!Number.isInteger(sampleRate) || sampleRate < 8000) throw new RangeError('invalid sampleRate');
+  if (![1, 2].includes(channels)) throw new RangeError('channels must be 1 or 2');
+  if (samples.length === 0 || samples.length % channels !== 0) throw new RangeError('invalid PCM length');
+  for (let i = 0; i < samples.length; i += 1) {
+    if (!Number.isFinite(samples[i])) throw new RangeError('non-finite sample at index ' + i);
+  }
+  const dataBytes = samples.length * 4;
+  const bytes = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(bytes);
+  const ascii = (offset, value) => {
+    for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  ascii(0, 'RIFF'); view.setUint32(4, 36 + dataBytes, true);
+  ascii(8, 'WAVE'); ascii(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 3, true);
+  view.setUint16(22, channels, true); view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * channels * 4, true);
+  view.setUint16(32, channels * 4, true); view.setUint16(34, 32, true);
+  ascii(36, 'data'); view.setUint32(40, dataBytes, true);
+  for (let i = 0; i < samples.length; i += 1) view.setFloat32(44 + i * 4, samples[i], true);
+  return bytes;
+}
