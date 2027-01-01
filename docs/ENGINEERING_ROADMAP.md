@@ -1647,3 +1647,12 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - Relevant commits: helper and broad FX registration `a023c8e05f29a08b1ec9ea4e1f9fc0c3957ecd21`, transition FX registration `3b51bd1b1a97a97a389ffb3ed6d586f154a024b1`, pending Slip Roll disposal test `14442b850928ea740033e8324958d5d31f9831f4`, source guard updates `654d867eff18e3e5123b4b442d7b61ad481923a4` and `fc9a52773c6097f9b26ed088dde1b758ca7367f9`, drop-tease ownership `055acc49bf151a99df5404722b8bfe2af41197bd`.
 - No passing CI is claimed for this broader change yet. The successful [53096203812](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096203812) validates the earlier sub-boom-only ownership fix, not the full helper/refactor.
 - Current production head: `055acc49bf151a99df5404722b8bfe2af41197bd`. Next action: inspect fresh CI for this exact head and resolve any real regression without loosening the disposal assertions.
+
+
+## Latest validation handoff — 1 January 2027
+
+- Production source/test commit under validation: `055acc49bf151a99df5404722b8bfe2af41197bd`.
+- The first two CI attempts after the transient ownership refactor failed only in source guards that still expected inline callbacks or incorrectly grouped scrub with generic transients. Those guards have been updated; the drop-tease production source was also corrected to use `trackTransient()`.
+- The CI run for `055acc49bf151a99df5404722b8bfe2af41197bd` was cancelled by subsequent documentation pushes before completing the unit/browser stages. Therefore there is no full green result for the broader refactor yet.
+- Do not count the earlier sub-boom-only pass as proof of this later change. Run the complete workflow against the latest documented head and inspect the real Chromium disposal report.
+- Shared harness has separately added frozen PCM fixture SHA-256 verification and a synthetic genuine-FAIL exit-code test; its current CI is in progress.
