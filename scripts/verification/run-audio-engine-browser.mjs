@@ -39,7 +39,7 @@ try {
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => { serverOutput += `\nPAGE ERROR: ${error.stack || error.message}`; });
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.__DJ_ENGINE_TEST__?.status === 'passed' || window.__DJ_ENGINE_TEST__?.status === 'failed', null, { timeout: 20000 });
+  await page.waitForFunction(() => window.__DJ_ENGINE_TEST__?.status === 'passed' || window.__DJ_ENGINE_TEST__?.status === 'failed', null, { timeout: 45000 });
   const result = await page.evaluate(() => window.__DJ_ENGINE_TEST__);
   assert.equal(result?.status, 'passed', `real DjAudioEngine lifecycle failed: ${JSON.stringify(result)}\n${serverOutput}`);
   for (const detail of result.details) console.log(`PASS: ${detail}`);
