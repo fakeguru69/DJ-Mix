@@ -118,7 +118,10 @@ export class PcmCaptureTap {
 
   waitUntilReady(): Promise<{ callbackIndex: number; frame: number; elapsedFrames: number; consecutiveCallbacks: number }> {
     if (this.stopped) throw new Error('PCM capture tap has already stopped');
-    return this.readyComplete;
+    return Promise.race([
+      this.readyComplete,
+      this.complete.then(() => { throw new Error('PCM capture completed before worklet readiness'); }),
+    ]);
   }
 
   private onMessage(message: {
@@ -136,6 +139,7 @@ export class PcmCaptureTap {
     telemetryOverflow?: boolean; armCallbackIndex?: number; armFrame?: number;
     ready?: boolean; readyCallbackIndex?: number; readyFrame?: number;
     readyElapsedFrames?: number; readyConsecutiveCallbacks?: number;
+    callbackIndex?: number; frame?: number; elapsedFrames?: number; consecutiveCallbacks?: number;
   }): void {
     if (message.type === 'ready') {
       if (!this.readyResolved) { this.readyResolved = true; this.resolveReady({ callbackIndex: message.callbackIndex ?? -1, frame: message.frame ?? -1, elapsedFrames: message.elapsedFrames ?? 0, consecutiveCallbacks: message.consecutiveCallbacks ?? 0 }); }
