@@ -1484,3 +1484,28 @@ The authoritative workflow is now documented in `docs/PARALLEL_ENGINE_BAKEOFF_PL
 - Fix commit `05f962867ebccfb18f989cc489ababefd00142f3` makes pause immediately stop/disconnect Chopper sources. CI must re-run to establish whether the defect is fixed.
 - The bake-off is not yet underway. Candidate branch heads still need to be refreshed and compared with the same harness once the audio-stage acceptance gates are complete. No winner or integration candidate selected.
 - Our isolated workstream remains `repair/audio-engine-stage-1`; competing work remains on separate branches. Audio stage active; detection and DJ technique queued. PR #5 draft/unmerged; `main` untouched.
+
+## Parallel AI implementation and verification programme — clarified 1 January 2027
+
+The production engine and its verification engine are separate, simultaneous workstreams. Both are developed in parallel with the other AI's corresponding work, on isolated branches. The test engine is a first-class deliverable and must be usable by other developers/AI implementations through documented adapters; it must not depend on private ChatGPT-only modules.
+
+At each stage gate:
+- Freeze exact candidate commits and both test-suite commits.
+- Run our suite and the competing AI's suite against every candidate (including the live baseline where possible).
+- Publish raw measurements, failures, inconclusive adapter gaps, listening results and resource/performance evidence.
+- Resolve disagreements transparently without silently weakening either suite.
+- Combine the strongest verified components in a new integration branch and rerun both suites before recommending adoption.
+- Obtain the user's approval before any merge to main.
+
+Apply this lifecycle in order: audio engine, then detection engine, then DJ techniques. Keep each production and verification workstream branch-isolated; never push into or overwrite another AI's branch.
+
+### Progress snapshot — 1 January 2027, 13:16 Singapore time
+
+- Audio production work remains active on repair/audio-engine-stage-1.
+- Shared verification work is isolated on verification/shared-audio-bakeoff-20270101. A reusable adapter/measurement foundation exists, but the complete portable harness, cross-candidate adapters, fixture pack and dual-suite runner are not yet finished.
+- The latest known PR CI run 53092458117 on the audio branch passed dependency installation, typecheck, unit tests, production build, browser-runner setup and the production crossover render, but failed the real-engine lifecycle test. The Chopper pause assertion still observed 2 active auxiliary modulation sources (oscillator and ConstantSourceNode). Therefore the previously described pause fix is not verified as effective; this is the current open defect and must be diagnosed/fixed without weakening the assertion.
+- The run failure is recorded at https://github.com/fakeguru69/DJ-Mix/actions/runs/53092458117. The earlier discovery run is https://github.com/fakeguru69/DJ-Mix/actions/runs/53092009146.
+- The test engine has not yet been run against Claude's engine or all candidate branches. No comparative bake-off, listening verdict or winner exists.
+- Recorder/wake-lock tests, long-session/phone tests, real-song listening and cross-browser validation remain open.
+- Detection and DJ techniques remain queued; do not start their implementation before the audio gate.
+- No integration candidate has been created and no merge is authorised. Keep main untouched.
