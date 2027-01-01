@@ -541,15 +541,25 @@ const removeCacheStart = source.indexOf('public removeTrackCache(');
 const removeCacheEnd = source.indexOf('private startDeckPlayback(', removeCacheStart);
 assert.ok(removeCacheStart >= 0 && removeCacheEnd > removeCacheStart, 'track-cache removal method must exist');
 const removeCacheBlock = source.slice(removeCacheStart, removeCacheEnd);
-assert.ok(removeCacheBlock.includes('if (this.keyLocked?.trackId === trackId) {') &&
-  removeCacheBlock.includes('this.clearKeyLockJob();') &&
-  removeCacheBlock.includes('if (this.isTransitioning) this.abortTransition();'),
-  'removing a track must invalidate its pending or completed key-lock cache entry and abort any transition awaiting it');
+assert.ok(removeCacheBlock.includes('if (this.keyLocked?.trackId === trackId) this.clearKeyLockJob();') &&
+  removeCacheBlock.includes('this.transitionIncomingTrackId === trackId') &&
+  removeCacheBlock.includes('this.abortTransition();'),
+  'removing an incoming track must invalidate its key-lock cache entry and abort preparation or an active transition regardless of key-lock use');
 assert.match(source, /this\.generation \+= 1;[\s\S]{0,160}this\.clearKeyLockJob\(\);/,
   'disposing the engine must invalidate pending key-lock work and transition continuations');
 const keyLockCacheAbortStart = source.indexOf('private abortTransition(): void');
 const keyLockCacheAbortEnd = source.indexOf('private stopLoopSources(): void', keyLockCacheAbortStart);
 assert.ok(keyLockCacheAbortStart >= 0 && keyLockCacheAbortEnd > keyLockCacheAbortStart, 'transition abort method must exist');
+const abortBlock = source.slice(keyLockCacheAbortStart, keyLockCacheAbortEnd);
+assert.ok(abortBlock.includes('this.stopTransientSources();') &&
+  abortBlock.includes('this.transitionIncomingTrackId = null;') &&
+  abortBlock.includes('this.startDeckPlayback(deck, buffer, track, offset, rate, false);'),
+  'transition abort must cancel one-shot FX, clear incoming ownership and recreate the outgoing source at its playhead');
+const seekStart = source.indexOf('public seekActiveDeck(');
+const seekEnd = source.indexOf('public skipToDrop(', seekStart);
+assert.ok(seekStart >= 0 && seekEnd > seekStart &&
+  source.slice(seekStart, seekEnd).includes('this.stopTransientSources();'),
+  'seek must stop one-shot FX from the previous playhead');
 assert.match(source.slice(keyLockCacheAbortStart, keyLockCacheAbortEnd), /this\.generation\+\+;[\s\S]{0,180}this\.preparing = false;[\s\S]{0,180}this\.clearKeyLockJob\(\);/,
   'aborting a transition must invalidate and release its prewarm/cache reference');
 assert.match(source, /this\.stopDeckSource\(outDeck\);\s*\/\/ The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy\.\s*if \(job && this\.keyLocked === job\) this\.clearKeyLockJob\(\);/,
