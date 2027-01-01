@@ -429,5 +429,7 @@ test('live pad gain/send effects cancel prior automation and avoid hard cut star
   const method = source.slice(start, end);
   assert.match(method, /active\.nodes\.delaySend\.gain\.cancelAndHoldAtTime\(now\)/);
   assert.match(method, /active\.nodes\.gain\.gain\.cancelAndHoldAtTime\(now\)/);
+  assert.match(method, /if \(pad !== 'vinyl_brake_hold' && active\.source && \(active\.rateSegments\.length \|\| active\.rampEndCtx > active\.rampStartCtx\)\)/);
+  assert.match(method, /source\.playbackRate\.cancelScheduledValues\(now\)/);
   assert.match(method, /linearRampToValueAtTime\(0\.001, now \+ 0\.005\)/);
 });
