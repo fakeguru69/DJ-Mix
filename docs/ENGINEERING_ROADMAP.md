@@ -2009,3 +2009,10 @@ The real Web Audio graph test now confirms:
 The first echo-tail attempt sampled too soon after the crossfader's 20ms exponential target and saw a small residual dry level. The fixture now waits for the automation and analyser window to settle before measuring; the production fader law was not weakened.
 
 Remaining audio-engine acceptance: fader automation click/discontinuity and true-peak measurements; representative-song blind listening; ordinary smartphone CPU, memory, latency and underrun profiling. Detection remains gated.
+
+
+### Latest verification status — 1 January 2027 (do not mark accepted)
+
+Workflow [53127124037](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127124037) on the current branch passed typecheck, unit tests, production build, browser-runner/Chromium installation and production crossover render, but the full real-engine lifecycle job FAILED. The failure report contains a large set of assertions that did not observe expected engine state (including playback start, AudioParam instrumentation, pause/seek, transition, recorder clock suspension, and handoff) and then failed the new Echo Freeze tail assertion (`dry=0.0002097`, `wet=0.014064`). These failures must be diagnosed as a group before interpreting them as multiple independent product regressions; likely test ordering/instrumentation/fixture interactions must be ruled out. Do not call the current gain-stage matrix accepted and do not claim the unavailable-track browser test passed: it was not reached successfully. Unit tests and production build pass, but browser integration remains red.
+
+The current active branch contains the unavailable-track registry/callback/queue filtering, failure-safe handoff, extracted queue selector and unit tests. Browser confirmation is still outstanding. Next action is to inspect the failing lifecycle test setup and exact run log around the first assertion, isolate instrumentation side effects, then rerun the complete browser suite. Only after a clean baseline should we add the Echo Freeze tail assertion and run the failed-track browser scenario independently. Keep detection phase gated.
