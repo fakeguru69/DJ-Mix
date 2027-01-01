@@ -660,7 +660,6 @@ export class DjAudioEngine {
   }
 
   private clearScheduledTimers(): void {
-    const chopperWasActive = this.chopperActive;
     if (this.transitionTimer !== null) {
       window.clearTimeout(this.transitionTimer);
       this.transitionTimer = null;
@@ -677,7 +676,7 @@ export class DjAudioEngine {
     }
     this.chopperActive = false;
     this.chopperDeckId = null;
-    if (chopperWasActive) this.activePad = null;
+    this.activePad = null;
   }
 
   private setBanner(text: string, durationMs = 3400): void {
