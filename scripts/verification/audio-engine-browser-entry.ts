@@ -158,46 +158,56 @@ async function run() {
     // programme GainNode, then setCrossfader writes its coefficient to that
     // same AudioParam. This is a regression fixture for the planned separation.
     const gainState = engine as unknown as {
-      deckA: { nodes: { gain: GainNode; chopperGate: GainNode } };
-      deckB: { nodes: { gain: GainNode; chopperGate: GainNode } };
+      deckA: { nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode } };
+      deckB: { nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode } };
     };
     const trimFixture: Track = { ...track, id: 'browser-engine-trim-fixture', gainTrim: 0.5 };
     await engine.playTrack(trimFixture);
-    const trimDeck = latest?.activeDeck === 'A' ? gainState.deckA : gainState.deckB;
+    const activeDeckId = latest?.activeDeck;
+    const trimDeck = activeDeckId === 'A' ? gainState.deckA : gainState.deckB;
     const trimParam = trimDeck.nodes.gain.gain;
+    const crossfaderParam = trimDeck.nodes.crossfaderGain.gain;
     const trimWrites = gainAutomationWrites.filter((write) => write.param === trimParam);
     assert(Math.abs((trimWrites[trimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
-      'non-unity track trim is scheduled on the production deck programme GainNode');
+      'non-unity track trim is scheduled on the independent programme GainNode');
 
-    // Measure the real deck signal after its gain and chopper stages but before
-    // the shared master chain. This avoids compressor/peak-guard nonlinearity.
+    // Measure the rendered deck signal after both independent gain stages and
+    // the chopper gate, but before the shared master chain.
     const outputTap = trackGraphNode(capturedContext!.createAnalyser());
     outputTap.fftSize = 4096;
     trimDeck.nodes.chopperGate.connect(outputTap);
     const captureDeckRms = async (): Promise<number> => {
       const samples = new Float32Array(outputTap.fftSize);
       let power = 0;
-      let windows = 0;
       for (let i = 0; i < 10; i += 1) {
         await wait(35);
         outputTap.getFloatTimeDomainData(samples);
         let sum = 0;
         for (const sample of samples) sum += sample * sample;
         power += sum / samples.length;
-        windows += 1;
       }
-      return Math.sqrt(power / windows);
+      return Math.sqrt(power / 10);
     };
-    const rmsBeforeFader = await captureDeckRms();
-    engine.setCrossfader(latest?.activeDeck === 'A' ? -1 : 1);
-    const writesAfterFader = gainAutomationWrites.filter((write) => write.param === trimParam);
-    const lastFaderWrite = writesAfterFader[writesAfterFader.length - 1];
-    assert(lastFaderWrite?.method === 'setTargetAtTime' && Math.abs(lastFaderWrite.value - 1) < 0.001,
-      'KNOWN DEFECT reproduced: crossfader endpoint schedules unity on the same programme-gain AudioParam');
-    const rmsAfterFader = await captureDeckRms();
-    const renderedGainRatio = rmsAfterFader / Math.max(rmsBeforeFader, 1e-9);
-    assert(rmsBeforeFader > 1e-5 && renderedGainRatio > 1.65 && renderedGainRatio < 2.35,
-      `KNOWN DEFECT rendered: crossfader movement changes the 0.5-trim deck RMS by ${renderedGainRatio.toFixed(3)}x (before=${rmsBeforeFader.toFixed(6)}, after=${rmsAfterFader.toFixed(6)})`);
+    const rmsAtActiveEndpoint = await captureDeckRms();
+    engine.setCrossfader(0);
+    const centreWrite = gainAutomationWrites.filter((write) => write.param === crossfaderParam).slice(-1)[0];
+    assert(centreWrite?.method === 'setTargetAtTime' && Math.abs(centreWrite.value - Math.SQRT1_2) < 0.002,
+      'centre crossfader coefficient is scheduled on the dedicated crossfader GainNode');
+    const rmsAtCentre = await captureDeckRms();
+    const programmeWritesAfterCentre = gainAutomationWrites.filter((write) => write.param === trimParam);
+    assert(programmeWritesAfterCentre.length === trimWrites.length &&
+      Math.abs((programmeWritesAfterCentre[programmeWritesAfterCentre.length - 1]?.value ?? 0) - 0.5) < 0.001,
+      'moving the crossfader leaves the 0.5 programme trim AudioParam untouched');
+    engine.setCrossfader(activeDeckId === 'A' ? -1 : 1);
+    const endpointWrite = gainAutomationWrites.filter((write) => write.param === crossfaderParam).slice(-1)[0];
+    assert(endpointWrite?.method === 'setTargetAtTime' && Math.abs(endpointWrite.value - 1) < 0.001,
+      'active-deck endpoint restores unity on the independent crossfader GainNode');
+    const rmsAtEndpointAgain = await captureDeckRms();
+    const centreRatio = rmsAtCentre / Math.max(rmsAtEndpointAgain, 1e-9);
+    assert(rmsAtActiveEndpoint > 1e-5 && rmsAtEndpointAgain > 1e-5 &&
+      centreRatio > 0.66 && centreRatio < 0.75 &&
+      Math.abs(rmsAtEndpointAgain / rmsAtActiveEndpoint - 1) < 0.12,
+      `rendered PCM preserves 0.5 trim and equal-power centre coefficient (centre/endpoint=${centreRatio.toFixed(3)}, initial/endpoint=${(rmsAtActiveEndpoint / Math.max(rmsAtEndpointAgain, 1e-9)).toFixed(3)})`);
     outputTap.disconnect();
     await engine.playTrack(track);
 
