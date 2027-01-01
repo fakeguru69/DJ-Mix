@@ -1183,3 +1183,14 @@ These are regression-only changes; the new commit requires a fresh complete CI r
 The four-way neutral bake-off [53112300392](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392) remains in progress at this report update. It compares current ChatGPT, repair branch, live `main`, and frozen Claude under the same pinned harness. No fresh result or winner is claimed.
 
 The review evidence standard above remains in force: text extraction alone is not visual review, and no Docs/Sheets visual inspection is claimed unless rendered pages/sheets were actually examined.
+
+
+### Follow-up workflow IDs for stereo/frame-edge regression commit
+
+The new regression commit `6482439d50061ccbb156e496ee36b9d9a7119a1d` triggered:
+- Audio-engine CI [53112471274](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112471274).
+- Four-candidate bake-off [53112471168](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112471168).
+
+Both were still in progress at the time of this note. The bake-off's capture jobs had not yet reached comparison. The prior four-way bake-off [53112300392](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392) was also still running its candidate capture steps. No new comparative measurements are available yet.
+
+A source review of `MixRecorder` confirms that its current peak fields are computed from one analyser stream for the full mix and one low-passed bass stream. The new stereo regression tests validate the peak interpolation function independently on left and right channel arrays; they do **not** yet prove that the production recorder's analyser path retains the larger peak from each stereo channel, particularly for anti-phase programme material. This is now a distinct Stage 1 validation item: add a browser-level recorder test with asymmetric stereo and anti-phase fixtures before relying on the recorded peak fields as stereo-safe diagnostics.
