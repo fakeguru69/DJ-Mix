@@ -1275,3 +1275,10 @@ The neutral bake-off workflow previously declared a fixed candidate source SHA f
 - Record the new stereo peak implementation commit `0206208c61b68142e81682d4f662574fb1a777b2` as the candidate source pin.
 
 Workflow change commit: `2d15959932c8b5801d456ea0f9e8c840f453831a`. The earlier queued bake-off [53112788481](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788481) predates this metadata/trigger correction and must not be cited as the final comparison of the stereo recorder source. The updated workflow should produce a new run on this branch; its exact candidate checkout and source pin must be checked in the output.
+
+
+### Stereo recorder regression suite now passes; browser validation pending
+
+In audio CI [53112788512](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788512), the corrected source regressions, clean install, lint/TypeScript and production build have all passed. Chromium dependency installation was still in progress at the last check; the new anti-phase MixRecorder runtime probe has not yet run on this workflow. Do not call this a full pass until the browser step completes.
+
+The updated source-pin bake-off [53112838463](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112838463) was queued. It will compare the current checkout with the same pinned repair, main and Claude candidates using the neutral harness; verify the output metadata and comparator completion before recording results.
