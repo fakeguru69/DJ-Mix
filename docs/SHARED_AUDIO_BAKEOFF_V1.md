@@ -95,3 +95,13 @@ This checkpoint supersedes the earlier "current CI" statements above where they 
 
 ### Session pickup rule
 Before coding, refresh branch heads and confirm the production/test source revision used by each CI run. After each work unit, append exact commits, test commands, run IDs, outcomes and the next action here and in the main plan.
+
+### Outcome classification and lifecycle sync — 1 January 2027
+
+- The portable runner now preserves `UNSUPPORTED` and `INCONCLUSIVE` separately from `FAIL`, based on exact `error.code` values. Only genuine FAIL outcomes set a non-zero process exit code. Summary counts are independently retained.
+- Adapter signalling and rules are documented in `scripts/shared-audio-bakeoff/README.md` and `ADAPTER_CONTRACT.md`.
+- Added runner tests for both classifications. The first CI attempt exposed incorrect fake adapter state (pause still reported playing), not a runner defect. The fixture was corrected to update its transport snapshot before throwing the intended status.
+- Updated the branch's real-engine Chromium lifecycle entry to the corrected baseline-relative Chopper source accounting and added the deferred wake-lock-after-pause race test. The production source file on this branch is byte-identical to `repair/audio-engine-stage-1` at the comparison point; the test correction does not alter engine code.
+- CI [run 53095281372](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095281372) passed TypeScript, unit tests (including unsupported/inconclusive runner cases), production build, Chromium setup, production crossover render and real-engine lifecycle. The lifecycle assertions include the corrected Chopper test and deferred wake-lock race.
+- Verification branch head for the tested code: `57b4e24d9083e48a957726caecc00fac03786c30`.
+- The harness remains a foundation rather than a completed bake-off product: candidate adapters/cross-matrix, frozen fixture corpus and hashes, browser capture/scenario abstraction, calibrated loudness/true-peak, fault injection and scorecards remain open.
