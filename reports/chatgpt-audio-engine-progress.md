@@ -871,3 +871,9 @@ Working-branch workflow now pins that exact harness commit: `d7031f09f043876c96e
 Current candidate source remains pinned to `2accb38c5303a20c0675fa613283fd663c4358a2`; frozen Claude and live main pins are unchanged.
 
 New current-vs-Claude-and-main bake-off run [53108671348](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108671348) and general audio-engine CI [53108671298](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108671298) were queued when this report was written. No tail-profile result is claimed until all capture jobs and comparison finish.
+
+### Additional performance risk identified for inter-sample peak diagnostics
+
+The 4x windowed-sinc estimate is run on two 4,096-sample analyser buffers every 60 ms while the AudioContext is running. Its inner loop evaluates three interpolation phases × twelve taps for each interior sample. Coefficients are precomputed, but the arithmetic cost is still roughly 294,000 multiply-accumulate operations per sample tick (about 4.9 million per second, before loop/index overhead). This is an upper-bound operation-count estimate, not a measured device CPU figure.
+
+The estimator is diagnostic-only and explicitly not certified BS.1770 true peak. Physical Android/iOS profiling is still required to confirm the extra work does not create UI/audio-thread contention or battery impact. Consider decimating the peak-estimation cadence or moving it to a worker only if profiling shows material cost; do not optimise speculatively without measurements.
