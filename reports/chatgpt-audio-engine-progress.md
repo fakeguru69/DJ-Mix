@@ -215,3 +215,7 @@ Deck reset now also cancels and normalizes playback-rate automation on both main
 The transition rebase also handles the engine's older linear glide metadata, not only the new manual-brake segment array. When a transition takes ownership of the outgoing deck, any in-flight rate glide is frozen at the current audio-clock rate and the playhead is rebased before new transition automation is scheduled.
 
 The vinyl-brake completion callback now rebases the position model only while the AudioContext is running. If the browser suspends audio in the background, the rate segments remain available for correct integration when the context resumes rather than being prematurely cleared by a wall-clock timeout.
+
+## AudioContext state recovery
+
+`ensureContext()` no longer returns a context that the browser has already closed. It tears down stale engine state and creates a fresh graph; suspended-context resume rejections are handled instead of becoming unhandled promises. Chopper cancellation only writes AudioParams while the context is running. Added source-level guards for closed and suspended states.
