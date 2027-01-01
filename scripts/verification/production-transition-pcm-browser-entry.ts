@@ -57,6 +57,7 @@ const engine = new DjAudioEngine({
 
 async function run(): Promise<void> {
   let tap: PcmCaptureTap | null = null;
+  let timelineNode: AudioWorkletNode | null = null;
   try {
     await engine.playTrack(outgoing);
     const internal = engine as unknown as {
@@ -69,6 +70,26 @@ async function run(): Promise<void> {
     check(ctx!.state === 'running', `production AudioContext is running (state=${ctx!.state})`);
     check(snapshot?.isPlaying === true, 'production engine is playing the outgoing demo track');
 
+    await ctx!.audioWorklet.addModule(new URL('./dj-pcm-capture-worklet.js', import.meta.url).href);
+    timelineNode = new AudioWorkletNode(ctx!, 'dj-pcm-timeline-probe', {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+      channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete',
+    });
+    master!.connect(timelineNode);
+    timelineNode.connect(ctx!.destination);
+    const timelineComplete = new Promise<{
+      callbackCount: number; renderedFrames: number; droppedFrames: number;
+      firstFrame: number | null; lastFrameExclusive: number | null;
+      firstGap: { startFrame: number; endFrame: number } | null;
+    }>((resolve, reject) => {
+      const timeout = window.setTimeout(() => reject(new Error('production timeline probe timed out')), 20000);
+      timelineNode!.port.onmessage = (event: MessageEvent) => {
+        if (event.data?.type !== 'timeline-complete') return;
+        window.clearTimeout(timeout);
+        resolve(event.data);
+      };
+    });
+    timelineNode.port.postMessage({ type: 'start' });
     tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 12, timeoutMs: 20000 });
     tap.start();
     await wait(100);
@@ -93,6 +114,11 @@ async function run(): Promise<void> {
     const captureStopCtx = ctx!.currentTime;
     const pcm = await tap.stop();
     tap = null;
+    timelineNode.port.postMessage({ type: 'stop' });
+    const timeline = await timelineComplete;
+    timelineNode.disconnect();
+    timelineNode.port.close();
+    timelineNode = null;
     let peak = 0, sumSquares = 0, leftSquares = 0, rightSquares = 0, finite = true;
     for (let i = 0; i < pcm.samples.length; i += 2) {
       const left = pcm.samples[i], right = pcm.samples[i + 1];
@@ -109,6 +135,10 @@ async function run(): Promise<void> {
     const postRollMs = ((pcm.lastFrameExclusive ?? 0) - transitionEndCtx * pcm.sampleRate) * 1000 / pcm.sampleRate;
     const metrics = {
       sampleRate: pcm.sampleRate, frames: pcm.frames, durationSec: pcm.frames / pcm.sampleRate,
+      timelineCallbacks: timeline.callbackCount, timelineRenderedFrames: timeline.renderedFrames,
+      timelineDroppedFrames: timeline.droppedFrames, timelineFirstFrame: timeline.firstFrame,
+      timelineLastFrameExclusive: timeline.lastFrameExclusive,
+      timelineFirstGap: JSON.stringify(timeline.firstGap),
       droppedFrames: pcm.droppedFrames, gapRanges: JSON.stringify(pcm.gapRanges),
       gapRangesTruncated: pcm.gapRangesTruncated, contiguous: pcm.contiguous, limitExceeded: pcm.limitExceeded,
       peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
@@ -116,6 +146,8 @@ async function run(): Promise<void> {
     };
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
+    check(timeline.droppedFrames === 0,
+      `production no-copy timeline has no gaps (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, firstGap=${JSON.stringify(timeline.firstGap)})`);
     check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
       `production PCM capture has no gaps or overflow (dropped=${pcm.droppedFrames}, ranges=${JSON.stringify(pcm.gapRanges)}, truncated=${pcm.gapRangesTruncated})`);
     check(finite, 'all captured production PCM samples are finite');
@@ -132,6 +164,10 @@ async function run(): Promise<void> {
     report('failed', undefined, error instanceof Error ? error.stack || error.message : String(error));
   } finally {
     tap?.dispose();
+    if (timelineNode) {
+      try { timelineNode.disconnect(); } catch { /* already disconnected */ }
+      timelineNode.port.close();
+    }
     engine.dispose();
   }
 }
