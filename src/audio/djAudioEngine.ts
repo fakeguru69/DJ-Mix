@@ -1164,7 +1164,10 @@ export class DjAudioEngine {
     const nextInfo = this.callbacks.getNextTransitionPlan(track);
     if (nextInfo) {
       window.setTimeout(() => {
-        if (this.getActiveDeck()?.track?.id === track.id) void this.ensureBuffer(nextInfo.nextTrack);
+        // A pre-warm scheduled by a previous engine generation must not restart
+        // buffer work after dispose/reinitialization.
+        if (generation !== this.generation || !this.deckA || !this.deckB) return;
+        if (this.getActiveDeck().track?.id === track.id) void this.ensureBuffer(nextInfo.nextTrack);
       }, 600);
     }
 
