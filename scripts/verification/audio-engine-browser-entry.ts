@@ -650,7 +650,9 @@ async function run() {
     await wait(50);
 
     // Pause during a scheduled transition must abort its handoff and leave the
-    // recorder with no incomplete mix entry.
+    // recorder with no incomplete mix entry. Use a local handoff baseline because
+    // the preceding natural-end overlap test intentionally completed one handoff.
+    const handoffsBeforePauseAbort = advancedCount;
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'pause-abort fixture starts a real transition');
     engine.pause();
@@ -662,6 +664,7 @@ async function run() {
     assert(advancedCount === 3, 'pause-aborted transition emits no delayed handoff');
 
     // Re-enter playback and prove that a replacement play request invalidates a transition.
+    const handoffsBeforeReplacement = advancedCount;
     await engine.playTrack(track);
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'replacement-race fixture starts a real transition');
