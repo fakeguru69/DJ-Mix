@@ -170,8 +170,8 @@ async function run() {
     // programme GainNode, then setCrossfader writes its coefficient to that
     // same AudioParam. This is a regression fixture for the planned separation.
     const gainState = engine as unknown as {
-      deckA: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode; delaySend: GainNode; reverbSend: GainNode } };
-      deckB: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode; delaySend: GainNode; reverbSend: GainNode } };
+      deckA: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode; delaySend: GainNode; reverbSend: GainNode }; isLooping: boolean; source: AudioBufferSourceNode | null };
+      deckB: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode; delaySend: GainNode; reverbSend: GainNode }; isLooping: boolean; source: AudioBufferSourceNode | null };
     };
     const trimFixture: Track = { ...track, id: 'browser-engine-trim-fixture', gainTrim: 0.5 };
     await engine.playTrack(trimFixture);
@@ -931,7 +931,8 @@ async function run() {
     const gainWriteStart = gainAutomationWrites.length;
     await engine.mixNowWith('phrase_cut');
     assert(latest?.isTransitioning === true, 'Mix Now after paused playback successfully schedules a real transition');
-    assert(incomingDeck.isLooping === false && incomingDeck.source?.loop === false,
+    const incomingLoopWasCleared = () => incomingDeck.isLooping === false && incomingDeck.source?.loop === false;
+    assert(incomingLoopWasCleared(),
       'incoming deck clears stale deck and AudioBufferSource loop state when the next track source is installed');
     const transitionStartCtx = state.transitionStartCtx;
     const outgoingProgrammeParam = outgoingDeck.nodes.gain.gain;
