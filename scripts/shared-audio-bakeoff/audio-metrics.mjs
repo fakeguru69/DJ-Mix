@@ -56,3 +56,49 @@ export function dbDifference(a, b) {
   if (a <= 0 || b <= 0) return a === b ? 0 : Infinity;
   return 20 * Math.log10(a / b);
 }
+
+
+/**
+ * Estimate the fundamental sine amplitude at a requested frequency using a
+ * Hann-windowed single-bin projection. This is a measurement primitive for
+ * frequency-response sweeps, not a standards-certified analyser.
+ */
+export function measureToneAmplitude(audio, frequencyHz) {
+  const frames = validatePcm(audio);
+  const { samples, sampleRate, channels } = audio;
+  if (!Number.isFinite(frequencyHz) || frequencyHz <= 0 || frequencyHz >= sampleRate / 2) {
+    throw new RangeError('frequencyHz must be between 0 and Nyquist');
+  }
+  if (frames < 8) throw new RangeError('at least 8 frames are required for tone analysis');
+  const windowSum = Array(channels).fill(0);
+  const real = Array(channels).fill(0);
+  const imag = Array(channels).fill(0);
+  for (let frame = 0; frame < frames; frame += 1) {
+    const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * frame / (frames - 1));
+    const angle = 2 * Math.PI * frequencyHz * frame / sampleRate;
+    const cs = Math.cos(angle), sn = Math.sin(angle);
+    for (let ch = 0; ch < channels; ch += 1) {
+      const x = samples[frame * channels + ch];
+      if (!Number.isFinite(x)) throw new RangeError('non-finite sample at frame ' + frame + ', channel ' + ch);
+      windowSum[ch] += w;
+      real[ch] += x * w * cs;
+      imag[ch] -= x * w * sn;
+    }
+  }
+  const amplitudes = real.map((v, ch) => 2 * Math.hypot(v, imag[ch]) / windowSum[ch]);
+  return {
+    frequencyHz,
+    channelAmplitude: amplitudes,
+    meanAmplitude: amplitudes.reduce((a, b) => a + b, 0) / channels,
+    channelDbfs: amplitudes.map(v => v > 0 ? 20 * Math.log10(v) : -Infinity),
+  };
+}
+
+export function measureResponseErrorDb(measuredAmplitude, referenceAmplitude) {
+  if (!Number.isFinite(measuredAmplitude) || measuredAmplitude < 0 ||
+      !Number.isFinite(referenceAmplitude) || referenceAmplitude <= 0) {
+    throw new RangeError('amplitudes must be finite; reference must be positive');
+  }
+  if (measuredAmplitude === 0) return -Infinity;
+  return 20 * Math.log10(measuredAmplitude / referenceAmplitude);
+}
