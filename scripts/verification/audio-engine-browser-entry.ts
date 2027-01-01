@@ -160,8 +160,8 @@ async function run() {
     // programme GainNode, then setCrossfader writes its coefficient to that
     // same AudioParam. This is a regression fixture for the planned separation.
     const gainState = engine as unknown as {
-      deckA: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode } };
-      deckB: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode } };
+      deckA: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode; delaySend: GainNode; reverbSend: GainNode } };
+      deckB: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode; delaySend: GainNode; reverbSend: GainNode } };
     };
     const trimFixture: Track = { ...track, id: 'browser-engine-trim-fixture', gainTrim: 0.5 };
     await engine.playTrack(trimFixture);
@@ -447,6 +447,67 @@ async function run() {
     mixToneB.disconnect();
     mixGainA.disconnect();
     mixGainB.disconnect();
+    await engine.playTrack(nextTrack);
+
+    // FX sends are deliberately tapped before programme/crossfader gain.
+    // Prove both echo and convolution tails remain audible while the dry deck
+    // output is hard-cut by the independent crossfader stage.
+    const fxDryTap = trackGraphNode(capturedContext!.createAnalyser());
+    const fxWetTap = trackGraphNode(capturedContext!.createAnalyser());
+    fxDryTap.fftSize = 4096;
+    fxWetTap.fftSize = 8192;
+    gainState.deckB.nodes.chopperGate.connect(fxDryTap);
+    graph.liveFilter.connect(fxWetTap);
+    const fxTone = capturedContext!.createOscillator();
+    const fxToneGain = trackGraphNode(capturedContext!.createGain());
+    fxTone.type = 'sine';
+    fxTone.frequency.value = 1000;
+    fxToneGain.gain.value = 0.08;
+    fxTone.connect(fxToneGain);
+    fxToneGain.connect(gainState.deckB.nodes.body);
+    fxTone.start();
+    await wait(120);
+    const captureFxRms = async (tap: AnalyserNode): Promise<number> => {
+      const samples = new Float32Array(tap.fftSize);
+      let power = 0;
+      for (let i = 0; i < 6; i += 1) {
+        await wait(35);
+        tap.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) sum += sample * sample;
+        power += sum / samples.length;
+      }
+      return Math.sqrt(power / 6);
+    };
+
+    await engine.triggerLiveFxPad('echo_freeze');
+    engine.setCrossfader(-1);
+    await wait(150);
+    const echoDryRms = await captureFxRms(fxDryTap);
+    await wait(1100);
+    const echoTailRms = await captureFxRms(fxWetTap);
+    assert(echoDryRms < 1e-6 && echoTailRms > 1e-5,
+      `Echo Freeze tail remains on the shared bus after Deck B dry output is cut (dry=${echoDryRms.toFixed(7)}, wet=${echoTailRms.toFixed(6)})`);
+
+    // Stop new delay feedback and let the delay line flush before isolating reverb.
+    const fxNow = capturedContext!.currentTime;
+    (engine as unknown as { delayFeedback: GainNode }).delayFeedback.gain.setValueAtTime(0, fxNow);
+    gainState.deckB.nodes.delaySend.gain.setValueAtTime(0, fxNow);
+    await wait(2200);
+    gainState.deckB.nodes.reverbSend.gain.setValueAtTime(0.6, capturedContext!.currentTime);
+    await wait(300);
+    gainState.deckB.nodes.reverbSend.gain.setValueAtTime(0, capturedContext!.currentTime);
+    await wait(200);
+    const reverbDryRms = await captureFxRms(fxDryTap);
+    const reverbTailRms = await captureFxRms(fxWetTap);
+    assert(reverbDryRms < 1e-6 && reverbTailRms > 1e-6,
+      `Convolution reverb tail remains on the shared bus after Deck B dry output is cut (dry=${reverbDryRms.toFixed(7)}, wet=${reverbTailRms.toFixed(6)})`);
+    fxDryTap.disconnect();
+    fxWetTap.disconnect();
+    fxTone.stop();
+    fxTone.disconnect();
+    fxToneGain.disconnect();
+    engine.setCrossfader(1);
     await engine.playTrack(nextTrack);
 
     // A seek during a second transition must abort the scheduled handoff.
