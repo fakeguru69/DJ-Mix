@@ -32,6 +32,8 @@ declare global {
       scrubNodesCleaned?: boolean;
       storageRoundTrip?: boolean;
       naturalEndCleanup?: boolean;
+      lifecycleSoakPassed?: boolean;
+      lifecycleSoakMeasurements?: unknown;
       naturalEndDiagnostics?: { handlerRegistered: boolean; sourceCleared: boolean; deckStopped: boolean; activeDeckMatches: boolean; snapshotStopped: boolean; contextTime: number; bufferDuration: number; sourceBufferDuration: number | null; sourceLooping: boolean | null; sourceRate: number | null; deckStartOffset: number | null; deckStartedAt: number | null };
       positionBeforeRecovery?: number;
       positionAfterRecovery?: number;
@@ -1131,7 +1133,44 @@ async function runAudioSmoke(): Promise<void> {
     const naturalEndCleanup = naturalEndDiagnostics.handlerRegistered && naturalEndDiagnostics.sourceCleared &&
       naturalEndDiagnostics.deckStopped &&
       naturalEndDiagnostics.snapshotStopped;
-    const ok = mainPlaybackHealthy && naturalEndCleanup;
+
+    // Repeat real engine construction, playback initialisation and disposal.
+    // Verify each disposed engine releases its graph references and its
+    // AudioContext actually reaches "closed" before the next iteration.
+    const lifecycleSoakMeasurements: Array<{
+      iteration: number;
+      started: boolean;
+      contextClosed: boolean;
+      referencesCleared: boolean;
+      finalContextState: string;
+    }> = [];
+    for (let iteration = 1; iteration <= 3; iteration++) {
+      const soakEngine = new DjAudioEngine(callbacks);
+      await soakEngine.playTrack({ ...track, id: `lifecycle-soak-${iteration}` }, 0);
+      const soakInternals = soakEngine as unknown as {
+        ctx: AudioContext | null;
+        deckA: unknown;
+        deckB: unknown;
+        isPlaying: boolean;
+      };
+      const soakContext = soakInternals.ctx;
+      const started = Boolean(soakContext && soakInternals.deckA && soakInternals.deckB && soakInternals.isPlaying);
+      soakEngine.dispose();
+      const closeDeadline = performance.now() + 3000;
+      while (soakContext && soakContext.state !== 'closed' && performance.now() < closeDeadline) {
+        await wait(20);
+      }
+      lifecycleSoakMeasurements.push({
+        iteration,
+        started,
+        contextClosed: soakContext?.state === 'closed',
+        referencesCleared: soakInternals.ctx === null && soakInternals.deckA === null && soakInternals.deckB === null,
+        finalContextState: soakContext?.state ?? 'missing',
+      });
+    }
+    const lifecycleSoakPassed = lifecycleSoakMeasurements.length === 3 &&
+      lifecycleSoakMeasurements.every((m) => m.started && m.contextClosed && m.referencesCleared);
+    const ok = mainPlaybackHealthy && naturalEndCleanup && lifecycleSoakPassed;
     window.__audioSmokeResult = {
       ok,
       naturalEndCleanup,
