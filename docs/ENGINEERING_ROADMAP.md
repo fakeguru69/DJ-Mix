@@ -1449,3 +1449,13 @@ These ranges are planning estimates only. Stage 2 and Stage 3 have not yet had a
 - The earlier compile failure on commit `362d9a8` was the harness wrapper typing error (TS2556); fixed on `220dda4`. It is not an outstanding code failure.
 - This is a significant Stage 1 resource-safety gate now passed. It validates instrumented node classes and this Chromium fixture, not every browser/device or all possible FX/loop/recording workflows.
 - Next: add explicit effect-pad, loop-roll and echo/delay stress while active, then audit recorder and wake-lock lifecycle; add longer multi-operation stress and representative listening/regression. Stage 1 remains open until these checks and cross-browser/device checks are complete. Stage 2 detection and Stage 3 DJ technique remain blocked. PR #5 remains draft/unmerged; `main` is untouched.
+
+
+### Live FX, loop and echo stress added — 1 January 2027
+
+- Added a real-Chromium integration sequence using the production `DjAudioEngine` public API: set echo division/feedback and slip-roll subdivision; activate Echo Freeze; activate and allow Slip Roll to complete; engage and release a one-bar loop; activate Chopper; pause and verify its oscillator/constant-source modulation is released; resume playback.
+- The harness retains its existing instrumentation for buffer sources, auxiliary scheduled sources and all ten Web Audio node factory types. The new sequence is intended to detect transient FX/loop source leaks and verify teardown after an effect is interrupted by pause.
+- Implementation commit: `e6a759efd5b5e7dd0b78972d987725e14416cd7d`.
+- Verification status at this entry: **pending CI**. No FX/loop/echo result is being claimed until the real Chromium job completes. If the test fails, classify whether the failure is a production defect, an invalid assumption in the harness, or a timing-sensitive test before changing the acceptance criteria.
+- Recorder and wake-lock lifecycle remain separate audit items. Longer-duration stress, representative listening, and supported-browser/device checks also remain open.
+- Stage 1 remains active; Stage 2 detection and Stage 3 DJ technique remain blocked. PR #5 remains draft/unmerged; `main` is untouched.
