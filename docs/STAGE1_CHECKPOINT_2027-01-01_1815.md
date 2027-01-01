@@ -73,3 +73,10 @@ Inspected the current production engine and browser harness. Confirmed the engin
 Decision: do not change production DSP. Compare a passive real-time capture tap with a shared production graph/offline adapter before coding. A test-only AudioWorklet tap remains a candidate, not a settled design. Instrumentation transparency and sample-rate control must be proven. The seven-technique raw-PCM acceptance count remains 0/24.
 
 The existing context factory is a live AudioContext seam, not proof that OfflineAudioContext can run the engine unchanged: resume, lifecycle, audio-clock scheduling and asynchronous preparation still need explicit treatment.
+
+
+## Current-source reconciliation — 1 January 2027, 21:05 Singapore
+
+A fresh read of `src/audio/djAudioEngine.ts` confirms the programme/transition gain and equal-power crossfader are already separate production GainNodes, routed `gain → crossfaderGain → chopperGate`. The old shared-parameter finding in the historical roadmap describes the pre-refactor defect; it is not the current graph. The remaining task is broader rendered-output validation of both decks, five fader positions, unequal trims, both transition orientations, abort/replacement and FX-tail behaviour.
+
+The production master output has a clear observation point, and the browser harness retains the engine-owned AudioContext. Raw PCM capture is still not implemented. A capture-only AudioWorklet is a candidate, not an approved design; its transparency and 44.1/48 kHz sample-rate control need proof. No production DSP changed in this step. Seven technique schedule probes remain schedule-level only; raw-PCM technique acceptance remains 0/24.
