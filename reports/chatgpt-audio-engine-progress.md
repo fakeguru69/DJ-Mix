@@ -247,3 +247,7 @@ Another reset audit found the low-shelf EQ gain was cancelled but not returned t
 Moved playback-rate integration/interpolation into a small pure module, `src/audio/rateMath.mjs`, with TypeScript declarations. The engine now calls these shared helpers rather than embedding the math in the class. Node regression tests exercise numerical exponential and linear integrals, instantaneous rates, pre-segment timing and continuity across gaps between segments. A gap-case review also fixed `rateAtSegments()` so it carries the previous segment's terminal rate until the next segment begins.
 
 Wake-lock release is now rejection-safe during ticker teardown, so a browser that has already revoked the lock cannot create an unhandled promise rejection during engine cleanup.
+
+## Audio-clock transition completion
+
+The transition cleanup timeout now verifies that the AudioContext has actually reached the scheduled transition end before stopping the outgoing deck and flipping active-deck state. If the context is suspended/interrupted or the timer fires early, cleanup is deferred and rechecked against audio time. A generation guard prevents stale callbacks from a cancelled transition mutating a newer playback state. This keeps wall-clock timers in the UI/cleanup role rather than allowing a suspended context to be treated as if its audio had advanced.
