@@ -277,6 +277,7 @@ export class DjAudioEngine {
 
   private scrubSource: AudioBufferSourceNode | null = null;
   private scrubGain: GainNode | null = null;
+  private scrubFilter: BiquadFilterNode | null = null;
   private scrubFwdBuf: AudioBuffer | null = null;
   private scrubRevBuf: AudioBuffer | null = null;
 
@@ -1809,6 +1810,7 @@ export class DjAudioEngine {
     bp.type = 'bandpass';
     bp.frequency.value = 1200 + absV * 1200;
     bp.Q.value = 0.6;
+    this.scrubFilter = bp;
 
     src.connect(bp);
     bp.connect(g);
@@ -1823,6 +1825,7 @@ export class DjAudioEngine {
       }
       if (this.scrubSource === src) this.scrubSource = null;
       if (this.scrubGain === g) this.scrubGain = null;
+      if (this.scrubFilter === bp) this.scrubFilter = null;
     };
     src.start(now);
     src.stop(now + 0.15);
@@ -2878,6 +2881,8 @@ export class DjAudioEngine {
     this.scrubSource = null;
     this.scrubGain?.disconnect();
     this.scrubGain = null;
+    this.scrubFilter?.disconnect();
+    this.scrubFilter = null;
     this.scrubFwdBuf = null;
     this.scrubRevBuf = null;
     if (this.bannerTimeout !== null) {
