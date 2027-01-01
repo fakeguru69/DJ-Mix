@@ -95,11 +95,7 @@ jobs:
           name: shared-audio-capture-claude
           path: results/claude
       - name: Compare pinned capture reports
-        run: |
-          node scripts/shared-audio-bakeoff/compare-browser-captures.mjs \\
-            results/chatgpt/chatgpt-browser-capture.json \\
-            results/claude/claude-browser-capture.json \\
-            results/comparison.json
+        run: node scripts/shared-audio-bakeoff/compare-browser-captures.mjs results/chatgpt/chatgpt-browser-capture.json results/claude/claude-browser-capture.json results/comparison.json
       - name: Upload measurement-only comparison
         uses: actions/upload-artifact@v4
         with:
