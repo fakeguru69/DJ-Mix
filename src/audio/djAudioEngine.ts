@@ -1070,7 +1070,7 @@ export class DjAudioEngine {
       const resumeLoopBars = active.loopBars;
       this.resetDeckProcessing(active, this.levelOf(active.track));
       active.role = 'playing';
-      this.startDeckPlayback(active, active.buffer, active.track, active.startOffset, resumeRate, resumeLoop, resumeLoopBars);
+      this.startDeckPlayback(active, active.buffer, active.track, active.startOffset, resumeRate, resumeLoop, resumeLoopBars, undefined, active.loopStartSec);
       this.isPlaying = true;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
       void ctx.resume();
