@@ -624,3 +624,8 @@ On `b0074f2` (updated natural-end smoke regression), GitHub Actions has passed `
 ### Natural-end browser probe: timing diagnosis and bounded wait
 
 The full Chromium smoke on `1b69265` failed only the new `naturalEndCleanup` assertion; the existing playback, transition, recovery, FX, IndexedDB, peak and crossover checks remained healthy. The first probe waited a fixed 260 ms after scheduling a 120 ms source. That fixed delay is too tight to distinguish a production cleanup defect from browser scheduling/audio-render jitter in CI. Replaced it with a bounded poll (50 ms intervals, 1.8 s maximum) that waits for the actual source reference to clear before checking deck and snapshot state. This does not weaken the assertion: failure to receive `onended` within the bound still fails the smoke. New probe commit: `f2c09ad`. Full CI, especially Chromium, must be rerun; natural-end behavior is not yet validated.
+
+
+### Natural-end probe diagnostics
+
+Added explicit failure diagnostics to the Chromium probe (`sourceCleared`, `deckStopped`, `activeDeckMatches`, `snapshotStopped`, and AudioContext time). The active-deck check is compared with the latest published snapshot rather than repeating the selection expression, so a deck mismatch is visible. This will distinguish a missing `onended` event from a deck-identity/state-publication defect if the bounded retry still fails. Commits: `7ff0d27`, `4c4f7ae`. Awaiting CI for the bounded-wait and diagnostic changes.
