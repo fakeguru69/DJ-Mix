@@ -214,7 +214,16 @@ export class DjAudioEngine {
 
   /** Stop every owned one-shot source and release its private processing nodes. */
   private stopTransientSources(): void {
-    this.stopTransientSources();
+    for (const source of this.transientSources) {
+      source.onended = null;
+      try { source.stop(); } catch { /* already stopped or ended */ }
+      try { source.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.transientSources.clear();
+    for (const node of this.transientNodes) {
+      try { node.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.transientNodes.clear();
   }
 
   /** Own short-lived FX sources until they end or the engine is disposed. */
