@@ -2321,3 +2321,27 @@ Added a real browser-fixture visibility lifecycle test in `scripts/verification/
 5. Complete production-graph parity, calibrated true-peak/clipping reference tests, representative full-track listening, and physical target-phone CPU/memory/latency/underrun/long-session tests.
 
 **Gate:** Stage 1 remains open. Do not start Detection or DJ-technique implementation and do not merge PR #5 without explicit user approval.
+
+
+## Continuation checkpoint — 1 January 2027 (fresh CI retry and Claude closure)
+
+### Current verified baseline
+- The six original Claude findings have full CI evidence on commit `351972e92de3302b78bdf2830233a1ba58834359`, run [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761): TypeScript, unit, production build, Chromium rendered crossover, real-engine lifecycle and 4× CPU mobile-emulated lifecycle passed.
+- The follow-on Claude foreground-return wake-lock regression is present in the browser fixture. Its previous push and PR runs [53134141214](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134141214) and [53134146486](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134146486) were cancelled. It is not yet CI-verified.
+- Current direct transition schedule coverage is 7/24: Phrase Cut, Phrase Fade, Bass Swap, Filter Blend, Long EQ Blend, Breakdown Swap and Harmonic Fade. The 24-entry inventory is a type-drift guard, not test coverage.
+- The independent second Claude adversarial review is still outstanding. Existing findings are not to be described as independently re-audited.
+
+### Work in this continuation
+- Rechecked the live browser fixture and confirmed the wake-lock visibility-cycle test is present: playback begins hidden, the lock is released while hidden, and visibility restoration must request a fresh lock.
+- Reconciled the CI history: cancelled attempts are not passes. The six original findings retain their separate completed full-CI evidence.
+- Updated this checkpoint to trigger a fresh GitHub Actions run against the current branch head; inspect the new run before claiming the additional wake-lock regression passed.
+
+### Immediate sequence
+1. Verify fresh CI includes and passes the visibility-cycle regression on the exact current code/test head. Fix any failure and rerun.
+2. Add direct technique-specific schedule assertions for the remaining 17 techniques, grouped by drop/cut, loop, and FX/brake/scratch families. Each case must check the actual production AudioParams, timing/handoff and abort cleanup.
+3. Build shared production-graph PCM capture rather than a parallel neutral topology. Start with the seven schedule-covered techniques and both deck directions, 44.1/48 kHz, unity/non-unity trim.
+4. Measure loudness/RMS continuity, bass-band transfer, first audible incoming sample, sample discontinuity, peak/true-peak and FX tails against calibrated references.
+5. Finish Echo Freeze impulse/broadband multi-window hold/release and decay capture; no candidate selection from the existing single-tone snapshot.
+6. Run representative full-track blind listening and physical iOS/Android CPU, memory, latency, underrun, wake-lock, interruption and long-session tests.
+
+**Gate remains unchanged:** Stage 1 audio engine first; Stage 2 detection only after Stage 1 acceptance; Stage 3 DJ-technique intelligence only after Stage 2. PR #5 stays draft/unmerged and `main` untouched without the user's explicit approval.
