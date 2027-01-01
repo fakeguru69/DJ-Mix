@@ -1814,12 +1814,12 @@ export class DjAudioEngine {
     bp.connect(g);
     g.connect(this.liveFilter);
     src.onended = () => {
-      try {
-        src.disconnect();
-        bp.disconnect();
-        g.disconnect();
-      } catch {
-        // context may already be closed
+      for (const node of [src, bp, g]) {
+        try {
+          node.disconnect();
+        } catch {
+          // context may already be closed
+        }
       }
       if (this.scrubSource === src) this.scrubSource = null;
       if (this.scrubGain === g) this.scrubGain = null;
