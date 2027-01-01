@@ -11,6 +11,8 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     this.capturing = false;
     this.stopRequested = false;
     this.droppedFrames = 0;
+    this.gapRanges = [];
+    this.gapRangesTruncated = false;
     this.limitExceeded = false;
     this.firstFrame = null;
     this.lastFrameExclusive = null;
@@ -41,6 +43,8 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
         sampleRate,
         frames: this.writeFrame,
         droppedFrames: this.droppedFrames,
+        gapRanges: this.gapRanges,
+        gapRangesTruncated: this.gapRangesTruncated,
         limitExceeded: this.limitExceeded,
         firstFrame: this.firstFrame,
         lastFrameExclusive: this.lastFrameExclusive,
@@ -56,7 +60,11 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     // zero-valued PCM rather than silently omitting that part of the timeline.
     const frames = left?.length || output[0]?.length || 128;
     if (this.lastProcessedFrameExclusive !== null && currentFrame > this.lastProcessedFrameExclusive) {
-      this.droppedFrames += currentFrame - this.lastProcessedFrameExclusive;
+      const gapStartFrame = this.lastProcessedFrameExclusive;
+      const gapEndFrame = currentFrame;
+      this.droppedFrames += gapEndFrame - gapStartFrame;
+      if (this.gapRanges.length < 64) this.gapRanges.push({ startFrame: gapStartFrame, endFrame: gapEndFrame });
+      else this.gapRangesTruncated = true;
     }
 
     const room = Math.max(0, this.maxFrames - this.writeFrame);
