@@ -49,6 +49,24 @@ let capturedContext: AudioContext | null = null;
 const activeSourceNodes = new Set<AudioBufferSourceNode>();
 let sourceNodesStarted = 0;
 let sourceNodesDisconnected = 0;
+const activeAuxSources = new Set<AudioScheduledSourceNode>();
+let auxSourcesStarted = 0;
+let auxSourcesDisconnected = 0;
+const trackAuxSource = <T extends AudioScheduledSourceNode>(source: T): T => {
+  const originalStart = source.start.bind(source);
+  const originalDisconnect = source.disconnect.bind(source);
+  source.start = ((when?: number) => {
+    originalStart(when);
+    activeAuxSources.add(source);
+    auxSourcesStarted += 1;
+  }) as T['start'];
+  source.disconnect = (() => {
+    const result = originalDisconnect();
+    if (activeAuxSources.delete(source)) auxSourcesDisconnected += 1;
+    return result;
+  }) as T['disconnect'];
+  return source;
+};
 const engine = new DjAudioEngine({
   onSnapshot: (snapshot) => { latest = snapshot; },
   onTrackAdvanced: () => { advancedCount += 1; },
@@ -75,6 +93,10 @@ const engine = new DjAudioEngine({
     }) as AudioBufferSourceNode['disconnect'];
     return source;
   }) as AudioContext['createBufferSource'];
+  const originalCreateOscillator = capturedContext.createOscillator.bind(capturedContext);
+  capturedContext.createOscillator = (() => trackAuxSource(originalCreateOscillator())) as AudioContext['createOscillator'];
+  const originalCreateConstantSource = capturedContext.createConstantSource.bind(capturedContext);
+  capturedContext.createConstantSource = (() => trackAuxSource(originalCreateConstantSource())) as AudioContext['createConstantSource'];
   return capturedContext;
 });
 
@@ -213,6 +235,10 @@ async function run() {
       `dispose disconnects every started AudioBufferSourceNode (active=${activeSourceNodes.size}, started=${sourceNodesStarted}, disconnected=${sourceNodesDisconnected})`);
     assert(sourceNodesStarted === sourceNodesDisconnected,
       `all started AudioBufferSourceNodes are disconnected exactly once (started=${sourceNodesStarted}, disconnected=${sourceNodesDisconnected})`);
+    assert(activeAuxSources.size === 0,
+      `dispose disconnects all started oscillator/constant sources (active=${activeAuxSources.size}, started=${auxSourcesStarted}, disconnected=${auxSourcesDisconnected})`);
+    assert(auxSourcesStarted === auxSourcesDisconnected,
+      `all started oscillator/constant sources are disconnected exactly once (started=${auxSourcesStarted}, disconnected=${auxSourcesDisconnected})`);
     report('passed');
   } catch (error) {
     report('failed', error instanceof Error ? error.stack ?? error.message : String(error));
