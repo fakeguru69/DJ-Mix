@@ -1008,10 +1008,6 @@ async function run() {
     assert(latest?.loopRollRate === '1/16',
       'loop-roll rate control updates the live engine snapshot');
 
-    await engine.triggerLiveFxPad('echo_freeze');
-    assert(latest?.activePad === 'echo_freeze',
-      'Echo Freeze activates on the production delay/send graph');
-    await wait(250);
     await engine.triggerLiveFxPad('slip_roll');
     assert(latest?.activePad === 'slip_roll',
       'Slip Roll schedules production one-shot sources at the selected subdivision');
@@ -1037,26 +1033,54 @@ async function run() {
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
 
+    // Trigger a fresh Echo Freeze immediately before measuring. The earlier
+    // lifecycle checks can take several beats; measuring their old echo would
+    // sample after Echo Freeze's four-beat send ramp has closed.
+    const fxBeatSec = 60 / track.bpm;
+    const fxDelaySec = fxBeatSec * 0.75; // selected 1/8D dotted-eighth delay
+    await engine.triggerLiveFxPad('echo_freeze');
+    assert(latest?.activePad === 'echo_freeze',
+      'Echo Freeze activates on the production delay/send graph');
+    const fxTriggerCtxTime = capturedContext!.currentTime;
+    await wait((fxDelaySec * 2 + 0.05) * 1000);
     engine.pause();
-    await wait(180);
-    const captureFxBusRms = async (): Promise<number> => {
+    const captureFxBusMetrics = async (): Promise<{ rms: number; peak: number; startCtx: number; endCtx: number; state: string }> => {
       const samples = new Float32Array(fxTap.fftSize);
       let power = 0;
+      let peak = 0;
+      const startCtx = capturedContext!.currentTime;
       for (let i = 0; i < 8; i += 1) {
         await wait(35);
         fxTap.getFloatTimeDomainData(samples);
         let sum = 0;
-        for (const sample of samples) sum += sample * sample;
+        for (const sample of samples) {
+          sum += sample * sample;
+          peak = Math.max(peak, Math.abs(sample));
+        }
         power += sum / samples.length;
       }
-      return Math.sqrt(power / 8);
+      return {
+        rms: Math.sqrt(power / 8),
+        peak,
+        startCtx,
+        endCtx: capturedContext!.currentTime,
+        state: capturedContext!.state,
+      };
     };
-    const fxTailWithDryMuted = await captureFxBusRms();
+    const fxTailWithDryMuted = await captureFxBusMetrics();
     engine.setCrossfader(fxDeckId === 'A' ? -1 : 1);
     await wait(100);
-    const fxTailAfterCrossfaderMove = await captureFxBusRms();
-    assert(fxTailWithDryMuted > 1e-7 && fxTailAfterCrossfaderMove > 1e-7,
-      `post-filter Echo tail survives dry-gain mute, pause and crossfader movement (before=${fxTailWithDryMuted.toExponential(2)}, after=${fxTailAfterCrossfaderMove.toExponential(2)})`);
+    const fxTailAfterCrossfaderMove = await captureFxBusMetrics();
+    const fxDiagnostics = {
+      triggerCtx: fxTriggerCtxTime,
+      delaySec: fxDelaySec,
+      contextState: capturedContext!.state,
+      before: fxTailWithDryMuted,
+      after: fxTailAfterCrossfaderMove,
+    };
+    console.log('ECHO_TAIL_DIAGNOSTICS:', JSON.stringify(fxDiagnostics));
+    assert(fxTailWithDryMuted.rms > 1e-7 && fxTailAfterCrossfaderMove.rms > 1e-7,
+      `post-filter Echo tail survives dry-gain mute, pause and crossfader movement (beforeRms=${fxTailWithDryMuted.rms.toExponential(2)}, beforePeak=${fxTailWithDryMuted.peak.toExponential(2)}, afterRms=${fxTailAfterCrossfaderMove.rms.toExponential(2)}, afterPeak=${fxTailAfterCrossfaderMove.peak.toExponential(2)}, triggerCtx=${fxTriggerCtxTime.toFixed(3)}, delaySec=${fxDelaySec.toFixed(3)}, context=${capturedContext!.state})`);
     fxTap.disconnect();
     await engine.togglePlay(null);
     await wait(80);
