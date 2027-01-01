@@ -15,6 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
+import { integrateRateSegments, rateAtSegments } from './rateMath.mjs';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -519,32 +520,7 @@ export class DjAudioEngine {
   private playedSeconds(deck: ActiveDeckState, now: number): number {
     const t = Math.max(0, now - deck.startedAtCtx);
     if (deck.rateSegments.length) {
-      let cursor = deck.startedAtCtx;
-      let position = 0;
-      let rate = deck.playbackRate;
-      for (const segment of deck.rateSegments) {
-        if (now < segment.startCtx) return position + Math.max(0, now - cursor) * rate;
-        const start = Math.max(cursor, segment.startCtx);
-        if (start > cursor) position += (start - cursor) * rate;
-        const end = Math.min(now, segment.endCtx);
-        if (end > start) {
-          const duration = segment.endCtx - segment.startCtx;
-          const u0 = (start - segment.startCtx) / duration;
-          const u1 = (end - segment.startCtx) / duration;
-          if (segment.curve === 'exponential' && segment.from > 0 && segment.to > 0) {
-            const k = Math.log(segment.to / segment.from);
-            position += Math.abs(k) < 1e-8
-              ? segment.from * (end - start)
-              : (segment.from * duration / k) * (Math.exp(k * u1) - Math.exp(k * u0));
-          } else {
-            position += segment.from * (end - start) + ((segment.to - segment.from) * duration * (u1 * u1 - u0 * u0)) / 2;
-          }
-        }
-        if (now <= segment.endCtx) return position;
-        cursor = segment.endCtx;
-        rate = segment.to;
-      }
-      return position + Math.max(0, now - cursor) * rate;
+      return integrateRateSegments(deck.playbackRate, deck.startedAtCtx, deck.rateSegments, now);
     }
     const a = Math.max(0, deck.rampStartCtx - deck.startedAtCtx);
     const b = Math.max(a, deck.rampEndCtx - deck.startedAtCtx);
@@ -558,16 +534,7 @@ export class DjAudioEngine {
 
   private rateAt(deck: ActiveDeckState, now: number): number {
     if (deck.rateSegments.length) {
-      for (const segment of deck.rateSegments) {
-        if (now >= segment.startCtx && now <= segment.endCtx) {
-          const p = (now - segment.startCtx) / (segment.endCtx - segment.startCtx);
-          return segment.curve === 'exponential' && segment.from > 0 && segment.to > 0
-            ? segment.from * Math.pow(segment.to / segment.from, p)
-            : segment.from + (segment.to - segment.from) * p;
-        }
-      }
-      const last = deck.rateSegments[deck.rateSegments.length - 1];
-      if (now > last.endCtx) return last.to;
+      return rateAtSegments(deck.playbackRate, deck.rateSegments, now);
     }
     if (deck.rampEndCtx <= deck.rampStartCtx || now <= deck.rampStartCtx) return deck.playbackRate;
     const x = Math.min(1, (now - deck.rampStartCtx) / (deck.rampEndCtx - deck.rampStartCtx));
