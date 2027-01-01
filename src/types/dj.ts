@@ -198,6 +198,10 @@ export interface DeckSnapshot {
   role: 'playing' | 'incoming' | 'outgoing' | 'idle';
 }
 
+export type LoopRollRate = '1/4' | '1/8' | '1/16';
+
+export type EchoDivision = '1/2' | '1/4' | '1/8' | '1/8D' | '1/8T' | '1/16';
+
 export interface EngineSnapshot {
   isPlaying: boolean;
   isTransitioning: boolean;
@@ -211,6 +215,9 @@ export interface EngineSnapshot {
   activeDeck: 'A' | 'B';
   crossfader: number; // -1 (A) to +1 (B)
   filterValue: number; // -1 (LPF) to +1 (HPF)
+  echoDivision: EchoDivision;
+  echoFeedback: number;
+  loopRollRate: LoopRollRate;
   deckA: DeckSnapshot;
   deckB: DeckSnapshot;
   lastMoveBanner: string | null;

@@ -12,7 +12,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { QUICK_MIX_TRIGGERS, SCRATCH_PATTERNS } from '../data/djCatalog';
+import { DJ_LOOP_LENGTHS } from '../audio/loopLength.js';
+import { ECHO_DIVISIONS } from '../audio/echoDivision.js';
+import { resolveEchoFeedback } from '../audio/echoDivision.js';
+import { LOOP_ROLL_RATES } from '../audio/loopRollSchedule.js';
 import type {
+  EchoDivision,
+  LoopRollRate,
   EngineSnapshot,
   ScratchPattern,
   Track,
@@ -28,6 +34,9 @@ interface PerformancePanelProps {
   onMixNow: (tech: TransitionTechnique) => void;
   onLivePad: (pad: 'echo_freeze' | 'fakeout_cut' | 'slip_roll' | 'stab' | 'chopper' | 'vinyl_brake_hold') => void;
   onToggleLoop: (bars: number) => void;
+  onEchoDivisionChange: (division: EchoDivision) => void;
+  onEchoFeedbackChange: (feedback: number) => void;
+  onLoopRollRateChange: (rate: LoopRollRate) => void;
   onSkipToDrop: () => void;
   onFilterChange: (val: number) => void;
   onCrossfaderChange: (val: number) => void;
@@ -45,6 +54,9 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
   onMixNow,
   onLivePad,
   onToggleLoop,
+  onEchoDivisionChange,
+  onEchoFeedbackChange,
+  onLoopRollRateChange,
   onSkipToDrop,
   onFilterChange,
   onCrossfaderChange,
@@ -140,7 +152,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
               <Zap className="h-3.5 w-3.5 text-[#38bdf8]" />
               <span className="whitespace-nowrap">Slip Roll</span>
             </div>
-            <span className="text-[11px] text-slate-400">1/4 → 1/16 stutter</span>
+            <span className="text-[11px] text-slate-400">Starts {snapshot.loopRollRate}, then halves twice</span>
           </button>
 
           <button
@@ -156,7 +168,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
               <Waves className="h-3.5 w-3.5 text-[#38bdf8]" />
               <span className="whitespace-nowrap">Echo Freeze</span>
             </div>
-            <span className="text-[11px] text-slate-400">3/4-beat wash</span>
+            <span className="text-[11px] text-slate-400">{snapshot.echoDivision} delay</span>
           </button>
 
           <button
@@ -209,23 +221,115 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
             <span className="text-[11px] text-slate-400">Pitch droop & catch</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onToggleLoop(4)}
-            className={`flex min-h-[56px] flex-col items-start justify-center gap-1 rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.97] ${
-              snapshot.activePad === 'loop-4'
-                ? 'border-[#38bdf8] bg-[#38bdf8]/20'
-                : 'border-white/[0.1] bg-[#1a202c] hover:border-[#38bdf8]/60'
-            }`}
-          >
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-              <Repeat className="h-3.5 w-3.5 text-[#38bdf8]" />
-              <span className="whitespace-nowrap">Loop 4 Bars</span>
+          <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-100">Slip Roll Start Rate</span>
+              <span className="text-[11px] text-slate-400">Applies to next roll</span>
             </div>
-            <span className="text-[11px] text-slate-400">
-              {snapshot.activePad === 'loop-4' ? 'Active — tap off' : 'Hold current beat'}
-            </span>
-          </button>
+            <div className="grid grid-cols-3 gap-1.5">
+              {LOOP_ROLL_RATES.map(({ value, label }) => {
+                const active = snapshot.loopRollRate === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-label={`Slip roll starts at ${value}`}
+                    aria-pressed={active}
+                    onClick={() => onLoopRollRateChange(value as LoopRollRate)}
+                    className={`min-h-[40px] rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-[#38bdf8] bg-[#38bdf8]/20 text-sky-100'
+                        : 'border-white/[0.08] bg-[#0e1118] text-slate-300 hover:border-[#38bdf8]/50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="echo-out-feedback" className="text-xs font-semibold text-slate-100">Echo Out Feedback</label>
+              <span className="text-[11px] tabular-nums text-slate-400">{Math.round(snapshot.echoFeedback * 100)}%</span>
+            </div>
+            <input
+              id="echo-out-feedback"
+              type="range"
+              min="20"
+              max="78"
+              step="1"
+              value={Math.round(snapshot.echoFeedback * 100)}
+              onChange={(event) => {
+                const value = resolveEchoFeedback(Number(event.target.value) / 100);
+                if (value !== null) onEchoFeedbackChange(value);
+              }}
+              aria-label="Echo Out feedback"
+              className="w-full accent-sky-400"
+            />
+            <div className="flex justify-between text-[10px] text-slate-500">
+              <span>Short tail</span>
+              <span>Longer tail</span>
+            </div>
+            <p className="text-[10px] text-slate-500">Applies to the next Echo Out; kept below unity for feedback-loop stability.</p>
+          </div>
+          <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-100">Echo Time Division</span>
+              <span className="text-[11px] text-slate-400">Echo Freeze + Echo Out</span>
+            </div>
+            <div className="grid grid-cols-6 gap-1.5">
+              {ECHO_DIVISIONS.map(({ value, label }) => {
+                const active = snapshot.echoDivision === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-label={`Echo ${label}`}
+                    aria-pressed={active}
+                    onClick={() => onEchoDivisionChange(value as EchoDivision)}
+                    className={`min-h-[40px] rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-[#38bdf8] bg-[#38bdf8]/20 text-sky-100'
+                        : 'border-white/[0.08] bg-[#0e1118] text-slate-300 hover:border-[#38bdf8]/50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="col-span-2 space-y-2 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3 sm:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                <Repeat className="h-3.5 w-3.5 text-[#38bdf8]" />
+                <span>Beat Loop Length</span>
+              </div>
+              <span className="text-[11px] text-slate-400">Tap active length again to release</span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+              {DJ_LOOP_LENGTHS.map(({ bars, label }) => {
+                const activeDeck = snapshot.activeDeck === 'A' ? snapshot.deckA : snapshot.deckB;
+                const active = activeDeck.isLooping && activeDeck.loopBars === bars;
+                return (
+                  <button
+                    key={bars}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onToggleLoop(bars)}
+                    className={`min-h-[40px] rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-[#38bdf8] bg-[#38bdf8]/20 text-sky-100'
+                        : 'border-white/[0.08] bg-[#0e1118] text-slate-300 hover:border-[#38bdf8]/50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <button

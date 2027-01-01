@@ -3,10 +3,11 @@ import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, NotebookText,
 import { deleteAudioBlob, findMissingLocalTracks, loadPersistedState, loadTracksFromIdb, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { cancelAnalysis } from './audio/analyze';
 import { DjAudioEngine } from './audio/djAudioEngine';
+import { nextDifferent } from './audio/trackQueue';
 import { listenForVoice } from './audio/voice/listen';
 import { startListening, stopListening, timesDied } from './audio/voice/listenGuard';
 import { BEAT_VERSION, VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
-import { buildOrderedQueue, makePairKey, planTransition, scorePair, setStage, keyText } from './audio/transitionEngine';
+import { buildOrderedQueue, makePairKey, planTransition, setStage, keyText } from './audio/transitionEngine';
 import { MixNotesView } from './components/MixNotesView';
 import { MixSettingsBar } from './components/MixSettingsBar';
 import { PerformancePanel } from './components/PerformancePanel';
@@ -32,30 +33,6 @@ import type {
 
 type TabKey = 'player' | 'playlists' | 'more' | 'fx' | 'playbook' | 'notes' | 'settings';
 
-function sameRecording(a: Track, b: Track): boolean {
-  return a.id === b.id || a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
-}
-
-/** The next different song. A duplicate copy of the one playing is not a mix. */
-function nextDifferent(queue: string[], map: Record<string, Track>, current: Track, played: ReadonlySet<string> = new Set()): Track | null {
-  if (queue.length <= 1) return null;
-  const idx = queue.indexOf(current.id);
-  const start = idx < 0 ? 0 : idx + 1;
-  const positional = map[queue[(start) % queue.length]];
-  const rest = queue
-    .map((id) => map[id])
-    .filter((t): t is Track => Boolean(t) && !sameRecording(t, current));
-  if (!rest.length) return null;
-  // a song already heard waits until every other one has had its turn
-  const fresh = rest.filter((t) => !played.has(t.id));
-  const others = fresh.length ? fresh : rest;
-  // Follow the set order when that join can blend. Otherwise take the closest tempo left,
-  // so a song nothing else matches does not wrap into something 40 BPM away.
-  const positionalOk = positional && others.includes(positional) && scorePair(current, positional) >= 0;
-  if (positionalOk) return positional;
-  return others.slice().sort((a, b) => scorePair(current, b) - scorePair(current, a))[0];
-}
-
 const INITIAL_SNAPSHOT: EngineSnapshot = {
   isPlaying: false,
   isTransitioning: false,
@@ -68,6 +45,9 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
   activeDeck: 'A',
   crossfader: -1,
   filterValue: 0,
+  echoDivision: '1/8D',
+  echoFeedback: 0.62,
+  loopRollRate: '1/8',
   deckA: {
     trackId: null,
     positionSec: 0,
@@ -190,6 +170,8 @@ export default function App() {
   const [voiceProgress, setVoiceProgress] = useState(0);
   const listenBusyRef = useRef(false);
   const listenFailedRef = useRef(new Set<string>());
+  // Files that could not be loaded/decoded are excluded from automatic selection for this session.
+  const playbackFailedRef = useRef(new Set<string>());
   const toHear = tracks.filter((t) => t.source === 'local' && (t.voiceVersion !== VOICE_VERSION || t.beatVersion !== BEAT_VERSION) && !listenFailedRef.current.has(t.id));
   const songCount = tracks.filter((t) => t.source === 'local').length;
 
@@ -246,6 +228,10 @@ export default function App() {
         recentMovesRef.current = [tech, ...recentMovesRef.current].slice(0, 3);
         if (tech === 'drop_tease') teaseUsedRef.current = true;
       },
+      onTrackUnavailable: (trackId, reason) => {
+        playbackFailedRef.current.add(trackId);
+        console.warn('[DJ-Mix] Track skipped because audio is unavailable:', trackId, reason);
+      },
       onTrackWaveformReady: (trackId, peaks, duration) => {
         setTracks((prev) =>
           prev.map((t) => (t.id === trackId ? { ...t, waveformPeaks: peaks, duration } : t))
@@ -265,7 +251,7 @@ export default function App() {
           map[t.id] = withVoice(t);
         });
         const q = queueRef.current.filter((id) => Boolean(map[id]));
-        const nextTrack = nextDifferent(q, map, map[curTrack.id] ?? curTrack, playedRef.current);
+        const nextTrack = nextDifferent(q, map, map[curTrack.id] ?? curTrack, playedRef.current, playbackFailedRef.current);
         if (!nextTrack) return null;
         const preset = forceTechnique
           ? { ...nextPresetRef.current, techniques: [forceTechnique] }
@@ -290,7 +276,7 @@ export default function App() {
 
   const nextTrackAndPlan = useMemo(() => {
     if (!activeTrack || queue.length <= 1) return null;
-    const nextTrack = nextDifferent(queue, trackMap, activeTrack, playedRef.current);
+    const nextTrack = nextDifferent(queue, trackMap, activeTrack, playedRef.current, playbackFailedRef.current);
     if (!nextTrack) return null;
     const stage = setStage(queue, nextTrack.id, activePlaylist.orderMode);
     const plan = planTransition(activeTrack, nextTrack, activePlaylist, recentMovesRef.current, nextPreset, stage, teaseUsedRef.current, engineRef.current?.heardFrom(activeTrack.id));
@@ -780,6 +766,9 @@ export default function App() {
               onMixNow={(tech) => void handleMixNow(tech)}
               onLivePad={(pad) => void engineRef.current?.triggerLiveFxPad(pad)}
               onToggleLoop={(bars) => engineRef.current?.toggleLoop(bars)}
+              onEchoDivisionChange={(division) => engineRef.current?.setEchoDivision(division)}
+              onEchoFeedbackChange={(feedback) => engineRef.current?.setEchoFeedback(feedback)}
+              onLoopRollRateChange={(rate) => engineRef.current?.setLoopRollRate(rate)}
               onSkipToDrop={() => engineRef.current?.skipToDrop()}
               onFilterChange={(v) => engineRef.current?.setLiveFilter(v)}
               onCrossfaderChange={(v) => engineRef.current?.setCrossfader(v)}

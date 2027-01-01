@@ -1,5 +1,7 @@
 import { TECHNIQUES } from '../data/djCatalog';
 import type {
+  EchoDivision,
+  LoopRollRate,
   DeckSnapshot,
   EngineSnapshot,
   ScratchPattern,
@@ -15,11 +17,24 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
+import { awaitKeyLockReady, buildKeyLockCacheKey } from './keyLockSchedule.js';
+import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource, isLoopRollRate, resolveLoopRollSubdivisionSec } from './loopRollSchedule.js';
+import { resolveEchoOutSchedule } from './echoOutSchedule.js';
+import { resolveChopperModulation } from './chopperModulation.js';
+import { isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from './echoDivision.js';
+import { formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from './loopLength.js';
+import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
+import { createKeyLockFailure, isKeyLockRetryBlocked } from './keyLockRetry.js';
+import { isCurrentWakeLockRequest } from './wakeLockSchedule.js';
+import { measureChannelLoudness } from './channelLoudness.js';
+import { scheduleAudioClockTask } from './audioClockSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
 /** Schedule mixes this far ahead so they survive slow or background timers */
 const LOOKAHEAD_SEC = 3;
+/** Maximum wait before falling back to pitch-shifted playback for this transition. */
+const KEY_LOCK_READY_TIMEOUT_MS = 2500;
 
 interface DeckNodes {
   low: BiquadFilterNode;
@@ -37,7 +52,17 @@ interface DeckNodes {
   /** Vocal and melody. Held at zero on the incoming deck until the handoff. */
   vocal: GainNode;
   filter: BiquadFilterNode;
+  /** Always-connected parallel sweep paths; gain automation selects one without changing node type. */
+  sweepHighpass: BiquadFilterNode;
+  sweepLowpass: BiquadFilterNode;
+  sweepDryGain: GainNode;
+  sweepHighGain: GainNode;
+  sweepLowGain: GainNode;
   gain: GainNode;
+  /** Independent equal-power crossfader stage; never shares programme/transition gain automation. */
+  crossfaderGain: GainNode;
+  /** Audio-clock modulation gate, isolated from deck level automation. */
+  chopperGate: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
   delaySend: GainNode;
@@ -66,6 +91,8 @@ interface ActiveDeckState {
   rampStartCtx: number;
   rampEndCtx: number;
   rampRate: number;
+  /** Piecewise-linear rate curve used by the manual turntable brake; keeps the playhead on the audible source. */
+  rateCurve: { startCtx: number; segments: Array<{ durationSec: number; from: number; to: number }> } | null;
 }
 
 export interface EngineCallbacks {
@@ -77,17 +104,28 @@ export interface EngineCallbacks {
     forceTechnique?: TransitionTechnique
   ) => { nextTrack: Track; plan: TransitionPlan } | null;
   onTrackAnalyzed: (trackId: string, patch: Partial<Track>) => void;
+  /** Called once per track when its audio is missing or cannot be decoded. */
+  onTrackUnavailable?: (trackId: string, reason: string) => void;
 }
 
 function createReverbImpulse(ctx: AudioContext, seconds = 2.6, decay = 2.8): AudioBuffer {
   const rate = ctx.sampleRate;
   const len = Math.floor(rate * seconds);
   const impulse = ctx.createBuffer(2, len, rate);
+  // Fixed-seed xorshift noise makes the synthetic room response reproducible
+  // across reloads and test runs while retaining independent stereo sequences.
+  let state = 0x6d2b79f5;
+  const nextNoise = (): number => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return ((state >>> 0) / 0xffffffff) * 2 - 1;
+  };
   for (let ch = 0; ch < 2; ch++) {
     const data = impulse.getChannelData(ch);
     for (let i = 0; i < len; i++) {
       const env = Math.pow(1 - i / len, decay);
-      data[i] = (Math.random() * 2 - 1) * env;
+      data[i] = nextNoise() * env;
     }
   }
   return impulse;
@@ -126,21 +164,12 @@ function createForwardSlice(ctx: AudioContext, buffer: AudioBuffer, startSec: nu
 /** Where the kick and bass hand over to the rest of the song. A live filter, not a copied file. */
 const BASS_HZ = 150;
 
-/** How loud a stretch of a song is where it is playing properly: the upper part of its half-second levels */
+/** Short-window level estimate used for transition gain matching; all channels contribute equally. */
 function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
-  const data = buffer.getChannelData(0);
-  const step = Math.floor(buffer.sampleRate / 2);
-  const end = Math.min(data.length, Math.floor(toSec * buffer.sampleRate));
-  const levels: number[] = [];
-  for (let i = Math.max(0, Math.floor(fromSec * buffer.sampleRate)); i + step <= end; i += step) {
-    let sum = 0;
-    for (let j = i; j < i + step; j += 4) sum += data[j] * data[j];
-    levels.push(Math.sqrt(sum / (step / 4)));
-  }
-  levels.sort((a, b) => a - b);
-  return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
+  return measureChannelLoudness(buffer, fromSec, toSec);
 }
-/** Web Audio reads Q of a lowpass or highpass in decibels. This is a plain (Butterworth) filter: no boost at the corner. */
+// Web Audio defines lowpass/highpass Q in dB, not as a linear quality factor.
+// -3.0103 dB gives the Butterworth section magnitude 1/sqrt(2) at cutoff.
 const FLAT_Q = 20 * Math.log10(Math.SQRT1_2);
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
@@ -169,17 +198,41 @@ export class DjAudioEngine {
   private recorder: MixRecorder | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private delayNode: DelayNode | null = null;
+  private echoDivision: EchoDivision = '1/8D';
+  private echoFeedback = 0.62;
+  private loopRollRate: LoopRollRate = '1/8';
   private delayFeedback: GainNode | null = null;
   private delayFilter: BiquadFilterNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private reverbWet: GainNode | null = null;
   private liveFilter: BiquadFilterNode | null = null;
+  /** Nodes in the shared output/FX graph, disconnected as one owned resource group. */
+  private outputGraphNodes: AudioNode[] = [];
+  /** Short one-shot sources must be stopped explicitly before AudioContext.close(). */
+  private transientSources = new Set<AudioScheduledSourceNode>();
+  private transientNodes = new Set<AudioNode>();
+
+  /** Own short-lived FX sources until they end or the engine is disposed. */
+  private trackTransient(source: AudioScheduledSourceNode, nodes: AudioNode[] = []): void {
+    this.transientSources.add(source);
+    for (const node of nodes) this.transientNodes.add(node);
+    source.onended = () => {
+      this.transientSources.delete(source);
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      for (const node of nodes) {
+        this.transientNodes.delete(node);
+        try { node.disconnect(); } catch { /* already disconnected */ }
+      }
+    };
+  }
 
   private deckA: ActiveDeckState | null = null;
   private deckB: ActiveDeckState | null = null;
   private activeDeckId: 'A' | 'B' = 'A';
 
   private bufferCache = new Map<string, AudioBuffer>();
+  /** A bad/missing file is not retried on every 60 ms auto-mix tick. */
+  private unavailableBufferIds = new Set<string>();
   /** The next song with its pitch corrected for the speed it will be mixed at (see keyLock.ts) */
   /** The playing level of each song, once matched to the song it was mixed with */
   private levels = new Map<string, number>();
@@ -187,8 +240,17 @@ export class DjAudioEngine {
     return this.levels.get(track.id) ?? track.gainTrim ?? 1;
   }
 
-  private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null } | null = null;
+  private keyLocked: { key: string; trackId: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer> | null; controller: AbortController } | null = null;
+  private keyLockFailure: { key: string; trackId: string; retryAt: number } | null = null;
+
+  /** Invalidate a render and prevent a late offline result from being retained. */
+  private clearKeyLockJob(): void {
+    this.keyLocked?.controller.abort();
+    this.keyLocked = null;
+  }
   private callbacks: EngineCallbacks;
+  /** Optional AudioContext factory for deterministic browser lifecycle verification. */
+  private readonly audioContextFactory: () => AudioContext;
 
   private rafId: number | null = null;
   private isPlaying = false;
@@ -197,8 +259,15 @@ export class DjAudioEngine {
   private activeTransitionLabel: string | null = null;
   private transitionStartCtx = 0;
   private transitionDurSec = 0;
-  private transitionTimer: number | null = null;
+  private transitionTimer: { cancel: () => void } | null = null;
   private pendingTimers: number[] = [];
+  /** Restore the active deck's pre-transition loop state if a loop technique is aborted. */
+  private transitionLoopRestore: {
+    source: AudioBufferSourceNode;
+    loop: boolean;
+    loopStart: number;
+    loopEnd: number;
+  } | null = null;
 
   private crossfader = -1; // -1 = A, +1 = B
   private filterValue = 0; // -1 = LPF, +1 = HPF
@@ -210,23 +279,51 @@ export class DjAudioEngine {
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
-  private wakeLock: { release: () => Promise<void> } | null = null;
+  private wakeLock: { release: () => Promise<void>; addEventListener?: (type: 'release', listener: () => void) => void } | null = null;
+  /** Invalidates wake-lock promises that resolve after playback has stopped or restarted. */
+  private wakeLockGeneration = 0;
   private initializing = false;
   private loadingLabel: string | null = null;
   private lastSnapshotTime = 0;
-  private chopperTimer: number | null = null;
+  private chopperModulator: { deck: ActiveDeckState; oscillator: OscillatorNode; offset: ConstantSourceNode; depth: GainNode; stopping: boolean } | null = null;
+  private readonly handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'visible' && this.isPlaying && this.rafId !== null && !this.wakeLock) {
+      void this.requestWakeLock();
+    }
+  };
 
   // Virtual platter scrub state
   /** Extra loop players used during a mix */
-  private loopSources: AudioBufferSourceNode[] = [];
+  private loopSources: Array<{
+    source: AudioBufferSourceNode;
+    gain: GainNode;
+    deck: ActiveDeckState;
+    buffer: AudioBuffer;
+    track: Track | null;
+    offset: number;
+    rate: number;
+    startAt: number;
+    stopAt: number;
+  }> = [];
+  private pendingLoopRollStop: {
+    deck: ActiveDeckState;
+    source: AudioBufferSourceNode;
+    stopAt: number;
+  } | null = null;
 
   private scrubSource: AudioBufferSourceNode | null = null;
   private scrubGain: GainNode | null = null;
+  private scrubFilter: BiquadFilterNode | null = null;
   private scrubFwdBuf: AudioBuffer | null = null;
   private scrubRevBuf: AudioBuffer | null = null;
 
-  constructor(callbacks: EngineCallbacks) {
+  constructor(callbacks: EngineCallbacks, audioContextFactory?: () => AudioContext) {
     this.callbacks = callbacks;
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    this.audioContextFactory = audioContextFactory ?? (() => {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      return new AudioCtx();
+    });
   }
 
   private ensureContext(): AudioContext {
@@ -237,8 +334,7 @@ export class DjAudioEngine {
       return this.ctx;
     }
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
+    const ctx = this.audioContextFactory();
     this.ctx = ctx;
 
     // Master chain: Live tension filter -> Soft Compressor/Limiter -> Master Gain -> Output
@@ -248,17 +344,25 @@ export class DjAudioEngine {
     liveFilter.Q.value = 0.7;
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -4;
-    compressor.knee.value = 4;
-    compressor.ratio.value = 12;
-    compressor.attack.value = 0.003;
-    compressor.release.value = 0.25;
+    compressor.threshold.value = MASTER_OUTPUT_CONFIG.compressorThresholdDb;
+    compressor.knee.value = MASTER_OUTPUT_CONFIG.compressorKneeDb;
+    compressor.ratio.value = MASTER_OUTPUT_CONFIG.compressorRatio;
+    compressor.attack.value = MASTER_OUTPUT_CONFIG.compressorAttackSec;
+    compressor.release.value = MASTER_OUTPUT_CONFIG.compressorReleaseSec;
+
+    // Final oversampled soft-knee safety shaper. The compressor provides
+    // musical gain control; this stage catches correlated deck/FX peaks that
+    // can otherwise exceed full scale during short transients.
+    const peakGuard = ctx.createWaveShaper();
+    const peakCurve = buildMasterPeakGuardCurve();
+    peakGuard.curve = peakCurve;
+    peakGuard.oversample = MASTER_OUTPUT_CONFIG.peakGuardOversample;
 
     const masterGain = ctx.createGain();
     masterGain.gain.value = 1;
 
     // Shared tempo-synced Delay FX bus
-    const delayNode = ctx.createDelay(2.0);
+    const delayNode = ctx.createDelay(4.0);
     delayNode.delayTime.value = 0.375; // 3/4 beat @ 120 default
     const delayFilter = ctx.createBiquadFilter();
     delayFilter.type = 'bandpass';
@@ -285,10 +389,11 @@ export class DjAudioEngine {
 
     // Leave headroom so overlapping songs do not make the limiter pump
     const headroom = ctx.createGain();
-    headroom.gain.value = 0.75;
+    headroom.gain.value = MASTER_OUTPUT_CONFIG.headroomGain;
     liveFilter.connect(headroom);
     headroom.connect(compressor);
-    compressor.connect(masterGain);
+    compressor.connect(peakGuard);
+    peakGuard.connect(masterGain);
     masterGain.connect(ctx.destination);
     this.recorder = new MixRecorder(ctx, masterGain);
 
@@ -300,6 +405,11 @@ export class DjAudioEngine {
     this.delayFilter = delayFilter;
     this.reverbNode = reverbNode;
     this.reverbWet = reverbWet;
+    this.outputGraphNodes = [
+      liveFilter, compressor, peakGuard, masterGain,
+      delayNode, delayFilter, delayFeedback,
+      reverbNode, reverbHp, reverbWet, headroom,
+    ];
 
     this.deckA = this.createDeckState('A');
     this.deckB = this.createDeckState('B');
@@ -358,22 +468,34 @@ export class DjAudioEngine {
     filter.frequency.value = 1000;
     filter.Q.value = 0.9;
 
+    const sweepHighpass = ctx.createBiquadFilter();
+    sweepHighpass.type = 'highpass';
+    sweepHighpass.frequency.value = 20;
+    sweepHighpass.Q.value = FLAT_Q;
+    const sweepLowpass = ctx.createBiquadFilter();
+    sweepLowpass.type = 'lowpass';
+    sweepLowpass.frequency.value = 20000;
+    sweepLowpass.Q.value = FLAT_Q;
+    const sweepDryGain = ctx.createGain();
+    sweepDryGain.gain.value = 1;
+    const sweepHighGain = ctx.createGain();
+    sweepHighGain.gain.value = 0;
+    const sweepLowGain = ctx.createGain();
+    sweepLowGain.gain.value = 0;
+
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
+    const crossfaderGain = ctx.createGain();
+    crossfaderGain.gain.value = id === 'A' ? 1 : 0;
+    const chopperGate = ctx.createGain();
+    chopperGate.gain.value = 1;
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
-    // The sub is summed to mono. Club systems add the two channels there, and two stereo kicks cancel.
-    const bassMono = ctx.createGain();
-    bassMono.channelCount = 1;
-    bassMono.channelCountMode = 'explicit';
-    bassMono.channelInterpretation = 'speakers';
-    const bassMerge = ctx.createChannelMerger(2);
+    // Preserve stereo through the bass branch. A forced mono fold-down can
+    // cancel anti-phase low-frequency content before the master output.
     crossover.connect(bassLp);
-    bassLp.connect(bassMono);
-    bassMono.connect(bassMerge, 0, 0);
-    bassMono.connect(bassMerge, 0, 1);
-    bassMerge.connect(bass);
+    bassLp.connect(bass);
 
     const delaySend = ctx.createGain();
     delaySend.gain.value = 0;
@@ -388,8 +510,19 @@ export class DjAudioEngine {
     high.connect(vocal);
     vocal.connect(filter);
     bass.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.liveFilter!);
+    // Keep filter topology stable during playback. BiquadFilterNode.type is not
+    // an AudioParam, so changing it in a future sweep would take effect immediately.
+    filter.connect(sweepDryGain);
+    filter.connect(sweepHighpass);
+    sweepHighpass.connect(sweepHighGain);
+    filter.connect(sweepLowpass);
+    sweepLowpass.connect(sweepLowGain);
+    sweepDryGain.connect(gain);
+    sweepHighGain.connect(gain);
+    sweepLowGain.connect(gain);
+    gain.connect(crossfaderGain);
+    crossfaderGain.connect(chopperGate);
+    chopperGate.connect(this.liveFilter!);
 
     // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
     filter.connect(delaySend);
@@ -399,7 +532,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, sweepHighpass, sweepLowpass, sweepDryGain, sweepHighGain, sweepLowGain, gain, crossfaderGain, chopperGate, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -417,7 +550,26 @@ export class DjAudioEngine {
       rampStartCtx: 0,
       rampEndCtx: 0,
       rampRate: 1,
+      rateCurve: null,
     };
+  }
+
+  /** Apply the equal-power crossfader only at its dedicated stage. */
+  private setCrossfaderStage(a: number, b: number, at = this.ctx?.currentTime ?? 0): void {
+    if (!this.deckA || !this.deckB || !this.ctx) return;
+    for (const [param, value] of [[this.deckA.nodes.crossfaderGain.gain, a], [this.deckB.nodes.crossfaderGain.gain, b]] as const) {
+      param.cancelScheduledValues(at);
+      param.setTargetAtTime(value, at, 0.02);
+    }
+  }
+
+  /** During a technique transition the programme envelopes own the blend; bypass manual crossfading. */
+  private neutralizeCrossfaderForTransition(at: number): void {
+    this.setCrossfaderStage(1, 1, at);
+  }
+
+  private restoreActiveDeckCrossfader(at = this.ctx?.currentTime ?? 0): void {
+    this.setCrossfaderStage(this.activeDeckId === 'A' ? 1 : 0, this.activeDeckId === 'B' ? 1 : 0, at);
   }
 
   private getActiveDeck(): ActiveDeckState {
@@ -443,6 +595,19 @@ export class DjAudioEngine {
   }
 
   private playedSeconds(deck: ActiveDeckState, now: number): number {
+    if (deck.rateCurve) {
+      let remaining = Math.max(0, now - deck.rateCurve.startCtx);
+      let played = 0;
+      for (const segment of deck.rateCurve.segments) {
+        const duration = Math.max(0.000001, segment.durationSec);
+        const x = Math.min(remaining, duration);
+        played += segment.from * x + ((segment.to - segment.from) * x * x) / (2 * duration);
+        remaining -= x;
+        if (remaining <= 0) return played;
+      }
+      const finalRate = deck.rateCurve.segments.at(-1)?.to ?? deck.playbackRate;
+      return played + remaining * finalRate;
+    }
     const t = Math.max(0, now - deck.startedAtCtx);
     const a = Math.max(0, deck.rampStartCtx - deck.startedAtCtx);
     const b = Math.max(a, deck.rampEndCtx - deck.startedAtCtx);
@@ -455,6 +620,17 @@ export class DjAudioEngine {
   }
 
   private rateAt(deck: ActiveDeckState, now: number): number {
+    if (deck.rateCurve) {
+      let elapsed = Math.max(0, now - deck.rateCurve.startCtx);
+      for (const segment of deck.rateCurve.segments) {
+        if (elapsed <= segment.durationSec) {
+          const x = elapsed / Math.max(0.000001, segment.durationSec);
+          return segment.from + (segment.to - segment.from) * x;
+        }
+        elapsed -= segment.durationSec;
+      }
+      return deck.rateCurve.segments.at(-1)?.to ?? deck.playbackRate;
+    }
     if (deck.rampEndCtx <= deck.rampStartCtx || now <= deck.rampStartCtx) return deck.playbackRate;
     const x = Math.min(1, (now - deck.rampStartCtx) / (deck.rampEndCtx - deck.rampStartCtx));
     return deck.playbackRate + (deck.rampRate - deck.playbackRate) * x;
@@ -463,6 +639,18 @@ export class DjAudioEngine {
   private resetDeckProcessing(deck: ActiveDeckState, targetGain: number): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
+    // A deck is reused across tracks: restore every parallel sweep branch so a
+    // previous transition cannot colour the next track.
+    for (const node of [deck.nodes.sweepDryGain, deck.nodes.sweepHighGain, deck.nodes.sweepLowGain]) {
+      node.gain.cancelScheduledValues(now);
+    }
+    deck.nodes.sweepDryGain.gain.setValueAtTime(1, now);
+    deck.nodes.sweepHighGain.gain.setValueAtTime(0, now);
+    deck.nodes.sweepLowGain.gain.setValueAtTime(0, now);
+    deck.nodes.sweepHighpass.frequency.cancelScheduledValues(now);
+    deck.nodes.sweepHighpass.frequency.setValueAtTime(20, now);
+    deck.nodes.sweepLowpass.frequency.cancelScheduledValues(now);
+    deck.nodes.sweepLowpass.frequency.setValueAtTime(20000, now);
     deck.nodes.vocal.gain.cancelScheduledValues(now);
     deck.nodes.vocal.gain.setValueAtTime(1, now);
     deck.nodes.low.gain.cancelScheduledValues(now);
@@ -488,6 +676,10 @@ export class DjAudioEngine {
     deck.nodes.reverbSend.gain.setValueAtTime(0, now);
     deck.nodes.gain.gain.cancelScheduledValues(now);
     deck.nodes.gain.gain.setValueAtTime(targetGain, now);
+    if (this.chopperModulator?.deck !== deck) {
+      deck.nodes.chopperGate.gain.cancelScheduledValues(now);
+      deck.nodes.chopperGate.gain.setValueAtTime(1, now);
+    }
     deck.gainValue = targetGain;
     deck.playbackRate = 1;
     deck.rampEndCtx = 0;
@@ -496,39 +688,92 @@ export class DjAudioEngine {
 
   private stopDeckSource(deck: ActiveDeckState): void {
     if (deck.source) {
+      const source = deck.source;
+      source.onended = null;
       try {
-        deck.source.onended = null;
-        deck.source.stop();
-        deck.source.disconnect();
+        source.stop();
       } catch {
-        // already stopped
+        // A source that has already ended still needs its graph disconnected.
+      } finally {
+        source.disconnect();
       }
       deck.source = null;
     }
     if (deck.bassSource) {
+      const source = deck.bassSource;
+      source.onended = null;
       try {
-        deck.bassSource.onended = null;
-        deck.bassSource.stop();
-        deck.bassSource.disconnect();
+        source.stop();
       } catch {
-        // already stopped
+        // A source that has already ended still needs its graph disconnected.
+      } finally {
+        source.disconnect();
       }
       deck.bassSource = null;
     }
     deck.isPlaying = false;
   }
 
+  private stopChopper(immediate = false): void {
+    const modulator = this.chopperModulator;
+    if (!modulator || (modulator.stopping && !immediate)) return;
+    const ctx = this.ctx;
+    const now = ctx?.currentTime ?? 0;
+    const releaseEnd = now + 0.006;
+    modulator.stopping = true;
+    if (immediate) {
+      // dispose() closes the AudioContext immediately after stopping effects.
+      // Do not rely on onended here: a closing context is not a safe cleanup
+      // clock for the chopper's oscillator and ConstantSourceNode.
+      modulator.oscillator.onended = null;
+      try { modulator.oscillator.stop(now); } catch { /* already stopped */ }
+      try { modulator.offset.stop(now); } catch { /* already stopped */ }
+      try { modulator.oscillator.disconnect(); } catch { /* already disconnected */ }
+      try { modulator.depth.disconnect(); } catch { /* already disconnected */ }
+      try { modulator.offset.disconnect(); } catch { /* already disconnected */ }
+      if (this.chopperModulator === modulator) this.chopperModulator = null;
+      if (this.activePad === 'chopper') this.activePad = null;
+      return;
+    }
+    // Fade the modulation depth away while its offset rises to unity. This
+    // avoids an instantaneous gain jump when the user releases the gate.
+    modulator.depth.gain.cancelScheduledValues(now);
+    modulator.depth.gain.setValueAtTime(modulator.depth.gain.value, now);
+    modulator.depth.gain.linearRampToValueAtTime(0, releaseEnd);
+    modulator.offset.offset.cancelScheduledValues(now);
+    modulator.offset.offset.setValueAtTime(modulator.offset.offset.value, now);
+    modulator.offset.offset.linearRampToValueAtTime(1, releaseEnd);
+    modulator.oscillator.onended = () => {
+      modulator.oscillator.disconnect();
+      modulator.depth.disconnect();
+      modulator.offset.disconnect();
+      const endedAt = this.ctx?.currentTime ?? releaseEnd;
+      modulator.deck.nodes.chopperGate.gain.cancelScheduledValues(endedAt);
+      modulator.deck.nodes.chopperGate.gain.setValueAtTime(1, endedAt);
+      if (this.chopperModulator === modulator) this.chopperModulator = null;
+    };
+    try { modulator.oscillator.stop(releaseEnd + 0.001); } catch { /* already stopped */ }
+    try { modulator.offset.stop(releaseEnd + 0.001); } catch { /* already stopped */ }
+    if (this.activePad === 'chopper') this.activePad = null;
+  }
+
+  private schedulePendingTimer(callback: () => void, delayMs: number): void {
+    let timerId: number;
+    timerId = window.setTimeout(() => {
+      this.pendingTimers = this.pendingTimers.filter((pendingId) => pendingId !== timerId);
+      if (!this.ctx) return;
+      callback();
+    }, delayMs);
+    this.pendingTimers.push(timerId);
+  }
+
   private clearScheduledTimers(): void {
     if (this.transitionTimer !== null) {
-      window.clearTimeout(this.transitionTimer);
+      this.transitionTimer.cancel();
       this.transitionTimer = null;
     }
     this.pendingTimers.forEach((id) => window.clearTimeout(id));
     this.pendingTimers = [];
-    if (this.chopperTimer !== null) {
-      window.clearInterval(this.chopperTimer);
-      this.chopperTimer = null;
-    }
   }
 
   private setBanner(text: string, durationMs = 3400): void {
@@ -573,28 +818,52 @@ export class DjAudioEngine {
     this.callbacks.onTrackAnalyzed(track.id, patch);
   }
 
+  private markBufferUnavailable(track: Track, reason: string): void {
+    if (this.unavailableBufferIds.has(track.id)) return;
+    this.unavailableBufferIds.add(track.id);
+    this.loadingLabel = null;
+    this.setBanner(`Skipped ${track.title} (audio unavailable)`);
+    this.callbacks.onTrackUnavailable?.(track.id, reason);
+  }
+
   public async ensureBuffer(track: Track): Promise<AudioBuffer | null> {
-    const ctx = this.ensureContext();
     const cached = this.bufferCache.get(track.id);
     if (cached) {
       await this.analyzeIfNeeded(track, cached).catch(() => undefined);
       return cached;
     }
+    if (this.unavailableBufferIds.has(track.id)) return null;
 
+    const ctx = this.ensureContext();
     if (track.source === 'demo' && track.demoKey) {
       this.loadingLabel = `Synthesizing ${track.title}…`;
       this.emitSnapshot(true);
-      await new Promise((r) => setTimeout(r, 12));
-      const rendered = renderDemoTrack(ctx, track.demoKey);
-      this.cacheBuffer(track.id, rendered.buffer);
-      await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
-      this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
-      this.loadingLabel = null;
-      return rendered.buffer;
+      try {
+        await new Promise((r) => setTimeout(r, 12));
+        const rendered = renderDemoTrack(ctx, track.demoKey);
+        this.cacheBuffer(track.id, rendered.buffer);
+        await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
+        this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
+        this.loadingLabel = null;
+        return rendered.buffer;
+      } catch {
+        this.markBufferUnavailable(track, 'demo render failed');
+        return null;
+      }
     }
 
-    const stored = await loadAudioBlob(track.id);
-    if (!stored) return null;
+    let stored: ArrayBuffer | null = null;
+    try {
+      stored = await loadAudioBlob(track.id);
+    } catch {
+      this.markBufferUnavailable(track, 'audio storage read failed');
+      return null;
+    }
+    if (!stored) {
+      this.markBufferUnavailable(track, 'audio file is missing');
+      return null;
+    }
+
     this.loadingLabel = `Decoding ${track.title}…`;
     this.emitSnapshot(true);
     try {
@@ -605,7 +874,7 @@ export class DjAudioEngine {
       this.loadingLabel = null;
       return decoded;
     } catch {
-      this.loadingLabel = null;
+      this.markBufferUnavailable(track, 'audio decode failed');
       return null;
     }
   }
@@ -687,26 +956,76 @@ export class DjAudioEngine {
   private prepareKeyLock(active: ActiveDeckState, track: Track, plan: TransitionPlan, buffer: AudioBuffer): void {
     const rate = plan.syncRate;
     // under about a third of a semitone nobody hears it, so the song is left untouched
-    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) return;
-    const key = `${track.id} ${rate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
+    if (Math.abs(12 * Math.log2(rate || 1)) < 0.3) {
+      // No pitch correction is needed; release any older prepared copy rather
+      // than retaining a full-track duplicate after the plan has changed.
+      this.clearKeyLockJob();
+      this.keyLockFailure = null;
+      return;
+    }
+    const sourceTrack = active.track;
+    const sourceBpm = sourceTrack?.bpm ?? track.bpm;
+    const holdSec = (plan.bars * 240) / sourceBpm + 0.1;
+    const glideSec = (8 * 240) / track.bpm;
+    // Include every timing input in the cache identity. The same incoming track,
+    // rate and entry point can require a different render when the outgoing BPM changes.
+    const key = buildKeyLockCacheKey({
+      incomingTrackId: track.id,
+      outgoingTrackId: sourceTrack?.id ?? 'unknown',
+      rate,
+      entrySec: plan.mixInSec,
+      bars: plan.bars,
+      outgoingBpm: sourceBpm,
+      holdSec,
+      glideSec,
+      sampleRate: buffer.sampleRate,
+      bufferLength: buffer.length,
+    });
+    if (!key) {
+      this.clearKeyLockJob();
+      this.keyLockFailure = null;
+      return;
+    }
+    if (isKeyLockRetryBlocked(this.keyLockFailure, key, Date.now())) return;
+    if (this.keyLockFailure?.key !== key) this.keyLockFailure = null;
     if (this.keyLocked?.key === key) return;
-    const job = { key, rate, buffer: null as AudioBuffer | null };
+    this.clearKeyLockJob();
+    const job = { key, trackId: track.id, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null, controller: new AbortController() };
     this.keyLocked = job;
-    keyLockedCopy(this.ensureContext(), buffer, {
+    job.promise = keyLockedCopy(this.ensureContext(), buffer, {
       entrySec: plan.mixInSec,
       rate,
-      holdSec: (plan.bars * 240) / (active.track?.bpm ?? track.bpm) + 0.1,
-      glideSec: (8 * 240) / track.bpm,
-    }).then(
+      holdSec,
+      glideSec,
+    }, job.controller.signal);
+    void job.promise.then(
       (copy) => {
-        job.buffer = copy;
+        if (this.keyLocked === job) {
+          job.buffer = copy;
+          this.keyLockFailure = null;
+        }
       },
-      (err) => console.warn('Key lock unavailable', err)
+      (err) => {
+        if (this.keyLocked === job) {
+          this.clearKeyLockJob();
+          this.keyLockFailure = createKeyLockFailure(key, track.id, Date.now());
+        }
+        console.warn('Key lock unavailable', err);
+      }
     );
   }
 
   public removeTrackCache(trackId: string): void {
     this.bufferCache.delete(trackId);
+    // A render for a removed incoming track must not be reused by a later mix.
+    if (this.keyLockFailure?.trackId === trackId) this.keyLockFailure = null;
+    if (this.keyLocked?.trackId === trackId) {
+      this.clearKeyLockJob();
+      // If executeTransition is awaiting this exact render, abort it as well.
+      // Otherwise its post-await identity check can return while leaving
+      // isTransitioning set, blocking every subsequent mix.
+      if (this.isTransitioning) this.abortTransition();
+    }
   }
 
   private startDeckPlayback(
@@ -724,6 +1043,14 @@ export class DjAudioEngine {
 
     const safeOffset = Math.max(0, Math.min(buffer.duration - 0.1, offsetSec));
     const startAt = whenCtx !== undefined ? Math.max(ctx.currentTime, whenCtx) : ctx.currentTime;
+    // A deck may have been the outgoing deck in the previous transition. Restore
+    // the neutral parallel sweep mix before it is reused as an incoming deck.
+    deck.nodes.sweepDryGain.gain.cancelScheduledValues(ctx.currentTime);
+    deck.nodes.sweepHighGain.gain.cancelScheduledValues(ctx.currentTime);
+    deck.nodes.sweepLowGain.gain.cancelScheduledValues(ctx.currentTime);
+    deck.nodes.sweepDryGain.gain.setValueAtTime(1, startAt);
+    deck.nodes.sweepHighGain.gain.setValueAtTime(0, startAt);
+    deck.nodes.sweepLowGain.gain.setValueAtTime(0, startAt);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.setValueAtTime(rate, startAt);
@@ -737,6 +1064,15 @@ export class DjAudioEngine {
     // One playhead. The filters, not a second copy of the file, split the bass.
     src.connect(deck.nodes.low);
     src.connect(deck.nodes.crossover);
+    src.onended = () => {
+      // A naturally completed deck source must release its node and must not
+      // clear a newer source installed by an immediate restart.
+      src.disconnect();
+      if (deck.source === src) {
+        deck.source = null;
+        if (!this.isTransitioning) deck.isPlaying = false;
+      }
+    };
     src.start(startAt, safeOffset);
 
     deck.source = src;
@@ -748,6 +1084,7 @@ export class DjAudioEngine {
     deck.playbackRate = rate;
     deck.rampStartCtx = 0;
     deck.rampEndCtx = 0;
+    deck.rateCurve = null;
     deck.isPlaying = true;
     deck.isLooping = loop;
     deck.loopBars = loopBars;
@@ -765,22 +1102,46 @@ export class DjAudioEngine {
   }
 
   private stopLoopTicker(): void {
+    // A request may still be pending; invalidate it before releasing any lock already acquired.
+    this.wakeLockGeneration++;
     if (this.rafId !== null) {
       window.clearInterval(this.rafId);
       this.rafId = null;
     }
-    void this.wakeLock?.release();
+    const lock = this.wakeLock;
     this.wakeLock = null;
+    if (lock) {
+      try {
+        // The browser or OS may already have revoked the lock; stopping playback
+        // must not create an unhandled rejection.
+        void lock.release().catch(() => {});
+      } catch {
+        // Best-effort release only; playback shutdown must remain safe.
+      }
+    }
   }
 
   private async requestWakeLock(): Promise<void> {
     try {
       const nav = navigator as unknown as {
-        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void>; addEventListener?: (type: 'release', listener: () => void) => void }> };
         audioSession?: { type: string };
       };
       if (nav.audioSession) nav.audioSession.type = 'playback'; // iPhone: play with the silent switch on
-      this.wakeLock = (await nav.wakeLock?.request('screen')) ?? null;
+      const requestGeneration = this.wakeLockGeneration;
+      const lock = (await nav.wakeLock?.request('screen')) ?? null;
+      if (!isCurrentWakeLockRequest(requestGeneration, this.wakeLockGeneration)) {
+        // The user stopped playback while the browser permission/request was pending.
+        await lock?.release();
+        return;
+      }
+      this.wakeLock = lock;
+      lock?.addEventListener?.('release', () => {
+        if (this.wakeLock === lock) this.wakeLock = null;
+        if (this.isPlaying && this.rafId !== null && document.visibilityState === 'visible') {
+          void this.requestWakeLock();
+        }
+      });
     } catch {
       // not supported or refused; playback still works
     }
@@ -789,30 +1150,106 @@ export class DjAudioEngine {
   /** Cancels a mix in progress and leaves only the current song */
   private abortTransition(): void {
     this.recorder?.cancel();
+    this.stopChopper();
     this.generation++;
     this.preparing = false;
+    // An aborted transition no longer owns its prewarm; prevent a late WASM render from repopulating it.
+    this.clearKeyLockJob();
+    let loopRollResume: {
+      deck: ActiveDeckState;
+      buffer: AudioBuffer;
+      track: Track;
+      offset: number;
+      rate: number;
+    } | null = null;
+    const pendingRoll = this.pendingLoopRollStop;
+    if (pendingRoll && this.ctx && this.deckA && this.deckB) {
+      const now = this.ctx.currentTime;
+      const decision = resolveLoopRollAbortDecision({
+        pendingRoll,
+        activeDeck: this.getActiveDeck(),
+        now,
+        sources: this.loopSources,
+        fallbackOffset: pendingRoll.deck === this.getActiveDeck()
+          ? this.getDeckPosition(pendingRoll.deck) : 0,
+        fallbackRate: pendingRoll.deck.playbackRate,
+      });
+      if (decision.kind === 'restore-original') {
+        // AudioBufferSourceNode.stop() may be rescheduled before the source
+        // has ended. Move the pending stop out of the way so abort-before-roll
+        // leaves the original outgoing source playing.
+        preserveLoopRollOriginalSource(decision.source, now);
+      } else if (decision.kind === 'resume-roll') {
+        // The original source has handed off. Resume the selected managed
+        // cycle at its exact buffer position before cleaning up.
+        const track = decision.deck.track;
+        const buffer = decision.deck.buffer;
+        if (track && buffer) {
+          loopRollResume = {
+            deck: decision.deck,
+            buffer,
+            track,
+            offset: decision.offset,
+            rate: decision.rate,
+          };
+        }
+      }
+    }
+    this.pendingLoopRollStop = null;
     this.stopLoopSources();
     this.clearScheduledTimers();
+    if (this.transitionLoopRestore) {
+      const restore = this.transitionLoopRestore;
+      if (this.getActiveDeck()?.source === restore.source) {
+        restore.source.loop = restore.loop;
+        restore.source.loopStart = restore.loopStart;
+        restore.source.loopEnd = restore.loopEnd;
+      }
+      this.transitionLoopRestore = null;
+    }
     if (!this.deckA || !this.deckB) return;
+    this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
+    this.restoreActiveDeckCrossfader();
     const other = this.getOtherDeck();
     this.stopDeckSource(other);
     this.resetDeckProcessing(other, 0);
     other.role = 'idle';
+    if (loopRollResume && this.ctx) {
+      this.startDeckPlayback(
+        loopRollResume.deck,
+        loopRollResume.buffer,
+        loopRollResume.track,
+        loopRollResume.offset,
+        loopRollResume.rate,
+        false
+      );
+      const gain = loopRollResume.deck.nodes.gain.gain;
+      const now = this.ctx.currentTime;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(0.0001, now);
+      gain.linearRampToValueAtTime(this.levelOf(loopRollResume.track), now + 0.012);
+      loopRollResume.deck.role = 'playing';
+    }
     this.isTransitioning = false;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
   }
 
   private stopLoopSources(): void {
-    for (const src of this.loopSources) {
+    const sources = this.loopSources;
+    this.loopSources = [];
+    for (const managed of sources) {
+      // Detach cleanup before stopping so onended cannot mutate the collection
+      // while this cancellation pass is iterating it.
+      managed.source.onended = null;
       try {
-        src.stop();
+        managed.source.stop();
       } catch {
         // already stopped
       }
-      src.disconnect();
+      managed.source.disconnect();
+      managed.gain.disconnect();
     }
-    this.loopSources = [];
   }
 
   private restartActive(sec: number, loop = false, loopBars = 4): void {
@@ -852,6 +1289,7 @@ export class DjAudioEngine {
     this.startDeckPlayback(active, buf, track, startSec, 1, false);
     active.heardFromSec = startSec;
     this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
+    this.restoreActiveDeckCrossfader();
     this.isPlaying = true;
     this.isTransitioning = false;
     this.activeTransition = null;
@@ -876,7 +1314,14 @@ export class DjAudioEngine {
       active.startOffset = this.getDeckPosition(active);
       this.stopDeckSource(active);
     }
+    // Pause is a hard transport stop: tear down the chopper sources now rather
+    // than relying on an AudioContext-clock release callback after playback stops.
+    this.stopChopper(true);
     this.abortTransition();
+    // A first-track decode may still be pending. Invalidate its UI loading state
+    // as well as its generation so a late completion cannot leave the player stuck.
+    this.initializing = false;
+    this.loadingLabel = null;
     this.isPlaying = false;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
@@ -897,6 +1342,7 @@ export class DjAudioEngine {
       this.startDeckPlayback(active, active.buffer, active.track, active.startOffset, 1, false);
       this.isPlaying = true;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
+      this.restoreActiveDeckCrossfader();
       void ctx.resume();
       this.startLoopTicker();
       this.emitSnapshot(true);
@@ -927,31 +1373,75 @@ export class DjAudioEngine {
     this.setBanner('Jumped straight to drop');
   }
 
+  public setLoopRollRate(rate: LoopRollRate): void {
+    if (!isLoopRollRate(rate)) return;
+    // A roll is scheduled as a finite set of one-shots; changes apply to the next activation.
+    this.loopRollRate = rate;
+    this.emitSnapshot(true);
+  }
+
+  public setEchoFeedback(value: number): void {
+    const feedback = resolveEchoFeedback(value);
+    if (feedback === null) return;
+    // Applies to the next Echo Out activation; changing a running feedback
+    // envelope mid-tail would create a discontinuity in the scheduled gesture.
+    this.echoFeedback = feedback;
+    this.emitSnapshot(true);
+  }
+
+  public setEchoDivision(division: EchoDivision): void {
+    if (!isEchoDivision(division)) return;
+    this.echoDivision = division;
+    const active = this.getActiveDeck();
+    const beatSec = active?.track?.bpm ? 60 / active.track.bpm : 0.5;
+    const delaySec = resolveEchoDelaySeconds(beatSec, division);
+    if (this.ctx && this.delayNode && delaySec !== null) {
+      // A short audio-clock glide avoids an abrupt delay-time discontinuity.
+      this.delayNode.delayTime.setTargetAtTime(delaySec, this.ctx.currentTime, 0.025);
+    }
+    this.emitSnapshot(true);
+  }
+
   public toggleLoop(bars = 4): void {
     const active = this.getActiveDeck();
-    if (!active?.track || !active.buffer || !this.isPlaying) return;
+    // Reject unsupported values before touching the playing source. UI and
+    // engine share the same finite DJ-console length set.
+    if (!active?.track || !active.buffer || !this.isPlaying || !isSupportedLoopLength(bars)) return;
     const pos = this.getDeckPosition(active);
+    const beatSec = 60 / active.track.bpm;
+    const localBeat = fitLocalBeat(active.buffer, pos, beatSec);
+    const gridOrigin = Number.isFinite(active.track.gridOffsetSec) ? (active.track.gridOffsetSec ?? 0) : 0;
+    const gridBeat = gridOrigin + Math.round((pos - gridOrigin) / beatSec) * beatSec;
+    const loopStart = Math.max(0, Math.min(active.buffer.duration - 0.1, localBeat.reliable ? pos + localBeat.offsetSec : gridBeat));
+    if (!(active.isLooping && active.loopBars === bars) &&
+        !resolveLoopWindow(loopStart, active.buffer.duration, active.track.bpm, bars)) {
+      this.setBanner(`Not enough track remaining for a ${formatLoopLength(bars)} loop`);
+      this.emitSnapshot(true);
+      return;
+    }
     if (active.isLooping && active.loopBars === bars) {
       this.restartActive(pos);
       this.activePad = null;
       this.setBanner('Loop released');
     } else {
-      this.restartActive(pos, true, bars);
+      this.restartActive(loopStart, true, bars);
       this.activePad = `loop-${bars}`;
-      this.setBanner(`Locked ${bars}-bar groove loop`);
+      this.setBanner(`Locked ${formatLoopLength(bars)} loop`);
     }
     this.emitSnapshot(true);
   }
 
   public setCrossfader(val: number): void {
+    // Automated transition envelopes own the blend. Ignore manual fader input
+    // until handoff/abort restores the active-deck hard-pan.
+    if (this.isTransitioning) return;
     this.crossfader = Math.max(-1, Math.min(1, val));
-    if (!this.ctx || !this.deckA || !this.deckB || this.isTransitioning) return;
+    if (!this.ctx || !this.deckA || !this.deckB) return;
     const angle = ((this.crossfader + 1) / 2) * (Math.PI / 2);
     const gA = Math.cos(angle);
     const gB = Math.sin(angle);
     const now = this.ctx.currentTime;
-    this.deckA.nodes.gain.gain.setTargetAtTime(gA, now, 0.02);
-    this.deckB.nodes.gain.gain.setTargetAtTime(gB, now, 0.02);
+    this.setCrossfaderStage(gA, gB, now);
     this.deckA.gainValue = gA;
     this.deckB.gainValue = gB;
     this.emitSnapshot(false);
@@ -999,6 +1489,7 @@ export class DjAudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
     osc.connect(g);
     g.connect(this.liveFilter);
+    this.trackTransient(osc, [g]);
     osc.start(now);
     osc.stop(now + 1.1);
   }
@@ -1029,6 +1520,7 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
+    this.trackTransient(src, [bp, g]);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
@@ -1057,6 +1549,7 @@ export class DjAudioEngine {
     src.connect(hp);
     hp.connect(g);
     g.connect(this.liveFilter);
+    this.trackTransient(src, [hp, g]);
     src.start(now);
     src.stop(now + durSec + 0.04);
   }
@@ -1087,6 +1580,7 @@ export class DjAudioEngine {
       src.connect(hp);
       hp.connect(g);
       g.connect(this.liveFilter);
+      this.trackTransient(src, [hp, g]);
       src.start(t);
       src.stop(t + 0.09);
       cursor += Math.max(0.05, step);
@@ -1135,6 +1629,7 @@ export class DjAudioEngine {
       src.connect(hp);
       hp.connect(g);
       g.connect(this.liveFilter!);
+      this.trackTransient(src, [hp, g]);
       src.start(t);
       src.stop(t + dur + 0.02);
     };
@@ -1167,7 +1662,7 @@ export class DjAudioEngine {
     }
   }
 
-  private fireBackspinBuffer(buffer: AudioBuffer, fromSec: number, durSec: number, lead = 0): void {
+  private fireBackspinBuffer(buffer: AudioBuffer, fromSec: number, durSec: number, lead = 0, initialGain = 0.85): void {
     if (!this.ctx || !this.liveFilter) return;
     const ctx = this.ctx;
     const rev = createReversedSlice(ctx, buffer, Math.max(0, fromSec - 1.6), Math.min(1.6, fromSec || 1.2));
@@ -1187,12 +1682,14 @@ export class DjAudioEngine {
     bp.Q.value = 1.2;
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.85, now);
-    g.gain.exponentialRampToValueAtTime(0.01, now + durSec);
+    const startGain = Math.max(0.0001, initialGain);
+    g.gain.setValueAtTime(startGain, now);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, startGain * 0.012), now + durSec);
 
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
+    this.trackTransient(src, [bp, g]);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
@@ -1208,19 +1705,22 @@ export class DjAudioEngine {
     const beat = 60 / active.track.bpm;
 
     if (pad === 'echo_freeze') {
+      const delaySec = resolveEchoDelaySeconds(beat, this.echoDivision);
+      if (delaySec === null) {
+        this.setBanner('Echo Freeze unavailable — selected delay is outside the supported range');
+        return;
+      }
       this.activePad = 'echo_freeze';
-      this.delayNode!.delayTime.setValueAtTime(beat * 0.75, now);
+      this.delayNode!.delayTime.setTargetAtTime(delaySec, now, 0.02);
       this.delayFeedback!.gain.setValueAtTime(0.72, now);
       active.nodes.delaySend.gain.cancelScheduledValues(now);
       active.nodes.delaySend.gain.setValueAtTime(0.95, now);
       active.nodes.delaySend.gain.exponentialRampToValueAtTime(0.001, now + beat * 4);
       this.setBanner('Echo Freeze active');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, beat * 4000)
-      );
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, beat * 4000);
     } else if (pad === 'fakeout_cut') {
       this.activePad = 'fakeout_cut';
       active.nodes.gain.gain.cancelScheduledValues(now);
@@ -1229,20 +1729,23 @@ export class DjAudioEngine {
       active.nodes.gain.gain.linearRampToValueAtTime(level, now + beat * 1.3);
       this.triggerSubBoom(0.85, beat * 1.25);
       this.setBanner('Fake-Out blackout → slam!');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, beat * 1600)
-      );
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, beat * 1600);
     } else if (pad === 'slip_roll') {
+      const firstSliceSec = resolveLoopRollSubdivisionSec(beat, this.loopRollRate);
+      if (firstSliceSec === null) {
+        this.setBanner('Slip Roll unavailable — invalid subdivision');
+        return;
+      }
       this.activePad = 'slip_roll';
       const pos = this.getDeckPosition(active);
-      const slice = createForwardSlice(ctx, active.buffer, pos, beat * 0.5);
+      const slice = createForwardSlice(ctx, active.buffer, pos, firstSliceSec);
       const dur = beat * 2;
       let cursor = 0;
       while (cursor < dur) {
-        const div = cursor < dur * 0.4 ? beat / 2 : cursor < dur * 0.75 ? beat / 4 : beat / 8;
+        const div = cursor < dur * 0.4 ? firstSliceSec : cursor < dur * 0.75 ? firstSliceSec / 2 : firstSliceSec / 4;
         const src = ctx.createBufferSource();
         src.buffer = slice;
         const g = ctx.createGain();
@@ -1250,68 +1753,99 @@ export class DjAudioEngine {
         g.gain.setValueAtTime(0.001, now + cursor + Math.min(div * 0.94, div));
         src.connect(g);
         g.connect(this.liveFilter!);
+        this.trackTransient(src, [g]);
         src.start(now + cursor);
         src.stop(now + cursor + div);
         cursor += div;
       }
+      active.nodes.gain.gain.cancelScheduledValues(now);
       active.nodes.gain.gain.setValueAtTime(0.001, now);
-      active.nodes.gain.gain.setValueAtTime(level, now + dur);
-      this.setBanner('Slip Roll 1/4 → 1/8 → 1/16');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, dur * 1000)
-      );
+      active.nodes.gain.gain.setValueAtTime(0.001, now + dur);
+      // Restore on the audio clock with a short ramp to avoid a discontinuous
+      // gain step at the end of the roll.
+      active.nodes.gain.gain.linearRampToValueAtTime(level, now + dur + 0.012);
+      this.setBanner(`Slip Roll ${this.loopRollRate} → half → quarter`);
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, dur * 1000);
     } else if (pad === 'stab') {
       this.activePad = 'stab';
       this.fireScratchPattern(active.buffer, Math.max(0, active.track.dropSec), active.track.bpm, 'stab', beat * 2);
       this.setBanner('Scratch Stab hit');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, 480)
-      );
-    } else if (pad === 'chopper') {
-      if (this.chopperTimer !== null) {
-        window.clearInterval(this.chopperTimer);
-        this.chopperTimer = null;
-        active.nodes.gain.gain.setValueAtTime(level, ctx.currentTime);
+      this.schedulePendingTimer(() => {
         this.activePad = null;
+        this.emitSnapshot(true);
+      }, 480);
+    } else if (pad === 'chopper') {
+      if (this.chopperModulator) {
+        if (this.chopperModulator.stopping) {
+          this.setBanner('Chopper gate releasing');
+          return;
+        }
+        this.stopChopper();
         this.setBanner('Chopper gate off');
       } else {
+        const modulation = resolveChopperModulation(beat);
+        if (!modulation) {
+          this.setBanner('Chopper unavailable — invalid tempo');
+          return;
+        }
+        const gate = active.nodes.chopperGate.gain;
+        gate.cancelScheduledValues(now);
+        gate.setValueAtTime(0, now);
+        const oscillator = ctx.createOscillator();
+        oscillator.type = 'square';
+        oscillator.frequency.setValueAtTime(modulation.frequencyHz, now);
+        const depth = ctx.createGain();
+        depth.gain.value = modulation.depth;
+        const offset = ctx.createConstantSource();
+        offset.offset.value = modulation.offset;
+        oscillator.connect(depth);
+        depth.connect(gate);
+        offset.connect(gate);
+        this.chopperModulator = { deck: active, oscillator, offset, depth, stopping: false };
+        oscillator.start(now);
+        offset.start(now);
         this.activePad = 'chopper';
-        let open = true;
-        const stepMs = Math.max(55, (beat * 1000) / 4);
-        this.chopperTimer = window.setInterval(() => {
-          if (!this.ctx || !this.isPlaying) return;
-          open = !open;
-          active.nodes.gain.gain.setTargetAtTime(open ? level : 0.04, this.ctx.currentTime, 0.008);
-        }, stepMs);
         this.setBanner('Trans Chopper 1/16 engaged');
       }
     } else if (pad === 'vinyl_brake_hold') {
       this.activePad = 'vinyl_brake_hold';
       if (active.source) {
+        // Rebase the playhead before replacing any previous tempo-match ramp.
+        // The same piecewise-linear curve is used by Web Audio and getDeckPosition,
+        // so the UI/auto-mix clock follows the audible slowed record instead of
+        // continuing to advance at 1x while the source is braking.
+        active.startOffset = this.getDeckPosition(active);
+        active.startedAtCtx = now;
+        active.playbackRate = 1;
+        active.rampStartCtx = 0;
+        active.rampEndCtx = 0;
+        active.rampRate = 1;
+        active.rateCurve = {
+          startCtx: now,
+          segments: [
+            { durationSec: 0.65, from: 1, to: 0.08 },
+            { durationSec: 0.45, from: 0.08, to: 1 },
+          ],
+        };
         active.source.playbackRate.cancelScheduledValues(now);
         active.source.playbackRate.setValueAtTime(1, now);
-        active.source.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
-        active.source.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
+        active.source.playbackRate.linearRampToValueAtTime(0.08, now + 0.65);
+        active.source.playbackRate.linearRampToValueAtTime(1, now + 1.1);
         if (active.bassSource) {
           active.bassSource.playbackRate.cancelScheduledValues(now);
           active.bassSource.playbackRate.setValueAtTime(1, now);
-          active.bassSource.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
-          active.bassSource.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
+          active.bassSource.playbackRate.linearRampToValueAtTime(0.08, now + 0.65);
+          active.bassSource.playbackRate.linearRampToValueAtTime(1, now + 1.1);
         }
       }
       this.setBanner('Turntable brake dip');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, 1150)
-      );
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, 1150);
     }
     this.emitSnapshot(true);
   }
@@ -1337,11 +1871,13 @@ export class DjAudioEngine {
     if (absV < 0.06) return;
 
     if (this.scrubSource) {
+      const previous = this.scrubSource;
       try {
-        this.scrubSource.stop();
-        this.scrubSource.disconnect();
+        previous.stop();
       } catch {
-        // ignore
+        // A previously ended scrub source still needs its graph disconnected.
+      } finally {
+        previous.disconnect();
       }
     }
 
@@ -1365,11 +1901,22 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
+    src.onended = () => {
+      src.disconnect();
+      bp.disconnect();
+      g.disconnect();
+      if (this.scrubSource === src) {
+        this.scrubSource = null;
+        this.scrubGain = null;
+        this.scrubFilter = null;
+      }
+    };
     src.start(now);
     src.stop(now + 0.15);
 
     this.scrubSource = src;
     this.scrubGain = g;
+    this.scrubFilter = bp;
   }
 
   public endScrub(): void {
@@ -1380,7 +1927,6 @@ export class DjAudioEngine {
     if (this.scrubGain && this.ctx) {
       this.scrubGain.gain.setTargetAtTime(0.001, this.ctx.currentTime, 0.02);
     }
-    this.scrubSource = null;
   }
 
   /** Do not mix out until the song just started has actually been heard. Two phrases, about half a minute.
@@ -1450,7 +1996,7 @@ export class DjAudioEngine {
     scratchPattern?: ScratchPattern
   ): Promise<void> {
     const active = this.getActiveDeck();
-    if (!active?.track || this.isTransitioning || this.preparing) return;
+    if (!active?.track || !this.isPlaying || this.isTransitioning || this.preparing) return;
     const next = this.callbacks.getNextTransitionPlan(active.track, overrideTechnique);
     if (!next) {
       this.setBanner('Add another song to mix into!');
@@ -1462,7 +2008,18 @@ export class DjAudioEngine {
 
   /** mixAtSec is a position in the current song; without it the mix starts on the next bar */
   public async executeTransition(toTrack: Track, plan: TransitionPlan, mixAtSec?: number): Promise<void> {
-    if (this.isTransitioning || this.preparing) return;
+    try {
+      await this.executeTransitionInternal(toTrack, plan, mixAtSec);
+    } catch (error) {
+      console.error('[DJ-Mix] Transition setup failed; restoring the current deck.', error);
+      this.abortTransition();
+      this.setBanner('Mix setup failed; continuing the current song');
+      this.emitSnapshot(true);
+    }
+  }
+
+  private async executeTransitionInternal(toTrack: Track, plan: TransitionPlan, mixAtSec?: number): Promise<void> {
+    if (!this.isPlaying || this.isTransitioning || this.preparing) return;
     const ctx = this.ensureContext();
     let outDeck = this.getActiveDeck();
     let inDeck = this.getOtherDeck();
@@ -1483,8 +2040,11 @@ export class DjAudioEngine {
     if (generation !== this.generation || !this.isPlaying) return;
     this.preparing = false;
     if (!inBuf) {
+      // Keep the current song active. The unavailable-track callback has
+      // excluded this candidate from future queue selection; never report a
+      // failed decode as a successful track handoff.
       this.setBanner(`Skipped ${toTrack.title} (audio unavailable)`);
-      this.callbacks.onTrackAdvanced(outDeck.track.id, toTrack.id, plan.technique);
+      this.emitSnapshot(true);
       return;
     }
     outDeck = this.getActiveDeck();
@@ -1494,7 +2054,10 @@ export class DjAudioEngine {
 
     this.clearScheduledTimers();
     this.stopLoopSources();
+    this.stopChopper();
+    const ctxNow = ctx.currentTime;
     this.isTransitioning = true;
+    this.neutralizeCrossfaderForTransition(ctxNow);
     this.activeTransition = plan.technique;
     this.activeTransitionLabel = TECHNIQUES[plan.technique].label;
 
@@ -1506,7 +2069,6 @@ export class DjAudioEngine {
     // one level per song, so it never jumps between mixes
     let inLevel = toTrack.gainTrim ?? 1;
     const outLevel = this.levelOf(fromTrack);
-    const ctxNow = ctx.currentTime;
     const outPos = this.getDeckPosition(outDeck);
     const outRate = this.rateAt(outDeck, ctxNow);
 
@@ -1573,10 +2135,84 @@ export class DjAudioEngine {
     if (overlaps && (syncRate < 0.92 || syncRate > 1.08)) {
       syncRate = Math.min(1.08, Math.max(0.92, nominalRate));
     }
-    // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
-    const job = this.keyLocked;
-    const lockedBuf =
-      overlaps && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
+    // Key-lock rendering is part of transition readiness, not a best-effort background enhancement.
+    // Wait for the exact rate/entry/length job before scheduling the incoming source.
+    let job = this.keyLocked;
+    const needsKeyLock = overlaps && Math.abs(12 * Math.log2(syncRate || 1)) >= 0.3;
+    if (!needsKeyLock) {
+      // A previous prewarm is irrelevant to this transition. Drop its full-track
+      // copy so it cannot occupy memory until another key-lock job is prepared.
+      this.clearKeyLockJob();
+      job = null;
+    }
+    let keyLockFailed = false;
+    const holdSec = (bars * 240) / fromTrack.bpm + 0.1;
+    const glideSec = (8 * 240) / toTrack.bpm;
+    const key = buildKeyLockCacheKey({
+      incomingTrackId: toTrack.id,
+      outgoingTrackId: fromTrack.id,
+      rate: syncRate,
+      entrySec,
+      bars,
+      outgoingBpm: fromTrack.bpm,
+      holdSec,
+      glideSec,
+      sampleRate: inBuf.sampleRate,
+      bufferLength: inBuf.length,
+    });
+    if (needsKeyLock && !key) {
+      keyLockFailed = true;
+      this.setBanner('Key lock unavailable — transition will use pitch-shifted playback');
+    }
+    if (needsKeyLock && key && isKeyLockRetryBlocked(this.keyLockFailure, key, Date.now())) {
+      keyLockFailed = true;
+      this.setBanner('Key lock temporarily unavailable — transition will use pitch-shifted playback');
+    }
+    if (needsKeyLock && key && !keyLockFailed && (!job || job.key !== key)) {
+      if (this.keyLockFailure?.key !== key) this.keyLockFailure = null;
+      this.clearKeyLockJob();
+      job = { key, trackId: toTrack.id, rate: syncRate, buffer: null, promise: null, controller: new AbortController() };
+      this.keyLocked = job;
+      job.promise = keyLockedCopy(ctx, inBuf, {
+        entrySec, rate: syncRate,
+        holdSec,
+        glideSec,
+      }, job.controller.signal);
+      void job.promise.then(
+        (copy) => {
+          if (this.keyLocked === job) {
+            job!.buffer = copy;
+            this.keyLockFailure = null;
+          }
+        },
+        (err) => {
+          if (this.keyLocked === job) {
+            this.clearKeyLockJob();
+            this.keyLockFailure = createKeyLockFailure(key, toTrack.id, Date.now());
+          }
+          console.warn('Key lock unavailable', err);
+        }
+      );
+    }
+    if (needsKeyLock && key && job?.key === key && job.promise && !job.buffer) {
+      try { job.buffer = await awaitKeyLockReady(job.promise, KEY_LOCK_READY_TIMEOUT_MS); }
+      catch {
+        keyLockFailed = true;
+        if (this.keyLocked === job) this.clearKeyLockJob();
+        if (generation === this.generation && this.isPlaying && key) {
+          this.keyLockFailure = createKeyLockFailure(key, toTrack.id, Date.now());
+        }
+        this.setBanner('Key lock unavailable — transition will use pitch-shifted playback');
+      }
+      if (generation !== this.generation || !this.isPlaying) return;
+      if (!keyLockFailed && this.keyLocked !== job) {
+        // The cache identity changed without a generation change. Do not leave
+        // this transition marked active after abandoning its readiness wait.
+        this.abortTransition();
+        return;
+      }
+    }
+    const lockedBuf = needsKeyLock && Boolean(key) && !keyLockFailed && this.keyLocked === job && job?.key === key ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
@@ -1701,44 +2337,132 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
     };
-    /** Sweeps a deck filter; `from` must be a setting that is inaudible or intended */
+    /** Schedule a sweep through a permanently wired filter branch. Filter type itself
+     * cannot be automated, so switching it on the shared deck filter would happen now,
+     * not at t0, and audibly alter the outgoing track before the intended effect. */
     const sweep = (deck: ActiveDeckState, type: BiquadFilterType, from: number, to: number, t0: number, t1: number) => {
-      deck.nodes.filter.type = type;
-      deck.nodes.filter.frequency.setValueAtTime(from, ctxNow);
-      deck.nodes.filter.frequency.setValueAtTime(from, t0);
-      deck.nodes.filter.frequency.exponentialRampToValueAtTime(to, t1);
+      const isHighpass = type === 'highpass';
+      const branch = isHighpass ? deck.nodes.sweepHighpass : deck.nodes.sweepLowpass;
+      const selected = isHighpass ? deck.nodes.sweepHighGain.gain : deck.nodes.sweepLowGain.gain;
+      const other = isHighpass ? deck.nodes.sweepLowGain.gain : deck.nodes.sweepHighGain.gain;
+      const start = Math.max(ctxNow, t0);
+      const end = Math.max(start + 0.01, t1);
+      branch.frequency.cancelScheduledValues(ctxNow);
+      branch.frequency.setValueAtTime(from, ctxNow);
+      branch.frequency.setValueAtTime(from, start);
+      branch.frequency.exponentialRampToValueAtTime(to, end);
+      deck.nodes.sweepDryGain.gain.cancelScheduledValues(ctxNow);
+      selected.cancelScheduledValues(ctxNow);
+      other.cancelScheduledValues(ctxNow);
+      deck.nodes.sweepDryGain.gain.setValueAtTime(1, ctxNow);
+      selected.setValueAtTime(0, ctxNow);
+      other.setValueAtTime(0, ctxNow);
+      deck.nodes.sweepDryGain.gain.setValueAtTime(1, start);
+      selected.setValueAtTime(0, start);
+      deck.nodes.sweepDryGain.gain.linearRampToValueAtTime(0, start + 0.01);
+      selected.linearRampToValueAtTime(1, start + 0.01);
     };
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
       buffer: AudioBuffer,
-      into: AudioNode,
+      deck: ActiveDeckState,
       fromSec: number,
       lengthSec: number,
       rate: number,
       t0: number,
-      t1: number
+      t1: number,
+      allowHandoffOverlap = false
     ) => {
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.playbackRate.value = rate;
-      src.loop = true;
-      src.loopStart = fromSec;
-      src.loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
-      src.connect(into);
-      src.start(t0, fromSec);
-      src.stop(t1);
-      this.loopSources.push(src);
+      const loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
+      const loopLength = loopEnd - fromSec;
+      if (!Number.isFinite(rate) || rate <= 0 || loopLength <= 0 || t1 <= t0) return;
+      const cycleDuration = loopLength / rate;
+      if (!Number.isFinite(cycleDuration) || cycleDuration <= 0) return;
+      // Pre-roll each cue and derive every gain/source timing value from the
+      // shared pure helper. The browser regression imports this same helper.
+      let cycleStart = t0;
+      while (cycleStart < t1 - 1e-6) {
+        const cycleEnd = Math.min(t1, cycleStart + cycleDuration);
+        const envelope = buildLoopRollCycleEnvelope({
+          fromSec, rate, cycleStart, cycleEnd, t0, t1, allowHandoffOverlap,
+        });
+        if (!envelope) break;
+        const {
+          sourceStart, sourceOffset, sourceDurationSec, fadeOutStart,
+          fadeInDuration, fadeOutDuration, hasPreviousCycle,
+          fadeInCurve, fadeOutCurve, handoffFadeInCurve,
+        } = envelope;
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = rate;
+        const gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(0, sourceStart);
+        gainNode.gain.setValueCurveAtTime(
+          hasPreviousCycle ? Float32Array.from(handoffFadeInCurve) : Float32Array.from(fadeInCurve),
+          sourceStart,
+          fadeInDuration
+        );
+        gainNode.gain.setValueCurveAtTime(Float32Array.from(fadeOutCurve), fadeOutStart, fadeOutDuration);
+        // Match normal deck playback: feed both the full-band EQ path and the
+        // dedicated low-frequency crossover path, otherwise loop effects lose bass.
+        src.connect(gainNode);
+        gainNode.connect(deck.nodes.low);
+        gainNode.connect(deck.nodes.crossover);
+        const managed = {
+          source: src,
+          gain: gainNode,
+          deck,
+          buffer,
+          track: deck.track,
+          offset: sourceOffset,
+          rate,
+          startAt: sourceStart,
+          stopAt: cycleEnd,
+        };
+        src.onended = () => {
+          src.disconnect();
+          gainNode.disconnect();
+          const index = this.loopSources.indexOf(managed);
+          if (index >= 0) this.loopSources.splice(index, 1);
+        };
+        src.start(sourceStart, sourceOffset, sourceDurationSec);
+        src.stop(cycleEnd);
+        this.loopSources.push(managed);
+        cycleStart = cycleEnd;
+      }
     };
     /** The last bar of the old song, halved again and again between two moments */
     const tightenLoop = (from: number, to: number) => {
-      const beat = outBeat.periodSec; // song time
-      const loopFrom = drumStart(fromTrack, startPos, beat);
-      const step = (to - from) / 4;
-      [4, 2, 1, 0.5].forEach((beats, i) =>
-        loopPlay(outBuffer, outDeck.nodes.low, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1))
+      const beat = outBeat.periodSec; // source-buffer seconds per beat
+      // Use the rate at the future handoff, not the rate at planning time.
+      // The outgoing deck may still be inside a scheduled pitch ramp.
+      const rollRate = this.rateAt(outDeck, from);
+      // A very short decoded buffer may not contain a 4-beat loop. Select
+      // the longest supported musical cycle and keep its full range in-bounds.
+      const maxLoopBeats = Math.min(4, outBuffer.duration / beat);
+      const schedule = buildLoopRollSchedule(to - from, beat / rollRate, maxLoopBeats);
+      if (schedule.length === 0) return; // leave the original deck playing safely
+      const longestLoopSec = schedule[0].beats * beat;
+      const maxLoopFrom = Math.max(0, outBuffer.duration - longestLoopSec);
+      const loopFrom = Math.min(drumStart(fromTrack, startPos, beat), maxLoopFrom);
+      const canOverlap = loopFrom / rollRate > 1e-6;
+      schedule.forEach((stage, index) =>
+        loopPlay(
+          outBuffer,
+          outDeck,
+          loopFrom,
+          stage.beats * beat,
+          rollRate,
+          from + stage.startOffsetSec,
+          from + stage.endOffsetSec,
+          canOverlap && index < schedule.length - 1
+        )
       );
-      // the original playback stops as the loops take over
-      outDeck.source?.stop(from);
+      // The original playback stops as the first complete loop cycle takes over.
+      if (outDeck.source) {
+        this.pendingLoopRollStop = { deck: outDeck, source: outDeck.source, stopAt: from };
+        outDeck.source.stop(from);
+      }
       outDeck.bassSource?.stop(from);
     };
     holdOut();
@@ -1752,7 +2476,7 @@ export class DjAudioEngine {
     } else if (tech === 'backspin') {
       outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.24, now + 0.01);
       outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
-      this.fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, lead);
+      this.fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, lead, outLevel * 0.24);
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.85, lead + hitPoint);
     } else if (tech === 'slip_roll') {
@@ -1771,6 +2495,7 @@ export class DjAudioEngine {
         g.gain.setValueAtTime(0.0001, now + cursor + Math.min(div * 0.97, hitPoint - cursor));
         src.connect(g);
         g.connect(this.liveFilter!);
+        this.trackTransient(src, [g]);
         src.start(now + cursor);
         src.stop(now + cursor + div);
         cursor += div;
@@ -1828,7 +2553,7 @@ export class DjAudioEngine {
       const loopSec = loopBars * 4 * inBeat.periodSec;
       const loopEnd = Math.min(inBuf.duration - 1, entrySec + loopSec);
       this.startDeckPlayback(inDeck, inBuf, toTrack, loopEnd, syncRate, false, 4, half);
-      loopPlay(inBuf, inDeck.nodes.low, entrySec, loopSec, syncRate, now, half);
+      loopPlay(inBuf, inDeck, entrySec, loopSec, syncRate, now, half);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       takeOver(half);
@@ -1844,7 +2569,10 @@ export class DjAudioEngine {
       // One bar of the next drop, then this record again, then the real drop.
       const tease = ctx.createBufferSource();
       tease.buffer = inBuf;
+      // Route the tease through both branches of the incoming deck crossover.
       tease.connect(inDeck.nodes.low);
+      tease.connect(inDeck.nodes.crossover);
+      this.trackTransient(tease);
       tease.start(now, entrySec);
       tease.stop(now + beatSec * 4 + 0.05);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
@@ -1924,22 +2652,34 @@ export class DjAudioEngine {
       // The old song's last beat is thrown into the echo, which rings out over two bars
       // while the next song starts on the 1.
       const newBeat = 60 / toTrack.bpm;
-      const throwAt = Math.max(ctxNow, now - beatSec);
-      const tail = newBeat * 8;
+      const echoDelaySec = resolveEchoDelaySeconds(newBeat, this.echoDivision);
+      const echoSchedule = resolveEchoOutSchedule({
+        now, contextNow: ctxNow, outgoingBeatSec: beatSec, incomingBeatSec: newBeat,
+      });
+      if (echoDelaySec === null || !echoSchedule) {
+        this.abortTransition();
+        this.setBanner('Echo-out unavailable — invalid timing');
+        return;
+      }
+      const { throwAt, tailEnd: tail, feedbackHoldUntil, feedbackEnd, sendPeak, sendPeakAt, sendEnd } = echoSchedule;
       this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.bass.gain.setValueAtTime(1, now);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel * 0.6, now + 0.04);
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
-      this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
-      this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
-      this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
-      this.delayFeedback!.gain.linearRampToValueAtTime(0.05, now + tail);
+      this.delayNode!.delayTime.setValueAtTime(echoDelaySec, throwAt);
+      this.delayFeedback!.gain.setValueAtTime(this.echoFeedback, throwAt);
+      // The shared transition setup schedules generic feedback=0.2 at now.
+      // Reassert echo_out's intended feedback at transition start so that
+      // generic automation cannot suppress the first two bars of the echo tail.
+      this.delayFeedback!.gain.setValueAtTime(this.echoFeedback, now);
+      this.delayFeedback!.gain.setValueAtTime(this.echoFeedback, feedbackHoldUntil);
+      this.delayFeedback!.gain.linearRampToValueAtTime(feedbackEnd, tail);
       outDeck.nodes.delaySend.gain.setValueAtTime(0, throwAt);
-      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(1.3, throwAt + 0.02);
-      outDeck.nodes.delaySend.gain.setValueAtTime(1.3, now);
-      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.5);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(sendPeak, sendPeakAt);
+      outDeck.nodes.delaySend.gain.setValueAtTime(sendPeak, now);
+      outDeck.nodes.delaySend.gain.linearRampToValueAtTime(0.0001, sendEnd);
       outDeck.nodes.bass.gain.setValueAtTime(1, now);
       outDeck.nodes.bass.gain.linearRampToValueAtTime(0.0001, now + newBeat * 0.35);
       cutKick(outDeck, now, now + newBeat * 0.35);
@@ -2072,21 +2812,13 @@ export class DjAudioEngine {
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, swap + beatSec * 4);
       endAfter = rawDur + beatSec * 4;
     } else if (tech === 'loop_roll') {
-      // Shorten the loop to build, then release on the 1.
-      if (outDeck.source) {
-        const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
-        const loopLen = 4 * outBeat.periodSec;
-        outDeck.source.loopStart = loopFrom;
-        outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
-        // Halve the loop halfway through
-        this.pendingTimers.push(
-          window.setTimeout(() => {
-            source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen / 2);
-          }, Math.max(0, lead + rawDur / 2) * 1000),
-        );
-      }
+      // Schedule the complete 4 -> 2 -> 1 -> 1/2 beat roll on the AudioContext
+      // clock. Each segment is its own source, so loopEnd is configured before
+      // start() and never mutated by a wall-clock callback during playback.
+      // tightenLoop also schedules the original deck source to stop exactly as
+      // the first roll segment begins; all roll sources are owned by loopSources
+      // and are stopped by abortTransition().
+      tightenLoop(now + rawDur / 2, hitCtx);
       startUnder();
       const swap = hitCtx;
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
@@ -2098,13 +2830,22 @@ export class DjAudioEngine {
     } else {
       // harmonic_fade / loop_bridge
       if (tech === 'loop_bridge' && outDeck.source) {
+        if (!this.transitionLoopRestore || this.transitionLoopRestore.source !== outDeck.source) {
+          this.transitionLoopRestore = {
+            source: outDeck.source,
+            loop: outDeck.source.loop,
+            loopStart: outDeck.source.loopStart,
+            loopEnd: outDeck.source.loopEnd,
+          };
+        }
         const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
         const loopLen = 4 * outBeat.periodSec;
         outDeck.source.loopStart = loopFrom;
         outDeck.source.loopEnd = Math.min(outBuffer.duration, loopFrom + loopLen);
-        // switch looping on only once the loop region has been reached
-        const source = outDeck.source;
-        this.pendingTimers.push(window.setTimeout(() => (source.loop = true), Math.max(0, lead - 0.1) * 1000));
+        // Web Audio naturally plays from the current offset to loopEnd before
+        // wrapping to loopStart. Enable looping now so a throttled UI timer cannot
+        // miss the first boundary and let the outgoing track run past its loop.
+        outDeck.source.loop = true;
       }
       startUnder();
       const swap = Math.min(hitCtx - beatSec, now + Math.max(1, Math.round((rawDur * 0.5) / barSec)) * barSec);
@@ -2144,10 +2885,18 @@ export class DjAudioEngine {
       this.transitionStartCtx + endAfter
     );
 
-    const swapIn = Math.max(0.05, this.transitionStartCtx + endAfter - ctx.currentTime);
+    const finishAtCtx = this.transitionStartCtx + endAfter;
     this.transitionDurSec = endAfter;
-    this.transitionTimer = window.setTimeout(() => {
+    // Completion is gated only by AudioContext.currentTime. The task's
+    // cancellable polling handle is cleared by abortTransition() and dispose().
+    this.transitionTimer = scheduleAudioClockTask(
+      finishAtCtx,
+      () => ctx.currentTime,
+      () => {
       this.stopDeckSource(outDeck);
+      // The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy.
+      if (job && this.keyLocked === job) this.clearKeyLockJob();
+      this.transitionLoopRestore = null;
       this.resetDeckProcessing(outDeck, 0);
       outDeck.role = 'idle';
       outDeck.isLooping = false;
@@ -2192,9 +2941,11 @@ export class DjAudioEngine {
       inDeck.role = 'playing';
       inDeck.heardFromSec = this.getDeckPosition(inDeck);
 
+      if (this.pendingLoopRollStop?.deck === outDeck) this.pendingLoopRollStop = null;
       this.activeDeckId = inDeck.id;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
       this.isTransitioning = false;
+      this.restoreActiveDeckCrossfader(t);
       this.activeTransition = null;
       this.activeTransitionLabel = null;
       this.callbacks.onTrackAdvanced(fromTrack.id, toTrack.id, tech);
@@ -2207,7 +2958,10 @@ export class DjAudioEngine {
       }
 
       this.emitSnapshot(true);
-    }, swapIn * 1000 + 40);
+      },
+      (callback: () => void, delayMs: number) => window.setTimeout(callback, delayMs),
+      (timerId: number) => window.clearTimeout(timerId)
+    );
 
     this.emitSnapshot(true);
   }
@@ -2270,6 +3024,9 @@ export class DjAudioEngine {
       activeDeck: this.activeDeckId,
       crossfader: this.crossfader,
       filterValue: this.filterValue,
+      echoDivision: this.echoDivision,
+      echoFeedback: this.echoFeedback,
+      loopRollRate: this.loopRollRate,
       deckA: toSnap(this.deckA),
       deckB: toSnap(this.deckB),
       lastMoveBanner: this.lastMoveBanner,
@@ -2287,11 +3044,79 @@ export class DjAudioEngine {
   }
 
   public dispose(): void {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    // Invalidate any transition awaiting an offline key-lock render. The render
+    // itself may finish later, but it must not repopulate this engine's cache.
+    this.generation += 1;
+    this.clearKeyLockJob();
+    this.keyLockFailure = null;
     this.stopLoopTicker();
+    this.stopChopper(true);
+    for (const source of this.transientSources) {
+      source.onended = null;
+      try { source.stop(); } catch { /* already stopped or ended */ }
+      try { source.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.transientSources.clear();
+    for (const node of this.transientNodes) {
+      try { node.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.transientNodes.clear();
+    this.recorder?.dispose();
+    this.recorder = null;
     this.clearScheduledTimers();
     this.stopLoopSources();
-    if (this.deckA) this.stopDeckSource(this.deckA);
-    if (this.deckB) this.stopDeckSource(this.deckB);
+    if (this.scrubSource) {
+      const source = this.scrubSource;
+      source.onended = null;
+      try { source.stop(); } catch { /* already ended */ }
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      this.scrubSource = null;
+    }
+    if (this.scrubGain) {
+      try { this.scrubGain.disconnect(); } catch { /* already disconnected */ }
+      this.scrubGain = null;
+    }
+    if (this.scrubFilter) {
+      try { this.scrubFilter.disconnect(); } catch { /* already disconnected */ }
+      this.scrubFilter = null;
+    }
+    this.scrubFwdBuf = null;
+    this.scrubRevBuf = null;
+    this.pendingLoopRollStop = null;
+    this.transitionLoopRestore = null;
+    this.runningMix = null;
+    if (this.bannerTimeout !== null) {
+      window.clearTimeout(this.bannerTimeout);
+      this.bannerTimeout = null;
+    }
+    for (const deck of [this.deckA, this.deckB]) {
+      if (!deck) continue;
+      this.stopDeckSource(deck);
+      // Each deck owns a persistent ConstantSourceNode for its crossover
+      // control. Stop it before disconnecting the complete deck graph; closing
+      // the context alone does not run the node's onended cleanup callback.
+      try { deck.nodes.lowCut.stop(); } catch { /* already stopped */ }
+      for (const node of Object.values(deck.nodes)) {
+        try { node.disconnect(); } catch { /* already disconnected */ }
+      }
+    }
+    for (const node of this.outputGraphNodes) {
+      try { node.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.outputGraphNodes = [];
+    this.deckA = null;
+    this.deckB = null;
+    this.liveFilter = null;
+    this.compressor = null;
+    this.masterGain = null;
+    this.delayNode = null;
+    this.delayFeedback = null;
+    this.delayFilter = null;
+    this.reverbNode = null;
+    this.reverbWet = null;
+    this.bufferCache.clear();
+    this.levels.clear();
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
