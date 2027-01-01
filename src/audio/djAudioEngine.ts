@@ -609,6 +609,12 @@ export class DjAudioEngine {
     deck.nodes.gain.gain.cancelScheduledValues(now);
     deck.nodes.gain.gain.setValueAtTime(targetGain, now);
     deck.gainValue = targetGain;
+    for (const source of [deck.source, deck.bassSource]) {
+      if (source) {
+        source.playbackRate.cancelScheduledValues(now);
+        source.playbackRate.setValueAtTime(1, now);
+      }
+    }
     deck.playbackRate = 1;
     deck.rampEndCtx = 0;
     deck.rampStartCtx = 0;
