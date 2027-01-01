@@ -417,7 +417,10 @@ const noPitchLockEnd = prewarmBlock.indexOf("return;", noPitchLockStart);
 assert.ok(noPitchLockStart >= 0 && noPitchLockEnd > noPitchLockStart &&
   prewarmBlock.slice(noPitchLockStart, noPitchLockEnd).includes("this.clearKeyLockJob();"),
   'a prewarm plan below the pitch-correction threshold must release the previously cached full-track copy');
-assert.match(prewarmBlock, /if \(!key\) \{\s*this\.clearKeyLockJob();/,
+const invalidKeyStart = prewarmBlock.indexOf("if (!key)");
+const invalidKeyEnd = prewarmBlock.indexOf("return;", invalidKeyStart);
+assert.ok(invalidKeyStart >= 0 && invalidKeyEnd > invalidKeyStart &&
+  prewarmBlock.slice(invalidKeyStart, invalidKeyEnd).includes("this.clearKeyLockJob();"),
   'an invalid replacement prewarm identity must not retain a stale key-lock copy');
 assert.match(source, /private clearKeyLockJob\(\): void[\s\S]{0,180}this\.keyLocked\?\.controller\.abort\(\)/, 'cache invalidation must abort the render owner');
 assert.match(source, /keyLockedCopy\(ctx, inBuf, \{[\s\S]{0,180}job\.controller\.signal\)/, 'transition render must receive owner signal');
