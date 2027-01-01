@@ -53,13 +53,14 @@ jobs:
         run: node scripts/verification/run-pcm-capture-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
-      - name: Isolate production AudioWorklet timeline without PCM tap
+      - name: Compare same-context production observers under transition load
         if: hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != ''
         run: node scripts/verification/run-production-transition-pcm-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_TRANSITION_PCM_TEST_PORT: '4185'
           DJ_TRANSITION_TIMELINE_ONLY: '1'
+          DJ_TRANSITION_PCM_OBSERVER_ORDER: ${{ github.event_name == 'pull_request' && 'capture-first' || 'timeline-first' }}
       - name: Measure production PCM topology with sample copying disabled
         if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != '' }}
         run: node scripts/verification/run-production-transition-pcm-browser.mjs
