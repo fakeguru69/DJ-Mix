@@ -1238,7 +1238,8 @@ export class DjAudioEngine {
     bpm: number,
     pattern: ScratchPattern,
     durationSec: number,
-    lead = 0
+    lead = 0,
+    volumeScale = 1
   ): void {
     if (!this.ctx || !this.liveFilter) return;
     const ctx = this.ctx;
@@ -1262,8 +1263,9 @@ export class DjAudioEngine {
         const sub = dur / clicks;
         const ct = t + c * sub;
         g.gain.setValueAtTime(0.001, ct);
-        g.gain.linearRampToValueAtTime(gainPeak, ct + Math.min(0.006, sub * 0.15));
-        g.gain.setValueAtTime(gainPeak, ct + sub * 0.68);
+        const scaledPeak = gainPeak * volumeScale;
+        g.gain.linearRampToValueAtTime(scaledPeak, ct + Math.min(0.006, sub * 0.15));
+        g.gain.setValueAtTime(scaledPeak, ct + sub * 0.68);
         g.gain.linearRampToValueAtTime(0.001, ct + sub * 0.94);
       }
 
@@ -1397,7 +1399,7 @@ export class DjAudioEngine {
         const src = ctx.createBufferSource();
         src.buffer = slice;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.9, now + cursor);
+        g.gain.setValueAtTime(0.9 * level, now + cursor);
         g.gain.setValueAtTime(0.001, now + cursor + Math.min(div * 0.94, div));
         src.connect(g);
         g.connect(this.liveFilter!);
@@ -1416,7 +1418,7 @@ export class DjAudioEngine {
       );
     } else if (pad === 'stab') {
       this.activePad = 'stab';
-      this.fireScratchPattern(active.buffer, Math.max(0, active.track.dropSec), active.track.bpm, 'stab', beat * 2);
+      this.fireScratchPattern(active.buffer, Math.max(0, active.track.dropSec), active.track.bpm, 'stab', beat * 2, 0, level);
       this.setBanner('Scratch Stab hit');
       this.pendingTimers.push(
         window.setTimeout(() => {
@@ -1975,7 +1977,7 @@ export class DjAudioEngine {
       releaseSec = transientAt(inBuf, entrySec);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, hitCtx - beatSec);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, hitCtx);
-      this.fireScratchPattern(inBuf, releaseSec, fromTrack.bpm, plan.scratchPattern, Math.max(0.25, hitPoint - 0.04), lead);
+      this.fireScratchPattern(inBuf, releaseSec, fromTrack.bpm, plan.scratchPattern, Math.max(0.25, hitPoint - 0.04), lead, inLevel);
       landAt(hitCtx);
     } else if (tech === 'backspin') {
       outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.24, now + 0.01);
