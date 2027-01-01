@@ -2427,11 +2427,6 @@ export class DjAudioEngine {
       const from = Math.max(now, cut - fade);
       outDeck.nodes.gain.gain.setValueAtTime(outLevel, from);
       outDeck.nodes.gain.gain.linearRampToValueAtTime(0.0001, cut);
-      try {
-        outDeck.source?.stop(cut + 0.05);
-      } catch {
-        // already stopping
-      }
       this.startDeckPlayback(inDeck, inBuf, toTrack, releaseSec, 1, false, 4, from);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, from);
@@ -2588,11 +2583,6 @@ export class DjAudioEngine {
       endAfter = rawDur + beatSec * 2;
       // the filter move: the old song thins from the swap all the way to its exit
       if (tech === 'filter_blend') sweep(outDeck, 'highpass', 20, 1500, downFrom, gone);
-      try {
-        outDeck.source?.stop(gone + 0.05);
-      } catch {
-        // already stopping
-      }
     } else if (tech === 'harmonic_fade' || tech === 'long_eq_blend') {
       // Same key: the old melody leads until the phrase, then the new one. Bass swaps on that 1.
       startUnder();
