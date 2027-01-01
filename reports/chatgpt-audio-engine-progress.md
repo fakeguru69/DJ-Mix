@@ -310,3 +310,5 @@ Non-chopper pad completion timers now carry a live-pad activation token. A callb
 Vinyl-brake pad completion now follows the AudioContext clock as well: if the context suspends mid-brake, the UI timer waits for the scheduled 1.1-second audio-rate curve to finish before rebasing playback position/rate and clearing the pad state. A live-pad token prevents a stale brake callback from overwriting a newer pad.
 
 The loop-toggle control now routes through the same closed-context recovery path before reading or restarting a deck.
+
+Manual transition requests now require active playback once an outgoing track exists; they cannot begin a transition from a paused deck. If playback is paused while the incoming buffer is being prepared, the generation guard returns and clears the `preparing` flag when still owned by that request, preventing a stuck transition state.
