@@ -155,8 +155,11 @@ async function run() {
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
       // Echo feedback can outlive its send envelope. Dispose this context so
       // its tail cannot contaminate the next fixture's flat/filter capture.
+      const contextToClose = capture.context as AudioContext;
       engine.dispose();
-      await wait(100);
+      const closeDeadline = Date.now() + 2000;
+      while (contextToClose.state !== 'closed' && Date.now() < closeDeadline) await wait(20);
+      if (contextToClose.state !== 'closed') throw new Error('AudioContext failed to close between isolated fixture contexts');
       engine = createEngine();
     }
     window.__SHARED_BAKEOFF_RESULT__ = { status: 'passed', results };
