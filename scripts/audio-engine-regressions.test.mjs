@@ -678,3 +678,15 @@ test('browser smoke aborts a filter-blend transition and verifies the outgoing s
   assert.match(smoke, /getDeckPosition\(cancelOutDeck\) > positionAtAbort \+ 0\.05/);
   assert.match(smoke, /cancellationRecovered && contextRecovered/);
 });
+
+
+test('local file imports reject stale contexts and never repopulate a disposed engine cache', () => {
+  const start = source.indexOf('public async importLocalFiles(');
+  const end = source.indexOf('/** Makes the pitch-corrected copy', start);
+  assert.ok(start >= 0 && end > start, 'local import method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /const importGeneration = this\.contextGeneration/);
+  assert.match(method, /importGeneration !== this\.contextGeneration \|\| this\.ctx !== ctx \|\| ctx\.state === 'closed'/);
+  assert.match(method, /await saveAudioBlob\([\s\S]*?if \(importGeneration === this\.contextGeneration && this\.ctx === ctx && ctx\.state !== 'closed'\) \{\s*this\.cacheBuffer\(trackId, decoded\)/);
+  assert.match(method, /if \(importGeneration === this\.contextGeneration && this\.ctx === ctx\) \{\s*this\.loadingLabel = null/);
+});
