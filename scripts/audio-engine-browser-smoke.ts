@@ -845,18 +845,36 @@ async function runAudioSmoke(): Promise<void> {
       alternatives: [],
     };
     await audioEngine.executeTransition(cancelTrack, cancelPlan, cancelOutPosition + 2.0);
+
+    // Exercise live controls while a transition has future-scheduled FX and is still cancellable.
+    // This catches state coupling where a transition update can overwrite newer user controls.
+    audioEngine.setLiveFilter(0.27);
+    audioEngine.setCrossfader(0.2);
+    await wait(100);
+    const concurrentControlSnapshot = latestSnapshot;
+    const concurrentControlsApplied = Boolean(concurrentControlSnapshot &&
+      Math.abs(concurrentControlSnapshot.filterValue - 0.27) < 0.001 &&
+      Math.abs(concurrentControlSnapshot.crossfader - 0.2) < 0.001);
+    if (!concurrentControlsApplied) {
+      throw new Error(`Live filter/crossfader controls were not retained during a scheduled transition: ${JSON.stringify(concurrentControlSnapshot)}`);
+    }
+
     const scheduledFxBeforeAbort = engineInternals.transientSources.size;
     engineInternals.abortTransition();
     const transientFxCancelled = scheduledFxBeforeAbort > 0 && engineInternals.transientSources.size === 0;
     if (!transientFxCancelled) throw new Error(`Transition abort left scheduled one-shot FX alive: ${scheduledFxBeforeAbort} before abort, ${engineInternals.transientSources.size} after`);
     const positionAtAbort = engineInternals.getDeckPosition(cancelOutDeck);
     await wait(180);
-    const cancellationRecovered = transientFxCancelled && engineInternals.activeDeckId === cancelOutDeckId &&
+    const cancellationRecovered = transientFxCancelled && concurrentControlsApplied &&
+      engineInternals.activeDeckId === cancelOutDeckId &&
       (cancelOutDeck as { source: AudioBufferSourceNode | null }).source !== null &&
       (cancelOutDeck as { track?: Track }).track?.id === cancelOutTrackId &&
       engineInternals.getDeckPosition(cancelOutDeck) > positionAtAbort + 0.05;
-    if (!cancellationRecovered) throw new Error('Drop-swap cancellation did not preserve and resume the outgoing source');
+    if (!cancellationRecovered) throw new Error('Drop-swap cancellation did not preserve the outgoing source and concurrent live controls');
 
+    // Restore neutral controls before the subsequent independent audio probes.
+    audioEngine.setLiveFilter(0);
+    audioEngine.setCrossfader(0);
     audioEngine.startScrub();
     audioEngine.scrubMove(0.8);
     await wait(60);
