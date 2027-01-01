@@ -22,7 +22,9 @@ server.stderr.on('data', (chunk) => { serverOutput += String(chunk); });
 
 let browser;
 try {
-  const url = `http://127.0.0.1:${port}/scripts/verification/audio-engine-browser.html`;
+  const mobileProfile = process.env.DJ_ENGINE_MOBILE_PROFILE === '1';
+  const cpuThrottleRate = Math.max(1, Number(process.env.DJ_ENGINE_CPU_THROTTLE_RATE || '1'));
+  const url = `http://127.0.0.1:${port}/scripts/verification/audio-engine-browser.html${mobileProfile ? '?profile=mobile' : ''}`;
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     if (server.exitCode !== null) throw new Error(`Vite test server exited: ${serverOutput}`);
@@ -35,8 +37,6 @@ try {
   assert.ok(ready, `Vite test server did not become ready: ${serverOutput}`);
 
   browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
-  const mobileProfile = process.env.DJ_ENGINE_MOBILE_PROFILE === '1';
-  const cpuThrottleRate = Math.max(1, Number(process.env.DJ_ENGINE_CPU_THROTTLE_RATE || '1'));
   const page = await browser.newPage(mobileProfile ? {
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 3,
