@@ -876,12 +876,14 @@ export class DjAudioEngine {
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.setValueAtTime(rate, startAt);
+    let actualLoopBars = loopBars;
     if (loop) {
       const barSec = (60 / track.bpm) * 4;
       const loopEnd = Math.min(buffer.duration, safeOffset + barSec * loopBars);
       src.loop = true;
       src.loopStart = safeOffset;
       src.loopEnd = loopEnd;
+      actualLoopBars = Math.max(0.001, (loopEnd - safeOffset) / barSec);
     }
     // One playhead. The filters, not a second copy of the file, split the bass.
     src.connect(deck.nodes.sourceGain);
@@ -899,7 +901,7 @@ export class DjAudioEngine {
     deck.rateSegments = [];
     deck.isPlaying = true;
     deck.isLooping = loop;
-    deck.loopBars = loopBars;
+    deck.loopBars = actualLoopBars;
   }
 
   private startLoopTicker(): void {
