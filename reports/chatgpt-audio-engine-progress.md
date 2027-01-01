@@ -1667,3 +1667,18 @@ Next Stage 1 work is to expand programme testing beyond a single tone: transient
 Inspected the downloaded interleaved Float32 PCM for the specific 80 Hz / echo-freeze 0.9 s / repetition 2 row. ChatGPT candidate left/right correlation is **0.1121** (reproduces the scorecard summary); live `main` is **0.9999999999996**. The two ChatGPT channel RMS values are almost identical (**0.0508647** and **0.0508685**) and peaks match (**0.0760384** each), so this is not simply a level mismatch. The other two ChatGPT echo-freeze windows at 80 Hz / repetition 2 have correlation 1.0, as do its flat/low-pass/high-pass captures. This is a genuine isolated stereo-structure anomaly in the captured PCM, but the cause is not established; do not dismiss it as harmless timing variance or label it a production defect without reproducing it.
 
 Next diagnostic: repeat the exact same candidate/fixture several times with a longer capture window and inspect channel cross-correlation/lag and the live delay/reverb graph. Check whether the issue is tied to echo-freeze onset, analyser capture timing, or graph/channel routing. Add a regression assertion only after the expected stereo behavior and stable measurement method are justified. No DSP code has been changed in response yet.
+
+
+### Repeat bake-off and 180-second smoke confirmation — 2027-01-01
+
+The extended browser-smoke timeout is confirmed adequate: run **53115294504** completed successfully, including the production Chromium smoke. It reports `ok: true` and all deck programme and stereo-recorder preservation flags true. Its deck A/B endpoints, centre overlap and anti-correlated cancellation measurements are consistent with the earlier successful run. This removes the 60-second harness timeout as a current blocker; it does not close the remaining programme/FX/mobile test gates.
+
+The second four-way bake-off run **53115031958** completed all four candidate captures and its comparator successfully. Across 90 captures per pair, the new repeat produced:
+
+- ChatGPT vs live `main`: max absolute gain difference **0.0469 dB**; max response-curve difference **0.0579 dB**.
+- ChatGPT vs repair: **0.0396 dB** max absolute gain difference; **0.0398 dB** max response-curve difference.
+- ChatGPT vs frozen Claude: **2.5141 dB** max absolute gain difference; **3.5121 dB** max response-curve difference, again concentrated in echo-freeze behavior.
+
+Crucially, the previous ChatGPT echo-freeze stereo-correlation outlier did **not** recur: all 15 ChatGPT echo-freeze rows in this repeat had correlation 1.0. This reduces confidence that it is a systematic engine defect, but it does not erase the first raw-PCM anomaly. Preserve it as a low-frequency intermittent observation and repeat again during focused FX testing. The repair candidate itself had one lower stereo-correlation observation (minimum **0.9877**) in the early echo-freeze window; this too needs contextual listening/diagnosis rather than simplistic pass/fail interpretation.
+
+Interpretation remains limited: the comparator is a candidate-neutral measurement harness, not a perceptual quality evaluator. ChatGPT's flat/filter behavior is close to live `main` and repair in these fixtures, while frozen Claude differs more in echo-freeze response. No candidate can be declared better overall without broader fixtures, transient/headroom and FX tests, lifecycle/performance checks, and ideally controlled listening against reference behavior. No DSP change or merge to `main`.
