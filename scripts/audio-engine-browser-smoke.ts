@@ -35,6 +35,16 @@ declare global {
       crossover150Db?: number;
       crossover300Db?: number;
       crossoverMaxDeviationDb?: number;
+      bassOnly50?: number;
+      bassOnly150?: number;
+      bassOnly300?: number;
+      highOnly50?: number;
+      highOnly150?: number;
+      highOnly300?: number;
+      bassOnly150Db?: number;
+      bassOnly300Db?: number;
+      highOnly150Db?: number;
+      highOnly50Db?: number;
       fitLocalBeatMs?: number;
       error?: string;
     };
@@ -140,6 +150,8 @@ async function runAudioSmoke(): Promise<void> {
       getDeckPosition: (deck: unknown) => number;
       resetDeckProcessing: (deck: unknown, targetGain: number) => void;
       masterGain: GainNode;
+      delayFeedback: GainNode;
+      reverbWet: GainNode;
       filterValue: number;
       crossfader: number;
       bufferCache: Map<string, AudioBuffer>;
@@ -353,10 +365,18 @@ async function runAudioSmoke(): Promise<void> {
     const activeDeckForStereo = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
     engineInternals.resetDeckProcessing(activeDeckForStereo, 1);
     const stereoNodes = (activeDeckForStereo as {
-      nodes: { crossover: BiquadFilterNode; sourceGain: GainNode; bass: GainNode; gain: GainNode };
+      nodes: { crossover: BiquadFilterNode; sourceGain: GainNode; bass: GainNode; vocal: GainNode; gain: GainNode; delaySend: GainNode; reverbSend: GainNode };
     }).nodes;
     stereoNodes.bass.gain.setValueAtTime(1, transitionContext!.currentTime);
+    stereoNodes.vocal.gain.setValueAtTime(1, transitionContext!.currentTime);
     stereoNodes.gain.gain.setValueAtTime(1, transitionContext!.currentTime);
+    engineInternals.delayFeedback.gain.setValueAtTime(0, transitionContext!.currentTime);
+    engineInternals.reverbWet.gain.setValueAtTime(0, transitionContext!.currentTime);
+    for (const deck of [engineInternals.deckA, engineInternals.deckB] as Array<{ nodes: { delaySend: GainNode; reverbSend: GainNode } }>) {
+      deck.nodes.delaySend.gain.setValueAtTime(0, transitionContext!.currentTime);
+      deck.nodes.reverbSend.gain.setValueAtTime(0, transitionContext!.currentTime);
+    }
+    await wait(300);
     const stereoBuffer = transitionContext!.createBuffer(2, Math.floor(transitionContext!.sampleRate * 1.5), transitionContext!.sampleRate);
     const leftInput = stereoBuffer.getChannelData(0);
     const rightInput = stereoBuffer.getChannelData(1);
@@ -405,7 +425,9 @@ async function runAudioSmoke(): Promise<void> {
     stereoSource.stop(transitionContext!.currentTime + 0.02);
     stereoSource.disconnect();
     await wait(100);
-    const measureDeckRms = async (frequency: number) => {
+    const measureDeckRms = async (frequency: number, bassGain = 1, vocalGain = 1) => {
+      stereoNodes.bass.gain.setValueAtTime(bassGain, transitionContext!.currentTime);
+      stereoNodes.vocal.gain.setValueAtTime(vocalGain, transitionContext!.currentTime);
       const buffer = transitionContext!.createBuffer(2, Math.floor(transitionContext!.sampleRate * 0.8), transitionContext!.sampleRate);
       const left = buffer.getChannelData(0);
       const right = buffer.getChannelData(1);
@@ -433,7 +455,17 @@ async function runAudioSmoke(): Promise<void> {
     const rms150 = await measureDeckRms(150);
     const rms300 = await measureDeckRms(300);
     const rms1000 = await measureDeckRms(1000);
+    const bassOnly50 = await measureDeckRms(50, 1, 0);
+    const bassOnly150 = await measureDeckRms(150, 1, 0);
+    const bassOnly300 = await measureDeckRms(300, 1, 0);
+    const highOnly50 = await measureDeckRms(50, 0, 1);
+    const highOnly150 = await measureDeckRms(150, 0, 1);
+    const highOnly300 = await measureDeckRms(300, 0, 1);
     const responseDb = (rms: number) => 20 * Math.log10((rms + 1e-12) / (rms1000 + 1e-12));
+    const bassOnly150Db = 20 * Math.log10((bassOnly150 + 1e-12) / (bassOnly50 + 1e-12));
+    const bassOnly300Db = 20 * Math.log10((bassOnly300 + 1e-12) / (bassOnly50 + 1e-12));
+    const highOnly150Db = 20 * Math.log10((highOnly150 + 1e-12) / (highOnly300 + 1e-12));
+    const highOnly50Db = 20 * Math.log10((highOnly50 + 1e-12) / (highOnly300 + 1e-12));
     const crossover50Db = responseDb(rms50);
     const crossover150Db = responseDb(rms150);
     const crossover300Db = responseDb(rms300);
@@ -512,6 +544,16 @@ async function runAudioSmoke(): Promise<void> {
       crossover150Db,
       crossover300Db,
       crossoverMaxDeviationDb,
+      bassOnly50,
+      bassOnly150,
+      bassOnly300,
+      highOnly50,
+      highOnly150,
+      highOnly300,
+      bassOnly150Db,
+      bassOnly300Db,
+      highOnly150Db,
+      highOnly50Db,
     };
     if (output) output.textContent = JSON.stringify(window.__audioSmokeResult, null, 2);
   } catch (error) {
