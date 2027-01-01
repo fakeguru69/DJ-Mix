@@ -272,3 +272,12 @@ test('deck reset cancels playback-rate automation on both source paths', () => {
   assert.match(method, /source\.playbackRate\.setValueAtTime\(1, now\)/);
   assert.match(method, /deck\.rateSegments = \[\]/);
 });
+
+test('ensureContext discards a closed context and safely resumes a suspended one', () => {
+  const start = source.indexOf('private ensureContext(): AudioContext');
+  const end = source.indexOf('// Master chain:', start);
+  assert.ok(start >= 0 && end > start, 'ensureContext setup boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /if \(this\.ctx\.state === 'closed'\) \{\s*this\.dispose\(\)/);
+  assert.match(method, /this\.ctx\.resume\(\)\.catch\(\(\) => undefined\)/);
+});
