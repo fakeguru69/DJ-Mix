@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1"]
+    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:

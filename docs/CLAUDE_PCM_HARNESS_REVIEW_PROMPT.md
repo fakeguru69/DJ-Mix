@@ -565,3 +565,12 @@ Please review:
 6. What is the smallest reliable next change? Do not modify production DSP/routing unless evidence demonstrates a production defect.
 
 Stage 1 remains open; technique-specific PCM acceptance is 0/24. Do not advance to detection or technique intelligence until the full audio-tool matrix passes. Keep PR #5 draft/unmerged and `main` untouched.
+
+
+## Additional mandatory review — deck-pair PCM measurement validity (2027-01-02)
+
+Review the updated `scripts/verification/production-transition-pcm-browser-entry.ts` rather than relying on prior RMS diagnostics. The earlier pair capture waited 100 ms after `start()`, but `executeTransition` schedules `transitionStartCtx` at least 350 ms in the future. The baseline window at offsets -0.75 to -0.25 seconds consequently began before capture and was silently clipped. Treat all earlier outgoing baseline ratios as invalid evidence.
+
+Verify the correction now waits 1,000 ms and rejects any requested window not wholly inside the captured absolute-frame interval. Check that the capture is contiguous before mapping absolute frame numbers to packed sample indices; validate finite samples and exact requested frame counts. Confirm both deck directions are asserted from observed results. Look for remaining timebase, rounding, channel mapping, or window-boundary errors. Do not invent amplitude thresholds: source programme levels vary. Compare measured envelope shapes to the actual scheduled automation where feasible, and keep the incoming handoff, outgoing four-beat tail, bass swap, stereo integrity, effects returns, clipping, abort paths, and physical listening as separate evidence requirements. This remains a diagnostic capture, not full technique acceptance.
+
+Report any defect with file/line, concrete failure mode, and a minimal reproducible test. Do not recommend production DSP changes unless the corrected measurements demonstrate a production defect.
