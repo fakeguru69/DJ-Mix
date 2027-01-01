@@ -813,3 +813,44 @@ The direct run completed successfully:
 The two separate current-candidate bake-off runs (on checkouts `61c9b435...` and `2465dcc1...`) both passed the same capture/comparator matrix, providing a repeat run at workflow level. Each run itself contains three repetitions per cell. This confirms harness repeatability at the coarse level; it is not an independent device/browser replication.
 
 **Scope boundary:** comparison is current ChatGPT source vs the pinned frozen Claude source, not the latest repair branch head, not the live `main` baseline, and not the other unmerged candidates. Those remain to be added to the candidate matrix. No merge or winner decision.
+
+## Direct bake-off results: current candidate vs Claude and live main
+
+Completed shared-harness runs:
+- [53107849663](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107849663) — all three jobs passed.
+- [53107880949](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107880949) — all three jobs passed.
+- [53108181412](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108181412) — all three jobs passed.
+- [53108242880](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108242880) — all four jobs passed, including live-main capture and both comparisons.
+- General audio-engine CI also passed on `e4aa655cf2dc` (run [53108242982](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108242982)).
+
+The latest bake-off run pins the same harness `e4c3f42...`, 8-second fixtures, 48 kHz, five frequencies, three repetitions and four scenarios. It captured:
+- Current candidate source `2accb38c5303a20c0675fa613283fd663c4358a2` (working-branch checkout `e4aa655cf2dcab4bd288eed08780df2ad7b4ca97)).
+- Claude frozen source `69cfb1d6529a89c34924a0a179d4378aada26171`.
+- Live main source `0994665f3014c941d7a320e6711234532d17f38d` at main checkout `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
+
+### Current ChatGPT vs live main
+
+Across 60 measurements, maximum absolute gain difference was **0.00877 dB** and maximum 1 kHz-normalised response-curve difference was **0.00898 dB**. Per scenario:
+- Flat max difference: 0.00000048 dB.
+- Low-pass max difference: 0.0000316 dB.
+- High-pass max difference: 0.00000036 dB.
+- Echo Freeze max difference: 0.00877 dB.
+
+This supports that the working branch's recent lifecycle/storage/teardown work has not materially changed the tested steady-state signal path relative to live main. It is not proof of full behavioural equivalence; the harness tests a narrow synthetic matrix.
+
+### Current ChatGPT vs frozen Claude
+
+Across the same 60 measurements, max absolute gain difference was **2.520 dB**, max normalised response-curve difference **2.693 dB**. Per scenario:
+- Flat max difference: 0.00000121 dB.
+- Low-pass max difference: 0.0000374 dB.
+- High-pass max difference: 0.00000043 dB.
+- Echo Freeze max difference: 2.520 dB.
+
+Source inspection explains the dominant Echo Freeze discrepancy: current ChatGPT and live main use a **band-pass delay feedback filter at 1,100 Hz, Q 0.4**; frozen Claude uses a **high-pass filter at 250 Hz** with its `FLAT_Q` constant. The shared harness's Echo Freeze scenario samples a single early post-trigger window, so the observed 2.52 dB maximum is a real measured difference but not a verdict on which effect sounds better. The tonal/decay behaviour should be assessed with a multi-window tail profile and listening tests before changing the effect.
+
+### Interim engineering decision
+
+- Keep the current ChatGPT branch as the audio lifecycle/robustness working candidate; its tested flat/LP/HP behaviour closely tracks live main.
+- Do not copy Claude's Echo Freeze filter change solely to reduce the measured difference. That would be a product/sound-design choice, not a reliability fix.
+- Do not merge yet. The shared bake-off still lacks transition loudness/click tests, overlapping playback, effect decay profile, seeded fault injection, and device evidence.
+- Next work: extend the common harness to measure Echo Freeze decay at multiple time windows and exercise effect cancellation/cleanup; then add transition/overlap measurements and compare repair branch using the same pinned harness.
