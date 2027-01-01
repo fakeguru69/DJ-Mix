@@ -288,6 +288,12 @@ async function run() {
     assert(Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001 &&
       Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001,
       'both crossfader stages are neutral during automated transition envelopes');
+    const crossfaderWritesBeforeTransitionInput = gainAutomationWrites.length;
+    engine.setCrossfader(0);
+    assert(gainAutomationWrites.length === crossfaderWritesBeforeTransitionInput &&
+      Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001 &&
+      Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001,
+      'manual crossfader input is ignored while the automated transition owns the blend');
     assert(Boolean(capturedContext), 'test factory captures the engine-owned AudioContext');
     const ctx = capturedContext!;
     await ctx.suspend();
@@ -407,7 +413,17 @@ async function run() {
     await wait(2500);
     assert(advancedCount === 1, 'aborted transition emits no delayed handoff after its original schedule');
 
-    // Restore the original source track after the preceding seek-abort case;
+    // The reverse direction must also complete successfully, not only abort.
+    await engine.executeTransition(track, reversePlan, 1.2);
+    const reverseCompletionDeadline = Date.now() + 12000;
+    while (latest?.isTransitioning && Date.now() < reverseCompletionDeadline) await wait(100);
+    assert(advancedCount === 2 && latest?.activeDeck === 'A' && latest?.deckA.trackId === track.id,
+      `successful B-to-A handoff completes exactly once (handoffs=${advancedCount}, snapshot=${JSON.stringify(latest)})`);
+    assert(Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001 &&
+      Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 1) - 1) < 0.001,
+      'successful A-deck handoff hard-pans the independent crossfader stage to deck A');
+
+    // Restore the original source track after the preceding reverse-direction cases;
     // the next transition must target a genuinely different active track.
     await engine.playTrack(track);
     await wait(50);
@@ -420,9 +436,9 @@ async function run() {
     await wait(50);
     assert(latest?.isTransitioning === false && latest?.isPlaying === false,
       'pause immediately aborts the active transition and stops playback');
-    assert(advancedCount === 1, 'pause-aborted transition does not advance the track');
+    assert(advancedCount === 2, 'pause-aborted transition does not advance the track');
     await wait(2500);
-    assert(advancedCount === 1, 'pause-aborted transition emits no delayed handoff');
+    assert(advancedCount === 2, 'pause-aborted transition emits no delayed handoff');
 
     // Re-enter playback and prove that a replacement play request invalidates a transition.
     await engine.playTrack(track);
@@ -434,7 +450,7 @@ async function run() {
     assert(latest?.activeDeck === 'A' || latest?.activeDeck === 'B',
       'restart leaves a valid active deck snapshot');
     await wait(2500);
-    assert(advancedCount === 1, 'restarted playback receives no stale callback from the cancelled transition');
+    assert(advancedCount === 2, 'restarted playback receives no stale callback from the cancelled transition');
 
     // A source reaching its natural end must not clear a replacement source.
     // Derive the tail position from the actual decoded buffer exposed in the public snapshot.
