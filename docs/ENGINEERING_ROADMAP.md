@@ -1090,3 +1090,19 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
   - `spike/native-audio-core` is a materially different native-engine experiment; do not merge it into the web engine without separate architecture, latency, platform and maintenance evaluation.
 - Current assessment: the Stage 1 candidate has stronger verified browser evidence for crossover response, loop-roll handoff/recovery and master peak stress than the inspected alternatives. It is **not yet proven globally better**: phone-device listening/performance, real-song transition loudness, complete source/effect routing, key-lock cancellation/latency and branch-specific DJ behaviour still require validation.
 - Next Stage 1 work: investigate the integrated-transition loudness result; audit every source/effect path and automation owner; exercise key-lock timeout, pause/remove-track/abort and immediate retry; verify audio-context suspend/resume and phone-class memory/CPU. Keep Stage 2 and Stage 3 blocked until these P0 gates are evidenced. Final pre-merge report must compare exact then-current SHAs for `main`, `console-tools`, this candidate and the strongest relevant competing branches using identical fixtures.
+
+
+### Latest Stage 1 verification — 1 January 2027
+
+- Candidate commit `8361e959d5b38261e7b0a3dc20bcccd27afc26ba` passed full CI run [53061273454](https://github.com/fakeguru69/DJ-Mix/actions/runs/53061273454): TypeScript, unit/regression tests, production build, Chromium install and OfflineAudioContext browser rendering all passed.
+- The run exposed two brittle source-shape assertions in the regression suite (one-line cache invalidation/completion callbacks). They were corrected to assert the actual identity-guarded block behaviour; production engine code was not changed for those test failures.
+- Render evidence:
+  - Production deck crossover sweep: worst summed-response deviation 0.000 dB, inside ±0.35 dB.
+  - Synthetic integrated bass-swap render: peak 0.7407; maximum sample step 0.0687; pre-swap/swap RMS 0.3836/0.3777; K-weighted 400 ms pre-swap/swap windows -8.91/-9.17 LKFS (0.26 LU difference, inside ±3 LU). The later -17.24 LKFS window occurs during the intentionally active incoming low-pass sweep and is not the bass-swap acceptance window.
+  - Loop-roll repeated-boundary render: 20 boundaries; max sample jump reduced from 0.2432 hard-wrap to 0.0903 crossfaded (62.9% reduction); minimum 8 ms boundary RMS 0.1153 vs steady median 0.1625 (71.0%).
+  - Initial original-to-loop handoff: sample jump 0.1134; peak 0.4663; 8 ms boundary RMS 0.1904 vs pre/post windows 0.1670/0.1670. Abort-before and abort-after simulations both resumed at RMS 0.2828.
+  - Dual-deck + delay/reverb stress passed sample-peak and reconstructed true-peak ceilings at 48 kHz and 192 kHz. Echo division render timing and echo-tail decay passed; stereo anti-phase bass was preserved (L/R RMS 0.295, correlation -1.000).
+- Important limitation: these are synthetic OfflineAudioContext renders and deterministic checks. They do not prove real-song mix quality, device speaker/headphone sound, mobile CPU/memory behaviour, or every source/effect path under a long session.
+- The complete production deck graph still needs deeper verification beyond the crossover response. Phone-class device tests/listening and key-lock cancellation/latency under pause, track removal, timeout and immediate retry remain open.
+- Current next action remains Stage 1: audit all production source/effect routes and state recovery; improve real transition fixture coverage and device/performance evidence. Do not begin Stage 2 detection until Stage 1 P0 acceptance is demonstrated. Do not merge to `main`.
+
