@@ -1541,3 +1541,14 @@ Two integration issues were caught and are being corrected rather than hidden:
 2. The expanded browser smoke exposed an over-tight mono recorder RMS assertion. Chromium measured 0.1992 for the mono probe: the recorder's stereo power average includes one populated channel and one zero channel, so the expected mono RMS is just below 0.2. Peak retention was 0.4000 and 4x estimate 0.4000, so the probe itself was preserved. I relaxed only the mono RMS lower bound from 0.20 to 0.18; this is a test-tolerance correction, not a DSP change. The first run **53114339520** therefore failed at this assertion. The correction is committed as `aafe40c64a82cc8406f31d073a16b48291e6db88`; a fresh CI run must confirm it.
 
 The scorecard comparator code and unit tests are on the dedicated harness branch; the candidate branch workflow now pins that complete harness. The first scorecard CI attempt is not considered validated until the dedicated-harness bake-off reaches the comparator test step and all capture jobs pass. No quality winner or Stage 1 acceptance is claimed.
+
+
+### Follow-up verification after mono probe tolerance adjustment — 2027-01-01
+
+The new smoke-test threshold correction is now included in CI run **53114443875** at commit `aafe40c64a82cc8406f31d073a16b48291e6db88`. At the latest poll, npm ci, Node tests, lint, and production build have passed; Chromium dependency installation is still running and the production browser smoke has not yet executed. Do not describe this run as green until that last smoke step passes.
+
+The updated four-way bake-off **53114443886** is also running against the dedicated complete shared harness pin `6adf968eee6c7d4a7906ec9a9c2ed420fa3f6006`. All four candidate repositories and dependencies have checked out/installed successfully; the four browser capture steps were in progress at the latest poll. Comparator/unit-test results are not available yet.
+
+I reviewed the production master graph and browser smoke setup while CI ran. The graph's signal path is deck processing -> live filter parallel paths -> 0.75 headroom gain -> compressor -> master gain -> destination; deck sends also feed shared delay and convolution reverb returns into the live-filter bus. Existing smoke exercises transitions and recorder probes but does not yet render labelled programme fixtures through both decks while measuring the actual post-compressor master output. That remains a gap, and I will add the next probe only after current smoke and comparator runs are verified to avoid stacking unvalidated changes.
+
+No DSP change or merge was made in this step. Detection remains blocked by the Stage 1 exit gates.
