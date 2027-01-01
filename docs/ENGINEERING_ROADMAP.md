@@ -1985,3 +1985,12 @@ PR workflow [53126591182](https://github.com/fakeguru69/DJ-Mix/actions/runs/5312
 The first reverse-handoff run failed only because the test expected the wrong B-deck coefficient after switching to A; the assertion was corrected to expect A=1/B=0. No production change was required for that test correction. Latest CI confirms the corrected expectation.
 
 Remaining audio-engine gates: programme-gain continuity and click detection across transitions, reconstructed true-peak/clipping under concurrent decks and FX, explicit echo/reverb tail persistence through fader moves/handoffs, representative music listening, and phone-class browser performance. Detection remains blocked.
+
+
+### Echo and convolution-reverb tails survive dry-path cut — 1 January 2027
+
+PR workflow [53127308124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127308124) passed all CI steps on `bb6a46811509c0acd41a64abcb505111871b0a0e`: typecheck, unit tests, production build, rendered production crossover and real-engine Chromium lifecycle.
+
+The browser fixture injects a deterministic 1 kHz signal into Deck B's production graph, observes the dry deck tap and shared pre-master bus, and hard-cuts Deck B with the crossfader. The dry tap measured `0.0000000` while the Echo Freeze shared-bus tail measured RMS `0.014450`. After stopping new delay feedback and allowing the delay line to flush, the same test drove the production convolution-reverb send then removed the send; dry remained `0.0000000` and the reverb tail measured RMS `0.002311`. This verifies both FX tails remain audible after the deck's dry output is cut by the crossfader, in the deterministic Chromium graph.
+
+This does not yet validate tails through every automated handoff/abort, real music, mobile browsers or long-duration stability. Remaining audio-engine gates: gain continuity/click/true-peak under concurrent decks and FX, FX tails through automated transition/handoff and abort, and representative music listening plus phone-class performance. Detection remains blocked.
