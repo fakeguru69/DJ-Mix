@@ -315,3 +315,12 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - The subsequent commit `43aeafdbc62b8fa32bea2f48a1d5cb4fbe746ff2` updates the README, adapter contract and shared bake-off record with the mandatory pin format and candidate baseline references. Its docs-only CI run is in progress; no new result claimed yet.
 - Candidate pins for the first controlled review are recorded above: Claude engine `69cfb1d6529a89c34924a0a179d4378aada26171` (tests/workflow branch head `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b)); ChatGPT engine `055acc49bf151a99df5404722b8bfe2af41197bd` (passing lifecycle test head `35c421bb63bbf0718db69f2d1f9e318e6fb993bd)); live app `main` at `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
 - Do not merge candidate branches or alter Claude's original test suite before the first cross-run. The neutral harness is still incomplete; candidate adapters, complete browser/audio capture scenarios and scorecards remain before a fair bake-off.
+
+
+## Frozen benchmark refs created — 1 January 2027
+
+To protect both candidates from subsequent work, created immutable-by-convention benchmark branches (do not push new work to these refs):
+- `benchmark/claude-frozen-20270101` → `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b` (Claude engine plus its unchanged native suite/workflow/docs).
+- `benchmark/chatgpt-frozen-20270101` → `35c421bb63bbf0718db69f2d1f9e318e6fb993bd` (ChatGPT engine candidate plus passing browser lifecycle tests).
+- Production engine source SHAs remain Claude `69cfb1d6529a89c34924a0a179d4378aada26171` and ChatGPT `055acc49bf151a99df5404722b8bfe2af41197bd`; later commits on each frozen ref are tests/workflows/docs only, as confirmed by compare results.
+- These refs are preserved for controlled testing only. No merge, cherry-pick or main update has been performed.
