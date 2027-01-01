@@ -1208,3 +1208,27 @@ After the Float32 assertion correction, the current head triggered:
 - Four-candidate bake-off [53112537712](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112537712).
 
 Both were queued at this report update. The previous bake-off runs [53112300392](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392) and [53112471168](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112471168) remained in candidate capture at last check; neither had produced comparison results. Keep the capture status distinct from comparator completion and do not infer a candidate ranking.
+
+
+## Stereo-safe MixRecorder peak correction (2027-01-01)
+
+The production recorder had a genuine stereo measurement blind spot. The Web Audio specification requires `AnalyserNode.getFloatTimeDomainData()` to compute its time-domain data after down-mixing the input to mono. For a stereo signal with equal and opposite channels, the downmix cancels even though both speaker channels contain programme audio. This was relevant to the recorder's peak fields, not just a theoretical concern.
+
+Implemented a stereo-preserving peak path in `src/audio/mixRecorder.ts`:
+- Keep the existing full-mix and low-pass bass analysers for their RMS/power measurements.
+- Add explicit two-channel splitters to the full-mix and bass paths.
+- Measure sampled and 4x interpolated peaks independently on left and right channels.
+- Record the maximum channel peak rather than a mono-downmixed value.
+
+This deliberately does not change the existing RMS/power fields; those continue to represent the analyser's mono-downmixed level. The new stereo peak fields are now designed to avoid anti-phase cancellation.
+
+Added source-level regression coverage and a production Chromium smoke fixture that feeds a 100 Hz anti-phase stereo buffer through an actual `MixRecorder`, samples its internal full-mix peak values, and requires both sampled and 4x peaks to exceed 0.3 amplitude. The smoke's overall pass condition now requires this anti-phase preservation check.
+
+Relevant commits:
+- `0206208c61b68142e81682d4f662574fb1a777b2` — stereo-separated recorder peak path.
+- `c91b97a50f5a41c78f37c86f1539d53355aa8671` and `c60004cf24da768c2b0b797cbb03c48b80daf749` — source regression and matcher correction.
+- `c88a1bd0dabd8f929396fcc0c76e6abf2ddb64df`, `c3a544e84ae1f71c9a52a93743f890666d902908`, `02081b98cf125e1567967389e7ed77a830a2757d` — browser anti-phase fixture, required smoke condition and regression guard.
+
+**Validation:** all of the above is new since the last completed CI run. The latest successful full CI [53112300383](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300383) predates these changes and must not be used as their validation. The corrected peak regression CI [53112537624](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112537624) was queued before the stereo recorder changes and also does not validate them. A fresh complete run on the current head is required, including the new Chromium anti-phase recorder scenario.
+
+**Performance trade-off:** the recorder now maintains four additional peak analysers (two channels for full mix and two for bass). This increases analyser read/interpolation work relative to the mono estimate. It has not been profiled on Android/iOS; measure device CPU/audio stability before claiming the added cost is negligible. The diagnostic remains a 4x short-window estimate, not certified BS.1770 true peak.
