@@ -603,3 +603,9 @@ Commits: `b4fb135` (guard), `b13a336` (regression). Full CI pending.
 The first full browser run of the new natural-end probe failed, despite 75/75 Node regressions, TypeScript, and production build passing. Runtime diagnostics showed `naturalEndCleanup:false`; inspection found the probe allocated its short test buffer from the original AudioContext (`ctx`) even though the scenario had already exercised context recovery and the engine was playing through `recoveredContext`. Corrected the fixture to allocate and fill the buffer using `recoveredContext`, matching the context used by `startDeckPlayback()`. This is a test-harness correction, not yet evidence that the production natural-end behavior passes; rerun browser smoke before signing off.
 
 Commits: `5e92b7b` (correct context fixture).
+
+### Transition-completion pre-warm timer
+
+The same 600 ms pre-warm pattern also exists at the end of `executeTransition()`. The previous fix covered `playTrack()` only, so a transition completion could still schedule stale buffer work across disposal. Applied the same captured-generation and deck-presence guards to the transition callback, and added a dedicated regression assertion. This closes both identified pre-warm timer sites. Full CI remains pending for the latest changes.
+
+Commits: `808cb0d` (transition guard), `207ddc0` (regression).
