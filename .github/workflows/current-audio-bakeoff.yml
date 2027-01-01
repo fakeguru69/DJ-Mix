@@ -28,7 +28,7 @@ jobs:
       - name: Checkout pinned shared harness
         uses: actions/checkout@v4
         with:
-          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
+          ref: 492f2f053baa24c4ca550ce87ecd2d20252886cc
           path: harness
       - name: Checkout current candidate
         uses: actions/checkout@v4
@@ -58,7 +58,7 @@ jobs:
             --candidate-branch "chatgpt/audio-engine-stage-1-20270101" \
             --candidate-source-sha "918ec636cbd13231d59fda5ff1f01e9ac1b3badc" \
             --candidate-checkout-sha "$GITHUB_SHA" \
-            --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
+            --harness-sha "492f2f053baa24c4ca550ce87ecd2d20252886cc" \
             --output-dir "$GITHUB_WORKSPACE/results/chatgpt-current"
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
@@ -78,7 +78,7 @@ jobs:
       - name: Checkout pinned shared harness
         uses: actions/checkout@v4
         with:
-          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
+          ref: 492f2f053baa24c4ca550ce87ecd2d20252886cc
           path: harness
       - name: Checkout frozen Claude candidate
         uses: actions/checkout@v4
@@ -108,7 +108,7 @@ jobs:
             --candidate-branch "benchmark/claude-frozen-20270101" \
             --candidate-source-sha "69cfb1d6529a89c34924a0a179d4378aada26171" \
             --candidate-checkout-sha "7c6cbd4f08df7e83865efaa80b7d678ccf5b409b" \
-            --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
+            --harness-sha "492f2f053baa24c4ca550ce87ecd2d20252886cc" \
             --output-dir "$GITHUB_WORKSPACE/results/claude-frozen"
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
@@ -128,7 +128,7 @@ jobs:
       - name: Checkout pinned shared harness
         uses: actions/checkout@v4
         with:
-          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
+          ref: 492f2f053baa24c4ca550ce87ecd2d20252886cc
           path: harness
       - name: Checkout live main baseline
         uses: actions/checkout@v4
@@ -159,7 +159,7 @@ jobs:
             --candidate-branch "main" \
             --candidate-source-sha "$SOURCE_SHA" \
             --candidate-checkout-sha "3b2a3175ed2c73969bb083c9700ed04278aa222b" \
-            --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
+            --harness-sha "492f2f053baa24c4ca550ce87ecd2d20252886cc" \
             --output-dir "$GITHUB_WORKSPACE/results/main-live"
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
@@ -179,7 +179,7 @@ jobs:
       - name: Checkout pinned shared harness
         uses: actions/checkout@v4
         with:
-          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
+          ref: 492f2f053baa24c4ca550ce87ecd2d20252886cc
           path: harness
       - name: Checkout repair candidate
         uses: actions/checkout@v4
@@ -209,7 +209,7 @@ jobs:
             --candidate-branch "repair/audio-engine-stage-1" \
             --candidate-source-sha "055acc49bf151a99df5404722b8bfe2af41197bd" \
             --candidate-checkout-sha "055acc49bf151a99df5404722b8bfe2af41197bd" \
-            --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
+            --harness-sha "492f2f053baa24c4ca550ce87ecd2d20252886cc" \
             --output-dir "$GITHUB_WORKSPACE/results/repair-candidate"
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
@@ -230,7 +230,7 @@ jobs:
       - name: Checkout pinned shared comparator
         uses: actions/checkout@v4
         with:
-          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
+          ref: 492f2f053baa24c4ca550ce87ecd2d20252886cc
           path: harness
       - name: Download current ChatGPT capture
         uses: actions/download-artifact@v4
@@ -252,6 +252,9 @@ jobs:
         with:
           name: shared-audio-capture-repair-candidate
           path: results/repair-candidate
+      - name: Test candidate-neutral PCM comparison metrics
+        working-directory: harness
+        run: node --test scripts/shared-audio-bakeoff/compare-browser-captures.test.mjs
       - name: Compare current ChatGPT with repair branch
         working-directory: harness
         run: |
