@@ -20,3 +20,32 @@ test('runner produces versioned PASS/FAIL JSON using a public adapter surface', 
     assert.equal(report.results.every(r => r.status === 'PASS'), true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test('runner preserves UNSUPPORTED separately from FAIL', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'audio-bakeoff-unsupported-'));
+  try {
+    const adapter = join(dir, 'adapter.mjs');
+    writeFileSync(adapter, `export default { candidate:{name:'unsupported-adapter',branch:'test',commit:'abc',adapterVersion:'1'}, async create(){ return { async loadTrack(){}, async play(){}, async pause(){}, async resume(){ const e=new Error('resume not exposed'); e.code='UNSUPPORTED'; throw e; }, async seek(){}, async snapshot(){return {transportState:'playing'}}, async dispose(){} }; } };`);
+    const run = spawnSync(process.execPath, [resolve('scripts/shared-audio-bakeoff/run-scenarios.mjs'), adapter], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr + run.stdout);
+    const report = JSON.parse(run.stdout);
+    assert.equal(report.summary.unsupported, 1);
+    assert.equal(report.summary.fail, 0);
+    assert.equal(report.results.find(r => r.status === 'UNSUPPORTED').error.code, 'UNSUPPORTED');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('runner preserves INCONCLUSIVE separately from FAIL', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'audio-bakeoff-inconclusive-'));
+  try {
+    const adapter = join(dir, 'adapter.mjs');
+    writeFileSync(adapter, `export default { candidate:{name:'inconclusive-adapter',branch:'test',commit:'abc',adapterVersion:'1'}, async create(){ return { async loadTrack(){}, async play(){}, async pause(){}, async resume(){ const e=new Error('browser clock unavailable'); e.code='INCONCLUSIVE'; throw e; }, async seek(){}, async snapshot(){return {transportState:'playing'}}, async dispose(){} }; } };`);
+    const run = spawnSync(process.execPath, [resolve('scripts/shared-audio-bakeoff/run-scenarios.mjs'), adapter], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr + run.stdout);
+    const report = JSON.parse(run.stdout);
+    assert.equal(report.summary.inconclusive, 1);
+    assert.equal(report.summary.fail, 0);
+    assert.equal(report.results.find(r => r.status === 'INCONCLUSIVE').error.code, 'INCONCLUSIVE');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
