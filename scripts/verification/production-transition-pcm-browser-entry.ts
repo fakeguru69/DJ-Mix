@@ -169,7 +169,7 @@ async function run(): Promise<void> {
       // The PCM worklet is the sole observer in the paired production capture.
       // A second AudioWorklet adds render-thread load and can perturb the timeline
       // being measured. Its own currentFrame gap detector is the acceptance source.
-      tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 12, timeoutMs: 20000 });
+      tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000 });
       tap.start();
     }
     await wait(100);
