@@ -106,3 +106,14 @@ Branch names alone do not establish who authored a branch or whether it is a val
 - The failure was specific and reproducible: after activating Chopper and calling the public pause API, the harness still observed 2 active auxiliary modulation sources (oscillator and ConstantSourceNode). Earlier lifecycle, Echo Freeze, Slip Roll and loop assertions in that run passed.
 - This is treated as a production lifecycle defect until disproven, not as a reason to weaken the test. The correction on this branch makes pause immediately stop/disconnect the Chopper modulator instead of relying on its short AudioContext-clock release callback after transport shutdown.
 - Fix commit: `05f962867ebccfb18f989cc489ababefd00142f3`. Re-run CI and retain the same assertion. Status remains **pending re-verification**.
+
+
+## Required operating model — reusable cross-candidate verification
+
+Develop our production engine and our independent verification engine simultaneously with the competing AI's engine and test suite. Keep each implementation and test workstream on its own branch. This branch is the shared verification workstream; do not merge candidate-specific production code into it or require candidates to import private modules.
+
+At the audio stage gate, freeze candidate and suite SHAs, then run every candidate (including the live baseline where feasible) against both our suite and the competing AI's suite. Preserve original tests and thresholds, report adapter gaps as inconclusive, publish raw audio/metrics and investigate disagreements without silently tuning either suite. Combine the strongest verified parts in a new integration branch and rerun both suites. The user approves adoption; never merge to main without explicit approval.
+
+Make this harness usable by other developers/AI: publish the adapter contract, setup/runtime requirements, deterministic fixture pack and hashes, exact commands, output schema, capability manifest and scorecard format. Adapters may map public engine APIs but cannot change test semantics or thresholds. Avoid dependencies on candidate-private files (for example, loopRollSchedule.js).
+
+Repeat the same simultaneous implementation-plus-test-engine lifecycle for detection, then DJ techniques, each on isolated stage-specific branches. Do not start the next stage's implementation until the preceding stage's bake-off/integration gate is complete.
