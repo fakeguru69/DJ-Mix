@@ -1364,3 +1364,8 @@ The following are the explicit exit gates. Stage 2 should start only after these
 The corrected regression matcher commit `acf1027b25a518007956d70cf65f558da5724782` triggered full CI [53113117227](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113117227) and four-way bake-off [53113117253](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113117253). Both were queued at the time of this note. The latest failed CI [53112974075](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112974075) failed only on a stale source matcher for the final `measureStereo` helper; that matcher has been corrected. Do not count the failed run as validation.
 
 The bake-off workflow is now configured to include `mixRecorder.ts` in its path triggers and to pin the stereo recorder implementation at `d86da96a7f8eaf3aef1e81846fb486c51b25d82b`. Check actual run metadata and completion before using it as evidence. Its current synthetic response matrix remains narrow and cannot close the programme-material/output-path gate by itself.
+
+
+### Second regression matcher correction
+
+The rerun [53113117227](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113117227) again stopped at Node test 90/91. The revised matcher contained an over-escaped regular expression, so it searched for literal backslashes not present in the TypeScript source. Replaced that brittle regex with a direct string-inclusion assertion in commit `d14291a223abdd30e39377d34ac2ea4610c7642a`. No production code changed. The next full CI run is the first one that can validate this corrected assertion plus the final stereo recorder smoke. Earlier test failures remain correctly recorded as failures, not passes.
