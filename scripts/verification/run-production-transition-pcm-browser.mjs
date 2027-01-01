@@ -29,7 +29,9 @@ try {
   page.setDefaultTimeout(20000);
   page.on('pageerror', (error) => { serverOutput += `\nPAGE ERROR: ${error.stack || error.message}`; });
   const timelineOnly = process.env.DJ_TRANSITION_TIMELINE_ONLY === '1';
+  const copyDisabled = process.env.DJ_TRANSITION_PCM_COPY_DISABLED === '1';
   if (timelineOnly) await page.addInitScript(() => { window.__DJ_TRANSITION_TIMELINE_ONLY__ = true; });
+  if (copyDisabled) await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_COPY_DISABLED__ = true; });
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__DJ_TRANSITION_PCM_TEST__?.status === 'passed' || window.__DJ_TRANSITION_PCM_TEST__?.status === 'failed', null, { timeout: 30000 });
   const result = await page.evaluate(() => window.__DJ_TRANSITION_PCM_TEST__);
@@ -38,7 +40,14 @@ try {
     if (detail.startsWith('DIAGNOSTIC:')) console.log(detail);
     else console.log(`PASS: ${detail}`);
   }
-  if (timelineOnly) {
+  if (copyDisabled) {
+    assert.equal(result.metrics?.copySamples, false, 'PCM no-copy mode must report copying disabled');
+    assert.equal(result.metrics?.contiguous, true, 'PCM no-copy topology must be contiguous');
+    assert.equal(result.metrics?.droppedFrames, 0, 'PCM no-copy topology must report zero dropped frames');
+    assert.equal(result.metrics?.limitExceeded, false, 'PCM no-copy topology must not overflow');
+    console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
+    console.log('PASS: production phrase_fade with PCM AudioWorklet topology and sample copying disabled (not a waveform or technique acceptance test).');
+  } else if (timelineOnly) {
     console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
     console.log('PASS: production phrase_fade timeline-only diagnostic (no PCM capture tap attached).');
   } else {

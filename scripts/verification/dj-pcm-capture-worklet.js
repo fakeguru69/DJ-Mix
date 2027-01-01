@@ -4,6 +4,9 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     super();
     const maxFrames = options.processorOptions?.maxFrames ?? 480000;
     this.maxFrames = maxFrames;
+    // Keep the same preallocated storage/topology in both modes; the control
+    // mode skips only input sample reads/writes to isolate copy-loop cost.
+    this.copySamples = options.processorOptions?.copySamples !== false;
     // Allocate one bounded capture region before rendering. Avoid per-quantum
     // allocations and repeated MessagePort transfers on the real-time thread.
     this.samples = new Float32Array(maxFrames * 2);
@@ -51,7 +54,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
       }, [buffer]);
       return true;
     }
-    if (!this.capturing || !this.samples) return true;
+    if (!this.capturing) return true;
 
     const input = inputs[0];
     const left = input?.[0];
@@ -70,11 +73,13 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     const room = Math.max(0, this.maxFrames - this.writeFrame);
     const keepFrames = Math.min(room, frames);
     if (keepFrames > 0) {
-      const start = this.writeFrame * 2;
-      for (let frame = 0; frame < keepFrames; frame += 1) {
-        const leftSample = left ? left[frame] : 0;
-        this.samples[start + frame * 2] = leftSample;
-        this.samples[start + frame * 2 + 1] = right ? right[frame] : leftSample;
+      if (this.copySamples) {
+        const start = this.writeFrame * 2;
+        for (let frame = 0; frame < keepFrames; frame += 1) {
+          const leftSample = left ? left[frame] : 0;
+          this.samples[start + frame * 2] = leftSample;
+          this.samples[start + frame * 2 + 1] = right ? right[frame] : leftSample;
+        }
       }
       if (this.firstFrame === null) this.firstFrame = currentFrame;
       this.lastFrameExclusive = currentFrame + keepFrames;

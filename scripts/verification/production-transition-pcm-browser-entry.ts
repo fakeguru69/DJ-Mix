@@ -12,6 +12,7 @@ declare global {
       pcmSamples?: number[];
     };
     __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
+    __DJ_TRANSITION_PCM_COPY_DISABLED__?: boolean;
   }
 }
 const details: string[] = [];
@@ -102,6 +103,7 @@ async function run(): Promise<void> {
   let timelineNode: AudioWorkletNode | null = null;
   try {
     const timelineOnly = window.__DJ_TRANSITION_TIMELINE_ONLY__ === true;
+    const pcmCopyDisabled = window.__DJ_TRANSITION_PCM_COPY_DISABLED__ === true;
     if (timelineOnly) {
       // Establish an environment-only reference before the production engine
       // creates its graph. Compare it with the same minimal branch in the live
@@ -169,7 +171,7 @@ async function run(): Promise<void> {
       // The PCM worklet is the sole observer in the paired production capture.
       // A second AudioWorklet adds render-thread load and can perturb the timeline
       // being measured. Its own currentFrame gap detector is the acceptance source.
-      tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000 });
+      tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: !pcmCopyDisabled });
       tap.start();
     }
     await wait(100);
@@ -220,6 +222,23 @@ async function run(): Promise<void> {
       return;
     }
     if (!pcm) throw new Error('production PCM capture did not return a buffer');
+    if (pcmCopyDisabled) {
+      const noCopyMetrics = {
+        sampleRate: pcm.sampleRate, frames: pcm.frames, durationSec: pcm.frames / pcm.sampleRate,
+        droppedFrames: pcm.droppedFrames, gapRanges: JSON.stringify(pcm.gapRanges),
+        gapRangesTruncated: pcm.gapRangesTruncated, contiguous: pcm.contiguous,
+        limitExceeded: pcm.limitExceeded, copySamples: false,
+        firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
+        captureStartCtx, captureStopCtx, transitionStartCtx, transitionEndCtx,
+      };
+      check(pcm.sampleRate === ctx!.sampleRate, 'no-copy PCM topology reports the production AudioContext sample rate');
+      check(pcm.frames > pcm.sampleRate * 4, `no-copy PCM topology spans the complete transition (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
+      check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
+        `no-copy PCM topology has no gaps or overflow (dropped=${pcm.droppedFrames}, ranges=${JSON.stringify(pcm.gapRanges)}, truncated=${pcm.gapRangesTruncated})`);
+      details.push('Evidence scope: production phrase_fade with identical PCM AudioWorklet topology and preallocated buffer, but sample copying disabled; no waveform or audible-quality verdict.');
+      report('passed', noCopyMetrics);
+      return;
+    }
     let peak = 0, sumSquares = 0, leftSquares = 0, rightSquares = 0, finite = true;
     for (let i = 0; i < pcm.samples.length; i += 2) {
       const left = pcm.samples[i], right = pcm.samples[i + 1];
