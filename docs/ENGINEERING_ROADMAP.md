@@ -2118,3 +2118,14 @@ The same run revalidated Claude's other actionable comments: Mix Now after pause
 The synthetic dual-deck + delay/reverb stress render reports sample peak and reconstructed true peak below `-0.92 dBFS` at 48 kHz and 192 kHz. Treat this as a bounded synthetic regression, not complete BS.1770 programme loudness/true-peak certification.
 
 **Stage 1 remains open.** Still required: representative full-track blind listening, actual iOS/Android profiling (CPU, memory, end-to-end latency and underruns), and calibrated standards-based loudness/true-peak review. Detection and DJ-technique phases remain blocked.
+
+
+
+### Continuation checkpoint — 1 January 2027 (Claude fixes and lifecycle-test hardening)
+
+- Claude's six findings are now represented by direct browser regressions and recorded in the preceding section. The latest full pass is CI [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761), commit `351972e92de3302b78bdf2830233a1ba58834359`: typecheck, unit tests, production build, production crossover render, desktop real-engine lifecycle, and 4× CPU-throttled mobile-emulated lifecycle all passed.
+- Additional test hardening commit `fde4bd1316900fcd60d7eabe7fbf672beabd07cc` replaces fixed global handoff-count expectations in pause-abort and replacement-race cases with scenario-local baselines. This avoids coupling later assertions to how many valid handoffs earlier tests have completed. It changes test assertions only; production DSP is unchanged.
+- The subsequent PR-head documentation update is `132f0be4880f04794612e9b1a84efb3b4f45e109`. Its CI run [53129604855](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129604855) was queued/pending at the time of this checkpoint; do not claim the relative-baseline test-only commit has passed until a run at or after that code is green.
+- **Next implementation gate (still Stage 1):** add a rendered technique-envelope matrix for the implemented transition techniques. At minimum record outgoing/incoming programme gain, bass and mid-EQ automation at transition start, bass handoff, phrase midpoint and end; assert no unintended pre-transition dip, no simultaneous full-bass overlap at swap, monotonic intended fades, and clean abort/handoff. Keep each technique's intended envelope distinct; do not impose one generic curve on techniques that intentionally cut, scratch, loop or echo.
+- Then complete calibrated oversampled true-peak/clipping validation (do not relabel the existing 4× cubic estimate as BS.1770 true peak), blind listening on representative full-length tracks, and physical iOS/Android profiling for CPU, memory, end-to-end output latency and underruns.
+- Stage 1 remains **not accepted**. Detection remains gated; DJ-technique phase remains gated behind Detection. PR #5 remains draft/unmerged and `main` untouched.
