@@ -192,6 +192,7 @@ async function runAudioSmoke(): Promise<void> {
       filterValue: number;
       crossfader: number;
       bufferCache: Map<string, AudioBuffer>;
+      transientSources: Set<AudioScheduledSourceNode>;
       abortTransition: () => void;
     };
     const outgoingDeckState = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
@@ -410,7 +411,7 @@ async function runAudioSmoke(): Promise<void> {
     const cancelPlan: TransitionPlan = {
       fromTrackId: dubTrack.id,
       toTrackId: cancelTrack.id,
-      technique: 'filter_blend',
+      technique: 'drop_swap',
       bars: 1,
       mixOutSec: cancelOutPosition + 2.0,
       mixInSec: 0,
@@ -420,8 +421,8 @@ async function runAudioSmoke(): Promise<void> {
       showcase: false,
       scratchPattern: 'stab',
       entryPoint: 'beat1',
-      fx: { riserRoll: false, subBoom: false, reverseSwell: false },
-      reason: 'Browser transition cancellation smoke',
+      fx: { riserRoll: true, subBoom: false, reverseSwell: false },
+      reason: 'Browser transition cancellation and scheduled FX cleanup smoke',
       isManualOverride: true,
       bpmRatio: 1,
       harmonicLabel: 'same',
@@ -431,10 +432,13 @@ async function runAudioSmoke(): Promise<void> {
       alternatives: [],
     };
     await audioEngine.executeTransition(cancelTrack, cancelPlan, cancelOutPosition + 2.0);
+    const scheduledFxBeforeAbort = engineInternals.transientSources.size;
     engineInternals.abortTransition();
+    const transientFxCancelled = scheduledFxBeforeAbort > 0 && engineInternals.transientSources.size === 0;
+    if (!transientFxCancelled) throw new Error(`Transition abort left scheduled one-shot FX alive: ${scheduledFxBeforeAbort} before abort, ${engineInternals.transientSources.size} after`);
     const positionAtAbort = engineInternals.getDeckPosition(cancelOutDeck);
     await wait(180);
-    const cancellationRecovered = engineInternals.activeDeckId === cancelOutDeckId &&
+    const cancellationRecovered = transientFxCancelled && engineInternals.activeDeckId === cancelOutDeckId &&
       (cancelOutDeck as { source: AudioBufferSourceNode | null }).source !== null &&
       (cancelOutDeck as { track?: Track }).track?.id === teaseTrack.id &&
       engineInternals.getDeckPosition(cancelOutDeck) > positionAtAbort + 0.05;
