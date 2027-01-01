@@ -348,3 +348,44 @@ To protect both candidates from subsequent work, created immutable-by-convention
 - Lifecycle evidence: 5 repeated play/pause cycles and 25 repeated seeks with bounded playback sources; pause-during-transition abort and no delayed handoff; FX/loop/chopper cleanup; deferred wake-lock completion after pause is released; completed FX timers removed; disposal with 17 pending Slip Roll sources plus transition/scrub sources active. Disposal disconnected 99/99 BufferSourceNodes, 9/9 oscillator/ConstantSourceNodes and 200/200 created graph nodes; AudioContext closed.
 - This is a stronger automated CI gate, not a 60-minute soak or physical-device sign-off. Phone screen-off, incoming-call/audio-focus, real device interruption, cross-browser/device and representative listening remain open.
 - Detection and DJ-technique work remain blocked until Stage 1's remaining external/manual gates are completed or explicitly accepted with documented limits. No merge to `main` without explicit user approval.
+
+
+## Candidate adapter feasibility audit — 1 January 2027
+
+### Frozen public API comparison
+
+Inspected the frozen engine sources directly:
+- ChatGPT engine: `benchmark/chatgpt-frozen-20270101`, source blob `c57f81602579b2d95f63e94c55ceb81fcc892461`, source commit `055acc49bf151a99df5404722b8bfe2af41197bd`.
+- Claude engine: `benchmark/claude-frozen-20270101`, source blob `dc76f8cd36689c6aa8284662759d52b9a510f0f2`, source commit `69cfb1d6529a89c34924a0a179d4378aada26171`.
+
+Both expose the common transport/FX surface needed for a first adapter: `playTrack(track, startSec)`, `pause()`, `seekActiveDeck(sec)`, `toggleLoop(bars)`, `setCrossfader(value)`, `setLiveFilter(value)`, `triggerLiveFxPad(pad)`, `startScrub()`, `scrubMove(velocity)`, `endScrub()`, `executeTransition(track, plan, mixAtSec)`, `getSnapshot()` and `dispose()`. Both use the same `Track`, `EngineCallbacks`, `TransitionPlan` and `EngineSnapshot` type shapes at their frozen refs.
+
+Material API differences to keep visible rather than silently normalise:
+- ChatGPT additionally exposes `setLoopRollRate`, `setEchoFeedback` and `setEchoDivision`; Claude does not. Those rows must be UNSUPPORTED for Claude in a common test, not emulated.
+- Claude exposes `isUnplayable(trackId)`; ChatGPT does not. Treat this as a candidate-specific capability, not a required common operation.
+- ChatGPT accepts an optional `audioContextFactory` in its constructor; Claude constructs its own context from `window.AudioContext`. The neutral adapter must not depend on this ChatGPT-only seam.
+- Claude wraps transition execution in failure recovery (`recoverFromFailedMix`); ChatGPT's frozen implementation has a different transition failure path. Exercise and report outcomes rather than assuming equivalence.
+- ChatGPT's frozen graph includes a WaveShaper master peak guard; Claude's frozen graph does not have that same stage. Peak and loudness comparisons must be measured at the actual output, not inferred from node inventory.
+
+### Exact fixture injection path
+
+Both engines accept a `Track` and resolve local audio through the shared `audioStorage` module. A browser adapter can therefore:
+1. Take the frozen Float32 PCM fixture from the harness.
+2. Encode it as IEEE-float WAV without changing sample values.
+3. Save the WAV ArrayBuffer under a unique local track ID using the candidate's `saveAudioBlob(trackId, arrayBuffer, mimeType)`.
+4. Call the candidate's public `playTrack(track)` with `source: 'local'`.
+5. Capture actual engine output from the browser AudioContext and return the measured PCM to the harness.
+
+Use a fresh Playwright browser context per candidate/scenario to isolate IndexedDB. Do not use demo-track synthesis as a substitute for the frozen PCM; the demo generators differ between revisions and would invalidate the controlled comparison.
+
+### Browser capture constraint
+
+The current Node adapter runner's optional `render()` operation is only a contract/synthetic smoke. Neither frozen production engine exposes an offline `render()` API. A fair candidate render must be a separate browser adapter that drives the public engine and captures the actual output (for example, by attaching an AnalyserNode at the final output connection). Do not count the current synthetic render test as candidate-engine evidence.
+
+### Adapter implementation order
+
+1. Add and validate the Float32 WAV transport (same bytes after encode/decode).
+2. Build a browser runner that can load a candidate checkout at an exact frozen SHA and the harness at its own pinned SHA.
+3. Implement thin browser adapters using only public engine methods plus observation/capture; no DSP or recovery logic in adapters.
+4. Start with untouched single-deck transparency and lifecycle. Then add EQ/crossover, FX decay, transitions, pause/seek abort, faults and resource accounting.
+5. Cross-run both candidate engines against both neutral scenarios and unchanged native suites. Keep all unsupported/inconclusive rows explicit.
