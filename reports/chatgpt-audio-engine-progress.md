@@ -108,3 +108,16 @@ The sweep topology, sample-accurate loop activation, FX routing ownership, and r
 - Added source-level regression checks for fixed filter types, parallel routing, common summing, FX-send routing and scheduled gain handoff.
 
 **Limitations:** this repairs the unschedulable type mutation at source level, but it does not yet prove the summed response is flat during handoff, that the LP/HP curves have the intended musical response, or that stereo phase/peak levels are acceptable. Those require OfflineAudioContext/browser rendering and numerical analysis. The project-level checks still have not been executed in CI.
+
+## Procedural FX repeatability (2027-01-01, continued)
+
+- Replaced unseeded `Math.random()` in the transition noise riser, reverse swell and snare-roll noise buffers with a per-engine xorshift32 stream.
+- Added a source-level guard that the procedural FX methods consume the seeded stream and do not call `Math.random()`.
+- This improves repeatability for future offline renders and regression comparisons. It does not prove the FX are perceptually better, and the deterministic stream is not cryptographic (nor intended to be).
+
+## Current Stage 1 limitations
+
+- Loop-roll and loop-bridge still toggle `AudioBufferSourceNode.loop` and adjust `loopEnd` using wall-clock timers. Those properties are not AudioParams. Replacing this safely requires a scheduled source handoff at a verified loop boundary; do not claim these audible boundaries are sample-accurate yet.
+- The parallel sweep repair has source-level coverage only; the filter-sum response, handoff transient and stereo phase still require actual rendering.
+- The slip-roll dry duck is a level mitigation, not a true phase-continuous slip-roll implementation.
+- Noise FX are repeatable now, but their direct-to-master routing, headroom and tails still need rendered measurement.
