@@ -1613,7 +1613,7 @@ export class DjAudioEngine {
     if (this.ctx?.state === 'running' && active && this.isPlaying) {
       active.nodes.gain.gain.setTargetAtTime(active.track ? this.levelOf(active.track) : 1, this.ctx.currentTime, 0.03);
     }
-    if (this.scrubGain && this.ctx) {
+    if (this.scrubGain && this.ctx?.state === 'running') {
       this.scrubGain.gain.setTargetAtTime(0.001, this.ctx.currentTime, 0.02);
     }
     this.scrubSource = null;
