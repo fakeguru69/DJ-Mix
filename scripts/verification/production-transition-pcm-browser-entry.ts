@@ -9,6 +9,7 @@ declare global {
       details: string[];
       metrics?: Record<string, number | string | boolean | null>;
       error?: string;
+      pcmSamples?: number[];
     };
   }
 }
@@ -125,6 +126,7 @@ async function run(): Promise<void> {
       `both stereo channels contain programme audio (L=${leftRms.toFixed(4)}, R=${rightRms.toFixed(4)})`);
     details.push('Evidence scope: complete production phrase_fade PCM only; no audible-quality or instrumentation-transparency verdict.');
     report('passed', metrics);
+    window.__DJ_TRANSITION_PCM_TEST__!.pcmSamples = Array.from(pcm.samples);
   } catch (error) {
     report('failed', undefined, error instanceof Error ? error.stack || error.message : String(error));
   } finally {
