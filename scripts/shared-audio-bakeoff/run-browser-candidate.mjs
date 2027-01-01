@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+/**
+ * Runs the same frozen Float32 WAV fixtures through one frozen candidate in Chromium.
+ * The candidate checkout is supplied separately; this script is owned by the harness.
+ */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { createToneFixture, encodeFloat32Wav } from './fixtures.mjs';
+import { measurePcm, measureToneAmplitude, measureResponseErrorDb } from './audio-metrics.mjs';
+
+const arg = (name) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
+const sha = (value) => /^[a-f0-9]{40}$/i.test(value ?? '');
+const candidateRoot = resolve(arg('--candidate-root') ?? '');
+const candidateName = arg('--candidate-name') ?? 'candidate';
+const candidateBranch = arg('--candidate-branch') ?? 'unknown';
+const candidateSourceSha = arg('--candidate-source-sha');
+const candidateCheckoutSha = arg('--candidate-checkout-sha');
+const harnessSha = arg('--harness-sha');
+const outputDir = resolve(arg('--output-dir') ?? './shared-audio-results');
+const playwrightPath = process.env.PLAYWRIGHT_MODULE_PATH;
+if (!arg('--candidate-root') || !sha(candidateSourceSha) || !sha(candidateCheckoutSha) || !sha(harnessSha) || !playwrightPath) {
+  process.stderr.write('Usage: node run-browser-candidate.mjs --candidate-root <path> --candidate-name <name> --candidate-branch <branch> --candidate-source-sha <40-char-sha> --candidate-checkout-sha <40-char-sha> --harness-sha <40-char-sha> [--output-dir <path>]\n');
+  process.exit(2);
+}
+assert.ok(candidateRoot && candidateRoot !== resolve('/'), 'candidate root must be a concrete directory');
+const { chromium } = await import(pathToFileURL(resolve(playwrightPath)).href);
+const frequencies = [80, 250, 1000, 4000, 10000];
+const amplitude = 0.08;
+const sampleRate = 48000;
+const durationSec = 2;
+const tempDir = mkdtempSync(join(candidateRoot, 'scripts', 'verification', '.shared-audio-candidate-'));
+const port = Number(process.env.SHARED_AUDIO_BAKEOFF_PORT ?? 4187);
+const fixtures = frequencies.map((frequencyHz) => {
+  const fixture = createToneFixture({ id: candidateName + '-tone-' + frequencyHz, frequencyHz, amplitude,
+    sampleRate, durationSec, channels: 2 });
+  const filename = 'fixture-' + frequencyHz + '.wav';
+  writeFileSync(join(tempDir, filename), Buffer.from(encodeFloat32Wav(fixture)));
+  return { id: fixture.id, frequencyHz, filename, inputSha256: createHash('sha256').update(Buffer.from(fixture.samples.buffer)).digest('hex') };
+});
+const entry = `import { DjAudioEngine } from '../../src/audio/djAudioEngine';
+import { saveAudioBlob, deleteAudioBlob } from '../../src/audio/audioStorage';
+import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
+import type { Track } from '../../src/types/dj';
+
+declare global { interface Window { __SHARED_BAKEOFF_RESULT__?: any; __SHARED_BAKEOFF_CAPTURE__?: any; } }
+const fixtures = ${JSON.stringify(fixtures)};
+const originalConnect = AudioNode.prototype.connect as any;
+const attached = new WeakSet<AudioContext>();
+(AudioNode.prototype as any).connect = function(...args: any[]) {
+  const destination = args[0];
+  const result = originalConnect.apply(this, args);
+  const context = this.context as AudioContext;
+  if (destination === context.destination && !attached.has(context)) {
+    attached.add(context);
+    const splitter = context.createChannelSplitter(2);
+    const left = context.createAnalyser();
+    const right = context.createAnalyser();
+    left.fftSize = right.fftSize = 32768;
+    left.smoothingTimeConstant = right.smoothingTimeConstant = 0;
+    originalConnect.call(this, splitter);
+    originalConnect.call(splitter, left, 0);
+    originalConnect.call(splitter, right, 1);
+    window.__SHARED_BAKEOFF_CAPTURE__ = { left, right, sampleRate: context.sampleRate, context };
+  }
+  return result;
+};
+const wait = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms));
+const engine = new DjAudioEngine({
+  onSnapshot: () => {},
+  onTrackAdvanced: () => {},
+  onTrackWaveformReady: () => {},
+  getNextTransitionPlan: () => null,
+  onTrackAnalyzed: () => {},
+});
+async function run() {
+  const results: any[] = [];
+  try {
+    for (const fixture of fixtures) {
+      const response = await fetch('./' + fixture.filename);
+      if (!response.ok) throw new Error('fixture fetch failed: ' + fixture.filename);
+      const trackId = fixture.id;
+      await saveAudioBlob(trackId, await response.arrayBuffer(), 'audio/wav');
+      const track: Track = {
+        id: trackId, title: trackId, artist: 'Shared Bake-off', genre: 'Test', source: 'local',
+        duration: ${durationSec}, bpm: 120, musicalKey: '8A', energyScore: 0.5,
+        cueInSec: 0, dropSec: 0.5, breakdownSec: 1, outroStartSec: 1.5,
+        waveformPeaks: [], createdAt: 1, analysisVersion: ANALYSIS_VERSION, gainTrim: 1,
+      };
+      await engine.playTrack(track);
+      const snapshot = engine.getSnapshot();
+      if (!snapshot.isPlaying) throw new Error('candidate did not enter playing state for ' + trackId);
+      await wait(850);
+      const capture = window.__SHARED_BAKEOFF_CAPTURE__;
+      if (!capture) throw new Error('could not attach final-output analyser');
+      if (capture.context.state !== 'running') {
+        const error: any = new Error('AudioContext is not running: ' + capture.context.state);
+        error.code = 'INCONCLUSIVE';
+        throw error;
+      }
+      const left = new Float32Array(capture.left.fftSize);
+      const right = new Float32Array(capture.right.fftSize);
+      capture.left.getFloatTimeDomainData(left);
+      capture.right.getFloatTimeDomainData(right);
+      const samples = new Float32Array(left.length * 2);
+      for (let i = 0; i < left.length; i++) { samples[i * 2] = left[i]; samples[i * 2 + 1] = right[i]; }
+      results.push({ id: fixture.id, frequencyHz: fixture.frequencyHz, sampleRate: capture.sampleRate,
+        channels: 2, samples: Array.from(samples) });
+    }
+    window.__SHARED_BAKEOFF_RESULT__ = { status: 'passed', results };
+  } catch (error: any) {
+    window.__SHARED_BAKEOFF_RESULT__ = { status: 'failed', error: { name: error?.name ?? 'Error', code: error?.code ?? null, message: String(error?.message ?? error) }, results };
+  } finally {
+    try { engine.dispose(); } catch {}
+    for (const fixture of fixtures) { try { await deleteAudioBlob(fixture.id); } catch {} }
+  }
+}
+void run();
+`;
+const html = `<!doctype html><html><head><meta charset="utf-8"><title>Shared Audio Candidate Capture</title></head><body><script type="module" src="./entry.ts"></script></body></html>`;
+writeFileSync(join(tempDir, 'entry.ts'), entry);
+writeFileSync(join(tempDir, 'index.html'), html);
+const server = spawn(process.execPath, [join(candidateRoot, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+  cwd: candidateRoot, stdio: ['ignore', 'pipe', 'pipe'],
+});
+let serverOutput = '';
+server.stdout.on('data', chunk => { serverOutput += String(chunk); });
+server.stderr.on('data', chunk => { serverOutput += String(chunk); });
+let browser;
+try {
+  const url = `http://127.0.0.1:${port}/${tempDir.slice(candidateRoot.length + 1).replaceAll('\\\\', '/')}/index.html`;
+  let ready = false;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if (server.exitCode !== null) throw new Error('Vite server exited: ' + serverOutput);
+    try { const response = await fetch(url); if (response.ok) { ready = true; break; } } catch {}
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  assert.ok(ready, 'candidate Vite server did not become ready: ' + serverOutput);
+  browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(15000);
+  page.on('pageerror', error => { serverOutput += '\\nPAGE ERROR: ' + (error.stack || error.message); });
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__SHARED_BAKEOFF_RESULT__?.status === 'passed' || window.__SHARED_BAKEOFF_RESULT__?.status === 'failed', null, { timeout: 60000 });
+  const browserResult = await page.evaluate(() => window.__SHARED_BAKEOFF_RESULT__);
+  if (browserResult?.status !== 'passed') throw new Error('candidate browser capture failed: ' + JSON.stringify(browserResult) + '\\n' + serverOutput);
+  mkdirSync(outputDir, { recursive: true });
+  const measurements = [];
+  for (const result of browserResult.results) {
+    const samples = Float32Array.from(result.samples);
+    const audio = { samples, sampleRate: result.sampleRate, channels: result.channels };
+    const metrics = measurePcm(audio);
+    const tone = measureToneAmplitude(audio, result.frequencyHz);
+    const rawPath = join(outputDir, candidateName + '-' + result.frequencyHz + 'Hz.f32');
+    writeFileSync(rawPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
+    measurements.push({ id: result.id, frequencyHz: result.frequencyHz, sampleRate: result.sampleRate,
+      channels: result.channels, inputAmplitude: amplitude, tone, responseErrorDb: measureResponseErrorDb(tone.meanAmplitude, amplitude),
+      metrics, outputSha256: createHash('sha256').update(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)).digest('hex'),
+      rawPcmPath: rawPath, status: 'MEASURED_ONLY' });
+  }
+  const report = {
+    schemaVersion: '1.2', judgement: 'MEASUREMENT_ONLY_NO_QUALITY_THRESHOLDS_APPLIED',
+    candidate: { name: candidateName, branch: candidateBranch, commit: candidateSourceSha, checkoutSha: candidateCheckoutSha },
+    harness: { name: 'shared-audio-bakeoff', commit: harnessSha },
+    environment: { node: process.version, platform: process.platform, arch: process.arch, browser: browser.version() },
+    fixture: { sampleRate, durationSec, amplitude, frequencies },
+    results: measurements,
+  };
+  const reportPath = join(outputDir, candidateName + '-browser-capture.json');
+  writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\\n');
+  process.stdout.write(JSON.stringify({ reportPath, candidate: report.candidate, harness: report.harness, results: measurements }, null, 2) + '\\n');
+} finally {
+  await browser?.close();
+  server.kill('SIGTERM');
+  rmSync(tempDir, { recursive: true, force: true });
+}
