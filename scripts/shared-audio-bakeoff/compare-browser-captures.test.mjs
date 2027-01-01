@@ -57,6 +57,7 @@ test('rejects missing reference frequency and invalid measured amplitude', () =>
   const a = report('a', '1'.repeat(40));
   const b = report('b', '2'.repeat(40));
   a.results = a.results.filter(row => row.frequencyHz !== 1000);
+  b.results = b.results.filter(row => row.frequencyHz !== 1000);
   assert.throws(() => compareCaptureReports(a, b), /1 kHz reference/);
   a.results = report('a', '1'.repeat(40)).results;
   a.results[0].tone.meanAmplitude = 0;
