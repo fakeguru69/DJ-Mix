@@ -116,3 +116,14 @@ This enables deliberate 44.1/48 kHz test runs but does not itself execute or pas
 - The review now specifically challenges a parallel, test-only AudioWorklet capture tap against a shared production graph/offline adapter. It asks for proof of graph parity, sample-index/event alignment, bounded capture/overflow reporting, no double summing, tap transparency and browser support.
 - PR #5 currently has no submitted independent review or review threads. No Claude architecture verdict has been received in this check; the prompt is ready for the next available Claude session.
 - This is documentation/review preparation only. No production audio graph or DSP was changed. Raw PCM technique acceptance remains 0/7 first-tranche and 0/24 overall. Stage 1 remains open; detection remains blocked.
+
+
+## PCM capture architecture assessment — 1 January 2027, continuation
+
+- Re-inspected the current browser harness and production graph. The seven fade/EQ/bass probes call production `executeTransition()`, assert AudioParam schedules, then abort before the future transition start. The 17 other technique probes similarly test scheduled controls/source creation and abort. These remain useful regression tests, but none is a complete rendered-transition PCM test.
+- Confirmed the production master route is `liveFilter → headroom → compressor → peakGuard → masterGain → destination`. `MixRecorder` taps `masterGain` into analyser nodes only; it neither records PCM nor sits in series with the destination.
+- Added provisional architecture decision `docs/STAGE1_PCM_CAPTURE_ARCHITECTURE_DECISION.md` in commit `e3703309d3827a2af00fbc6fd296a9bb672b465a`.
+- Recommendation for the first experiment: a separate, test-only real-time AudioWorklet capture branch attached in parallel to the real engine's post-master `masterGain`, leaving the direct `masterGain → destination` edge untouched. Use bounded transferable-buffer pooling, explicit frame indices and overflow failure. This is a provisional recommendation, not an implemented or transparency-verified design.
+- Rejected as first increment: inline worklet pass-through (changes the audible serial path), analyser polling/MediaRecorder (not continuous raw PCM), and a copied OfflineAudioContext graph (does not prove actual `DjAudioEngine` transition rendering and is not compatible with the current live clock/lifecycle without a larger adapter).
+- The decision document requires a matched tap-enabled/tap-disabled transparency test, channel/sample-count continuity, deliberate overflow/error failure, teardown proof and capture of a complete production transition before technique acceptance.
+- This is documentation and architecture assessment only. No production DSP, signal routing or UI code changed. Raw PCM capture is still unimplemented; PCM acceptance remains 0/7 first tranche and 0/24 overall. Claude's independent challenge remains outstanding. Stage 1 remains open; detection remains blocked.
