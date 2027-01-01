@@ -1460,6 +1460,8 @@ export class DjAudioEngine {
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const beat = 60 / active.track.bpm;
+    this.pendingTimers.forEach((id) => window.clearTimeout(id));
+    this.pendingTimers = [];
 
     // Each live pad takes clean ownership of the deck gain and delay send.
     active.nodes.gain.gain.cancelAndHoldAtTime(now);
