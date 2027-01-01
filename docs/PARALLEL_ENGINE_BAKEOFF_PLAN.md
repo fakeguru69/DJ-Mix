@@ -98,3 +98,11 @@ Branch names alone do not establish who authored a branch or whether it is a val
 - No candidate-specific weakening of shared acceptance criteria.
 - No claiming a winner without comparable test evidence.
 - Preserve a rollback path and keep the final integration candidate separate until approved.
+
+
+## First shared-harness failure and correction — 1 January 2027
+
+- CI for the new live FX/loop/echo sequence (run [53092009146](https://github.com/fakeguru69/DJ-Mix/actions/runs/53092009146)) passed TypeScript, unit tests, production build and the production crossover browser render, but failed in the real-engine lifecycle test.
+- The failure was specific and reproducible: after activating Chopper and calling the public pause API, the harness still observed 2 active auxiliary modulation sources (oscillator and ConstantSourceNode). Earlier lifecycle, Echo Freeze, Slip Roll and loop assertions in that run passed.
+- This is treated as a production lifecycle defect until disproven, not as a reason to weaken the test. The correction on this branch makes pause immediately stop/disconnect the Chopper modulator instead of relying on its short AudioContext-clock release callback after transport shutdown.
+- Fix commit: `05f962867ebccfb18f989cc489ababefd00142f3`. Re-run CI and retain the same assertion. Status remains **pending re-verification**.
