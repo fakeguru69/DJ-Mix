@@ -415,6 +415,7 @@ export class DjAudioEngine {
       active.role = 'playing';
       this.resetDeckProcessing(active, this.levelOf(restoreState.track));
     }
+    this.setCrossfader(this.crossfader);
     if (Math.abs(this.filterValue) >= 0.05) this.setLiveFilter(this.filterValue);
     return ctx;
   }
