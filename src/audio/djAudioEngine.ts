@@ -1045,16 +1045,20 @@ export class DjAudioEngine {
   }
 
   public async togglePlay(fallbackTrack: Track | null): Promise<void> {
+    if (this.ctx?.state === 'closed') this.ensureContext();
     if (this.isPlaying) {
       this.pause();
       return;
     }
+    const ctx = this.ensureContext();
     const active = this.getActiveDeck();
     if (active?.track && active.buffer) {
-      const ctx = this.ensureContext();
+      const resumeRate = active.playbackRate > 0 ? active.playbackRate : 1;
+      const resumeLoop = active.isLooping;
+      const resumeLoopBars = active.loopBars;
       this.resetDeckProcessing(active, this.levelOf(active.track));
       active.role = 'playing';
-      this.startDeckPlayback(active, active.buffer, active.track, active.startOffset, 1, false);
+      this.startDeckPlayback(active, active.buffer, active.track, active.startOffset, resumeRate, resumeLoop, resumeLoopBars);
       this.isPlaying = true;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
       void ctx.resume();
