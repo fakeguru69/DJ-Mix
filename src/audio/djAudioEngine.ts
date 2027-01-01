@@ -765,30 +765,30 @@ export class DjAudioEngine {
   }
 
   public async ensureBuffer(track: Track): Promise<AudioBuffer | null> {
-    const ctx = this.ensureContext();
-    const cached = this.bufferCache.get(track.id);
-    if (cached) {
-      await this.analyzeIfNeeded(track, cached).catch(() => undefined);
-      return cached;
-    }
-
-    if (track.source === 'demo' && track.demoKey) {
-      this.loadingLabel = `Synthesizing ${track.title}…`;
-      this.emitSnapshot(true);
-      await new Promise((r) => setTimeout(r, 12));
-      const rendered = renderDemoTrack(ctx, track.demoKey);
-      this.cacheBuffer(track.id, rendered.buffer);
-      await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
-      this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
-      this.loadingLabel = null;
-      return rendered.buffer;
-    }
-
-    const stored = await loadAudioBlob(track.id);
-    if (!stored) return null;
-    this.loadingLabel = `Decoding ${track.title}…`;
-    this.emitSnapshot(true);
     try {
+      const ctx = this.ensureContext();
+      const cached = this.bufferCache.get(track.id);
+      if (cached) {
+        await this.analyzeIfNeeded(track, cached).catch(() => undefined);
+        return cached;
+      }
+
+      if (track.source === 'demo' && track.demoKey) {
+        this.loadingLabel = `Synthesizing ${track.title}…`;
+        this.emitSnapshot(true);
+        await new Promise((r) => setTimeout(r, 12));
+        const rendered = renderDemoTrack(ctx, track.demoKey);
+        this.cacheBuffer(track.id, rendered.buffer);
+        await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
+        this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
+        this.loadingLabel = null;
+        return rendered.buffer;
+      }
+
+      const stored = await loadAudioBlob(track.id);
+      if (!stored) return null;
+      this.loadingLabel = `Decoding ${track.title}…`;
+      this.emitSnapshot(true);
       const decoded = await ctx.decodeAudioData(stored);
       this.cacheBuffer(track.id, decoded);
       // a song that cannot be measured can still be played
