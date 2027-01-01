@@ -1681,3 +1681,11 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - ChatGPT: `benchmark/chatgpt-frozen-20270101` at `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`; engine source SHA `055acc49bf151a99df5404722b8bfe2af41197bd`.
 - Live/main: `benchmark/live-frozen-20270101` at `3b2a3175ed2c73969bb083c9700ed04278aa222b`; base CI [53001281282](https://github.com/fakeguru69/DJ-Mix/actions/runs/53001281282) passed typecheck, unit tests and production build.
 - Keep these refs unchanged. No merge or cherry-pick to `main` is authorised.
+
+
+## Audio Stage 1 CI refresh — 1 January 2027
+
+- Full workflow [53097877642](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097877642) passed at branch head `0b7ed856fee9423cab0a7a38c64e65d83617bf09`.
+- Production crossover: worst summed-response deviation 0.000 dB (±0.35 dB limit). Dual-deck plus delay/reverb-tail stress: 48 kHz sample peak −1.12 dBFS, 4x windowed-sinc true-peak estimate −1.12 dBTP and 192 kHz oversampled peak −1.20 dBFS; configured stress ceiling passed.
+- Browser lifecycle: 25 seek cycles, 5 play/pause cycles, transition pause-abort with no late handoff, FX/loop/chopper cleanup, deferred wake-lock race, timer cleanup, and disposal with pending FX/transition/scrub sources. Final accounting: 99/99 BufferSourceNodes disconnected; 9/9 oscillator/ConstantSourceNodes disconnected; 200/200 graph nodes disconnected; AudioContext closed.
+- These are CI scenarios only. A 60-minute soak, physical phone screen-off/call/audio-focus, cross-browser/device and representative listening are not yet evidenced.
