@@ -241,3 +241,7 @@ Scheduled-timer cleanup now also clears stale `activePad` UI state whenever a tr
 Transition startup now normalizes the outgoing deck's pending live-pad, EQ, filter, send and playback-rate automation before applying the new transition. It first captures the current audio-clock playhead and rate, then restores a clean deck graph and re-anchors the source (preserving loop phase when looping). This prevents stale manual FX automation from contaminating the next mix while keeping the current musical position and speed.
 
 Another reset audit found the low-shelf EQ gain was cancelled but not returned to zero. Deck reset now explicitly restores the low shelf to unity (0 dB), preventing an old transition's low EQ automation from carrying into later playback. Added a regression assertion.
+
+## Executable playback-rate math tests
+
+Moved playback-rate integration/interpolation into a small pure module, `src/audio/rateMath.mjs`, with TypeScript declarations. The engine now calls these shared helpers rather than embedding the math in the class. Node regression tests exercise numerical exponential and linear integrals, instantaneous rates, pre-segment timing and continuity across gaps between segments. A gap-case review also fixed `rateAtSegments()` so it carries the previous segment's terminal rate until the next segment begins.
