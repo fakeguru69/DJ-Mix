@@ -1187,7 +1187,7 @@ export class DjAudioEngine {
     // Pre-warm next track waveform & buffer silently
     const nextInfo = this.callbacks.getNextTransitionPlan(track);
     if (nextInfo) {
-      this.schedulePendingTimer(() => {
+      window.setTimeout(() => {
         if (this.getActiveDeck()?.track?.id === track.id) void this.ensureBuffer(nextInfo.nextTrack);
       }, 600);
     }
@@ -2825,7 +2825,7 @@ export class DjAudioEngine {
       // Load and analyse the song after this one before it is needed
       const following = this.callbacks.getNextTransitionPlan(toTrack);
       if (following) {
-        this.schedulePendingTimer(() => {
+        window.setTimeout(() => {
           if (this.getActiveDeck()?.track?.id === toTrack.id) void this.ensureBuffer(following.nextTrack);
         }, 600);
       }
