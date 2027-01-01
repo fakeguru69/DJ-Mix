@@ -2345,3 +2345,10 @@ Added a real browser-fixture visibility lifecycle test in `scripts/verification/
 6. Run representative full-track blind listening and physical iOS/Android CPU, memory, latency, underrun, wake-lock, interruption and long-session tests.
 
 **Gate remains unchanged:** Stage 1 audio engine first; Stage 2 detection only after Stage 1 acceptance; Stage 3 DJ-technique intelligence only after Stage 2. PR #5 stays draft/unmerged and `main` untouched without the user's explicit approval.
+
+
+### CI diagnosis and fixture correction — 1 January 2027
+- Fresh CI on the documentation checkpoint ran typecheck, unit tests, production build and Chromium crossover successfully, then failed in the later real-engine lifecycle fixture. The failure was at the final Slip Roll transient-disposal assertion: it observed zero active sources.
+- The failure was a test setup defect, not evidence of a production-engine Slip Roll defect. The preceding foreground/wake-lock lifecycle probe intentionally paused playback; the later FX timer and Slip Roll disposal probes called `triggerLiveFxPad` without resuming. That API correctly refuses live FX while transport is paused, so the test's later assertions were not exercising the intended path.
+- Corrected the fixture in `f132b189d45a1153b68d8f0d283ae15d977ff8cf`: explicitly resume playback and assert it is playing before the FX timer and transient-source disposal tests. This makes those checks exercise actual live FX rather than silently passing/no-op or failing on zero sources.
+- Next: inspect the CI run triggered by this code commit. Do not close the foreground-return regression until the real-engine lifecycle and 4× CPU jobs pass on this commit.
