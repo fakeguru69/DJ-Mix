@@ -3,6 +3,7 @@ import { BookOpen, ChevronRight, Disc3, ListMusic, MoreHorizontal, NotebookText,
 import { deleteAudioBlob, findMissingLocalTracks, loadPersistedState, loadTracksFromIdb, persistActivePlaylistId, persistPlaylists, persistTracks } from './audio/audioStorage';
 import { cancelAnalysis } from './audio/analyze';
 import { DjAudioEngine } from './audio/djAudioEngine';
+import { nextDifferent } from './audio/trackQueue';
 import { listenForVoice } from './audio/voice/listen';
 import { startListening, stopListening, timesDied } from './audio/voice/listenGuard';
 import { BEAT_VERSION, VOICE_VERSION, withVoice } from './audio/voice/voiceMap';
@@ -31,30 +32,6 @@ import type {
 } from './types/dj';
 
 type TabKey = 'player' | 'playlists' | 'more' | 'fx' | 'playbook' | 'notes' | 'settings';
-
-function sameRecording(a: Track, b: Track): boolean {
-  return a.id === b.id || a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
-}
-
-/** The next different song. A duplicate copy of the one playing is not a mix. */
-function nextDifferent(queue: string[], map: Record<string, Track>, current: Track, played: ReadonlySet<string> = new Set(), unavailable: ReadonlySet<string> = new Set()): Track | null {
-  if (queue.length <= 1) return null;
-  const idx = queue.indexOf(current.id);
-  const start = idx < 0 ? 0 : idx + 1;
-  const positional = map[queue[(start) % queue.length]];
-  const rest = queue
-    .map((id) => map[id])
-    .filter((t): t is Track => Boolean(t) && !sameRecording(t, current) && !unavailable.has(t.id));
-  if (!rest.length) return null;
-  // a song already heard waits until every other one has had its turn
-  const fresh = rest.filter((t) => !played.has(t.id));
-  const others = fresh.length ? fresh : rest;
-  // Follow the set order when that join can blend. Otherwise take the closest tempo left,
-  // so a song nothing else matches does not wrap into something 40 BPM away.
-  const positionalOk = positional && others.includes(positional) && scorePair(current, positional) >= 0;
-  if (positionalOk) return positional;
-  return others.slice().sort((a, b) => scorePair(current, b) - scorePair(current, a))[0];
-}
 
 const INITIAL_SNAPSHOT: EngineSnapshot = {
   isPlaying: false,
