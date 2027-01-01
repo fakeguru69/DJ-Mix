@@ -496,3 +496,25 @@ Implement the previously specified test-only startup telemetry and readiness exp
 5. If the warm-up condition reduces armed-window failures, treat that as an instrumentation-readiness result only; verify destination output independently before attributing audible continuity to the engine.
 
 No production DSP/routing changes. Technique-specific rendered-PCM acceptance remains **0/24**; this phrase-fade transition-only file is continuity evidence, not a musical-envelope verdict. Detection and DJ technique intelligence remain blocked. main untouched; PR #5 remains draft/unmerged.
+
+
+## CI 53167157847 — strict capture still intermittent; transition window clean (2 January 2027)
+
+Tested documentation commit: a58d50b000b5abca67142c0abcfe16b6353f1b1f. Push CI [53167157847](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167157847) completed with overall conclusion **failure** solely at the strict complete production phrase-fade PCM capture. Typecheck, unit tests, production build, Chromium crossover, bounded PCM calibration, timeline-only diagnostic, no-copy diagnostic, ordinary lifecycle, explicit 44.1 kHz, explicit 48 kHz and 4× CPU/mobile-emulated lifecycle all passed. The failure artifact was uploaded as [18413370616](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167157847).
+
+### Captured trace (artifact 18413370616)
+
+- 44.1 kHz stereo Float32; packed samples: **538,112 frames / 12.2021 s**.
+- Strict full-capture integrity failed: **384 dropped frames** in absolute range **[34,176, 34,560)**; no overflow; gap list complete.
+- Observer attach and start-command snapshots both read context time **0.780771 s**, estimated frame **34,432**. First captured sample frame was **34,048**. The gap interval straddles the main-thread start-command frame estimate; this is correlation, not proof of the exact worklet message-processing frame.
+- Transition command at **0.891066 s**; phrase fade scheduled at **8.772063 s** and ends at **12.643031 s**. The gap is therefore in pre-roll, not the scheduled transition.
+- Transition-only extraction passed its independent frame-alignment check: **170,710 frames / 3.870975 s**, zero overlapping gap ranges, peak **0.7058392**, RMS **0.0792671**, L/R RMS **0.0792630 / 0.0792712**.
+- Output telemetry: AudioContext running; base latency 10 ms, output latency 32 ms; getOutputTimestamp() available. playbackStats unavailable, so no underrun counters. These values do not independently measure DAC/physical output continuity.
+
+### Interpretation and next action
+
+This is a second captured case where the full pre-roll record fails while the absolute-frame-aligned transition window is contiguous. It strengthens the priority of instrumenting worklet startup and the arm boundary, but it does not prove an audible dropout or establish that the cause is processor activation. Preserve strict full-capture failure; do not treat transition-only continuity as a substitute for a contiguous full capture.
+
+Next test-only change: record callback index, currentFrame, actual quantum length, previous exclusive end, forward gap, overlap/regression and armed state from the first process() invocation using bounded preallocated telemetry. Record the exact callback/frame that processes the start message. Compare immediate arm with attach + fixed 250 ms warm-up + readiness handshake requiring 32 consecutive contiguous callbacks. Keep all startup telemetry; do not reset the previous-frame tracker. Run at least five fresh-context repetitions per condition at 44.1 kHz with identical fixture and schedule. Do not change production DSP/routing.
+
+Stage 1 remains open; technique-specific rendered-PCM acceptance remains **0/24**. Detection and DJ technique intelligence remain blocked. main untouched; PR #5 remains draft/unmerged.

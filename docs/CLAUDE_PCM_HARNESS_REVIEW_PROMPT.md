@@ -368,3 +368,22 @@ Please revise the review to answer:
 6. Should the current strict full-capture gate remain a failed job when pre-roll gaps occur? Keep the answer separate from a future transition-window quality metric.
 
 No code changes requested for this audit. Do not recommend production DSP changes based only on this evidence.
+
+
+## New audit evidence — CI 53167157847 / artifact 18413370616 (2 January 2027)
+
+Tested head: a58d50b000b5abca67142c0abcfe16b6353f1b1f. Push CI [53167157847](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167157847) completed **failure** at the strict complete phrase-fade PCM capture only. Typecheck, unit tests, build, Chromium crossover, PCM calibration, timeline-only/no-copy diagnostics, ordinary lifecycle, explicit 44.1 kHz, explicit 48 kHz and 4× CPU/mobile-emulated lifecycle all passed. Artifact 18413370616 contains the failure trace and transition-only WAV.
+
+Exact capture facts:
+- 44.1 kHz stereo Float32; 538,112 packed frames / 12.202086 s.
+- Full capture: 384 missing frames in [34,176, 34,560), no overflow, gap list complete.
+- Main-thread observer attach/start context snapshot: 0.780770975 s (estimated frame 34,432); first captured frame 34,048. The gap interval contains the estimated start-command frame. The current implementation does not record the exact AudioWorklet callback that processes the start message.
+- Transition command: 0.891066 s. Transition scheduled 8.772063 s to 12.643031 s. The gap is in pre-roll, not in the scheduled phrase fade.
+- Transition-only window: contiguous, 170,710 frames / 3.870975 s, peak 0.7058392, RMS 0.0792671, L/R RMS 0.0792630 / 0.0792712.
+- Output telemetry: context running; baseLatency 10 ms, outputLatency 32 ms, getOutputTimestamp available; playbackStats unavailable. No independent underrun count or physical loopback was captured.
+
+Please add this as a second full-capture failure with a contiguous transition-only subrange. Assess whether the overlap between the 384-frame gap and the main-thread arm-frame estimate materially strengthens an arm-boundary hypothesis, while explaining why it cannot establish the exact message-processing callback or an audible dropout. The strict job must remain failed; transition-only continuity is a separate metric and not a substitute for full-capture integrity.
+
+Next experiment remains test-only: bounded preallocated callback telemetry from first process() invocation (index, currentFrame, actual quantum length, previous exclusive end, forward gap, overlap/regression, armed state), exact callback/frame processing the start message, and no per-quantum allocations or posts. Compare immediate arm with fixed 250 ms warm-up plus 32 consecutive contiguous callbacks; retain startup gaps and do not reset the tracker. At least five fresh-context repetitions per condition, fixed 44.1 kHz fixture/schedule and balanced order. Report startup and armed-window integrity separately. Do not propose production DSP/routing changes unless independent evidence establishes a production defect.
+
+Please also state that ordinary, 44.1 kHz, 48 kHz and 4× lifecycle checks passed in this run despite the overall strict PCM gate failure. Stage 1 remains open; rendered-PCM technique acceptance 0/24; detection and technique intelligence remain blocked.

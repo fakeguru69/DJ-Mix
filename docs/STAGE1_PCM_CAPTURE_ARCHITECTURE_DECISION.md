@@ -239,3 +239,20 @@ Compare at least five fresh AudioContext repetitions per condition at verified 4
 Preserve all startup gaps even when they occur before the capture window. Report startup integrity and armed-window capture integrity separately. Do not reset the previous-frame tracker at arm time or discard warm-up telemetry. Keep strict full-capture acceptance unchanged; readiness gating must not hide failures. If readiness gating improves armed-window continuity, treat that as a test instrumentation behavior only until an independent destination reference verifies output continuity.
 
 No production DSP/routing changes. Stage 1 remains open; technique-specific rendered-PCM acceptance remains 0/24. Detection and technique intelligence remain blocked.
+
+
+## CI 53167157847 follow-up — arm-boundary correlation (2 January 2027)
+
+The run on commit a58d50b000b5abca67142c0abcfe16b6353f1b1f completed **failure** at the strict full-capture PCM gate. The artifact ([18413370616](https://github.com/fakeguru69/DJ-Mix/actions/runs/53167157847)) records a 384-frame gap at [34,176, 34,560) at 44.1 kHz. Main-thread observer attach/start snapshots were both 0.780771 s (estimated frame 34,432); the first captured frame was 34,048. The gap therefore spans the main-thread estimate of the start command. Do not claim this proves the exact AudioWorklet callback in which the message was processed: that event is not currently recorded.
+
+The scheduled phrase fade starts at 8.772063 s (estimated frame 386,848) and ends at 12.643031 s. The extracted transition-only interval is contiguous: 170,710 frames / 3.870975 s, peak 0.7058392, RMS 0.0792671. This is the second documented case where the full capture fails in pre-roll while the separately aligned transition window passes. It remains a capture-observer result, not destination continuity or musical acceptance.
+
+All independent lifecycle checks passed in this run: ordinary, explicit 44.1 kHz, explicit 48 kHz and 4× CPU/mobile emulation. The overall CI conclusion remains **failure** because strict full capture is a required gate. Output latency telemetry (10 ms base, 32 ms output) and getOutputTimestamp() do not replace a physical loopback or browser underrun counter; playbackStats was unavailable.
+
+### Required next test-only instrumentation
+
+The present processor starts continuity accounting only after capturing=true; it cannot show whether the node processed callbacks before arming or identify the exact callback that applied the start message. Add bounded preallocated per-callback telemetry from the first process() invocation, with callback index, currentFrame, actual input/output quantum length, previous exclusive end, signed delta (gap/overlap/regression), and armed flag. Record the start message's receipt/processing boundary and return the telemetry once on stop. No per-quantum allocation or MessagePort posts. Use actual channel-array lengths; never assume 128 frames.
+
+Compare immediate arm against a fixed 250 ms warm-up plus a processor-ready handshake after 32 consecutive contiguous callbacks. Retain startup gaps and never reset continuity state at arm. At least five fresh-context repetitions per condition, fixed 44.1 kHz fixture and transition schedule, balanced condition order. Report startup integrity and armed-window integrity separately; keep the current strict full-capture gate unchanged. A readiness-gated pass is evidence about observer instrumentation only, not a production engine fix or proof of destination continuity.
+
+No production DSP/routing change is justified by this run.
