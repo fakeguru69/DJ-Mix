@@ -119,3 +119,12 @@ All four stop at the same assertion: `moving the crossfader across all positions
 This is therefore a test/instrumentation investigation, not yet proof of a product defect. The current assertion compares the total number of writes to the programme Gain AudioParam before and after a time window that includes analyser capture and asynchronous engine activity. It does not report the unexpected write(s), their timestamps, or the call site. The PR has been given a review comment requesting diagnostic write records/call-source attribution before changing the assertion. Do not weaken the check or label it a product fix without identifying the writes.
 
 The four failures block lifecycle, sample-rate and mobile-emulation acceptance. The run's successful readiness/PCM steps do not override them. PR #6 remains unmerged; Stage 1 remains not passed.
+
+
+### Follow-up root-cause narrowing: programme-gain assertion baseline
+
+Further source tracing identifies a likely test-ordering explanation for the repeated assertion. In the browser harness, `trimWrites` is snapshotted immediately after `playTrack(trimFixture)`; the harness then calls `engine.pause()`; only after Pause does it perform the crossfader sweep and compare the current write count to the pre-Pause snapshot.
+
+In the production implementation, `pause()` calls `abortTransition()`, and `abortTransition()` calls `resetDeckProcessing(active, this.levelOf(active.track))`. That reset legitimately writes the active deck's programme `nodes.gain.gain` AudioParam. Therefore the existing count comparison includes a write that occurs before the fader sweep and can fail even if `setCrossfader()` never touches programme gain.
+
+This is a likely false-positive caused by the test baseline, not yet proof of a product defect. PR #6 has been given a precise review comment: take the baseline after Pause/reset, immediately before the sweep, then assert the write delta across the sweep only. Retain the five per-position crossfader AudioParam checks and rendered-PCM equal-power checks. The change still needs CI rerun; do not count the lifecycle matrix as passed yet.
