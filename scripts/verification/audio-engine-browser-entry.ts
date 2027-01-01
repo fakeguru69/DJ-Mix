@@ -175,7 +175,8 @@ async function run() {
     // deck processing/gain graph, isolated from the demo track's source.
     // This isolates the fader coefficient from musical phrase dynamics.
     engine.pause();
-    const testTone = trackAuxSource(capturedContext!.createOscillator());
+    // createOscillator is already instrumented by the AudioContext factory above.
+    const testTone = capturedContext!.createOscillator();
     const testToneGain = trackGraphNode(capturedContext!.createGain());
     testTone.type = 'sine';
     testTone.frequency.value = 1000;
