@@ -77,6 +77,8 @@ interface ActiveDeckState {
   isPlaying: boolean;
   isLooping: boolean;
   loopBars: number;
+  loopStartSec: number;
+  loopEndSec: number;
   gainValue: number;
   role: 'playing' | 'incoming' | 'outgoing' | 'idle';
   scratchToken: number;
@@ -367,6 +369,8 @@ export class DjAudioEngine {
       active.heardFromSec = restoreState.heardFromSec;
       active.isLooping = false;
       active.loopBars = 4;
+      active.loopStartSec = restoreState.position;
+      active.loopEndSec = restoreState.position;
       active.role = 'playing';
       this.resetDeckProcessing(active, this.levelOf(restoreState.track));
     }
@@ -508,6 +512,8 @@ export class DjAudioEngine {
       isPlaying: false,
       isLooping: false,
       loopBars: 4,
+      loopStartSec: 0,
+      loopEndSec: 0,
       gainValue: id === 'A' ? 1 : 0,
       role: 'idle',
       scratchToken: 0,
@@ -534,8 +540,8 @@ export class DjAudioEngine {
     if (deck.isLooping && deck.track) {
       const barSec = (60 / deck.track.bpm) * 4;
       const loopLen = deck.loopBars * barSec;
-      const loopOffset = ((raw - deck.startOffset) % loopLen + loopLen) % loopLen;
-      return deck.startOffset + loopOffset;
+      const loopOffset = ((raw - deck.loopStartSec) % loopLen + loopLen) % loopLen;
+      return deck.loopStartSec + loopOffset;
     }
     return Math.min(deck.buffer.duration, Math.max(0, raw));
   }
@@ -856,7 +862,8 @@ export class DjAudioEngine {
     rate = 1,
     loop = false,
     loopBars = 4,
-    whenCtx?: number
+    whenCtx?: number,
+    loopStartSec?: number
   ): void {
     const ctx = this.ensureContext();
     this.stopDeckSource(deck);
@@ -867,13 +874,16 @@ export class DjAudioEngine {
     src.buffer = buffer;
     src.playbackRate.setValueAtTime(rate, startAt);
     let actualLoopBars = loopBars;
+    let actualLoopStart = safeOffset;
+    let actualLoopEnd = safeOffset;
     if (loop) {
       const barSec = (60 / track.bpm) * 4;
-      const loopEnd = Math.min(buffer.duration, safeOffset + barSec * loopBars);
+      actualLoopStart = Math.max(0, Math.min(buffer.duration - 0.1, loopStartSec ?? safeOffset));
+      actualLoopEnd = Math.min(buffer.duration, actualLoopStart + barSec * loopBars);
       src.loop = true;
-      src.loopStart = safeOffset;
-      src.loopEnd = loopEnd;
-      actualLoopBars = Math.max(0.001, (loopEnd - safeOffset) / barSec);
+      src.loopStart = actualLoopStart;
+      src.loopEnd = actualLoopEnd;
+      actualLoopBars = Math.max(0.001, (actualLoopEnd - actualLoopStart) / barSec);
     }
     // One playhead. The filters, not a second copy of the file, split the bass.
     src.connect(deck.nodes.sourceGain);
@@ -892,6 +902,8 @@ export class DjAudioEngine {
     deck.isPlaying = true;
     deck.isLooping = loop;
     deck.loopBars = actualLoopBars;
+    deck.loopStartSec = actualLoopStart;
+    deck.loopEndSec = actualLoopEnd;
   }
 
   private startLoopTicker(): void {
