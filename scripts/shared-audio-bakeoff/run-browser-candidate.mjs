@@ -177,7 +177,7 @@ try {
     const rawPath = join(outputDir, candidateName + '-' + result.frequencyHz + 'Hz.f32');
     writeFileSync(rawPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
     measurements.push({ id: result.id, frequencyHz: result.frequencyHz, inputSha256: fixtures.find(f => f.id === result.id)?.inputSha256 ?? null, sampleRate: result.sampleRate,
-      channels: result.channels, inputAmplitude: amplitude, tone, responseErrorDb: measureResponseErrorDb(tone.meanAmplitude, amplitude),
+      channels: result.channels, capturePositionSec: result.capturePositionSec, inputAmplitude: amplitude, tone, responseErrorDb: measureResponseErrorDb(tone.meanAmplitude, amplitude),
       metrics, outputSha256: createHash('sha256').update(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)).digest('hex'),
       rawPcmPath: rawPath, status: 'MEASURED_ONLY' });
   }
