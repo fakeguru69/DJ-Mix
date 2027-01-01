@@ -55,3 +55,12 @@ The first CI run is queued for head `0d2413aaf27e0c6e3e429ea5d330a4d2ce3d17f6`:
 https://github.com/fakeguru69/DJ-Mix/actions/runs/53093141031
 
 No test result is claimed until this run completes.
+
+
+## Fixture foundation update — 1 January 2027
+
+- Added `scripts/shared-audio-bakeoff/fixtures.mjs`: deterministic tone, impulse, seeded-noise and stereo (mono/correlated/anti-phase/right-only) fixture generators.
+- Added `fixtures.test.mjs`: determinism/hash repeatability, PCM metadata, RMS/peak, impulse sparsity, stereo correlation and invalid-parameter checks.
+- Updated `npm run test:shared-audio` to run both metrics and fixture tests.
+- Fixture commit sequence currently ends at `4e38ad0363b440e08c944afb84c64203947e4ff2`; this is still a fixture-generation foundation, not yet a frozen corpus. Exact per-fixture hashes and committed fixture binaries/metadata registry remain to be added.
+- CI for the fixture branch is running; no result is claimed yet.
