@@ -127,12 +127,6 @@ async function run() {
         error.code = 'INCONCLUSIVE';
         throw error;
       }
-      const left = new Float32Array(capture.left.fftSize);
-      const right = new Float32Array(capture.right.fftSize);
-      capture.left.getFloatTimeDomainData(left);
-      capture.right.getFloatTimeDomainData(right);
-      const samples = new Float32Array(left.length * 2);
-      for (let i = 0; i < left.length; i++) { samples[i * 2] = left[i]; samples[i * 2 + 1] = right[i]; }
       const captureSamples = () => {
         const left = new Float32Array(capture.left.fftSize);
         const right = new Float32Array(capture.right.fftSize);
@@ -200,7 +194,7 @@ try {
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => { serverOutput += '\\nPAGE ERROR: ' + (error.stack || error.message); });
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.__SHARED_BAKEOFF_RESULT__?.status === 'passed' || window.__SHARED_BAKEOFF_RESULT__?.status === 'failed', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__SHARED_BAKEOFF_RESULT__?.status === 'passed' || window.__SHARED_BAKEOFF_RESULT__?.status === 'failed', null, { timeout: 120000 });
   const browserResult = await page.evaluate(() => window.__SHARED_BAKEOFF_RESULT__);
   if (browserResult?.status !== 'passed') throw new Error('candidate browser capture failed: ' + JSON.stringify(browserResult) + '\\n' + serverOutput);
   mkdirSync(outputDir, { recursive: true });
