@@ -1565,3 +1565,14 @@ The four-way bake-off **53114443886** has successfully completed checkout, depen
 I inspected the production master-bus graph and MixRecorder tap. The next programme test must distinguish two scopes: (a) injection into the production master bus to validate live filter/headroom/compressor/master gain and (b) deck-originating sources through actual deck EQ/crossover/gain/crossfader and FX sends. A master-bus-only probe must not be presented as a full dual-deck integration test. The dual-deck path needs an independent deterministic fixture and capture design. This scope distinction is now explicit in the Stage 1 plan.
 
 No changes to production DSP were made. main remains untouched; Detection is still gated.
+
+
+### Capture progress and next integration-test design — 2027-01-01 (follow-up)
+
+The four-way bake-off **53114443886** has advanced: live main, repair candidate and frozen Claude captures have completed successfully. The current ChatGPT candidate capture remains in progress, so the comparison job is still blocked. The repair capture is therefore confirmed, but no pairwise PCM comparison is yet available. The candidate capture jobs are each configured with the shared harness pinned to 6adf968eee6c7d4a7906ec9a9c2ed420fa3f6006.
+
+The latest full CI run **53114539407** remains in the production Chromium smoke step at this poll. The independent full CI run **53114465804** remains green, including Chromium smoke.
+
+I inspected the deck graph wiring in detail. Each deck's sourceGain fans into its EQ and bass-crossover paths; those paths are summed by filterMix, pass through the deck gain, then enter the shared live-filter bus. Post-filter FX sends branch from filterMix into shared delay and reverb returns. This gives a grounded route for the next dual-deck fixture: feed independent deterministic stereo buffers into each deck's sourceGain, control both deck gain/crossfader states, and record after masterGain. The fixture must isolate stale playback and FX tails, and capture each deck alone plus simultaneous overlap at centre and endpoint crossfader positions. Record channel RMS/peak, crest factor, stereo correlation, DC and adjacent-sample discontinuity metrics. Do not add an arbitrary quality threshold; first establish expected signal-path invariants and repeatability.
+
+I have not yet changed production DSP or added an inadequately isolated dual-deck test. This is a deliberate hold: the current smoke's crossover probe feeds a deck crossover node directly, so it does not validate the entire dual-deck source-to-master route. Stage 1 remains open, main remains untouched, and Detection remains gated.
