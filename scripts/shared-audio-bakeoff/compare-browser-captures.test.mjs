@@ -24,6 +24,10 @@ function report(name, commit, scale = 1, repetitions = 1, scenarios = ['flat']) 
           * (scenario === 'lowpass' && frequencyHz === 4000 ? 0.5 : 1)
           * (scenario === 'highpass' && frequencyHz === 80 ? 0.5 : 1)
           * (repetition === 2 ? 1.001 : 1) },
+        ...(scenario === 'echo_freeze' ? { tailEnvelope: [0, 1, 2, 3, 4].map(index => ({
+          elapsedSec: 0.9 + index * 0.7,
+          rms: amplitude * scale * Math.pow(0.5, index + 1),
+        })) } : {}),
       })));
     }).flat(),
   };
@@ -111,4 +115,27 @@ test('rejects duplicate scenario-frequency-repetition rows', () => {
   const b = report('b', '2'.repeat(40), 1, 2, ['flat', 'lowpass']);
   a.results.push({ ...a.results[0] });
   assert.throws(() => compareCaptureReports(a, b), /duplicate result/);
+});
+
+
+test('compares time-aligned echo tail RMS envelopes without choosing a winner', () => {
+  const a = report('a', '1'.repeat(40), 0.9, 2, ['flat', 'echo_freeze']);
+  const b = report('b', '2'.repeat(40), 0.9, 2, ['flat', 'echo_freeze']);
+  const result = compareCaptureReports(a, b);
+  const echo = result.rows.find(row => row.scenario === 'echo_freeze');
+  assert.equal(echo.tailWindowComparisons.length, 5);
+  assert.equal(echo.tailWindowComparisons[0].elapsedSec, 0.9);
+  assert.ok(Math.abs(result.summary.maxEchoTailRmsDifferenceDb) < 1e-12);
+  b.results.find(row => row.scenario === 'echo_freeze').tailEnvelope[2].elapsedSec = 9;
+  assert.throws(() => compareCaptureReports(a, b), /time-mismatched/);
+});
+
+test('rejects missing or invalid echo tail windows', () => {
+  const a = report('a', '1'.repeat(40), 1, 1, ['flat', 'echo_freeze']);
+  const b = report('b', '2'.repeat(40), 1, 1, ['flat', 'echo_freeze']);
+  delete a.results.find(row => row.scenario === 'echo_freeze').tailEnvelope;
+  assert.throws(() => compareCaptureReports(a, b), /tail envelope windows are missing/);
+  a.results = report('a', '1'.repeat(40), 1, 1, ['flat', 'echo_freeze']).results;
+  a.results.find(row => row.scenario === 'echo_freeze').tailEnvelope[0].rms = -1;
+  assert.throws(() => compareCaptureReports(a, b), /invalid or time-mismatched/);
 });
