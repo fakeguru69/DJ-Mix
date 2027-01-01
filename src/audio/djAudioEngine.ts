@@ -140,8 +140,8 @@ function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
   levels.sort((a, b) => a - b);
   return levels.length ? levels[Math.floor(levels.length * 0.75)] : 0;
 }
-/** Web Audio reads Q of a lowpass or highpass in decibels. This is a plain (Butterworth) filter: no boost at the corner. */
-const FLAT_Q = 20 * Math.log10(Math.SQRT1_2);
+/** BiquadFilterNode.Q is the dimensionless quality factor (not dB). A 2nd-order Butterworth section uses Q = 1/sqrt(2). */
+const FLAT_Q = Math.SQRT1_2;
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
 function transientAt(buffer: AudioBuffer, aroundSec: number): number {
