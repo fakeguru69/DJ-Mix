@@ -64,6 +64,8 @@ try {
   const copyDisabled = process.env.DJ_TRANSITION_PCM_COPY_DISABLED === '1';
   if (timelineOnly) await page.addInitScript(() => { window.__DJ_TRANSITION_TIMELINE_ONLY__ = true; });
   if (process.env.DJ_TRANSITION_PCM_READINESS_GATED === '1') await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_READINESS_GATED__ = true; });
+  const attachDelayMs = Number(process.env.DJ_TRANSITION_PCM_ATTACH_DELAY_MS || 0);
+  if (Number.isFinite(attachDelayMs) && attachDelayMs > 0) await page.addInitScript((delayMs) => { window.__DJ_TRANSITION_PCM_ATTACH_DELAY_MS__ = delayMs; }, attachDelayMs);
   if (copyDisabled) await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_COPY_DISABLED__ = true; });
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__DJ_TRANSITION_PCM_TEST__?.status === 'passed' || window.__DJ_TRANSITION_PCM_TEST__?.status === 'failed', null, { timeout: 60000 });

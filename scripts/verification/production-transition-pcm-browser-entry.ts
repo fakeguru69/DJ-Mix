@@ -15,6 +15,7 @@ declare global {
     __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
     __DJ_TRANSITION_PCM_COPY_DISABLED__?: boolean;
     __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
+    __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
   }
 }
 const details: string[] = [];
@@ -213,6 +214,7 @@ async function run(): Promise<void> {
     const timelineOnly = window.__DJ_TRANSITION_TIMELINE_ONLY__ === true;
     const pcmCopyDisabled = window.__DJ_TRANSITION_PCM_COPY_DISABLED__ === true;
     const readinessGated = window.__DJ_TRANSITION_PCM_READINESS_GATED__ === true;
+    const captureAttachDelayMs = Math.max(0, window.__DJ_TRANSITION_PCM_ATTACH_DELAY_MS__ ?? 0);
     if (timelineOnly) {
       // Repeat fresh-context startup five times before the production graph exists.
       const freshRuns: TimelineResult[] = [];
@@ -307,6 +309,10 @@ async function run(): Promise<void> {
       // The PCM worklet is the sole observer in the paired production capture.
       // A second AudioWorklet adds render-thread load and can perturb the timeline
       // being measured. Its own currentFrame gap detector is the acceptance source.
+      if (captureAttachDelayMs > 0) {
+        details.push(`DIAGNOSTIC: delayed observer attachment by ${captureAttachDelayMs} ms after production engine playTrack; no capture node existed during this wait.`);
+        await wait(captureAttachDelayMs);
+      }
       tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: !pcmCopyDisabled });
       observerAttachCtx = ctx!.currentTime;
       if (readinessGated) {
@@ -419,7 +425,7 @@ async function run(): Promise<void> {
       callbackCount: pcm.callbackCount, totalCallbackCount: pcm.totalCallbackCount,
       telemetryOverflow: pcm.telemetryOverflow, armCallbackIndex: pcm.armCallbackIndex, armFrame: pcm.armFrame,
       preArmOverlapCallbacks, armedOverlapCallbacks,
-      readinessGated, workletReady: pcm.ready, readyCallbackIndex: pcm.readyCallbackIndex,
+      readinessGated, captureAttachDelayMs, workletReady: pcm.ready, readyCallbackIndex: pcm.readyCallbackIndex,
       readyFrame: pcm.readyFrame, readyElapsedFrames: pcm.readyElapsedFrames,
       readyConsecutiveCallbacksAtReady: pcm.readyConsecutiveCallbacks,
       observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,

@@ -9,14 +9,15 @@ const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to installed Playwright');
 const artifactRoot = 'artifacts/dj-pcm-readiness-ab';
-const order = ['immediate','gated','gated','immediate','gated','immediate','immediate','gated','immediate','gated'];
+const order = ['immediate','gated','delayed','gated','immediate','delayed','immediate','delayed','gated','immediate','gated','delayed','gated','immediate','delayed'];
 await mkdir(artifactRoot,{recursive:true});
 function execute(condition,rep,port) {
   return new Promise((resolve,reject)=>{
     const artifactDir=join(artifactRoot,condition+'-'+rep);
     const child=spawn(process.execPath,[runner],{stdio:['ignore','pipe','pipe'],env:{
       ...process.env,PLAYWRIGHT_MODULE_PATH:modulePath,DJ_TRANSITION_PCM_TEST_PORT:String(port),
-      DJ_TRANSITION_PCM_READINESS_GATED:condition==='gated'?'1':'0',DJ_PCM_ARTIFACT_DIR:artifactDir,
+      DJ_TRANSITION_PCM_READINESS_GATED:condition==='gated'?'1':'0',
+      DJ_TRANSITION_PCM_ATTACH_DELAY_MS:condition==='delayed'?'3000':'0',DJ_PCM_ARTIFACT_DIR:artifactDir,
     }});
     let stdout='',stderr='';
     child.stdout.on('data',x=>stdout+=String(x));child.stderr.on('data',x=>stderr+=String(x));
@@ -63,7 +64,7 @@ const summarize=(condition)=>{
     totalArmedOverlapCallbacks:complete.reduce((n,x)=>n+x.armedOverlapCount,0),
     readinessFrames:complete.map(x=>x.metrics.readyFrame??null),armFrames:complete.map(x=>x.metrics.armFrame??null)};
 };
-const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture readiness A/B; startup and armed-window continuity are separate; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated')},results};
+const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, readiness-gated, and 3-second pre-attach warm-up; startup and armed-window continuity are separate; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
 await writeFile(join(artifactRoot,'readiness-ab-summary.json'),JSON.stringify(report,null,2)+'\n');
 console.log('READINESS_AB_SUMMARY: '+JSON.stringify(report.summary));
 if(results.length!==10||results.some(x=>!x.metrics))process.exitCode=1;
