@@ -1042,6 +1042,11 @@ export class DjAudioEngine {
   }
 
   public pause(): void {
+    if (this.ctx?.state === 'closed') {
+      this.ensureContext();
+      this.emitSnapshot(true);
+      return;
+    }
     if (!this.deckA || !this.deckB) return;
     const active = this.getActiveDeck();
     if (active.isPlaying) {
@@ -1084,6 +1089,7 @@ export class DjAudioEngine {
   }
 
   public seekActiveDeck(sec: number): void {
+    if (this.ctx?.state === 'closed') this.ensureContext();
     const active = this.getActiveDeck();
     if (!active?.track || !active.buffer) return;
     const clamped = Math.max(0, Math.min(active.buffer.duration - 0.5, sec));
