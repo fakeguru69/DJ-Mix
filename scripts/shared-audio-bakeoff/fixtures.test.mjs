@@ -51,3 +51,17 @@ test('frozen fixture registry hashes match exact Float32 PCM bytes', () => {
     assert.equal(hash(fixture), entry.sha256, 'frozen PCM hash changed for ' + entry.id);
   }
 });
+
+
+test('candidate fixture copies cannot mutate canonical PCM or another copy', () => {
+  const canonical = createToneFixture({ id: 'isolated-tone', durationSec: 0.02 });
+  const first = cloneFixture(canonical);
+  const second = cloneFixture(canonical);
+  const originalHash = hash(canonical);
+  first.samples.fill(0);
+  assert.equal(hash(canonical), originalHash);
+  assert.equal(hash(second), originalHash);
+  assert.notEqual(first.samples, canonical.samples);
+  assert.notEqual(second.samples, canonical.samples);
+  assert.notEqual(first.samples, second.samples);
+});
