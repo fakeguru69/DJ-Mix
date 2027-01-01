@@ -1957,3 +1957,17 @@ New rendered checks:
 A previous CI attempt failed only because the newly added A-handoff assertion expected B's crossfader coefficient to be 1; the correct post-handoff pair is A=1, B=0. The assertion was corrected; no production DSP was changed for this test correction.
 
 Remaining audio-engine acceptance: explicit echo/reverb tail persistence when dry deck/crossfader is cut; fader automation click/discontinuity and true-peak measurement; representative-song blind listening; real mobile browser/device profiling for CPU, memory, latency and underruns. Detection remains blocked until these checks are complete.
+
+
+### Shared-bus overlap and reverse handoff verification passed — 1 January 2027
+
+Full CI [53126586076](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126586076) passed on `d935a541d944ef355ea190661b6ff60bc8192aee`, including typecheck, unit tests, production build, production Chromium crossover and real engine lifecycle.
+
+Additional real-engine checks now pass:
+- Both deck equal-power sweeps across `-1,-0.5,0,0.5,1`: max coefficient error A=0.000, B=0.001.
+- Simultaneous centre blend with both trims 0.5: RMS 0.01765 vs expected 0.01768; peak 0.03527.
+- Manual crossfader changes are ignored while automated transition envelopes own the blend.
+- A-to-B and B-to-A successful handoffs both hard-pan the correct active deck; B-to-A abort restores B.
+- Existing source disposal and lifecycle checks still pass.
+
+Remaining engine gates: explicit echo/reverb tail persistence under dry/crossfader cuts, fader automation discontinuity/click and true-peak measurements, blind listening on representative songs, and ordinary smartphone CPU/memory/latency/underrun profiling. Detection remains blocked.
