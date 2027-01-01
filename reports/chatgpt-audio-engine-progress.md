@@ -1719,3 +1719,12 @@ The transient test is therefore **validated in one complete CI run**, but the br
 After the intermittent cancellation failure above, updated the browser smoke harness in commit **317d4d27f4df2f7b79e2c3f64b40e02e94bb2303**. The deck-to-master fixture now schedules both deck sources against one captured AudioContext time, waits until the AudioContext clock reaches a known in-source measurement point (rather than relying only on wall-clock `setTimeout`), and returns scheduled/start/measurement/capture context times with each measurement. It fails with explicit clock/state diagnostics if the audio clock does not reach the intended measurement point within five seconds.
 
 This is a test-harness synchronization improvement, not a DSP modification. It is intended to distinguish headless-browser audio-clock scheduling/capture variance from a repeatable production graph issue. CI on this revision is required before judging whether it resolves the intermittent failure. The previous pass and fail remain recorded; neither is erased by this change.
+
+
+### Re-run status after AudioContext-time synchronization — 2027-01-01
+
+The synchronized programme-probe revision is **317d4d27f4df2f7b79e2c3f64b40e02e94bb2303**. At the latest check, Audio engine checks run **53117173080** (317d4d2) and run **53117184243** (report-only follow-up) had passed clean install, 91 unit tests, lint, production build and Chromium dependency installation; both were still executing the production browser smoke. No outcome is claimed until that step completes.
+
+The candidate-neutral four-way bake-off **53117173014** is also in progress at 317d4d2. Its four pinned capture jobs (ChatGPT, frozen Claude, live main and repair) have all installed dependencies and Chromium and are currently capturing. No comparator result is available yet. A temporary workflow-log retrieval failure returned a missing log blob; this is not a test failure and provides no evidence about the running job.
+
+Current action: wait for the smoke and four captures to finish, inspect their structured outputs and compare repeatability against the earlier pass/fail. Do not start FX-overlap conclusions or detection work until this gate is resolved. No DSP change and no merge to `main`.
