@@ -412,7 +412,10 @@ const prewarmStart = source.indexOf('private prepareKeyLock(');
 const prewarmEnd = source.indexOf('public removeTrackCache(', prewarmStart);
 assert.ok(prewarmStart >= 0 && prewarmEnd > prewarmStart, 'key-lock prewarm method must exist');
 const prewarmBlock = source.slice(prewarmStart, prewarmEnd);
-assert.match(prewarmBlock, /if \(Math\.abs\(12 \* Math\.log2\(rate \|\| 1\)\) < 0\.3\) \{[\s\S]{0,180}this\.clearKeyLockJob();/,
+const noPitchLockStart = prewarmBlock.indexOf("if (Math.abs(12 * Math.log2(rate || 1)) < 0.3)");
+const noPitchLockEnd = prewarmBlock.indexOf("return;", noPitchLockStart);
+assert.ok(noPitchLockStart >= 0 && noPitchLockEnd > noPitchLockStart &&
+  prewarmBlock.slice(noPitchLockStart, noPitchLockEnd).includes("this.clearKeyLockJob();"),
   'a prewarm plan below the pitch-correction threshold must release the previously cached full-track copy');
 assert.match(prewarmBlock, /if \(!key\) \{\s*this\.clearKeyLockJob();/,
   'an invalid replacement prewarm identity must not retain a stale key-lock copy');

@@ -51,6 +51,7 @@ export async function keyLockedCopy(
   const first = firstSample;
   const stretchWithBufferRelease = stretch as typeof stretch & { dropBuffers?: () => void | Promise<void> };
   try {
+    throwIfAborted(signal);
     // a second of extra input, so the last block has something to read
     const last = Math.min(buffer.length, first + length + sr);
     await stretch.addBuffers(Array.from({ length: channels }, (_, c) => buffer.getChannelData(c).slice(first, last)));
