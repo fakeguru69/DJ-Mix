@@ -252,6 +252,9 @@ test('dispose releases scrub/audio resources and resets engine lifecycle state',
   assert.match(method, /this\.scrubGain = null/);
   assert.match(method, /this\.deckA = null/);
   assert.match(method, /this\.deckB = null/);
+  assert.match(method, /this\.liveFilterDry = null/);
+  assert.match(method, /this\.liveFilterLowpass = null/);
+  assert.match(method, /this\.liveFilterHighpass = null/);
   assert.match(method, /this\.isPlaying = false/);
   assert.match(method, /this\.isTransitioning = false/);
   assert.match(method, /ctx\.close\(\)\.catch/);
