@@ -866,3 +866,12 @@ Do not interpret any of the failed browser invocations from that run as audio-en
 
 
 The follow-up CI attempt on commit `f338afe23bca484e3a56e528697866fa678f901c` has now passed the previously failing TypeScript stage and proceeded to Playwright installation / Chromium setup. A final workflow review identified one remaining symmetry issue: the Chromium installation step also needs the `!cancelled()` condition, because later browser probes are allowed to continue after independent test failures. This is being corrected separately; the current in-flight runs are not interrupted.
+
+
+## 2027-01-02 — Existing browser coverage and EQ evidence gap
+
+Read-only audit of `scripts/verification/audio-engine-browser-entry.ts` confirms meaningful real-browser coverage already exists: rendered equal-power crossfader response on both deck identities, a two-deck centre-sum tone test, echo and convolution-reverb tails with the dry path cut, loop activation/beat-grid alignment/release, and schedule/lifecycle checks across the declared transition-technique inventory. These checks are useful but have different evidence strength: several technique cases assert AudioParam automation and source ownership, not the resulting audible waveform.
+
+A specific EQ coverage gap is visible. In `src/audio/djAudioEngine.ts`, deck EQ nodes are distinct: `low` is a 200 Hz low-shelf, `mid` is a 1 kHz peaking filter, and `high` is a 4.6 kHz high-shelf; `bass` is a separate gain on the dedicated low-frequency path and must not be mistaken for the low-shelf EQ band. The `bass_swap` / `filter_blend` transition code schedules an incoming `high.gain` ramp, but the current `envelopeCases` assertions require only programme gain, bass gain and mid gain ramps. The test therefore does not assert that high-shelf automation was scheduled. The current browser harness also does not establish rendered frequency-response behaviour for low/mid/high EQ bands.
+
+Next Stage 1 EQ work after the current CI run: (1) add an explicit high-shelf schedule assertion where the technique uses it; (2) add deterministic multi-tone rendered-output checks for low/mid/high response at the production deck output; (3) separately test bass-path crossover and bass handoff; (4) verify both deck directions and concurrent EQ/fader/FX operation. Do not label the bass gain as a third EQ band or claim a full 3-band EQ swap based on the current bass/mid schedule checks. No production DSP change is justified by this test-coverage finding alone.
