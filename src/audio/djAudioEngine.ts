@@ -1140,6 +1140,7 @@ export class DjAudioEngine {
       this.transitionLoopRestore = null;
     }
     if (!this.deckA || !this.deckB) return;
+    this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
     this.restoreActiveDeckCrossfader();
     const other = this.getOtherDeck();
     this.stopDeckSource(other);
