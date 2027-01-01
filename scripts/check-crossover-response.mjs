@@ -289,6 +289,21 @@ const keyWindow = resolveKeyLockRenderWindow({
 });
 assert.ok(keyWindow, 'valid key-lock render span must produce a bounded window');
 assert.equal(keyWindow.firstSample, Math.floor(keyWindow.fromSec * 48000));
+assert.equal(keyWindow.firstSample, Math.round(keyWindow.fromSec * 48000),
+  'key-lock render origin must be exactly aligned to its decoded-buffer sample index');
+assert.equal(keyWindow.lengthSamples,
+  Math.ceil(keyWindow.toSec * 48000) - keyWindow.firstSample,
+  'key-lock render length must include every sample up to the clamped end boundary');
+const fractionalKeyWindow = resolveKeyLockRenderWindow({
+  entrySec: 12.00001, rate: 1.06, holdSec: 8, glideSec: 16,
+  durationSec: 180, sampleRate: 48000,
+});
+assert.ok(fractionalKeyWindow, 'fractional-sample key-lock entry must remain renderable');
+assert.equal(fractionalKeyWindow.fromSec * 48000, fractionalKeyWindow.firstSample,
+  'fractional entry must snap the render origin down to the exact sample clock');
+assert.equal(fractionalKeyWindow.lengthSamples,
+  Math.ceil(fractionalKeyWindow.toSec * 48000) - fractionalKeyWindow.firstSample,
+  'fractional entry must not shorten the render by the discarded sub-sample offset');
 assert.ok(keyWindow.fromSec >= 0 && keyWindow.toSec <= 180 && keyWindow.lengthSamples > 48000,
   'key-lock window must stay inside the decoded buffer and exceed the minimum render length');
 assert.equal(resolveKeyLockRenderWindow({
