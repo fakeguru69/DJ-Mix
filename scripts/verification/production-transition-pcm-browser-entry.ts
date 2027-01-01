@@ -121,10 +121,14 @@ async function run(): Promise<void> {
     check(transitionStartCtx > captureStartCtx && transitionEndCtx > transitionStartCtx,
       'production transition has a future start and a finite scheduled end');
 
-    const deadline = performance.now() + 15000;
+    // The production engine deliberately snaps a transition to a future phrase
+    // boundary after preparation. Derive the wait budget from that scheduled clock
+    // time instead of assuming the move will finish within 15 wall-clock seconds.
+    const remainingToFinishMs = Math.max(0, (transitionEndCtx - ctx!.currentTime) * 1000);
+    const deadline = performance.now() + Math.max(15000, remainingToFinishMs + 10000);
     while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
     check(engine.getRunningMix() === null && !internal.isTransitioning,
-      'production transition reaches scheduled completion without aborting');
+      `production transition reaches scheduled completion without aborting (ctxNow=${ctx!.currentTime.toFixed(3)}, end=${transitionEndCtx.toFixed(3)}, remainingMs=${Math.max(0, (transitionEndCtx - ctx!.currentTime) * 1000).toFixed(0)})`);
     const activeId = snapshot?.activeDeck === 'A' ? snapshot.deckA.trackId : snapshot?.deckB.trackId;
     check(activeId === incoming.id && advanced === 1,
       `production engine completes exactly one handoff to incoming track (active=${activeId}, callbacks=${advanced})`);
