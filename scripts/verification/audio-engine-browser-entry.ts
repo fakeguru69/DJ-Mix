@@ -387,6 +387,125 @@ async function run() {
         advancedCount === handoffsBeforeCase,
         `${envelopeCase.technique} abort clears transition ownership and cancels the scheduled handoff without a stale callback`);
     }
+
+    // Second schedule-coverage tranche: assert technique-specific production controls,
+    // source creation and loop ownership rather than only checking transition state.
+    type ScheduleParam = 'outGain' | 'inGain' | 'outBass' | 'inBass' | 'outMid' | 'outDelaySend' | 'outReverbSend';
+    const extendedCases: Array<{
+      technique: TransitionPlan['technique'];
+      requiredParams: ScheduleParam[];
+      requireSource?: boolean;
+      loopBridge?: boolean;
+    }> = [
+      { technique: 'scratch_cut', requiredParams: ['outGain'], requireSource: true },
+      { technique: 'backspin', requiredParams: ['outGain'], requireSource: true },
+      { technique: 'slip_roll', requiredParams: ['outGain'], requireSource: true },
+      { technique: 'fakeout_drop', requiredParams: ['outGain', 'inGain'] },
+      { technique: 'drop_swap', requiredParams: ['outGain', 'outBass'] },
+      { technique: 'drop_tease', requiredParams: ['inGain'], requireSource: true },
+      { technique: 'double_drop', requiredParams: ['outGain', 'outBass', 'inBass'] },
+      { technique: 'echo_out', requiredParams: ['outDelaySend'], requireSource: true },
+      { technique: 'spiral_riser', requiredParams: ['outDelaySend'], requireSource: true },
+      { technique: 'space_drop', requiredParams: ['outReverbSend', 'outGain'] },
+      { technique: 'vinyl_brake', requiredParams: ['outGain'] },
+      { technique: 'dub_brake', requiredParams: ['outDelaySend', 'outGain'] },
+      { technique: 'loop_bridge', requiredParams: ['inGain'], requireSource: true, loopBridge: true },
+      { technique: 'loop_build', requiredParams: ['outBass'], requireSource: true },
+      { technique: 'loop_tighten', requiredParams: ['inGain', 'outBass'], requireSource: true },
+      { technique: 'intro_loop', requiredParams: ['inBass', 'inGain'], requireSource: true },
+      { technique: 'loop_roll', requiredParams: ['inGain', 'inBass'], requireSource: true },
+    ];
+    const extendedState = engine as unknown as {
+      deckA: { source: AudioBufferSourceNode | null; nodes: { gain: GainNode; bass: GainNode; mid: BiquadFilterNode; delaySend: GainNode; reverbSend: GainNode } };
+      deckB: { source: AudioBufferSourceNode | null; nodes: { gain: GainNode; bass: GainNode; mid: BiquadFilterNode; delaySend: GainNode; reverbSend: GainNode } };
+      delayNode: DelayNode | null;
+      delayFeedback: GainNode | null;
+      transitionStartCtx: number;
+      transitionDurSec: number;
+      abortTransition: () => void;
+    };
+    for (const scheduleCase of extendedCases) {
+      const outgoing = latest?.activeDeck === 'A' ? extendedState.deckA : extendedState.deckB;
+      const incoming = latest?.activeDeck === 'A' ? extendedState.deckB : extendedState.deckA;
+      const sourceStart = sourceNodesStarted;
+      const writeStart = gainAutomationWrites.length;
+      const handoffsBeforeCase = advancedCount;
+      const outgoingSource = outgoing.source;
+      await engine.executeTransition(nextTrack, { ...transitionPlan, technique: scheduleCase.technique }, 1.2);
+      assert(Boolean(engine.getRunningMix()) && latest?.isTransitioning === true,
+        `${scheduleCase.technique} schedules through the production DjAudioEngine`);
+      const startCtx = extendedState.transitionStartCtx;
+      const hitCtx = startCtx + extendedState.transitionDurSec;
+      const writes = gainAutomationWrites.slice(writeStart);
+      const params: Record<ScheduleParam, AudioParam> = {
+        outGain: outgoing.nodes.gain.gain,
+        inGain: incoming.nodes.gain.gain,
+        outBass: outgoing.nodes.bass.gain,
+        inBass: incoming.nodes.bass.gain,
+        outMid: outgoing.nodes.mid.gain,
+        outDelaySend: outgoing.nodes.delaySend.gain,
+        outReverbSend: outgoing.nodes.reverbSend.gain,
+      };
+      for (const key of scheduleCase.requiredParams) {
+        assert(writes.some((write) => write.param === params[key] &&
+          (write.method === 'setValueAtTime' || write.method === 'linearRampToValueAtTime' ||
+           write.method === 'exponentialRampToValueAtTime')),
+          `${scheduleCase.technique} schedules a technique-specific ${key} control on the production graph`);
+      }
+      if (scheduleCase.requireSource) {
+        assert(sourceNodesStarted > sourceStart,
+          `${scheduleCase.technique} creates scheduled production AudioBufferSourceNode(s)`);
+      }
+      if (scheduleCase.loopBridge) {
+        assert(Boolean(outgoing.source?.loop && outgoing.source.loopEnd > outgoing.source.loopStart),
+          'loop_bridge enables a bounded musical loop on the outgoing production source');
+        assert(outgoingSource === outgoing.source,
+          'loop_bridge preserves the outgoing source while preparing the incoming deck');
+      }
+      if (scheduleCase.technique === 'fakeout_drop') {
+        assert(writes.some((write) => write.param === outgoing.nodes.gain.gain &&
+          write.method === 'setValueAtTime' && Math.abs(write.value - 0.0001) < 0.00001 &&
+          Math.abs(write.time - (hitCtx - 60 / track.bpm)) < 0.03),
+          'fakeout_drop schedules its one-beat outgoing blackout before the incoming hit');
+      }
+      if (scheduleCase.technique === 'drop_swap') {
+        assert(writes.some((write) => write.param === outgoing.nodes.bass.gain &&
+          write.method === 'linearRampToValueAtTime' && Math.abs(write.value - 0.01) < 0.001 &&
+          Math.abs(write.time - hitCtx) < 0.03),
+          'drop_swap removes outgoing bass exactly at the incoming drop');
+      }
+      if (scheduleCase.technique === 'double_drop') {
+        assert(writes.some((write) => write.param === incoming.nodes.bass.gain &&
+          write.method === 'linearRampToValueAtTime' && Math.abs(write.value - 1) < 0.001),
+          'double_drop schedules incoming bass takeover at its midpoint');
+      }
+      if (scheduleCase.technique === 'echo_out') {
+        assert(Boolean(extendedState.delayNode && extendedState.delayFeedback &&
+          extendedState.delayNode.delayTime.value > 0),
+          'echo_out configures the production tempo-synchronised delay path');
+      }
+      if (scheduleCase.technique === 'space_drop') {
+        assert(writes.some((write) => write.param === outgoing.nodes.reverbSend.gain &&
+          write.method === 'linearRampToValueAtTime' && write.value > 0.5),
+          'space_drop schedules a rising outgoing reverb send before handoff');
+      }
+      if (scheduleCase.technique === 'dub_brake') {
+        assert(writes.some((write) => write.param === outgoing.nodes.delaySend.gain &&
+          write.method === 'exponentialRampToValueAtTime' && write.value < 0.001),
+          'dub_brake schedules its echo send to decay into the brake handoff');
+      }
+      if (scheduleCase.technique === 'intro_loop') {
+        assert(incoming.source !== null, 'intro_loop starts the incoming deck while its opening loop is prepared');
+      }
+      assert(advancedCount === handoffsBeforeCase,
+        `${scheduleCase.technique} does not emit a handoff before its scheduled transition point`);
+      extendedState.abortTransition();
+      await wait(25);
+      assert((engine as unknown as { isTransitioning: boolean }).isTransitioning === false &&
+        advancedCount === handoffsBeforeCase,
+        `${scheduleCase.technique} abort clears transition ownership and prevents a stale handoff callback`);
+    }
+
     report('running');
     // The six aborted schedule probes intentionally let the active source clock
     // advance. Restart at the fixture origin so the following clock-suspension
