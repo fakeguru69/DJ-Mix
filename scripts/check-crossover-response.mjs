@@ -386,7 +386,7 @@ assert.ok(transitionKeyLockStart >= 0 && transitionKeyLockEnd > transitionKeyLoc
 assert.match(source.slice(transitionKeyLockStart, transitionKeyLockEnd), /if \(!needsKeyLock\) \{[\s\S]{0,220}this\.keyLocked = null;\s*job = null;/,
   'a transition that does not require key-lock must release an unrelated prewarmed full-track copy');
 
-assert.ok((source.match(/if \(this\.keyLocked === job\) this\.keyLocked = null;/g) ?? []).length >= 2,
+assert.ok((source.match(/if \(this\.keyLocked === job\) \{\s*this\.keyLocked = null;/g) ?? []).length >= 2,
   'failed key-lock prewarm and transition jobs must clear only their own current cache entry so a later attempt can retry');
 assert.match(source, /\(copy\) => \{ if \(this\.keyLocked === job\) job\.buffer = copy; \}/,
   'a stale prewarm completion must not repopulate the current key-lock cache');
