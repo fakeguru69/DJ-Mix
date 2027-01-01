@@ -2535,6 +2535,7 @@ export class DjAudioEngine {
 
   public dispose(): void {
     this.generation++;
+    this.recorder?.cancel();
     this.stopLoopTicker();
     this.clearScheduledTimers();
     this.stopLoopSources();
