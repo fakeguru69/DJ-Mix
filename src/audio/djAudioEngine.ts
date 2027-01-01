@@ -1021,7 +1021,9 @@ export class DjAudioEngine {
 
     src.connect(bp);
     bp.connect(g);
-    g.connect(this.liveFilter);
+    // Route through the owning deck gain so the effect obeys the same
+    // transition ducking and handover envelope as the outgoing programme.
+    g.connect(deckGain);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
@@ -1160,7 +1162,7 @@ export class DjAudioEngine {
     }
   }
 
-  private fireBackspinBuffer(buffer: AudioBuffer, fromSec: number, durSec: number, lead = 0): void {
+  private fireBackspinBuffer(buffer: AudioBuffer, fromSec: number, durSec: number, deckGain: GainNode, lead = 0): void {
     if (!this.ctx || !this.liveFilter) return;
     const ctx = this.ctx;
     const rev = createReversedSlice(ctx, buffer, Math.max(0, fromSec - 1.6), Math.min(1.6, fromSec || 1.2));
@@ -1607,7 +1609,8 @@ export class DjAudioEngine {
     // Other effects stay on three quarters of a beat of the song being left.
     this.delayNode!.delayTime.setValueAtTime(Math.min(1.5, plan.technique === 'echo_out' ? 60 / toTrack.bpm : beatSec * 0.75), now);
     this.delayFeedback!.gain.cancelScheduledValues(ctxNow);
-    this.delayFeedback!.gain.setValueAtTime(0.2, now);
+    // echo_out owns its complete feedback envelope from throwAt onward.
+    if (tech !== 'echo_out') this.delayFeedback!.gain.setValueAtTime(0.2, now);
     outDeck.nodes.delaySend.gain.cancelScheduledValues(ctxNow);
     outDeck.nodes.delaySend.gain.setValueAtTime(0, now);
 
@@ -1747,7 +1750,7 @@ export class DjAudioEngine {
     } else if (tech === 'backspin') {
       outDeck.nodes.gain.gain.setValueAtTime(outLevel * 0.24, now + 0.01);
       outDeck.nodes.gain.gain.setValueAtTime(0.0001, hitCtx);
-      this.fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, lead);
+      this.fireBackspinBuffer(outBuffer, Math.max(2, startPos), hitPoint, outDeck.nodes.gain, lead);
       landAt(hitCtx);
       if (plan.fx.subBoom) this.triggerSubBoom(0.85, lead + hitPoint);
     } else if (tech === 'slip_roll') {
@@ -1930,6 +1933,7 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, now + newBeat * 4);
       this.delayNode!.delayTime.setValueAtTime(Math.min(1, newBeat * 0.75), throwAt);
       this.delayFeedback!.gain.setValueAtTime(0.62, throwAt);
+      this.delayFeedback!.gain.setValueAtTime(0.62, now);
       this.delayFeedback!.gain.setValueAtTime(0.62, now + newBeat * 2);
       this.delayFeedback!.gain.linearRampToValueAtTime(0.05, now + tail);
       outDeck.nodes.delaySend.gain.setValueAtTime(0, throwAt);
