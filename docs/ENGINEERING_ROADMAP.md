@@ -2186,7 +2186,7 @@ The six items have regression coverage; this is not an independent Claude sign-o
 - Added two explicit preconditions to the real-engine lifecycle test: pause-abort and track-replacement scenarios must have emitted no handoff before the cancellation/replacement action. The existing post-action checks still compare against scenario-local handoff baselines, including the delayed-callback window.
 - Push CI [53130000501](https://github.com/fakeguru69/DJ-Mix/actions/runs/53130000501) and PR CI [53130003858](https://github.com/fakeguru69/DJ-Mix/actions/runs/53130003858) have both passed typecheck, unit tests, production build and production Chromium crossover rendering. At the latest poll, both remain in progress in the real-engine desktop lifecycle step; 4× mobile-emulated lifecycle has not started. **No full-CI pass is claimed yet.**
 - The source now contains both scenario-local baseline checks and the new no-early-handoff assertions; source verification confirms they are present at the current branch head.
-- Technique matrix status is unchanged: specification only; Phrase Cut has one partial gain-anchor assertion. Do not describe the remaining 23 techniques as verified.
+- At the time of this earlier CI poll, the technique matrix was specification-only apart from the Phrase Cut gain-anchor assertion. This status was superseded by the six-technique schedule-level test slice recorded below; do not treat that slice as rendered PCM acceptance.
 - Next: wait for the desktop and 4× mobile lifecycle jobs to finish. If either fails, inspect its failure before editing; rerun after a minimal correction. Then start the first real-engine envelope slice with blend/fade and bass-swap families, keeping per-technique expected shape and PCM evidence distinct.
 - Stage 1 remains open; true-peak calibration, representative full-track listening and physical iOS/Android profiling remain required. Detection and DJ-technique phases stay gated. PR #5 remains draft/unmerged; `main` untouched.
 
@@ -2225,3 +2225,11 @@ The browser fixture records set-value, target, linear-ramp and exponential-ramp 
 The first run exposed a stale-snapshot test assertion after abort. The corrected test checks internal transition ownership instead of the last emitted UI snapshot; the corrected desktop and 4× mobile-emulated suite now pass.
 
 Stage 1 remains open: standards-based oversampled true-peak/clipping validation, full-track blind listening and physical iOS/Android profiling are outstanding. Claude's six original findings remain covered by regressions; independent second audit from Claude is still requested. Detection and DJ-technique phases remain gated. PR #5 remains draft/unmerged; `main` untouched.
+
+
+## Technique inventory drift guard — 1 January 2027
+
+- Added an explicit compile-time typed inventory of the 24 `TransitionTechnique` union members to the real-engine browser lifecycle test, with a uniqueness/count assertion. This catches accidental omissions or duplicate entries in the test's declared technique inventory when the type changes.
+- This is an inventory consistency check only. It does not execute all 24 techniques; direct schedule-level AudioParam coverage remains at six (Phrase Fade, Bass Swap, Filter Blend, Long EQ Blend, Breakdown Swap and Harmonic Fade), with Phrase Cut's existing partial gain-anchor check separately documented. All 24 still require technique-specific expected envelopes and rendered PCM evidence before acceptance.
+- Claude's six first-audit findings remain addressed by dedicated source fixes/regressions (brake playhead integration; transition gain anchoring; outgoing source-end overlap ownership; unavailable-track handling; Mix Now after pause; stale incoming loop reset). The independent second adversarial audit is still not recorded in GitHub and must not be represented as completed.
+- Next: extend schedule tests across remaining technique families, then capture rendered PCM for the first six; follow with calibrated true-peak validation, full-track listening and physical iOS/Android profiling. Stage 2 Detection remains gated.
