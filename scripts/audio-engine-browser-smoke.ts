@@ -661,6 +661,12 @@ async function runAudioSmoke(): Promise<void> {
       activeDeckMatches: naturalEndDeck === (latestSnapshot?.activeDeck === 'A' ? engineInternals.deckA : engineInternals.deckB),
       snapshotStopped: Boolean(latestSnapshot?.isPlaying) === false,
       contextTime: recoveredContext.currentTime,
+      bufferDuration: naturalEndBuffer.duration,
+      sourceBufferDuration: naturalEndState.source?.buffer?.duration ?? null,
+      sourceLooping: naturalEndState.source?.loop ?? null,
+      sourceRate: naturalEndState.source?.playbackRate.value ?? null,
+      deckStartOffset: (naturalEndDeck as { startOffset?: number }).startOffset ?? null,
+      deckStartedAt: (naturalEndDeck as { startedAtCtx?: number }).startedAtCtx ?? null,
     };
     const naturalEndCleanup = naturalEndDiagnostics.sourceCleared &&
       naturalEndDiagnostics.deckStopped &&
