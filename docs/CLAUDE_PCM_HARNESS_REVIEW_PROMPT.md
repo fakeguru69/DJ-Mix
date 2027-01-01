@@ -233,3 +233,15 @@ Review this new evidence as part of the same audit. Do not assume the earlier su
 6. Recommend whether to change the current per-frame copy loop, buffer allocation, or silent output branch now. Prefer a controlled experiment over an unproven optimization. If recommending chunks or SharedArrayBuffer, address bounded queues, overflow evidence, browser cross-origin isolation and test repeatability.
 
 Update the report verdict if the evidence changes it. Keep confirmed facts, plausible hypotheses and missing evidence in separate categories. Do not implement or edit the repo. Continue to require exact current source line references. Stage 1 remains the priority; detection and technique intelligence remain blocked.
+
+
+## New evidence to include in your audit — CI run 53156361479
+
+A subsequent full CI run [53156361479](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53156361479) passed all substantive steps, including the production phrase-fade PCM capture and artifact upload, real-engine lifecycle, explicit 44.1/48 kHz runs, and 4× CPU-emulated lifecycle. Artifact ID `18408607384` was downloaded and independently inspected.
+
+- ZIP SHA-256: `15cdc0be1c508cf0b6df30a12048aef9721d106638148925a91fdc855a0498b7`, matching GitHub's artifact digest.
+- WAV: 44.1 kHz, stereo IEEE Float32, 238,592 frames / 5.410249 s, all finite; peak 0.74702382; RMS 0.08421218; L/R RMS 0.08426626 / 0.08415805.
+- Trace: zero dropped frames, no gap ranges, contiguous true, not truncated, limitExceeded false. Capture context 0.891066–6.191020 s; transition 1.980771–5.851739 s; pre-roll 1,200 ms; post-roll 339.282 ms.
+- This is another successful capture after failures reporting 512 and 384 dropped frames, plus timeline-only minimal-baseline observations of 896 and 512 frames. An earlier successful capture was 19.699 s; this one is 5.410 s, so aggregate peak/RMS are not directly comparable.
+
+Please update your interpretation to include the new pass, but do not infer repeatability from it. Explain what can and cannot be concluded from this sequence. The user-visible Stage 1 checkpoint and technique matrix now record these details. Keep the experiment focused on observer topology/copy cost and independent destination-output evidence. The successful WAV is not a technique-quality verdict: no fade-envelope trajectory, first-audible timing, bass-band handoff, true peak, FX-tail or blind-listening thresholds have yet been applied.
