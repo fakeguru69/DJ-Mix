@@ -268,3 +268,12 @@ After each meaningful work unit, update this document with the exact branch/head
 - CI [53095281372](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095281372) passed typecheck, all unit tests, build, Chromium crossover render and real-engine lifecycle.
 - Remaining harness work: neutral adapters for each candidate, immutable fixture pack/hashes, portable common browser scenarios, raw render capture, calibrated metrics, seeded fault injection, repeatability runs and separate test-engine scorecard.
 - Do not treat this as a completed cross-candidate bake-off; no Claude candidate/suite SHA has been frozen or cross-run yet.
+
+
+## Shared harness status refresh — 1 January 2027
+
+- Verification branch head: `71ddba3450b693fc94d57807e337f3f736cf1a43`.
+- CI [53095426735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095426735) passed on the exact head.
+- The runner now tests and reports PASS/FAIL/UNSUPPORTED/INCONCLUSIVE distinctly. This is tested with synthetic adapters only; it is not an engine comparison.
+- Outstanding harness work: frozen fixture corpus with hashes, browser capture/report layer, actual candidate adapters, cross-run matrix, fault injection, calibrated metrics and independent test-suite scorecards.
+- Audio production branch remains separate; its latest disposal and broader transient-source changes are being validated there. No code from the verification branch is merged into production.
