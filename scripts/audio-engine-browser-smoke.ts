@@ -1,6 +1,7 @@
 import { DjAudioEngine, type EngineCallbacks } from '../src/audio/djAudioEngine';
 import { ANALYSIS_VERSION } from '../src/audio/audioAnalyzer';
 import { fitLocalBeat } from '../src/audio/alignment';
+import { estimatePeak4x } from '../src/audio/peakMath.mjs';
 import type { EngineSnapshot, Track, TransitionPlan } from '../src/types/dj';
 
 declare global {
@@ -10,6 +11,7 @@ declare global {
       contextState: string;
       isPlaying: boolean;
       peak: number;
+      peak4x?: number;
       filterValue: number;
       transitionCompleted?: boolean;
       loopBuildCompleted?: boolean;
@@ -514,9 +516,11 @@ async function runAudioSmoke(): Promise<void> {
 
     const samples = new Float32Array(analyser.fftSize);
     let peak = 0;
+    let peak4x = 0;
     for (let i = 0; i < 5; i++) {
       analyser.getFloatTimeDomainData(samples);
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+      peak4x = Math.max(peak4x, estimatePeak4x(samples));
       await wait(60);
     }
     const activeDeckIdBeforeRecovery = engineInternals.activeDeckId;
