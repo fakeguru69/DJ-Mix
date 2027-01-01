@@ -10,6 +10,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createToneFixture, encodeFloat32Wav } from './fixtures.mjs';
+import { FROZEN_FIXTURE_REGISTRY } from './fixture-registry.mjs';
 import { measurePcm, measureToneAmplitude, measureResponseErrorDb } from './audio-metrics.mjs';
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
@@ -48,8 +49,12 @@ const fixtures = frequencies.flatMap((frequencyHz) => Array.from({ length: repea
   const fixture = createToneFixture({ id: candidateName + '-tone-' + frequencyHz + '-r' + repetition, frequencyHz, amplitude,
     sampleRate, durationSec, channels: 2 });
   const filename = 'fixture-' + frequencyHz + '-r' + repetition + '.wav';
+  const inputSha256 = createHash('sha256').update(Buffer.from(fixture.samples.buffer)).digest('hex');
+  const frozen = FROZEN_FIXTURE_REGISTRY.find(entry => entry.id === 'browser-tone-' + frequencyHz + 'Hz');
+  assert.ok(frozen, 'missing frozen browser tone fixture for ' + frequencyHz + ' Hz');
+  assert.equal(inputSha256, frozen.sha256, 'browser tone bytes differ from frozen registry at ' + frequencyHz + ' Hz');
   writeFileSync(join(tempDir, filename), Buffer.from(encodeFloat32Wav(fixture)));
-  return { id: fixture.id, frequencyHz, repetition, filename, inputSha256: createHash('sha256').update(Buffer.from(fixture.samples.buffer)).digest('hex') };
+  return { id: fixture.id, frequencyHz, repetition, filename, inputSha256 };
 }));
 const entry = `import { DjAudioEngine } from '../../../src/audio/djAudioEngine';
 import { saveAudioBlob, deleteAudioBlob } from '../../../src/audio/audioStorage';
