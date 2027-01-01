@@ -500,7 +500,7 @@ async function runAudioSmoke(): Promise<void> {
     const crossover150Db = responseDb(rms150);
     const crossover300Db = responseDb(rms300);
     const crossoverMaxDeviationDb = Math.max(Math.abs(crossover50Db), Math.abs(crossover150Db), Math.abs(crossover300Db));
-    const crossoverProbeFrequency = new Float32Array([BASS_HZ]);
+    const crossoverProbeFrequency = new Float32Array([150]);
     const crossoverProbeMagnitude = new Float32Array(1);
     const crossoverProbePhase = new Float32Array(1);
     stereoNodes.body.getFrequencyResponse(crossoverProbeFrequency, crossoverProbeMagnitude, crossoverProbePhase);
