@@ -568,3 +568,10 @@ The previous missing-import correction (`06911fe`) passed Node regressions, lint
 A source-lifecycle sweep of every `createBufferSource()` call found one remaining gap: the primary deck source was disconnected when explicitly stopped/replaced, but had no `onended` cleanup for natural end-of-file playback. It could therefore remain connected/referenced after finishing, and the engine could continue reporting the active deck as playing. Added identity-guarded `onended` cleanup: disconnect the ended source, clear deck state only if it is still the current source (so an old source cannot clear a replacement), and publish the stopped state when the active deck naturally ends. Added a source-level regression assertion. This is a static regression check; browser validation for this latest change is pending.
 
 Commits: `ffe1626` (source cleanup), `57ed761` (active-state correction), `422b110` (regression).
+
+
+### Validation update — disposal guards
+
+The full GitHub Actions workflow completed successfully on `c4da48e` (offline-analysis disposal guard + report) and on `d4e4f2b` (offline-analysis regression): `npm ci`, `npm test`, lint, production build, Chromium dependency setup and production browser smoke all passed. The preceding async buffer-analysis guard and import cleanup chain also completed successfully on `152e537`, `bca02a3`, and `c60b7cb`.
+
+The newer natural deck-end cleanup has passed Node tests, lint and production build on `57ed761`; Chromium dependency installation/browser smoke was still running at the latest check. The regression-test commit `422b110` and report commit `ca685ef` are queued/running. Therefore the latest deck-end change is not yet signed off.
