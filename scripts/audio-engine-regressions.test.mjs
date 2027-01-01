@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { integrateRateSegments, rateAtSegments, wrapLoopPosition } from '../src/audio/rateMath.mjs';
 
 const source = readFileSync(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+const recorderSource = readFileSync(new URL('../src/audio/mixRecorder.ts', import.meta.url), 'utf8');
 
 test('Web Audio Butterworth sections use dimensionless linear Q', () => {
   assert.match(source, /BiquadFilterNode\.Q is the dimensionless quality factor \(not dB\)/);
@@ -511,4 +512,13 @@ test('buffer loading errors resolve as null and clear the loading label', () => 
   assert.match(publicMethod, /this\.bufferLoads\.get\(track\.id\)/);
   assert.match(publicMethod, /if \(pending\) return pending/);
   assert.match(publicMethod, /this\.bufferLoads\.set\(track\.id, task\)/);
+});
+
+test('mix recorder captures overlapping RMS and sampled peak diagnostics', () => {
+  assert.match(recorderSource, /this\.all\.fftSize = 4096/);
+  assert.match(recorderSource, /this\.bass\.fftSize = 4096/);
+  assert.match(recorderSource, /private samplePeak\(node: AnalyserNode\)/);
+  assert.match(recorderSource, /peakAllDbfs: peakLevel\('peakAll'\)/);
+  assert.match(recorderSource, /peakBassDbfs: peakLevel\('peakBass'\)/);
+  assert.match(recorderSource, /not true peak/);
 });
