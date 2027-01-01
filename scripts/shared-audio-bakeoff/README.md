@@ -25,3 +25,14 @@ Run all pure harness tests:
 ```sh
 npm run test:shared-audio
 ```
+
+
+## Portable runner (initial transport smoke contract)
+
+The initial runner dynamically loads a candidate adapter by module path and exercises create/dispose plus load/play/pause/resume/seek. It writes a versioned JSON report to stdout and can also write the same report to a file:
+
+```sh
+node scripts/shared-audio-bakeoff/run-scenarios.mjs ./adapters/my-engine.mjs --json ./results/my-engine.json
+```
+
+The adapter module exports a default adapter object (or `adapter`) with candidate metadata and `create(options)`, or exports an async `createAdapter()` factory. The runner imports no candidate-private production helpers. The current runner is deliberately only a transport smoke layer; it is not yet the full scenario matrix, browser audio capture, or lifecycle/FX/fault-injection suite. A candidate adapter must report missing operations as UNSUPPORTED in later scenario expansions rather than emulate them.
