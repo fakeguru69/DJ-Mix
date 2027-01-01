@@ -4,11 +4,10 @@
  * The candidate checkout is supplied separately; this script is owned by the harness.
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createToneFixture, encodeFloat32Wav } from './fixtures.mjs';
 import { measurePcm, measureToneAmplitude, measureResponseErrorDb } from './audio-metrics.mjs';
