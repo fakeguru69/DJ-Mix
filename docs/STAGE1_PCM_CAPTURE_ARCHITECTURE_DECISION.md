@@ -208,3 +208,34 @@ A readiness warm-up is not an engine fix and must not conceal startup gaps. If t
 Only if immediate-arm repeatedly fails while readiness-gated captures repeatedly pass should we consider making the harness wait for readiness. Then compare the live destination using an independent calibrated system/loopback path where supported. Offline rendering of the deterministic source can verify expected DSP/envelope output but cannot prove live device output continuity.
 
 No SharedArrayBuffer, transferable buffer pool, interpolation, gap suppression or production DSP/routing changes until this test isolates the mechanism. Once startup is understood, proceed to the balanced four-condition observer matrix and then synchronized per-parameter automation tracing for technique-specific PCM acceptance.
+
+## Paired full-capture outcomes and transition-only equivalence — 2 January 2027
+
+Commit 42c78f737d8e6250d9422549108c6a611e853a00 added failure artifact retention and frame-aligned transition-window extraction.
+
+Push CI [53166331548](https://github.com/fakeguru69/DJ-Mix/actions/runs/53166331548) failed the strict full-capture gate with 512 dropped frames in [35,456, 35,968), but exported a packed Float32 sample payload plus a contiguous transition-only WAV. The gap occurred in pre-roll: attach/start snapshot at context time 0.812698 s, transition start at 8.801088 s. Transition-only window: 170,710 frames, 3.870975 s, peak 0.7058392, RMS 0.0792671.
+
+PR CI [53166339193](https://github.com/fakeguru69/DJ-Mix/actions/runs/53166339193) passed the strict full-capture gate: 537,600 frames, zero dropped frames/gaps/overflow. Its transition window had the same frame count, duration, peak and RMS. Decoded Float32 samples compared with max absolute delta 4.56e-8 and mean absolute delta 1.17e-11 (not byte-identical, but extremely close).
+
+This is evidence that the transition-window capture can be contiguous and stable even when the full pre-roll capture fails. It narrows the intermittent failure to a region before the scheduled fade; it does not prove the cause is worklet startup, and it does not establish live destination continuity. getOutputTimestamp() was available; reported base/output latency were 10/32 ms. playbackStats was unavailable, so no underrun counter was observed.
+
+Both jobs passed ordinary, 44.1 kHz, 48 kHz and 4× mobile-emulated lifecycle suites. Echo-tail before/after RMS remained measurable in all profiles, including 4×: push 4.00e-2 / 1.08e-3; PR 3.24e-2 / 1.22e-3. This is a lifecycle check, not full FX acceptance.
+
+### Keep the acceptance dimensions separate
+
+- Full-capture integrity: strict zero-gap/no-overflow gate over the entire declared capture interval. The push job remains failed.
+- Transition-window integrity: separately calculated, absolute-frame-aligned subrange with no overlapping gap ranges and exact mapping into packed callback samples. This can pass even if pre-roll is discontinuous.
+- Technique quality: requires envelope/parameter automation trace, deck/reference isolation, first-audible timing, band-energy/peak/discontinuity criteria and listening. Not established by these WAV summary metrics.
+- Destination continuity: requires independent physical loopback/device evidence or a validated browser output-underrun signal. The parallel PCM tap and output timestamp are not sufficient.
+
+### Next test-only work: callback telemetry + readiness A/B
+
+The current capture worklet tracks gaps only while capturing is true. Add a preallocated bounded telemetry buffer that records every callback from first process() invocation, regardless of capture state: callback index, currentFrame, actual quantum length, previous exclusive end, forward gap, overlap/regression and armed flag. No per-quantum allocation and no per-callback MessagePort post; transfer the telemetry once on stop. Track variable quantum sizes using the actual previous callback length, not a hard-coded 128-frame assumption.
+
+Compare at least five fresh AudioContext repetitions per condition at verified 44.1 kHz:
+- Immediate arm after tap attachment.
+- Readiness-gated arm after fixed 250 ms warm-up and a processor-ready handshake requiring at least 32 consecutive contiguous callbacks.
+
+Preserve all startup gaps even when they occur before the capture window. Report startup integrity and armed-window capture integrity separately. Do not reset the previous-frame tracker at arm time or discard warm-up telemetry. Keep strict full-capture acceptance unchanged; readiness gating must not hide failures. If readiness gating improves armed-window continuity, treat that as a test instrumentation behavior only until an independent destination reference verifies output continuity.
+
+No production DSP/routing changes. Stage 1 remains open; technique-specific rendered-PCM acceptance remains 0/24. Detection and technique intelligence remain blocked.

@@ -443,3 +443,56 @@ Instrument the timeline probe to retain gap count, last gap and largest gap (not
 - Immediate next experiment should isolate attachment/startup from steady-state capture before building the full repeated A/B/C/D matrix: record the worklet callback timeline from its first invocation, including before capture is armed; then compare (1) capture armed immediately after attachment with (2) attachment followed by a fixed 250 ms warm-up and capture armed only after a processor-ready handshake. Run each condition at least five times in fresh contexts, fixed 44.1 kHz, identical engine fixture and transition schedule. Do not discard or hide pre-arm gaps: report startup and armed-window gaps separately. Preserve per-callback frame/quantum records and main-thread `currentTime`, `getOutputTimestamp()` (when supported), `performance.now()`, context state, exact start/stop commands and long-task observations.
 - If warm-up removes armed-window gaps but startup gaps remain, treat it as a capture-instrumentation readiness issue only if an independent reference confirms that production output remains continuous. Do not simply move the capture start later and declare the engine healthy. Keep the original strict zero-gap gate on the declared capture interval and report the excluded warm-up interval explicitly.
 - Stage 1 remains open. Schedule/control probes 24/24; technique-specific rendered-PCM acceptance 0/24. Detection and DJ technique intelligence remain blocked. No production DSP/routing change; `main` untouched; PR #5 remains draft/unmerged.
+
+## Transition-window extraction separates pre-roll capture gap from fade window — CI 53166331548 / 53166339193 (2 January 2027)
+
+Tested commit: 42c78f737d8e6250d9422549108c6a611e853a00. This commit extends the phrase-fade test capture to an 8-second pre-roll, retains PCM and metrics on strict-gate failure, exports a packed (non-playable-as-continuous-audio) Float32 payload when full capture contains gaps, and extracts a separately frame-aligned transition-only WAV when that interval is contiguous. It also records attach/start/transition/stop timestamps and output-latency telemetry.
+
+### CI outcomes
+
+- Push [53166331548](https://github.com/fakeguru69/DJ-Mix/actions/runs/53166331548): **failure** at strict complete phrase-fade PCM capture. All other 18 substantive steps passed, including typecheck, unit tests, build, Chromium crossover, PCM calibration, timeline-only/no-copy diagnostics, ordinary lifecycle, 44.1 kHz, 48 kHz and 4× mobile-emulated lifecycle. Artifact upload succeeded despite the capture failure.
+- PR [53166339193](https://github.com/fakeguru69/DJ-Mix/actions/runs/53166339193): **success**; all 19 substantive steps passed, including strict complete phrase-fade capture, ordinary lifecycle, 44.1 kHz, 48 kHz and 4× mobile-emulated lifecycle.
+
+### Push run — full capture failed, transition-only window passed
+
+Artifact [18412333394](https://github.com/fakeguru69/DJ-Mix/actions/runs/53166331548):
+- 44.1 kHz stereo Float32; packed captured samples: **537,984 frames**, 12.1992 s.
+- Full-capture continuity failed: **512 dropped frames** in one range [35,456, 35,968); no overflow; gap-range list complete.
+- Observer attach/start command at context time **0.812698 s** (estimated frame 35,840); first captured sample at frame **35,328**; the reported gap is in pre-roll.
+- Transition scheduled at **8.801088 s** (frame 388,128), ends at **12.672056 s** (frame 558,838). Thus the full-capture gap is about eight seconds before the transition, not inside the scheduled phrase fade.
+- The runner successfully extracted a contiguous transition-only WAV: **170,710 frames / 3.870975 s**, peak **0.7058392**, RMS **0.0792671**, L/R RMS **0.0792630 / 0.0792712**.
+- Full packed PCM file is production-phrase-fade-packed-f32.bin; do not interpret or play it as a continuous WAV because the 512 missing absolute-frame samples are omitted. The transition-only file is production-phrase-fade-transition-window-f32.wav.
+
+### PR run — full capture passed
+
+Artifact [18411798598](https://github.com/fakeguru69/DJ-Mix/actions/runs/53166339193):
+- 44.1 kHz stereo Float32; **537,600 frames / 12.190476 s**.
+- Full capture contiguous: **0 dropped frames**, no gaps, no overflow.
+- Observer attach/start context time **0.780771 s**; first sample frame **34,432**.
+- Transition scheduled at **8.780771 s** (frame 387,232), ends at **12.651739 s** (frame 557,942).
+- Transition-only WAV: **170,710 frames / 3.870975 s**, peak **0.7058392**, RMS **0.0792671**, L/R RMS **0.0792630 / 0.0792712**.
+
+### Cross-run comparison and interpretation
+
+- The transition-only windows have exactly the same frame count, duration, peak and RMS to the reported precision. Direct sample comparison gives maximum absolute difference **4.56e-8** and mean absolute difference **1.17e-11**; the files are not byte-identical, but their decoded Float32 samples are extremely close. This supports stable transition-window rendering across these two Chromium CI invocations.
+- One full capture passed and one failed in the same source commit. The failure is explicitly outside the transition interval; this strengthens the hypothesis that the intermittent issue is associated with early observer/capture startup or pre-roll rather than the phrase-fade interval. It does not prove this cause and does not prove physical output continuity.
+- getOutputTimestamp() was available and baseLatency/outputLatency were reported (0.010/0.032 s), but Chromium did not expose playbackStats; underrun counters were unavailable. These timestamps are timing telemetry, not an independent DAC/loopback capture.
+- The push and PR full-capture outcomes are not a five-repetition controlled matrix. Do not claim capture reliability based on one pass. Keep strict full-capture gate unchanged.
+
+### Lifecycle evidence from both jobs
+
+Both push and PR jobs passed the ordinary, 44.1 kHz, 48 kHz and 4× CPU/mobile-emulated lifecycle suites. Echo-tail probe passed in all four profiles in both runs. Representative 4× results:
+- Push: before RMS **4.00e-2**, after RMS **1.08e-3**, before peak **0.307**, after peak **0.0115**.
+- PR: before RMS **3.24e-2**, after RMS **1.22e-3**, before peak **0.252**, after peak **0.0119**.
+All used dotted-eighth delay **0.363 s**, AudioContext running. This remains a lifecycle assertion, not full Echo Freeze decay/hold/release or musical acceptance.
+
+### Next engineering action
+
+Implement the previously specified test-only startup telemetry and readiness experiment:
+1. Track every AudioWorklet callback from the first invocation, even before capture is armed; preallocate bounded callback telemetry (index, currentFrame, actual quantum length, previous exclusive end, forward gap, overlap/regression, capture-armed flag).
+2. Compare immediate arm with attach + fixed 250 ms warm-up + processor-ready handshake requiring at least 32 consecutive contiguous callbacks.
+3. Preserve startup-window findings separately from strict armed-window capture integrity; never erase pre-arm gaps or relax the strict gate.
+4. Run at least five fresh-context repetitions per condition at verified 44.1 kHz, with identical fixture and transition schedule. Keep per-run JSON and exact start/stop/output timestamps.
+5. If the warm-up condition reduces armed-window failures, treat that as an instrumentation-readiness result only; verify destination output independently before attributing audible continuity to the engine.
+
+No production DSP/routing changes. Technique-specific rendered-PCM acceptance remains **0/24**; this phrase-fade transition-only file is continuity evidence, not a musical-envelope verdict. Detection and DJ technique intelligence remain blocked. main untouched; PR #5 remains draft/unmerged.

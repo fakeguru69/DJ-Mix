@@ -348,3 +348,23 @@ Please review this specific hypothesis and answer:
 6. Should a strict armed-window gap fail the capture even when it occurs before transition start? Yes/no with rationale; separate capture-integrity acceptance from technique-window continuity.
 
 Do not implement changes. Cite source lines and classify facts, hypotheses and missing evidence. No production DSP changes are warranted by this run.
+
+## Addendum — transition-only PCM extraction and paired CI outcomes (2 January 2027)
+
+Tested source commit: 42c78f737d8e6250d9422549108c6a611e853a00.
+
+- Push CI [53166331548](https://github.com/fakeguru69/DJ-Mix/actions/runs/53166331548): strict full capture failed with 512 missing frames in [35,456, 35,968), but the failure artifact was successfully retained. Gap is in pre-roll: capture attach at 0.812698 s, transition scheduled at 8.801088 s. A separate transition-only WAV was extracted and was contiguous: 170,710 frames / 3.870975 s, peak 0.7058392, RMS 0.0792671.
+- PR CI [53166339193](https://github.com/fakeguru69/DJ-Mix/actions/runs/53166339193): full capture passed, 537,600 frames, zero gaps/drops/overflow. Transition scheduled at 8.780771 s. Its transition-only window has the same 170,710 frames, duration, peak and RMS to reported precision.
+- Direct decoded Float32 comparison of the two transition-only files: max absolute sample delta 4.56e-8; mean absolute delta 1.17e-11. Not byte-identical, but extremely close.
+- Both CI jobs passed all lifecycle profiles: ordinary, 44.1 kHz, 48 kHz and 4× CPU/mobile-emulated. Echo tail remained measurable in every profile. The 4× after-tail RMS values were 1.08e-3 (push) and 1.22e-3 (PR).
+- Output telemetry reports baseLatency 10 ms and outputLatency 32 ms; getOutputTimestamp() is available. Chromium did not expose playbackStats, so no browser underrun counters were available.
+
+Please revise the review to answer:
+1. Does the paired result strengthen a startup/pre-roll observer activation hypothesis, given one strict full capture passed and one failed but both transition-only windows were contiguous and nearly sample-identical? What alternative explanations remain?
+2. The push capture's first sample frame (35,328) precedes the main-thread observer attach/start snapshot estimate (35,840) by 512 frames. How should this be interpreted under AudioWorklet scheduling and AudioContext clock semantics? Is this a measurement-snapshot race, a graph scheduling issue, or a harness bug? Cite standards/source evidence and separate hypotheses.
+3. The capture processor currently does not track callback continuity before capturing becomes true. Recommend a preallocated telemetry design that records every process callback from first invocation, including variable quantum lengths, forward gaps, overlap/regression, callback count and capture-armed state, without per-quantum allocation or port messages.
+4. Define a robust readiness handshake: fixed warm-up interval plus at least 32 consecutive contiguous callbacks; retain all startup diagnostics and do not erase them. Immediate-arm vs readiness-gated arm, at least five fresh-context reps per condition, balanced order, fixed 44.1 kHz fixture and transition schedule.
+5. Explain why a contiguous transition-only extraction is not equivalent to a full contiguous capture, and why neither proves physical destination/DAC continuity or musical fade quality.
+6. Should the current strict full-capture gate remain a failed job when pre-roll gaps occur? Keep the answer separate from a future transition-window quality metric.
+
+No code changes requested for this audit. Do not recommend production DSP changes based only on this evidence.
