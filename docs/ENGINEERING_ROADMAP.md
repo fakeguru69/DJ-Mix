@@ -1210,3 +1210,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added deterministic fake-timer coverage for a stalled/suspended clock, partial resume, reaching the target, exactly-once completion, and cancellation. This tests the scheduler used by production rather than relying only on source-text assertions.
 - Validation scope: scheduler-level deterministic regression only. This is not a live `DjAudioEngine` browser integration test or physical-device evidence. Full CI/typecheck/build and Chromium workflow status must still be checked on the resulting head.
 - Remaining Stage 1 priority: instrument a real engine transition in browser context, then verify the production deck graph, source lifecycle, interruption recovery, gain/true-peak and phone resource limits. Stage 2/3 remain blocked.
+
+
+### Latest Stage 1 verification status — 1 January 2027
+
+- Latest working-branch head: `ef47170ef85340454fb65fbe4a876f971dc64a14`.
+- GitHub Actions lookup for a push run on this exact SHA returned no workflow runs; the commit-status lookup returned no checks. The only status previously observed on the preceding scheduler commit was a Vercel build-rate-limit failure, which is infrastructure feedback and not a test result.
+- The scheduler regression has been added but has **not yet been executed in CI**. No TypeScript, unit-test, production-build or Chromium pass is claimed for this head.
+- Next action remains obtaining a reproducible test run and building a real-engine browser lifecycle harness. Do not advance to Stage 2 or merge on the strength of source inspection alone.
