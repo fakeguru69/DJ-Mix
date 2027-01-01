@@ -208,3 +208,6 @@ Loop-source `onended` cleanup also catches disconnect errors while always removi
 ## Transition-abort restoration
 
 A cancellation audit found that `abortTransition()` restored the outgoing source gain used by loop handoffs but did not reset the active deck's other scheduled processing parameters. This could leave EQ, filter, bass or send automation from an aborted transition active while a replacement track was still loading. Abort now resets processing on both decks: the inactive deck is stopped/reset, and the active deck is restored to its track trim. Added a regression guard.
+
+
+Deck reset now also cancels and normalizes playback-rate automation on both main and bass source paths, matching the reset of the deck's rate metadata. This prevents an aborted brake ramp from continuing audibly after processing has been restored.
