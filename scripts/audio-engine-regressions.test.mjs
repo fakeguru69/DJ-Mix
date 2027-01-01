@@ -79,3 +79,14 @@ test('deck sweep paths are fixed-type, parallel, and summed before deck gain and
   assert.match(source, /filterMix\.connect\(delaySend\);/);
   assert.match(source, /filterMix\.connect\(reverbSend\);/);
 });
+
+test('procedural transition noise uses the seeded engine noise stream', () => {
+  assert.match(source, /private noiseState = 0x6d2b79f5/);
+  assert.match(source, /private nextNoiseSample\(\): number/);
+  const start = source.indexOf('private triggerNoiseRiser(');
+  const end = source.indexOf('private triggerSubBoom(', start);
+  assert.ok(start >= 0 && end > start, 'procedural noise method boundaries exist');
+  const methods = source.slice(start, end);
+  assert.match(methods, /this\.nextNoiseSample\(\)/);
+  assert.doesNotMatch(methods, /Math\.random\(\)/);
+});
