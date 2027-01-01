@@ -629,13 +629,27 @@ export class DjAudioEngine {
     deck.isPlaying = false;
   }
 
-  private stopChopper(): void {
+  private stopChopper(immediate = false): void {
     const modulator = this.chopperModulator;
     if (!modulator || modulator.stopping) return;
     const ctx = this.ctx;
     const now = ctx?.currentTime ?? 0;
     const releaseEnd = now + 0.006;
     modulator.stopping = true;
+    if (immediate) {
+      // dispose() closes the AudioContext immediately after stopping effects.
+      // Do not rely on onended here: a closing context is not a safe cleanup
+      // clock for the chopper's oscillator and ConstantSourceNode.
+      modulator.oscillator.onended = null;
+      try { modulator.oscillator.stop(now); } catch { /* already stopped */ }
+      try { modulator.offset.stop(now); } catch { /* already stopped */ }
+      try { modulator.oscillator.disconnect(); } catch { /* already disconnected */ }
+      try { modulator.depth.disconnect(); } catch { /* already disconnected */ }
+      try { modulator.offset.disconnect(); } catch { /* already disconnected */ }
+      if (this.chopperModulator === modulator) this.chopperModulator = null;
+      if (this.activePad === 'chopper') this.activePad = null;
+      return;
+    }
     // Fade the modulation depth away while its offset rises to unity. This
     // avoids an instantaneous gain jump when the user releases the gate.
     modulator.depth.gain.cancelScheduledValues(now);
@@ -2897,7 +2911,7 @@ export class DjAudioEngine {
     this.clearKeyLockJob();
     this.keyLockFailure = null;
     this.stopLoopTicker();
-    this.stopChopper();
+    this.stopChopper(true);
     this.clearScheduledTimers();
     this.stopLoopSources();
     if (this.deckA) this.stopDeckSource(this.deckA);
