@@ -179,3 +179,13 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - The report includes sample rate, channels, RMS, peak, DC, stereo correlation and adjacent-sample metrics for a valid render. Missing render capability is recorded as UNSUPPORTED, not silently passed.
 - Added tests for a valid PCM render and for malformed/empty PCM being classified as a genuine FAIL. The initial render smoke reports measurements only; it does not grade transparency or DSP quality.
 - This is the first step beyond transport smoke, not completion of the signal suite. Shared thresholds, browser audio capture, frequency response, calibrated loudness/true peak, decay, clicks, phase and FX remain to be implemented.
+
+
+## Tone response metric increment — 1 January 2027
+
+- Added `measureToneAmplitude()`: Hann-windowed single-bin amplitude estimate with independent per-channel output.
+- Added `measureResponseErrorDb()`: relative amplitude error in dB.
+- Added unit coverage for a non-bin-centred tone (997.3 Hz), different left/right amplitudes, unity/−6.02 dB response ratios, and invalid frequency/amplitude inputs.
+- Documented that this is a primitive, not a calibrated analyser. It is not a substitute for full sweep response, phase/group-delay, uncertainty, BS.1770 true-peak/loudness or listening.
+- Implementation commits: `519fcf2b6fad2087e7b32be85109077da3eb3fc7`, `c8e74f29995beb6766cabeea6ff0eec4ad49106f`. CI for the first commit was in progress when this checkpoint was drafted; current branch head includes the test and docs commits and requires its own green CI before the metric is called validated.
+- This remains harness work only. No candidate adapters have been run and no engine winner is implied.
