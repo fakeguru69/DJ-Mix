@@ -204,6 +204,8 @@ async function run() {
     };
     const rmsAtActiveEndpoint = await captureDeckRms();
     engine.setCrossfader(0);
+    // Allow both the 20ms AudioParam smoothing and the full analyser window to settle.
+    await wait(150);
     const centreWrite = gainAutomationWrites.filter((write) => write.param === crossfaderParam).slice(-1)[0];
     assert(centreWrite?.method === 'setTargetAtTime' && Math.abs(centreWrite.value - Math.SQRT1_2) < 0.002,
       'centre crossfader coefficient is scheduled on the dedicated crossfader GainNode');
@@ -213,6 +215,7 @@ async function run() {
       Math.abs((programmeWritesAfterCentre[programmeWritesAfterCentre.length - 1]?.value ?? 0) - 0.5) < 0.001,
       'moving the crossfader leaves the 0.5 programme trim AudioParam untouched');
     engine.setCrossfader(activeDeckId === 'A' ? -1 : 1);
+    await wait(150);
     const endpointWrite = gainAutomationWrites.filter((write) => write.param === crossfaderParam).slice(-1)[0];
     assert(endpointWrite?.method === 'setTargetAtTime' && Math.abs(endpointWrite.value - 1) < 0.001,
       'active-deck endpoint restores unity on the independent crossfader GainNode');
