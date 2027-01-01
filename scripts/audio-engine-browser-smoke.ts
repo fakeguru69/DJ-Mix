@@ -859,6 +859,28 @@ async function runAudioSmoke(): Promise<void> {
       throw new Error(`Live filter/crossfader controls were not retained during a scheduled transition: ${JSON.stringify(concurrentControlSnapshot)}`);
     }
 
+    // State snapshots alone do not prove that the concurrent control path still
+    // produces programme audio. Measure the real master analyser while the
+    // transition is pending and the live filter/crossfader are being exercised.
+    await wait(160);
+    const concurrentOutputSamples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(concurrentOutputSamples);
+    let concurrentOutputEnergy = 0;
+    let concurrentOutputPeak = 0;
+    for (const sample of concurrentOutputSamples) {
+      concurrentOutputEnergy += sample * sample;
+      concurrentOutputPeak = Math.max(concurrentOutputPeak, Math.abs(sample));
+    }
+    const concurrentOutputRms = Math.sqrt(concurrentOutputEnergy / concurrentOutputSamples.length);
+    const concurrentOutputAudible = concurrentOutputRms > 0.0001 &&
+      concurrentOutputPeak > 0.001 && concurrentOutputPeak < 0.98;
+    if (!concurrentOutputAudible) {
+      throw new Error(`Transition plus live controls did not produce bounded master output: ${JSON.stringify({
+        concurrentOutputRms, concurrentOutputPeak, filterValue: concurrentControlSnapshot?.filterValue,
+        crossfader: concurrentControlSnapshot?.crossfader,
+      })}`);
+    }
+
     const scheduledFxBeforeAbort = engineInternals.transientSources.size;
     engineInternals.abortTransition();
     const transientFxCancelled = scheduledFxBeforeAbort > 0 && engineInternals.transientSources.size === 0;
