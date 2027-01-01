@@ -512,6 +512,78 @@ async function run() {
     engine.setCrossfader(1);
     await engine.playTrack(nextTrack);
 
+    // Stress rapid crossfader automation with a stable deck tone. Compare
+    // sample-to-sample slope against a stationary baseline and estimate
+    // inter-sample peak with 4x cubic interpolation.
+    engine.pause();
+    const clickDeck = gainState.deckB;
+    const clickNow = capturedContext!.currentTime;
+    clickDeck.nodes.gain.gain.cancelScheduledValues(clickNow);
+    clickDeck.nodes.gain.gain.setValueAtTime(0.5, clickNow);
+    const clickTone = capturedContext!.createOscillator();
+    const clickToneGain = trackGraphNode(capturedContext!.createGain());
+    const clickTap = trackGraphNode(capturedContext!.createAnalyser());
+    clickTone.type = 'sine';
+    clickTone.frequency.value = 1000;
+    clickToneGain.gain.value = 0.05;
+    clickTap.fftSize = 4096;
+    clickTone.connect(clickToneGain);
+    clickToneGain.connect(clickDeck.nodes.body);
+    clickDeck.nodes.chopperGate.connect(clickTap);
+    clickTone.start();
+    await wait(120);
+    const readClickMetrics = (): { peak: number; maxDelta: number; interpolatedPeak4x: number } => {
+      const samples = new Float32Array(clickTap.fftSize);
+      clickTap.getFloatTimeDomainData(samples);
+      let peak = 0;
+      let maxDelta = 0;
+      let interpolatedPeak4x = 0;
+      for (let i = 0; i < samples.length; i += 1) {
+        peak = Math.max(peak, Math.abs(samples[i]));
+        if (i > 0) maxDelta = Math.max(maxDelta, Math.abs(samples[i] - samples[i - 1]));
+      }
+      for (let i = 1; i < samples.length - 2; i += 1) {
+        const p0 = samples[i - 1];
+        const p1 = samples[i];
+        const p2 = samples[i + 1];
+        const p3 = samples[i + 2];
+        for (const t of [0.25, 0.5, 0.75]) {
+          const t2 = t * t;
+          const t3 = t2 * t;
+          const value = 0.5 * ((2 * p1) + (-p0 + p2) * t +
+            (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+            (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+          interpolatedPeak4x = Math.max(interpolatedPeak4x, Math.abs(value));
+        }
+      }
+      return { peak, maxDelta, interpolatedPeak4x };
+    };
+    const baselineClickMetrics = [];
+    for (let i = 0; i < 5; i += 1) {
+      await wait(20);
+      baselineClickMetrics.push(readClickMetrics());
+    }
+    const baselineMaxDelta = Math.max(...baselineClickMetrics.map((metric) => metric.maxDelta));
+    const rapidFaderMetrics = [];
+    for (const position of [1, 0.5, 0, -0.5, -1, -0.5, 0, 0.5, 1]) {
+      engine.setCrossfader(position);
+      await wait(20);
+      rapidFaderMetrics.push(readClickMetrics());
+    }
+    const rapidMaxDelta = Math.max(...rapidFaderMetrics.map((metric) => metric.maxDelta));
+    const rapidPeak = Math.max(...rapidFaderMetrics.map((metric) => metric.peak));
+    const rapidInterpolatedPeak = Math.max(...rapidFaderMetrics.map((metric) => metric.interpolatedPeak4x));
+    assert(baselineMaxDelta > 1e-4 && rapidMaxDelta < baselineMaxDelta * 1.6 + 1e-4 &&
+      rapidPeak < 0.03 && rapidInterpolatedPeak < 0.03,
+      `rapid fader automation remains click-bounded (baselineDelta=${baselineMaxDelta.toFixed(5)}, rapidDelta=${rapidMaxDelta.toFixed(5)}, samplePeak=${rapidPeak.toFixed(5)}, 4xInterpolatedPeak=${rapidInterpolatedPeak.toFixed(5)})`);
+    engine.setCrossfader(1);
+    await wait(150);
+    clickTap.disconnect();
+    clickTone.stop();
+    clickTone.disconnect();
+    clickToneGain.disconnect();
+    await engine.playTrack(nextTrack);
+
     // A seek during a second transition must abort the scheduled handoff.
     const reversePlan: typeof transitionPlan = {
       ...transitionPlan,
