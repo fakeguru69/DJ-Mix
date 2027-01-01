@@ -1516,3 +1516,17 @@ I inspected the 90-row ChatGPT capture JSON rather than relying only on the comp
 This confirms the next test-engine improvement: the current comparator discards much of the useful PCM metric detail when producing its summary. The next comparison layer should report per-scenario distributions and candidate-to-candidate deltas for these existing metrics, with no winner score until thresholds are independently justified. Then expand fixtures to representative programme material and the actual two-deck/FX output path. The narrow response bake-off is now reproducibly complete; it is not the Stage 1 exit gate.
 
 No engine source was changed in this verification step. `main` remains untouched; Detection remains gated behind Stage 1 acceptance.
+
+
+### PCM comparison scorecard implementation — 2027-01-01
+
+The first completed bake-off's raw capture report was inspected. The browser runner already emits RMS, RMS dBFS, sample peak, 4x interpolated peak estimate, DC/DC dBFS, stereo correlation, and max/mean adjacent-sample step for every capture. The original comparator did not expose these metrics in its pairwise summary.
+
+Changes now committed on the ChatGPT branch:
+- `97e768208d675c8f0d10ca98348bec1ec52b79be`: extend the candidate-neutral comparator to summarise each available PCM metric per scenario for both candidates, including count/min/median/mean/p95/max and signed/absolute pairwise deltas. Legacy capture reports without those metrics are explicitly marked unavailable; comparison remains measurement-only.
+- `492f2f053baa24c4ca550ce87ecd2d20252886cc`: add unit tests for metric summaries and backwards compatibility with reports that lack metrics.
+- `7e19832912bfcce63e47b1735dd811a0ca203c8a`: pin the bake-off workflow to the expanded harness revision and run the comparator tests in the compare job.
+
+CI and the bake-off have been triggered for the latest branch head. At the time of this update, Audio engine checks run **53114305717** is in progress and bake-off **53114305651** is queued / beginning candidate captures. Earlier checks for the intermediate comparator commits are also in progress; only the latest head's results will be used for acceptance. The expanded scorecard is not yet validated by CI, so this change is pending verification.
+
+The metric summaries intentionally do not apply sound-quality thresholds. The 4x peak estimate is not certified true peak, and adjacent-sample step is only a discontinuity proxy. Programme-material tests through the actual dual-deck master graph remain the next major Stage 1 task. No production engine DSP was changed in these comparator commits. `main` remains untouched.
