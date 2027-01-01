@@ -1863,3 +1863,12 @@ The previously recorded matched-fixture deltas remain the currently reviewed num
 Current follow-up CI: run **53118103418** at **f7c195a13e4a5361fa4698a08641f86162f6b116** has passed npm install, unit tests, lint, build and Chromium dependency installation; the production browser smoke step is still running. Run **53118204206** at **78e89748edde775ffc8a68d03128b0145cf23597** has passed install, tests, lint and build; Chromium dependency installation is still running. These are in-progress checks, not failures and not yet completed smoke evidence.
 
 Next engineering step remains an integrated browser scenario for simultaneous two-deck programme output, transition with EQ/filter/FX, cancellation/restart, seek/scrub and disposal. Inspect public engine behavior and avoid relying on private internals where a public observable is available. Then rerun final validation on exact candidate SHAs and review the complete evidence. Stage 1 remains open; do not merge to main or begin detection until the evidence is reviewed and Stage 1 exit criteria are met.
+
+
+### Post-comparator lifecycle CI reconfirmed — 2027-01-01
+
+Run **53118103418** completed successfully at report-update SHA **f7c195a13e4a5361fa4698a08641f86162f6b116**. The production Chromium smoke emitted **ok: true**, **lifecycleSoakPassed: true**, and three lifecycle measurements; iterations 1, 2 and 3 each reported `started=true`, `contextClosed=true`, `referencesCleared=true`, final state `closed`. The existing integrated smoke assertions also remained true, including transition, loop, FX-family, cancellation recovery, context recovery, scrub-node cleanup, deck programme, transient programme and combined FX. This is a second successful CI confirmation of the lifecycle test on the report-updated branch.
+
+The broader integrated operational sequence is not yet a dedicated end-to-end user-operation test: current smoke covers several components and recovery paths, but much of its deck/FX stimulus is injected at graph nodes and it uses private engine state for diagnostics. The next improvement should add a focused sequence using public engine controls where possible, then assert audible programme output and post-interruption state. Do not overstate the current harness as complete real-world two-deck workflow coverage.
+
+Run **53118204206** at **78e89748edde775ffc8a68d03128b0145cf23597** remains in progress. Its install, tests, lint, build and Chromium installation have completed; the production browser smoke is still running. No result is claimed for that run yet.
