@@ -102,3 +102,48 @@ export function measureResponseErrorDb(measuredAmplitude, referenceAmplitude) {
   if (measuredAmplitude === 0) return -Infinity;
   return 20 * Math.log10(measuredAmplitude / referenceAmplitude);
 }
+
+
+/**
+ * Measure a captured signal as consecutive, non-overlapping RMS/peak windows.
+ * This exposes an FX tail envelope without claiming a standards-based loudness
+ * measure. The final partial window is retained and reports its exact duration.
+ */
+export function measureRmsEnvelope(audio, { windowFrames = 4096, startFrame = 0, endFrame } = {}) {
+  const totalFrames = validatePcm(audio);
+  if (!Number.isInteger(windowFrames) || windowFrames < 1) throw new RangeError('windowFrames must be a positive integer');
+  if (!Number.isInteger(startFrame) || startFrame < 0 || startFrame >= totalFrames) throw new RangeError('startFrame is outside PCM');
+  const stopFrame = endFrame === undefined ? totalFrames : endFrame;
+  if (!Number.isInteger(stopFrame) || stopFrame <= startFrame || stopFrame > totalFrames) throw new RangeError('endFrame must be after startFrame and within PCM');
+  const { samples, sampleRate, channels } = audio;
+  const windows = [];
+  for (let from = startFrame; from < stopFrame; from += windowFrames) {
+    const to = Math.min(from + windowFrames, stopFrame);
+    let sumSquares = 0, peak = 0;
+    const channelSquares = Array(channels).fill(0);
+    for (let frame = from; frame < to; frame += 1) {
+      for (let ch = 0; ch < channels; ch += 1) {
+        const value = samples[frame * channels + ch];
+        if (!Number.isFinite(value)) throw new RangeError('non-finite sample at frame ' + frame + ', channel ' + ch);
+        sumSquares += value * value;
+        channelSquares[ch] += value * value;
+        peak = Math.max(peak, Math.abs(value));
+      }
+    }
+    const count = to - from;
+    const rms = Math.sqrt(sumSquares / (count * channels));
+    windows.push({
+      startFrame: from,
+      endFrame: to,
+      startSec: from / sampleRate,
+      endSec: to / sampleRate,
+      durationSec: count / sampleRate,
+      rms,
+      rmsDbfs: rms > 0 ? 20 * Math.log10(rms) : -Infinity,
+      peak,
+      peakDbfs: peak > 0 ? 20 * Math.log10(peak) : -Infinity,
+      channelRms: channelSquares.map(value => Math.sqrt(value / count)),
+    });
+  }
+  return windows;
+}
