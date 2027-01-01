@@ -705,7 +705,7 @@ export class DjAudioEngine {
     }
     this.pendingTimers.forEach((id) => window.clearTimeout(id));
     this.pendingTimers = [];
-    if (this.chopperActive && this.ctx?.state === 'running') {
+    if (this.chopperActive && this.ctx && this.ctx.state !== 'closed') {
       const deck = this.chopperDeckId === 'A' ? this.deckA : this.chopperDeckId === 'B' ? this.deckB : null;
       if (deck) {
         const now = this.ctx.currentTime;
