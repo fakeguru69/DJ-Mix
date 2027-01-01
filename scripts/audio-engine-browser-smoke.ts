@@ -2,6 +2,7 @@ import { DjAudioEngine, type EngineCallbacks } from '../src/audio/djAudioEngine'
 import { ANALYSIS_VERSION } from '../src/audio/audioAnalyzer';
 import { fitLocalBeat } from '../src/audio/alignment';
 import { estimatePeak4x } from '../src/audio/peakMath.mjs';
+import { deleteAudioBlob, findMissingLocalTracks, loadAudioBlob, saveAudioBlob } from '../src/audio/audioStorage';
 import type { EngineSnapshot, Track, TransitionPlan } from '../src/types/dj';
 
 declare global {
@@ -21,6 +22,7 @@ declare global {
       cancellationRecovered?: boolean;
       contextRecovered?: boolean;
       scrubNodesCleaned?: boolean;
+      storageRoundTrip?: boolean;
       positionBeforeRecovery?: number;
       positionAfterRecovery?: number;
       transitionExecutionMs?: number;
@@ -105,6 +107,21 @@ const callbacks: EngineCallbacks = {
 async function runAudioSmoke(): Promise<void> {
   const output = document.querySelector<HTMLPreElement>('#result');
   try {
+    // Exercise the same IndexedDB path used by local-file imports, including
+    // read-back and missing-track detection, before starting audio playback.
+    const storageProbeId = `__audio-smoke-${Date.now()}__`;
+    const storageBytes = new Uint8Array([0, 17, 128, 255]).buffer;
+    await saveAudioBlob(storageProbeId, storageBytes, 'application/octet-stream');
+    const storedBytes = await loadAudioBlob(storageProbeId);
+    const storagePresence = await findMissingLocalTracks([
+      { id: storageProbeId, source: 'local' },
+      { id: `${storageProbeId}-missing`, source: 'local' },
+    ]);
+    const storageRoundTrip = Boolean(storedBytes) &&
+      Array.from(new Uint8Array(storedBytes!)).join(',') === '0,17,128,255' &&
+      storagePresence.length === 1 && storagePresence[0] === `${storageProbeId}-missing`;
+    await deleteAudioBlob(storageProbeId);
+    if (!storageRoundTrip) throw new Error('IndexedDB audio storage round-trip or missing-track detection failed');
     engine = new DjAudioEngine(callbacks);
     await engine.playTrack(track, 0);
     const internals = engine as unknown as {
@@ -601,7 +618,7 @@ async function runAudioSmoke(): Promise<void> {
     const contextState = recoveredContext.state;
     const snapshot = latestSnapshot;
     const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted &&
-      cancellationRecovered && contextRecovered && scrubNodesCleaned && contextState === 'running' &&
+      cancellationRecovered && contextRecovered && scrubNodesCleaned && storageRoundTrip && contextState === 'running' &&
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       Number.isFinite(peak4x) && peak4x > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
@@ -621,6 +638,7 @@ async function runAudioSmoke(): Promise<void> {
       cancellationRecovered,
       contextRecovered,
       scrubNodesCleaned,
+      storageRoundTrip,
       positionBeforeRecovery,
       positionAfterRecovery,
       transitionExecutionMs,
