@@ -82,6 +82,9 @@ async function run(): Promise<void> {
       callbackCount: number; renderedFrames: number; droppedFrames: number;
       firstFrame: number | null; lastFrameExclusive: number | null;
       firstGap: { startFrame: number; endFrame: number } | null;
+      lastGap: { startFrame: number; endFrame: number } | null;
+      gapCount: number; largestGapFrames: number;
+      minQuantumFrames: number | null; maxQuantumFrames: number;
     }>((resolve, reject) => {
       const timeout = window.setTimeout(() => reject(new Error('production timeline probe timed out')), 20000);
       timelineNode!.port.onmessage = (event: MessageEvent) => {
@@ -128,11 +131,14 @@ async function run(): Promise<void> {
         sampleRate: ctx!.sampleRate, timelineCallbacks: timeline.callbackCount,
         timelineRenderedFrames: timeline.renderedFrames, timelineDroppedFrames: timeline.droppedFrames,
         timelineFirstFrame: timeline.firstFrame, timelineLastFrameExclusive: timeline.lastFrameExclusive,
-        timelineFirstGap: JSON.stringify(timeline.firstGap), captureStartCtx, captureStopCtx,
+        timelineFirstGap: JSON.stringify(timeline.firstGap), timelineLastGap: JSON.stringify(timeline.lastGap),
+        timelineGapCount: timeline.gapCount, timelineLargestGapFrames: timeline.largestGapFrames,
+        timelineMinQuantumFrames: timeline.minQuantumFrames ?? 0, timelineMaxQuantumFrames: timeline.maxQuantumFrames,
+        captureStartCtx, captureStopCtx,
         transitionStartCtx, transitionEndCtx,
       };
       check(timeline.callbackCount > 0 && timeline.droppedFrames === 0,
-        `production timeline-only probe is contiguous (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, firstGap=${JSON.stringify(timeline.firstGap)})`);
+        `production timeline-only probe is contiguous (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, gaps=${timeline.gapCount}, largestGap=${timeline.largestGapFrames}, quantum=${timeline.minQuantumFrames}-${timeline.maxQuantumFrames}, firstGap=${JSON.stringify(timeline.firstGap)}, lastGap=${JSON.stringify(timeline.lastGap)})`);
       details.push('Evidence scope: production phrase_fade timeline-only run; no PCM copy tap attached and no audible-quality verdict.');
       report('passed', timelineMetrics);
       return;
@@ -156,7 +162,9 @@ async function run(): Promise<void> {
       timelineCallbacks: timeline.callbackCount, timelineRenderedFrames: timeline.renderedFrames,
       timelineDroppedFrames: timeline.droppedFrames, timelineFirstFrame: timeline.firstFrame,
       timelineLastFrameExclusive: timeline.lastFrameExclusive,
-      timelineFirstGap: JSON.stringify(timeline.firstGap),
+      timelineFirstGap: JSON.stringify(timeline.firstGap), timelineLastGap: JSON.stringify(timeline.lastGap),
+      timelineGapCount: timeline.gapCount, timelineLargestGapFrames: timeline.largestGapFrames,
+      timelineMinQuantumFrames: timeline.minQuantumFrames ?? 0, timelineMaxQuantumFrames: timeline.maxQuantumFrames,
       droppedFrames: pcm.droppedFrames, gapRanges: JSON.stringify(pcm.gapRanges),
       gapRangesTruncated: pcm.gapRangesTruncated, contiguous: pcm.contiguous, limitExceeded: pcm.limitExceeded,
       peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
@@ -165,7 +173,7 @@ async function run(): Promise<void> {
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
     check(timeline.droppedFrames === 0,
-      `production no-copy timeline has no gaps (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, firstGap=${JSON.stringify(timeline.firstGap)})`);
+      `production no-copy timeline has no gaps (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, gaps=${timeline.gapCount}, largestGap=${timeline.largestGapFrames}, quantum=${timeline.minQuantumFrames}-${timeline.maxQuantumFrames}, firstGap=${JSON.stringify(timeline.firstGap)}, lastGap=${JSON.stringify(timeline.lastGap)})`);
     check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
       `production PCM capture has no gaps or overflow (dropped=${pcm.droppedFrames}, ranges=${JSON.stringify(pcm.gapRanges)}, truncated=${pcm.gapRangesTruncated})`);
     check(finite, 'all captured production PCM samples are finite');
