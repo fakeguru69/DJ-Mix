@@ -56,6 +56,8 @@ declare global {
       deckProgrammeMeasurements?: unknown;
       transientProgrammePreserved?: boolean;
       transientProgramme?: unknown;
+      combinedFxPreserved?: boolean;
+      combinedFxMeasurements?: unknown;
       rms50?: number;
       rms150?: number;
       rms300?: number;
