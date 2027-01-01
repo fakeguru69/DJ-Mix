@@ -2401,7 +2401,16 @@ export class DjAudioEngine {
 
     const swapIn = Math.max(0.05, this.transitionStartCtx + endAfter - ctx.currentTime);
     this.transitionDurSec = endAfter;
-    this.transitionTimer = window.setTimeout(() => {
+    const finishAt = this.transitionStartCtx + endAfter;
+    const finishTransition = () => {
+      if (this.ctx !== ctx || generation !== this.generation || !this.isTransitioning) return;
+      const remaining = finishAt - ctx.currentTime;
+      if (ctx.state !== 'running' || remaining > 0.02) {
+        const retryMs = ctx.state === 'running' ? Math.max(20, remaining * 1000 + 20) : 250;
+        this.transitionTimer = window.setTimeout(finishTransition, retryMs);
+        return;
+      }
+      this.transitionTimer = null;
       this.stopDeckSource(outDeck);
       this.resetDeckProcessing(outDeck, 0);
       outDeck.role = 'idle';
@@ -2470,7 +2479,8 @@ export class DjAudioEngine {
       }
 
       this.emitSnapshot(true);
-    }, swapIn * 1000 + 40);
+    };
+    this.transitionTimer = window.setTimeout(finishTransition, swapIn * 1000 + 40);
 
     this.emitSnapshot(true);
   }
