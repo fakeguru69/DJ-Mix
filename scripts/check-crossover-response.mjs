@@ -469,10 +469,10 @@ assert.match(source, /offset\.offset\.linearRampToValueAtTime\(1, releaseEnd\)/,
   'chopper release must ramp its offset to unity over the same short envelope');
 assert.match(source, /this\.stopChopper\(\);[\s\S]{0,120}this\.isTransitioning = true/,
   'starting a transition must release the active chopper modulator');
-const disposeStart = source.indexOf('public dispose(): void');
-const disposeEnd = source.indexOf('\n  }', disposeStart);
-assert.ok(disposeStart >= 0 && disposeEnd > disposeStart &&
-  source.slice(disposeStart, disposeEnd).includes('this.stopChopper();'),
+const chopperDisposeStart = source.indexOf('public dispose(): void');
+const chopperDisposeEnd = source.indexOf('\n  }', chopperDisposeStart);
+assert.ok(chopperDisposeStart >= 0 && chopperDisposeEnd > chopperDisposeStart &&
+  source.slice(chopperDisposeStart, chopperDisposeEnd).includes('this.stopChopper();'),
   'engine disposal must stop and disconnect chopper modulation before closing its AudioContext');
 
 
@@ -1093,7 +1093,7 @@ const transitionTimerCleanupEnd = echoSource.indexOf('private setBanner(', trans
 assert.ok(transitionTimerCleanupStart >= 0 && transitionTimerCleanupEnd > transitionTimerCleanupStart,
   'production transition timer cleanup helper must exist');
 const transitionTimerCleanup = echoSource.slice(transitionTimerCleanupStart, transitionTimerCleanupEnd);
-assert.match(transitionTimerCleanup, /clearTimeout\(this\.transitionTimer\)/,
+assert.match(transitionTimerCleanup, /this\.transitionTimer\.cancel\(\)/,
   'transition timer cleanup must cancel a pending audio-clock recheck');
 assert.match(transitionTimerCleanup, /this\.transitionTimer = null/,
   'transition timer cleanup must clear the stored timer handle');
