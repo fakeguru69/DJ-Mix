@@ -67,6 +67,10 @@ async function run(): Promise<void> {
     timelineNode.connect(context.destination);
     await context.resume();
     oscillator.start(context.currentTime + 0.04);
+    // Let the live output clock settle before measuring callback continuity.
+    // The first AudioWorklet callback can occur at frame zero during startup;
+    // a startup jump must not be confused with a gap during the measured window.
+    await wait(150);
     const timeline = await new Promise<{
       sampleRate: number; callbackCount: number; renderedFrames: number;
       droppedFrames: number; firstFrame: number | null; lastFrameExclusive: number | null;
