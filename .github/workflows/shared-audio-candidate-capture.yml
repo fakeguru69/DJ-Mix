@@ -16,7 +16,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test-harness:
+    name: Shared harness unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout shared harness
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run candidate-neutral harness tests
+        run: node --test scripts/shared-audio-bakeoff/audio-metrics.test.mjs scripts/shared-audio-bakeoff/fixtures.test.mjs scripts/shared-audio-bakeoff/runner.test.mjs scripts/shared-audio-bakeoff/compare-browser-captures.test.mjs
+
   capture:
+    needs: test-harness
     name: Capture ${{ matrix.name }} frozen engine
     runs-on: ubuntu-24.04
     timeout-minutes: 20
