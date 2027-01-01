@@ -1583,3 +1583,14 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - The parallel crossover workflow run 53095050856 was also triggered for the same commit; the primary end-to-end evidence is 53095046818.
 - This is not the audio-stage sign-off. Remaining gates: disposal while a mix is pending, repeated recorder start/cancel/save soak, physical device interruption/screen-off/audio-focus checks, extended transport/seek/FX soak, representative listening and cross-browser/device coverage.
 - Current branch head when this checkpoint was written: `62b31a23276dc5f452b5c1bab48ccf7bffc613b0`; documentation commits that follow will advance the branch without changing the tested source code.
+
+
+## Pending-recorder disposal and 45-mix retention soak — 1 January 2027
+
+- Added a test that disposes the recorder while a mix is pending, advances audio time beyond the would-be save boundary, and verifies no log/event is emitted and every recorder-owned analysis node is disconnected exactly once.
+- Added a 45-completed-mix soak test and verified the persistent log retains only the newest 40 entries (oldest retained entry `soak-5`, newest `soak-44`).
+- Commit: `198668327c08d540f51a114c1ac69fecf19a7e9e`.
+- CI [run 53095230675](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095230675) passed typecheck, unit tests, production build, Chromium setup, production crossover render and real-engine Chromium lifecycle.
+- Recorder-focused automated coverage now includes stalled audio clock, post-disposal inertness, analysis graph disconnection, completed-mix persistence, cancellation, malformed/blocked storage, disposal while pending and bounded history over 45 completed mixes.
+- Remaining Stage 1 gaps: repeated transport/seek/FX soak beyond the current five play/pause/resume cycles, physical screen-off/call/audio-focus interruptions, cross-browser/device validation and representative listening. Audio Stage 1 remains open.
+- Current production branch head at this checkpoint: `198668327c08d540f51a114c1ac69fecf19a7e9e`.
