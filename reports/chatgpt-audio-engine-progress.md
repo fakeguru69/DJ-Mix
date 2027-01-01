@@ -512,3 +512,8 @@ Commits: `26c5a44` (browser smoke), `597019c` (regression). Validation pending a
 A source-lifecycle audit of all `createBufferSource()` call sites found one transition one-shot (`drop_tease`) that connected directly into the incoming deck's low/crossover paths and scheduled a stop, but did not disconnect itself on `ended`. Added `disconnectOnEnded(tease)` before start so the source releases its connections after the one-bar tease. Added a source regression and extended the production Chromium smoke to execute a real `drop_tease` transition, require it to complete, and then run the existing transition-cancellation continuity check from the new active deck.
 
 Commits: `d71221d` (engine cleanup), `2b73afd` (source regression), `f0010de` (browser scenario), `dfaaea7` (browser regression assertion). Validation pending fresh CI. This is a resource-lifecycle hardening change; no claim is made yet that the new drop-tease browser scenario passes.
+
+
+### Storage cleanup validation passed
+
+GitHub Actions runs `53101318563` (`db1ce2b`), `53101327393` (`ca76a4c`) and `53101336757` (`fd0c709`) have all completed successfully, including Node regressions, lint/TypeScript, production build and Chromium production smoke. This validates the IndexedDB `finally`-close changes and their regression assertions. The subsequent dedicated IndexedDB browser round-trip smoke (`26c5a44`) has passed tests, lint and build and is currently in its Chromium smoke step; the drop-tease cleanup and runtime scenario are newer still and await their own complete runs.
