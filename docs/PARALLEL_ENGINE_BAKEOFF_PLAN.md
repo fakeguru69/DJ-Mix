@@ -438,3 +438,10 @@ Do not patch this by multiplying values ad hoc at one call site. The intended si
 - Frozen candidate capture run [53121803171](https://github.com/fakeguru69/DJ-Mix/actions/runs/53121803171) completed successfully for both ChatGPT and Claude captures and the measurement-only comparator. Its pinned harness SHA predates the final partial-window fixture correction, so it validates the existing browser capture/comparator path but does not prove the new RMS-envelope unit suite is green. No new product winner or Echo Freeze quality conclusion is inferred.
 - The immediately preceding shared harness CI run failed only in the test's final partial-window duration assertion (three stereo frames with a two-frame window leave one frame). The assertion was corrected; the new full CI runs are the verification gate.
 - Crossfader source trace is now documented: the manual equal-power fader writes the shared deck gain AudioParam without composing with the track's stored trim level. This is an architectural coupling; audible impact remains unproven until unequal-trim rendered-PCM regression is run.
+
+
+## Multi-window isolated Echo Freeze tail capture — 1 January 2027
+
+The browser capture now keeps the 900 ms mixed dry+wet echo response for the existing frequency-response matrix, then pauses the dry deck after the delay has been seeded. It samples the remaining delay feedback output in four time-aligned windows (~1.6, 2.3, 3.0, 3.7 seconds from activation). Each window is stored as raw interleaved Float32 PCM and summarized using the RMS-envelope metric. The comparator validates identical timepoints and reports tail RMS dBFS per candidate and maximum absolute inter-candidate tail RMS delta; zero values are retained as silence, not dropped.
+
+The capture workflow adds a dedicated candidate-neutral unit-test job that must pass before candidate browser captures begin. This is a synthetic tone-based tail isolation step, not a full DJ freeze acceptance test. Follow with impulse/seeded broadband, longer decay and hold/release behaviour, stop/pause interactions, true-peak/stereo checks and blind listening against a documented reference.
