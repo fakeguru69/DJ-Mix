@@ -104,7 +104,7 @@ This is a measurement primitive, not a calibrated or standards-certified frequen
 
 ## Frozen browser capture runner
 
-The candidate capture workflow runs the same 5 stereo Float32 tone fixtures (80, 250, 1,000, 4,000 and 10,000 Hz) through each frozen engine in an isolated Chromium job. It injects IEEE-float WAV bytes via the candidate's public local-track storage path and captures the final AudioContext destination path through an analyser. The runner records raw Float32 PCM and a pinned JSON report. Capture reports are measurements only; they do not apply sound-quality thresholds or select a winner.
+The candidate capture workflow runs the same 5 frozen stereo Float32 tone fixtures (80, 250, 1,000, 4,000 and 10,000 Hz) through each frozen engine in an isolated Chromium job, with 3 independent playback/capture repetitions per frequency (15 measurements per candidate). Exact input hashes are stored in `fixture-registry.mjs` and asserted before injection. It injects IEEE-float WAV bytes via the candidate's public local-track storage path and captures the final AudioContext destination path through an analyser. The runner records raw Float32 PCM and a pinned JSON report. Capture reports are measurements only; they do not apply sound-quality thresholds or select a winner.
 
 The capture is synchronised to a reported deck transport position (at least 1.25 s) rather than a fixed delay after `playTrack()` resolves. This avoids comparing different startup/loading latencies and reduces the chance that a startup fade contaminates the captured window.
 
@@ -114,4 +114,4 @@ Compare two reports only when the candidate commits, harness commit, input fixtu
 node scripts/shared-audio-bakeoff/compare-browser-captures.mjs results/chatgpt/chatgpt-browser-capture.json results/claude/claude-browser-capture.json results/comparison.json
 ~~~
 
-The comparator reports absolute gain error and each candidate's frequency-response shape relative to its own 1 kHz reference separately. It validates shared fixture hashes and capture formats. It deliberately emits no winner or PASS/FAIL judgement; the five-tone capture is an initial smoke test, not the full signal-quality suite.
+The comparator matches every frequency/repetition pair, reports absolute gain error and each candidate's frequency-response shape relative to its own 1 kHz reference separately, and calculates response spans per repetition. It validates shared fixture hashes and capture formats. It deliberately emits no winner or PASS/FAIL judgement; the five-tone capture is an initial smoke test, not the full signal-quality suite.
