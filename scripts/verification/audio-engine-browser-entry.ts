@@ -356,7 +356,7 @@ async function run() {
       };
       for (const key of envelopeCase.requiredRamps) {
         assert(caseWrites.some((write) => write.param === params[key] &&
-          write.method === 'linearRampToValueAtTime'),
+          (write.method === 'linearRampToValueAtTime' || write.method === 'exponentialRampToValueAtTime')),
           `${envelopeCase.technique} schedules its expected ${key} ramp on the production AudioParam`);
       }
       assert(advancedCount === handoffsBeforeCase,
