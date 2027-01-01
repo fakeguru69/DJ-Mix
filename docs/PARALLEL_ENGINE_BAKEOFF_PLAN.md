@@ -190,3 +190,12 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Earlier run [53094824735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094824735) passed the deferred wake-lock request-after-pause race. The latest pass retains that lifecycle scenario.
 - Remaining recorder gap: explicit dispose-while-pending test and repeated save/cancel soak. Remaining device/listening gates remain open. Audio Stage 1 is active and not signed off.
 - Next: add dispose-while-pending and repeated recorder stress; then move to physical interruption/device test design and longer transport/FX soak. Do not start detection before audio comparison/gate. Do not merge to `main` without explicit user approval.
+
+
+## Recorder disposal and retention soak — CI verified (1 January 2027)
+
+- Added pending-mix disposal coverage: dispose clears the pending recording, prevents later persistence/event dispatch, and disconnects the recorder graph exactly once.
+- Added 45 sequential completed mixes and verified the bounded history retains the latest 40 entries.
+- Commit `198668327c08d540f51a114c1ac69fecf19a7e9e`; CI [53095230675](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095230675) passed all steps including real-engine Chromium lifecycle.
+- Automated recorder coverage now exercises sample-clock suspension, disposal, successful persistence, interrupted cancellation, storage failure, pending disposal and history retention.
+- Next work: extend repeated transport/seek/FX soak; then document and execute physical interruption, cross-browser/device and listening checks. Audio gate remains open; do not begin detection or merge to main yet.
