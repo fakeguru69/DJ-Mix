@@ -752,9 +752,7 @@ At the inspected repair branch head, `src/audio/djAudioEngine.ts` still defines 
 
 A source-creation sweep of the current branch found 12 source-creation sites: the primary deck source, eight one-shot FX sources, scrub, transition-loop sources, and drop-tease. The one-shots have disconnect-on-ended ownership; the deck source has identity-guarded natural-end cleanup; scrub has identity-guarded cleanup; transition-loop sources disconnect and unregister themselves. No new unowned transient source was confirmed.
 
-However, the current branch's `dispose()` still relies on `AudioContext.close()` to tear down the persistent deck node graphs and shared output/FX graph. It stops deck sources and explicitly disconnects scrub resources, but does not explicitly disconnect the persistent deck/output nodes before closing the context. The repair branch also stops its deck-specific `lowCut` ConstantSourceNode; that node is not present in the current branch's `DeckNodes` shape, so that part of the repair is not directly portable. This is a real difference in teardown strategy, not yet a demonstrated audible leak: context closure remains a final cleanup mechanism. The current branch is being updated to disconnect its own persistent graph explicitly.
-
-**Next implementation candidate:** add explicit, idempotent teardown for persistent deck nodes and shared output nodes in the current branch, with a regression that asserts deck graph nodes and shared output nodes are disconnected before context close. Preserve the existing async generation guards and source identity checks. Do not port the repair branch's broad registry wholesale until source ownership overlap and tests are understood.
+This gap is now closed on the current branch: `dispose()` explicitly disconnects every node in both `DeckNodes` objects and the enumerated shared output/FX graph before closing the AudioContext. The repair branch's deck-specific `lowCut` ConstantSourceNode is not part of the current branch's `DeckNodes` shape, so that particular stop operation was correctly not copied. The added source regression checks the explicit disconnect loops and shared-node list. This is a structural regression check; it does not instantiate fake nodes to assert call ordering at runtime. The context close remains a final safety net.
 
 ### Persistent graph teardown implementation and validation
 
@@ -765,3 +763,8 @@ Implemented explicit teardown on the current branch:
 - Latest report commit `0659c8ee` records the corrected comparison.
 
 Validation: GitHub Actions run [53107362977](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107362977) passed on `69de927a`; run [53107371986](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107371986) passed on `0659c8ee`. Both completed npm ci, all 77 Node regression tests, lint, production build, and Chromium smoke. The failed intermediate runs on the incorrect `lowCut` assumption are retained as evidence of the correction, not counted as successful validation.
+
+
+### Follow-up: teardown audit status correction
+
+The prior section describing the persistent graph gap was historical and is superseded by the implementation immediately below it. The current branch now explicitly disconnects both deck graphs and all enumerated shared output/FX nodes before context close. A further property sweep found the current engine's persistent node fields represented in that shared list; deck nodes are enumerated from `DeckNodes`. Remaining improvement: replace the structural source assertion with a runtime teardown-order test using instrumented fake AudioNodes/AudioContext, if the engine can be instantiated safely under that harness. Until then, explicit disconnection is implemented and CI-validated, but call ordering is not runtime-proven.
