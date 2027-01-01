@@ -139,3 +139,64 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Latest known audio PR CI run 53092458117 failed the live lifecycle scenario: Chopper pause still left two active auxiliary sources. The earlier production fix is not verified. Keep this as an open defect; do not mark the audio stage complete.
 - No production-engine winner, test-engine winner, combined test suite or integration candidate has been selected.
 - The next work is to finish the portable test engine and continue fixing/verifying the audio engine in parallel. Detection and DJ-technique stages remain queued.
+
+## Collaboration strategy revision — 1 January 2027
+
+### Decision: ChatGPT is the primary implementation owner; Claude is the independent adversarial reviewer and benchmark source
+
+Claude's available bandwidth is limited, and it already has an existing engine and test methodology. Maintaining two fully parallel implementations and two independently evolving test systems is therefore not the best use of that limited capacity. From this point, use Claude primarily for high-value independent review rather than asking it to rebuild every subsystem.
+
+**ChatGPT owns:**
+- The primary ongoing implementation on the designated ChatGPT branch.
+- Reusable, candidate-neutral test infrastructure and adapters.
+- Fixes, integration, regression analysis, documentation and CI.
+- Maintaining the evidence ledger and preparing comparisons.
+
+**Claude contributes selectively:**
+- Its existing engine as a frozen comparison candidate, not a requirement to keep developing a second full engine.
+- Its existing tests/methodology as an independent benchmark suite, preserving their original assertions and thresholds.
+- Targeted adversarial audits of high-risk diffs or design decisions.
+- Reproduction attempts for suspected defects and focused probes where Claude's independent perspective is especially valuable.
+- A short review report that identifies concrete defects, missing cases, questionable assumptions and exact evidence/locations.
+
+**User retains the adoption decision.** No merge to `main` without explicit approval.
+
+### How to spend Claude's limited review budget
+
+Use small, bounded review packets rather than broad requests such as "audit the whole engine":
+
+1. **Critical-diff review:** give Claude the exact base and head SHAs, changed files/diff, relevant contract, and test output. Ask it to identify only actionable correctness, lifecycle, concurrency, audio-quality or regression risks. Require file/line references and a reproduction or test proposal for each finding.
+2. **Independent failure review:** when our suite fails or produces a surprising measurement, provide the minimal trace/audio artifact and ask Claude to determine whether this is a real product defect, a test defect, or inconclusive. Do not ask it to rewrite the implementation.
+3. **Blind test review:** provide the public adapter contract and test specification before showing candidate identity. Ask Claude to identify missing cases, invalid assumptions, and ways a faulty engine could pass. Keep its original suite unchanged for the first cross-run.
+4. **Stage-gate audit:** once per stage, ask Claude to review the frozen evidence pack and challenge the proposed conclusion. This should be a concise sign-off/challenge report, not a fresh implementation.
+
+Prioritize Claude review for high-risk changes: scheduling and clock semantics, source/node lifecycle, async cancellation and stale completions, recorder/wake-lock races, transport transitions, FX state cleanup, and any disputed benchmark result. Routine refactors and already well-covered low-risk changes remain with ChatGPT.
+
+### Evidence protocol
+
+- Preserve Claude's existing engine and test suite at exact immutable commit SHAs. Do not silently update them during the comparison.
+- Keep Claude's original suite separate from our neutral suite; do not merge or tune thresholds before the first cross-run.
+- Run our candidate against both suites. Run Claude's frozen candidate against our suite and, where the adapter permits, Claude's own suite. Include the live baseline where feasible.
+- Mark unsupported adapter capabilities as **INCONCLUSIVE/UNSUPPORTED**, not failures. Never let an adapter skip or redefine a common assertion.
+- For every Claude finding, record severity, affected SHA/file/line, evidence, reproduction status, disposition (accepted/rejected/inconclusive), and resulting fix/test commit if accepted.
+- A Claude approval is useful independent evidence, not proof. A disagreement is a reason to investigate, not a vote. Validate findings against source, traces, reference signals and repeatable tests.
+- Do not use Claude to generate a replacement implementation unless a specific bounded subsystem is demonstrably better handled by its existing code and a focused port is justified by comparative evidence.
+
+### Revised stage workflow
+
+1. ChatGPT implements and validates the current stage while extending the portable neutral harness.
+2. Freeze a review packet at a named commit: diff, contracts, test logs, known limitations and relevant artifacts.
+3. Claude performs a bounded adversarial audit and/or runs its existing methodology against the candidate.
+4. ChatGPT triages every finding, reproduces it where possible, fixes valid defects and adds regression coverage.
+5. Freeze the candidate and test-suite SHAs; perform the cross-run matrix with Claude's existing engine/suite where technically supported.
+6. Publish separate production-engine and test-engine comparisons, plus Claude's review disposition ledger.
+7. Only after the stage gate is passed, proceed to the next stage. The same model applies to detection and DJ techniques, but Claude review is targeted at high-risk decisions rather than duplicated full-time development.
+
+### Immediate audio-stage application
+
+- Continue ChatGPT-owned audio-engine hardening and portable test-harness work.
+- Treat Claude's current engine and test methodology as frozen independent references until their exact current SHAs and reproducible setup are confirmed.
+- First ask Claude for a focused audit of our current audio-engine diff and the highest-risk lifecycle/concurrency paths, not for another audio engine.
+- Then ask Claude to run its existing tests against our candidate using a thin adapter, preserving its original expectations. If that is not practical, record the precise incompatibility and compare the parts that can be exercised.
+- Use Claude's time on the unresolved recorder/dispose and wake-lock races, transport/FX interruption behaviour, and disputed test findings—not routine code generation.
+- The audio stage remains open. The latest CI run referenced in this plan must be checked against its actual job logs before its failure is diagnosed or closed.
