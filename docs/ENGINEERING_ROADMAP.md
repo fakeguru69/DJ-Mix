@@ -2292,3 +2292,32 @@ See `docs/STAGE1_CHECKPOINT_2027-01-01_1815.md` for the current Claude audit rec
 ## Claude finding 5 — foreground wake-lock regression added
 
 Added a real browser-fixture visibility lifecycle test in `scripts/verification/audio-engine-browser-entry.ts`: playback starts while hidden, the browser releases the screen lock while hidden, then a `visibilitychange` event on return to visible must trigger a second wake-lock request. Implementation/test commit `d36d22976161d396b2c282ea1b0b88f9d55e67d9`; progress checkpoint `0c407aef8d4113685e1707ff46a10048396bb909`. This is a new regression assertion, not yet a passing CI claim; await the workflow for the updated head. Earlier run 53133914018 had typecheck, unit tests, production build and Chromium crossover render pass, with real-engine lifecycle still running at last inspection. Stage 1 remains open; do not advance to Detection or DJ technique.
+
+
+
+## Continuation update — 1 January 2027 (Claude audit and Stage 1)
+
+### Confirmed latest state
+
+- The six original Claude findings have direct regression coverage. Full CI [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761) passed on code/test commit `351972e92de3302b78bdf2830233a1ba58834359`, including TypeScript, unit tests, production build, Chromium crossover rendering, real-engine lifecycle and 4× CPU mobile-emulated lifecycle.
+- The six findings cover: outgoing gain anchor before transition; outgoing source ending during overlap; unreadable-track bounded retry/skip; Mix Now after pause; manual-brake playhead integration; and stale loop state on incoming deck.
+- A further foreground-return wake-lock test was added in commit `d36d22976161d396b2c282ea1b0b88f9d55e67d9`. It simulates playback hidden, wake-lock release while hidden, return to visible, and reacquisition on `visibilitychange`. Its direct push/PR runs [53134119713](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134119713) and [53134124186](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134124186) were cancelled. Do not describe this new visibility-cycle test as CI-passed until a non-cancelled run completes.
+- The current technique envelope schedule matrix has seven directly tested techniques: Phrase Cut, Phrase Fade, Bass Swap, Filter Blend, Long EQ Blend, Breakdown Swap and Harmonic Fade. The other 17 techniques remain without their own direct envelope-matrix test. The 24-item inventory assertion is only a drift guard, not coverage.
+- The gain-stage split has separate programme/trim and crossfader GainNodes. Existing browser tests cover fader law, non-unity trim and independence; complete per-technique rendered PCM envelopes and a shared production-graph PCM capture remain open.
+- The current PR API snapshot reports PR #5 at an older documentation head; the working branch contains subsequent commits. Treat branch file contents and commit-specific CI as authoritative; do not assume the stale PR metadata proves the current branch head or its checks.
+
+### Work performed in this continuation
+
+- Reconciled the six Claude findings against the current repair branch and recorded the distinction between the full six-finding CI pass and the later cancelled foreground-return test run.
+- Confirmed the 7/24 schedule-level technique coverage from the actual browser fixture and the acceptance matrix; no schedule-only result is promoted to rendered-audio acceptance.
+- Kept the original implementation order: Stage 1 audio engine first; Stage 2 detection and Stage 3 DJ technique remain blocked.
+
+### Next execution sequence
+
+1. Re-run CI on the current repair-branch head so the foreground-return wake-lock test is included in a completed run; fix any failure and repeat until green.
+2. Extend direct schedule-level tests from 7/24 to 24/24, using technique-specific expected control events, timing, abort and handoff assertions. Do not count the inventory list as coverage.
+3. Add rendered PCM capture for the first seven techniques at both deck directions, unity/non-unity trim and 44.1/48 kHz; measure programme RMS, bass-band handoff, first audible incoming sample, peak/true-peak estimate, discontinuity and FX tails.
+4. Finish Echo Freeze impulse/broadband multi-window capture and test actual hold/release semantics; do not select a candidate based on a single spectral snapshot.
+5. Complete production-graph parity, calibrated true-peak/clipping reference tests, representative full-track listening, and physical target-phone CPU/memory/latency/underrun/long-session tests.
+
+**Gate:** Stage 1 remains open. Do not start Detection or DJ-technique implementation and do not merge PR #5 without explicit user approval.
