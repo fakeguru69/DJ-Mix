@@ -105,10 +105,40 @@ async function run() {
     assert(latest?.activeDeck === 'B' && latest?.deckB.trackId === nextTrack.id,
       'real engine snapshot hands active deck ownership to incoming track');
 
-    engine.pause();
+    // A seek during a second transition must abort the scheduled handoff.
+    const reversePlan: typeof transitionPlan = {
+      ...transitionPlan,
+      fromTrackId: nextTrack.id,
+      toTrackId: track.id,
+    };
+    await engine.executeTransition(track, reversePlan, 1.2);
+    assert(latest?.isTransitioning === true, 'second real transition enters its scheduled state before abort');
+    engine.seekActiveDeck(12);
+    await wait(50);
+    assert(latest?.isTransitioning === false, 'public seek aborts an in-flight transition immediately');
+    assert(advancedCount === 1, 'aborted transition does not emit a track-advanced callback');
+    await wait(2500);
+    assert(advancedCount === 1, 'aborted transition emits no delayed handoff after its original schedule');
+
+    // Re-enter playback and prove that a replacement play request invalidates a transition.
+    await engine.playTrack(track);
+    await engine.executeTransition(nextTrack, transitionPlan, 1.2);
+    assert(latest?.isTransitioning === true, 'replacement-race fixture starts a real transition');
+    await engine.playTrack(track);
+    await wait(100);
+    assert(latest?.isTransitioning === false, 'playTrack restart cancels the previous transition');
+    assert(latest?.activeDeck === 'A' || latest?.activeDeck === 'B',
+      'restart leaves a valid active deck snapshot');
+    await wait(2500);
+    assert(advancedCount === 1, 'restarted playback receives no stale callback from the cancelled transition');
+
+    // Disposal while a transition is scheduled must cancel its completion task.
+    await engine.executeTransition(nextTrack, transitionPlan, 1.2);
+    assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
+    const handoffsBeforeDispose = advancedCount;
     engine.dispose();
-    await wait(30);
-    assert(latest?.isPlaying === false, 'engine pause and disposal complete without a late playing snapshot');
+    await wait(2500);
+    assert(advancedCount === handoffsBeforeDispose, 'dispose cancels the scheduled handoff without a late callback');
     report('passed');
   } catch (error) {
     report('failed', error instanceof Error ? error.stack ?? error.message : String(error));
