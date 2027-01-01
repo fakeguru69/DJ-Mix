@@ -121,3 +121,7 @@ The sweep topology, sample-accurate loop activation, FX routing ownership, and r
 - The parallel sweep repair has source-level coverage only; the filter-sum response, handoff transient and stereo phase still require actual rendering.
 - The slip-roll dry duck is a level mitigation, not a true phase-continuous slip-roll implementation.
 - Noise FX are repeatable now, but their direct-to-master routing, headroom and tails still need rendered measurement.
+
+## Backspin routing re-audit correction (2027-01-01, continued)
+
+A stricter method-scoped review found that the earlier backspin change had added a `deckGain` parameter and updated the call site, but the method body still connected its output to `liveFilter`. The earlier broad source test could pass by matching an unrelated occurrence and therefore did not prove this route. Corrected the actual backspin connection to `deckGain` and rewrote the regression to inspect only the `fireBackspinBuffer` method, explicitly rejecting a direct master connection. This is a test-quality correction as well as a routing correction; earlier notes claiming the backspin route was already fixed should be read as premature.
