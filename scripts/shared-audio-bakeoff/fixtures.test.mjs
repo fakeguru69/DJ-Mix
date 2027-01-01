@@ -37,16 +37,16 @@ test('fixture generators reject invalid specifications', () => {
 
 test('frozen fixture registry hashes match exact Float32 PCM bytes', () => {
   const builders = {
-    tone: (params) => createToneFixture({ id: 'runner-tone-1k', ...params }),
-    impulse: (params) => createImpulseFixture({ id: 'impulse', ...params }),
-    noise: (params) => createNoiseFixture({ id: 'noise-seeded-1', ...params }),
-    stereo: (params) => createStereoFixture({ id: 'stereo-anti-phase', ...params }),
+    tone: (params, id) => createToneFixture({ id, ...params }),
+    impulse: (params, id) => createImpulseFixture({ id, ...params }),
+    noise: (params, id) => createNoiseFixture({ id, ...params }),
+    stereo: (params, id) => createStereoFixture({ id, ...params }),
   };
-  assert.equal(FROZEN_FIXTURE_REGISTRY.length, 4);
+  assert.equal(FROZEN_FIXTURE_REGISTRY.length, 9);
   for (const entry of FROZEN_FIXTURE_REGISTRY) {
     const build = builders[entry.kind];
     assert.equal(typeof build, 'function', 'registry kind must have a fixture builder');
-    const fixture = build(entry.params);
+    const fixture = build(entry.params, entry.id);
     assert.equal(fixture.id, entry.id);
     assert.equal(hash(fixture), entry.sha256, 'frozen PCM hash changed for ' + entry.id);
   }
