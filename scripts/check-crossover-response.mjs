@@ -472,8 +472,8 @@ assert.match(source, /this\.stopChopper\(\);[\s\S]{0,120}this\.isTransitioning =
 const chopperDisposeStart = source.indexOf('public dispose(): void');
 const chopperDisposeEnd = source.indexOf('\n  }', chopperDisposeStart);
 assert.ok(chopperDisposeStart >= 0 && chopperDisposeEnd > chopperDisposeStart &&
-  source.slice(chopperDisposeStart, chopperDisposeEnd).includes('this.stopChopper();'),
-  'engine disposal must stop and disconnect chopper modulation before closing its AudioContext');
+  source.slice(chopperDisposeStart, chopperDisposeEnd).includes('this.stopChopper(true);'),
+  'engine disposal must synchronously stop and disconnect chopper modulation before closing its AudioContext');
 
 
 assert.match(source, /isKeyLockRetryBlocked\(this\.keyLockFailure, key, Date\.now\(\)\)/,
