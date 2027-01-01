@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Paired readiness experiment: five fresh Chromium contexts per arm condition. */
+/** Paired readiness experiment: five fresh Chromium contexts per immediate, gated, and delayed-attach condition. */
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -28,12 +28,12 @@ function execute(condition,rep,port) {
       let startupGapFrames=0,startupGapCount=0,armedGapFrames=0,armedGapCount=0,preArmOverlapCount=0,armedOverlapCount=0,traceAvailable=false;
       try {
         const trace=JSON.parse(await readFile(join(artifactDir,'production-phrase-fade-trace.json'),'utf8'));
-        const records=trace.callbackTelemetry?.records??[],armFrame=trace.callbackTelemetry?.armFrame??-1;
-        traceAvailable=Array.isArray(records)&&records.length>0&&Number.isInteger(armFrame)&&armFrame>=0;
+        const records=trace.callbackTelemetry?.records??[],armCallbackIndex=trace.callbackTelemetry?.armCallbackIndex??-1;
+        traceAvailable=Array.isArray(records)&&records.length>0&&Number.isInteger(armCallbackIndex)&&armCallbackIndex>=0;
         for(let i=0;i+5<records.length;i+=6){
-          const frameDelta=records[i+4],frame=records[i+1];
-          if(frameDelta>0){if(frame<=armFrame){startupGapFrames+=frameDelta;startupGapCount+=1;}else{armedGapFrames+=frameDelta;armedGapCount+=1;}}
-          else if(frameDelta<0){if(records[i]<trace.callbackTelemetry.armCallbackIndex)preArmOverlapCount+=1;else armedOverlapCount+=1;}
+          const frameDelta=records[i+4],callbackIndex=records[i];
+          if(frameDelta>0){if(callbackIndex<armCallbackIndex){startupGapFrames+=frameDelta;startupGapCount+=1;}else{armedGapFrames+=frameDelta;armedGapCount+=1;}}
+          else if(frameDelta<0){if(callbackIndex<armCallbackIndex)preArmOverlapCount+=1;else armedOverlapCount+=1;}
         }
       } catch {}
       resolve({condition,rep,port,exitCode:code,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
