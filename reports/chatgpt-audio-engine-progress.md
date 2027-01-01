@@ -229,3 +229,7 @@ GitHub Actions run `53076078480` at commit `25d96bd542b299860cfc15fa1714a937088b
 - `npm run build`: success.
 
 This is the latest full green run for the branch's current source changes, including AudioContext recovery, disposal cleanup, rate-segment modelling, loop handoff safety, chopper scheduling and scratch trim scaling. Remaining work is primarily rendered DSP measurement, real-track listening and the unresolved gain/phase/FX-tail acceptance checks; those are not covered by the source-level suite.
+
+## Loop-position accounting at buffer boundaries
+
+Deck position previously assumed a requested loop always contained the full requested number of bars, even when `loopEnd` was clipped to the end of a short buffer. The engine now stores the actual loop duration in bar units so UI position and transition planning wrap at the same boundary as the source. Added a regression guard for clipped loops.
