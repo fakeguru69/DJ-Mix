@@ -419,3 +419,5 @@ Added a bounded 4x windowed-sinc interpolated peak estimate to mix recording, al
 The first TypeScript check after adding the new recorder fields found that the local aggregation helper's key union still listed only the two sampled-peak fields. Expanded the union to include both 4x estimate fields in `d20b8b7`. The 57 source-level tests passed in that run; the TypeScript failure was limited to this missing union member. A fresh full run is required for the current head.
 
 The 4x estimator's interpolation coefficients are now precomputed once at module load. The per-sample path performs only bounded multiply-adds and absolute-value comparisons; it does not call `sin`/`cos` inside the analyser loop. Added a source regression to prevent expensive per-sample trigonometric work from being reintroduced.
+
+The periodic engine ticker now skips MixRecorder analyser/peak work whenever the AudioContext is suspended. This prevents repeatedly measuring stale buffers and avoids spending CPU on the new 4x interpolation while the audio device is suspended in the background. A source regression guards this condition.
