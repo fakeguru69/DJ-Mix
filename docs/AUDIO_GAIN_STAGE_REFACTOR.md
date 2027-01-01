@@ -116,3 +116,21 @@ The dedicated gain stage is now implemented on `repair/audio-engine-stage-1` (ac
 5. The browser regression now taps the real engine output after the crossfader and chopper stages. It checks 0.5 trim remains on programme gain, centre crossfader gain is `sqrt(1/2)`, programme AudioParam receives no fader writes, and the rendered centre/endpoint RMS ratio is approximately 0.707.
 
 Commits: `442b9907edb96b7dd8a6d870b40ffd98e2b5da0d`, `6d5b814d40cfd882696787467f1ce4d7bc646954`, `cc76017df14a1aa1b594fb274f95c17b7ae1624e`. This is an initial implementation, not yet accepted. CI must pass, then extend rendered tests to B-deck ownership, all fader positions, both transition orientations, abort and FX-tail persistence. Keep `main` unchanged and PR #5 draft/unmerged.
+
+
+### First end-to-end browser verification passed — 1 January 2027
+
+CI [53125708681](https://github.com/fakeguru69/DJ-Mix/actions/runs/53125708681) passed all jobs on `59b6e8951a19c1c4db0f953abb3a866cce926cba`, including typecheck, unit/static checks, production build, production crossover render, and the real engine Chromium lifecycle.
+
+Rendered PCM from a stable 1 kHz tone injected at the actual deck input confirmed:
+- 0.5 programme trim remains independent and is not overwritten by manual fader moves.
+- Equal-power centre-to-active-endpoint RMS ratio: `0.707`.
+- Initial and repeated active-endpoint RMS ratio: `0.959` (inside the 12% repeatability tolerance).
+- Both crossfader stages neutral during transition.
+- Successful A-to-B handoff selects B hard-pan.
+- Aborted B-to-A transition restores B hard-pan.
+- Existing transition, pause/seek/replacement, source accounting and disposal lifecycle checks pass.
+
+The first attempt using the musical demo track was not a valid stable-level reference; the fixture now uses a stable oscillator through the production deck input. The oscillator was initially wrapped twice by test instrumentation, causing one false source-accounting failure; removing the duplicate wrapper restored exact lifecycle accounting. No DSP threshold was loosened.
+
+**Remaining acceptance work:** test manual PCM response on both deck identities at all five fader positions (`-1,-0.5,0,0.5,1`), simultaneous deck contributions, sample discontinuity and true peak around fader automation, FX-tail persistence with dry gain/crossfader cut, blind listening against a documented DJ mixer reference, and ordinary smartphone performance. Do not progress to detection until these engine gates pass.
