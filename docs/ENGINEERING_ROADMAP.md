@@ -2233,3 +2233,13 @@ Stage 1 remains open: standards-based oversampled true-peak/clipping validation,
 - This is an inventory consistency check only. It does not execute all 24 techniques; direct schedule-level AudioParam coverage remains at six (Phrase Fade, Bass Swap, Filter Blend, Long EQ Blend, Breakdown Swap and Harmonic Fade), with Phrase Cut's existing partial gain-anchor check separately documented. All 24 still require technique-specific expected envelopes and rendered PCM evidence before acceptance.
 - Claude's six first-audit findings remain addressed by dedicated source fixes/regressions (brake playhead integration; transition gain anchoring; outgoing source-end overlap ownership; unavailable-track handling; Mix Now after pause; stale incoming loop reset). The independent second adversarial audit is still not recorded in GitHub and must not be represented as completed.
 - Next: extend schedule tests across remaining technique families, then capture rendered PCM for the first six; follow with calibrated true-peak validation, full-track listening and physical iOS/Android profiling. Stage 2 Detection remains gated.
+
+
+## Phrase Cut envelope regression extension — 1 January 2027
+
+- Test commit `3af54d616683d87793c729443872937c2e6b23ed` adds a dedicated `phrase_cut` schedule assertion through the real `DjAudioEngine.executeTransition()` API.
+- It checks the outgoing programme gain is anchored at the matched level, schedules the outgoing cut ramp, and schedules the incoming programme gain at the exact cut/hit time. The scenario then aborts before handoff and checks transition ownership clears without a stale callback.
+- CI run [53132486110](https://github.com/fakeguru69/DJ-Mix/actions/runs/53132486110) is pending at this documentation checkpoint. Do not mark the new Phrase Cut case verified until full CI, including the mobile-emulated lifecycle, passes.
+- If green, direct schedule-level coverage rises from six to seven techniques. It remains schedule-level evidence only: rendered PCM envelope, spectral bass handoff, first-audible sample and listening remain open.
+
+Claude audit disposition remains unchanged: all six original findings have targeted regression/source coverage; independent second Claude review is not yet recorded. No Detection phase work starts until Stage 1 gates close.
