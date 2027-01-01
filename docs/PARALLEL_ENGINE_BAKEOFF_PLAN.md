@@ -418,3 +418,10 @@ The first CI run for the new RMS-envelope tests failed in two test-fixture asser
 
 
 The first corrected CI attempt passed the stepped-decay test but exposed one remaining off-by-one expectation in the final partial stereo window: three stereo frames are encoded by six samples, so a two-frame window leaves one frame (not two) in the final window. The assertion was corrected at `cc3a3a8d46995b56bb0ce7bec462ff8b0fd287f5`. Fresh general CI and frozen-candidate browser capture runs are queued at this exact head; their results remain pending.
+
+
+## Crossfader / transition-gain shared-parameter audit — 1 January 2027
+
+A source-level coupling is confirmed in `src/audio/djAudioEngine.ts` (repair branch source blob `c57f816`): the same `deck.nodes.gain.gain` AudioParam is used as (1) the per-deck transition/level envelope and (2) the crossfader coefficient. `levelOf()` returns the matched level map or `track.gainTrim`; transition matching computes and stores `inLevel` and schedules it on that AudioParam. Outside transitions, `setCrossfader()` writes the equal-power cosine/sine coefficient directly to the same parameter, without multiplying by the stored per-track trim. During transitions, `setCrossfader()` returns early. This proves parameter ownership is conflated and the crossfader can overwrite the trim/level value in idle playback; the exact audible severity and edge cases still require rendered-PCM reproduction.
+
+Do not patch this by multiplying values ad hoc at one call site. The intended signal model should be explicit: independent per-deck trim/transition envelope and crossfader gain stages, with documented order and gain law. Before refactor, add rendered-PCM regressions for non-unity trims on both decks; A/B endpoints and centre; both movement directions; crossfader movement after matched transition; deck handoff and next-track load; gain continuity/clicks; output peak and level. Include overlapping scheduled automation and reset/dispose. The current lifecycle CI does not prove these behaviours.
