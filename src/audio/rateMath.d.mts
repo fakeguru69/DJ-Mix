@@ -18,3 +18,8 @@ export declare function rateAtSegments(
   segments: readonly RateSegment[],
   now: number,
 ): number;
+export declare function wrapLoopPosition(
+  rawPosition: number,
+  loopStart: number,
+  loopLength: number,
+): number;
