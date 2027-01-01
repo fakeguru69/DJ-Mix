@@ -7,11 +7,10 @@ const source = readFileSync(new URL('../src/audio/djAudioEngine.ts', import.meta
 const recorderSource = readFileSync(new URL('../src/audio/mixRecorder.ts', import.meta.url), 'utf8');
 const { findBestLoopOffset } = await import('../src/audio/loopMath.mjs');
 
-test('Web Audio Butterworth sections use dimensionless linear Q', () => {
-  assert.match(source, /Web Audio BiquadFilterNode\.Q is dimensionless/);
-  assert.match(source, /const FLAT_Q = Math\.SQRT1_2;/);
-  assert.ok(Math.abs(Math.SQRT1_2 - 0.7071067811865476) < 1e-12);
-  assert.doesNotMatch(source, /const FLAT_Q = 20 \* Math\.log10/);
+test('Web Audio lowpass/highpass Butterworth Q uses the specified dB mapping', () => {
+  assert.match(source, /Web Audio interprets Q for lowpass\/highpass filters in dB/);
+  assert.match(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/);
+  assert.ok(Math.abs(20 * Math.log10(Math.SQRT1_2) - -3.010299956639812) < 1e-12);
 });
 
 test('bass crossover preserves stereo channels', () => {
