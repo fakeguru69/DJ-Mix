@@ -17,7 +17,6 @@ declare global {
     __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
     __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
     __DJ_TRANSITION_PCM_OBSERVER_ORDER__?: 'timeline-first' | 'capture-first';
-    __DJ_TRANSITION_PCM_OBSERVER_ORDER__?: 'timeline-first' | 'capture-first';
   }
 }
 const details: string[] = [];
