@@ -363,17 +363,10 @@ export class DjAudioEngine {
 
     const bass = ctx.createGain();
     bass.gain.value = 1;
-    // The sub is summed to mono. Club systems add the two channels there, and two stereo kicks cancel.
-    const bassMono = ctx.createGain();
-    bassMono.channelCount = 1;
-    bassMono.channelCountMode = 'explicit';
-    bassMono.channelInterpretation = 'speakers';
-    const bassMerge = ctx.createChannelMerger(2);
+    // Keep the crossover bass path stereo. A mono fold-down here can cancel
+    // anti-phase low-frequency content before it reaches the master output.
     crossover.connect(bassLp);
-    bassLp.connect(bassMono);
-    bassMono.connect(bassMerge, 0, 0);
-    bassMono.connect(bassMerge, 0, 1);
-    bassMerge.connect(bass);
+    bassLp.connect(bass);
 
     const delaySend = ctx.createGain();
     delaySend.gain.value = 0;
@@ -1716,7 +1709,8 @@ export class DjAudioEngine {
       lengthSec: number,
       rate: number,
       t0: number,
-      t1: number
+      t1: number,
+      bassInto?: AudioNode
     ) => {
       const src = ctx.createBufferSource();
       src.buffer = buffer;
@@ -1725,6 +1719,7 @@ export class DjAudioEngine {
       src.loopStart = fromSec;
       src.loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
       src.connect(into);
+      if (bassInto) src.connect(bassInto);
       src.start(t0, fromSec);
       src.stop(t1);
       this.loopSources.push(src);
@@ -1735,7 +1730,7 @@ export class DjAudioEngine {
       const loopFrom = drumStart(fromTrack, startPos, beat);
       const step = (to - from) / 4;
       [4, 2, 1, 0.5].forEach((beats, i) =>
-        loopPlay(outBuffer, outDeck.nodes.low, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1))
+        loopPlay(outBuffer, outDeck.nodes.low, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1), outDeck.nodes.crossover)
       );
       // the original playback stops as the loops take over
       outDeck.source?.stop(from);
@@ -1828,7 +1823,7 @@ export class DjAudioEngine {
       const loopSec = loopBars * 4 * inBeat.periodSec;
       const loopEnd = Math.min(inBuf.duration - 1, entrySec + loopSec);
       this.startDeckPlayback(inDeck, inBuf, toTrack, loopEnd, syncRate, false, 4, half);
-      loopPlay(inBuf, inDeck.nodes.low, entrySec, loopSec, syncRate, now, half);
+      loopPlay(inBuf, inDeck.nodes.low, entrySec, loopSec, syncRate, now, half, inDeck.nodes.crossover);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
       takeOver(half);
@@ -1845,6 +1840,7 @@ export class DjAudioEngine {
       const tease = ctx.createBufferSource();
       tease.buffer = inBuf;
       tease.connect(inDeck.nodes.low);
+      tease.connect(inDeck.nodes.crossover);
       tease.start(now, entrySec);
       tease.stop(now + beatSec * 4 + 0.05);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
