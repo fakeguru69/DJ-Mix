@@ -603,6 +603,7 @@ async function runAudioSmoke(): Promise<void> {
     const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted &&
       cancellationRecovered && contextRecovered && scrubNodesCleaned && contextState === 'running' &&
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
+      Number.isFinite(peak4x) && peak4x > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
       crossoverMaxDeviationDb < 3;
     window.__audioSmokeResult = {
