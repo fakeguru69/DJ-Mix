@@ -2271,9 +2271,10 @@ export class DjAudioEngine {
       [4, 2, 1, 0.5].forEach((beats, i) =>
         loopPlay(outBuffer, outDeck.nodes.low, loopFrom, beats * beat, outRate, from + step * i, from + step * (i + 1), outDeck.nodes.crossover)
       );
-      // the original playback stops as the loops take over
-      outDeck.source?.stop(from);
-      outDeck.bassSource?.stop(from);
+      // Crossfade the original playhead out while the first loop fades in.
+      // Keep the source alive until transition completion so abort can restore it.
+      outDeck.nodes.sourceGain.gain.cancelAndHoldAtTime(from);
+      outDeck.nodes.sourceGain.gain.linearRampToValueAtTime(0.0001, from + 0.006);
     };
     holdOut();
 
