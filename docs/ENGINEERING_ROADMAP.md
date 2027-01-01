@@ -1638,3 +1638,12 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - **New regression:** commit `14442b850928ea740033e8324958d5d31f9831f4` leaves multiple Slip Roll one-shots pending at disposal so the browser lifecycle gate verifies the general transient-source cleanup path, not only sub-boom. CI for this latest test commit is pending; no pass is claimed yet.
 - **Important scope:** CI run 53096203812 proves the sub-boom disposal fix at its exact SHA. It does not yet validate the broader helper and pending Slip Roll test added afterwards.
 - **Next:** inspect CI for `14442b850928ea740033e8324958d5d31f9831f4`; fix failures without weakening source-accounting assertions. Then continue long-running FX/transport soak, and keep physical-device interruption, screen-off, cross-browser/device and representative listening as explicit open gates.
+
+
+## Transient FX guard follow-up — 1 January 2027
+
+- The first CI attempt after introducing the shared `trackTransient()` helper failed in a source-level regression guard because it still expected each FX method to contain an inline `onended` callback. Updated the guard to assert registration with the shared helper and to verify the helper owns the end callback.
+- The next run exposed two stale/incorrect guard assumptions: scrub uses its own dedicated source-reference lifecycle (not the generic FX registry), and drop-tease still had its original inline callback because the first source edit did not match its actual indentation. Preserved the dedicated scrub assertion and changed drop-tease to use `trackTransient()`.
+- Relevant commits: helper and broad FX registration `a023c8e05f29a08b1ec9ea4e1f9fc0c3957ecd21`, transition FX registration `3b51bd1b1a97a97a389ffb3ed6d586f154a024b1`, pending Slip Roll disposal test `14442b850928ea740033e8324958d5d31f9831f4`, source guard updates `654d867eff18e3e5123b4b442d7b61ad481923a4` and `fc9a52773c6097f9b26ed088dde1b758ca7367f9`, drop-tease ownership `055acc49bf151a99df5404722b8bfe2af41197bd`.
+- No passing CI is claimed for this broader change yet. The successful [53096203812](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096203812) validates the earlier sub-boom-only ownership fix, not the full helper/refactor.
+- Current production head: `055acc49bf151a99df5404722b8bfe2af41197bd`. Next action: inspect fresh CI for this exact head and resolve any real regression without loosening the disposal assertions.
