@@ -307,7 +307,7 @@ async function run() {
       wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
     };
     const priorWakeLockDescriptor = Object.getOwnPropertyDescriptor(nav, 'wakeLock');
-    let resolveDeferredWakeLock: ((lock: { release: () => Promise<void> }) => void) | null = null;
+    let resolveDeferredWakeLock!: (lock: { release: () => Promise<void> }) => void;
     const deferredWakeLock = new Promise<{ release: () => Promise<void> }>((resolve) => {
       resolveDeferredWakeLock = resolve;
     });
@@ -325,7 +325,7 @@ async function run() {
     await engine.playTrack(track, 3);
     assert(wakeLockRequests === 1, 'playback starts exactly one deferred screen-wake-lock request');
     engine.pause();
-    resolveDeferredWakeLock?.({
+    resolveDeferredWakeLock({
       release: async () => { staleWakeLockReleases += 1; },
     });
     await wait(30);
@@ -336,7 +336,7 @@ async function run() {
     if (priorWakeLockDescriptor) {
       Object.defineProperty(nav, 'wakeLock', priorWakeLockDescriptor);
     } else {
-      delete nav.wakeLock;
+      Reflect.deleteProperty(nav, 'wakeLock');
     }
 
     // Disposal while a transition is scheduled must cancel its completion task.
