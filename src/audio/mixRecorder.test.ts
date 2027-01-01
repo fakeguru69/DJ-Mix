@@ -23,6 +23,7 @@ function makeRecorder() {
         type: 'lowpass',
         frequency: { value: 0 },
         disconnectCount: 0,
+        connect() {},
         disconnect() { node.disconnectCount += 1; },
       };
       filterNodes.push(node);
