@@ -54,3 +54,9 @@ The six original Claude findings remain backed by the full passing run [53129246
 The additional foreground-return wake-lock test is present in the current real-browser fixture, but its previous push/PR runs [53134141214](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134141214) and [53134146486](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134146486) were cancelled. This continuation updates the roadmap to trigger a fresh CI attempt. Do not mark this additional regression closed until the new run completes with a passing real-engine lifecycle job.
 
 The independent second Claude review remains outstanding. Schedule-level technique coverage is 7/24 and is distinct from the Claude defect fixes. Rendered PCM, full production graph, calibrated true peak, real-song listening and physical-device checks remain open.
+
+
+### CI failure analysis and regression-fixture correction — 1 January 2027
+The fresh CI retry correctly reached the new foreground-return test but failed later in the same browser lifecycle fixture, at the final Slip Roll disposal assertion (`active=0`). The preceding wake-lock visibility probe had deliberately paused playback. The subsequent live FX timer and Slip Roll calls were made while paused; production `triggerLiveFxPad` correctly returns without scheduling sources when playback is stopped. The fixture was therefore missing a resume step, rather than demonstrating an engine regression.
+
+Commit `f132b189d45a1153b68d8f0d283ae15d977ff8cf` fixes the fixture by resuming playback and asserting the playing state before the live FX timer and transient-source disposal checks. This also prevents the timer test from being a vacuous pass while paused. CI on this correction is pending; the additional wake-lock finding is not closed until the lifecycle test passes. The six original findings retain their separate completed full-CI evidence [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761).
