@@ -854,3 +854,31 @@ test('starting a transition invalidates live-pad callbacks and clears chopper st
   assert.match(method.slice(livePad, reset), /this\.chopperDeckId = null;/);
   assert.match(method.slice(livePad, reset), /this\.activePad = null;/);
 });
+
+test('one-shot FX sources are tracked until ended and can be cancelled as a group', () => {
+  const start = source.indexOf('private disconnectOnEnded(');
+  const end = source.indexOf('private triggerSubBoom(', start);
+  assert.ok(start >= 0 && end > start, 'one-shot tracking helper boundaries exist');
+  const helper = source.slice(start, end);
+  assert.match(helper, /this\.transientSources\.add\(source\)/);
+  assert.match(helper, /this\.transientSources\.delete\(source\)/);
+  assert.match(helper, /private stopTransientSources\(\): void/);
+  assert.match(helper, /for \(const source of this\.transientSources\)/);
+  assert.match(helper, /source\.stop\(\)/);
+  assert.match(helper, /source\.disconnect\(\)/);
+  assert.match(helper, /this\.transientSources\.clear\(\)/);
+});
+
+test('transition start, abort and dispose cancel pending one-shot FX', () => {
+  assert.match(source, /private transientSources = new Set<AudioScheduledSourceNode>\(\)/);
+  const transitionStart = source.indexOf('public async executeTransition(');
+  const transitionEnd = source.indexOf('public heardFrom(', transitionStart);
+  const transition = source.slice(transitionStart, transitionEnd);
+  assert.ok(transition.indexOf('this.clearScheduledTimers();') < transition.indexOf('this.stopTransientSources();'));
+  const abortStart = source.indexOf('private abortTransition()');
+  const abortEnd = source.indexOf('private stopLoopSources()', abortStart);
+  assert.match(source.slice(abortStart, abortEnd), /this\.stopTransientSources\(\)/);
+  const disposeStart = source.indexOf('public dispose()');
+  const disposeEnd = source.indexOf('\n  }', disposeStart);
+  assert.match(source.slice(disposeStart, disposeEnd), /this\.stopTransientSources\(\)/);
+});
