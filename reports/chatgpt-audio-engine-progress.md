@@ -1452,3 +1452,10 @@ The full CI rerun [53113704228](https://github.com/fakeguru69/DJ-Mix/actions/run
 The corrected four-way bake-off [53113704177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177) has successfully passed setup, dependency installation and Chromium installation for all four candidate jobs. At the latest poll, all four capture steps were still running and no comparison artifacts were yet available. Each candidate capture runs 15 fixtures (5 frequencies × 3 repetitions) through six output scenarios, with separate AudioContext isolation between fixtures. Do not interpret in-progress captures as a pass or failure; inspect final job conclusions and capture artifacts when they finish.
 
 **Important test-engine boundary:** the common bake-off harness remains a narrow response-characterisation test, not a complete audio-quality certification. Its current scenarios are flat, low-pass, high-pass and three Echo Freeze tail windows using steady tones. It does not yet measure dual-deck programme mixing, true-peak headroom, transition clicks, stereo correlation, real FX tails across programme material, or mobile performance. The combined testing strategy above remains the acceptance plan. No winner is selected and Stage 1 is not yet accepted.
+
+
+### Four-way bake-off partial completion — 2027-01-01, 16:55 Singapore time
+
+The corrected bake-off [53113704177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177) now has three successful candidate capture jobs: repair, live `main`, and frozen Claude. The ChatGPT candidate capture remains in progress. No comparator job can run until that final capture completes, and no pairwise comparison or winner is claimed at this stage.
+
+The successful candidate jobs each produced a full 91-file capture artifact (90 scenario/frequency/repetition PCM captures plus the JSON report). Their individual capture success only means the runner produced a complete, non-silent, format-valid matrix and completed AudioContext teardown; it is not a sound-quality pass. The ChatGPT capture remains the gating item.
