@@ -348,3 +348,14 @@ test('wake-lock release rejection is handled during ticker teardown', () => {
   assert.ok(start >= 0 && end > start);
   assert.match(source.slice(start, end), /this\.wakeLock\.release\(\)\.catch\(\(\) => undefined\)/);
 });
+
+test('transition cleanup waits for AudioContext time rather than a wall-clock deadline', () => {
+  const start = source.indexOf('const finishAt = this.transitionStartCtx + endAfter;');
+  const end = source.indexOf('this.emitSnapshot(true);', start);
+  assert.ok(start >= 0 && end > start, 'transition cleanup scheduler boundaries exist');
+  const block = source.slice(start, end);
+  assert.match(block, /const remaining = finishAt - ctx\.currentTime/);
+  assert.match(block, /ctx\.state !== 'running' \|\| remaining > 0\.02/);
+  assert.match(block, /window\.setTimeout\(finishTransition, retryMs\)/);
+  assert.match(block, /generation !== this\.generation/);
+});
