@@ -259,3 +259,14 @@ With a stable 1 kHz tone at 0.5 programme gain and nine fader positions changed 
 This demonstrates no additional click-sized sample discontinuity in the deterministic Chromium fixture. The interpolated figure is an engineering estimate, not an official BS.1770 true-peak result. All previous trim/fader/overlap/handoff/FX-tail tests still pass.
 
 Remaining: calibrated true-peak analysis and representative-track listening; actual smartphone profiling for CPU, memory, output latency and underruns. Full engine acceptance remains gated on those real-device checks.
+
+
+### Mobile-emulated 4x CPU lifecycle passed — 1 January 2027
+
+Full CI [53128402769](https://github.com/fakeguru69/DJ-Mix/actions/runs/53128402769) passed on `82f10d9fb0c3ab1bd81ec5050ff06d052b74ea2c`, including the complete desktop and mobile-emulated browser lifecycle suites.
+
+Mobile-emulated run: 390×844 viewport, 3× device scale factor, 4× CDP CPU throttle. All lifecycle and rendered-audio checks completed. Browser-reported AudioContext values in desktop and mobile-emulated Chromium were sampleRate `44100 Hz`, baseLatency `10 ms`, outputLatency `32 ms`.
+
+The first 4× attempt timed out because the test expected the scheduled audio-clock transition to finish within 12 wall-clock seconds. The mobile test now allows 60s for transition completion and 300s overall; production audio-clock scheduling was not changed. The successful mobile-emulated full suite completed in about 55s versus about 39.5s desktop.
+
+This is a synthetic CPU/viewport stress check, not a real phone benchmark or a measured end-to-end latency/underrun result. Full engine acceptance still requires actual iOS/Android device CPU, memory, latency and underrun profiling, calibrated true-peak measurement, and listening to representative music.
