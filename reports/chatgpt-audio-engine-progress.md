@@ -527,3 +527,14 @@ GitHub Actions run `53101410333` completed successfully on `26c5a44`: Node regre
 ### Drop-tease source cleanup validation
 
 GitHub Actions run `53101463738` completed successfully on `d71221d`, validating the new `disconnectOnEnded(tease)` source cleanup with regressions, lint/TypeScript, build and the existing Chromium smoke. The expanded Chromium runtime scenario that executes a `drop_tease` transition was added in `f0010de`; its full CI is still in progress (run `53101482999` and descendants). Do not treat the runtime scenario as validated until that run passes.
+
+
+### Expanded drop-tease browser scenario passed
+
+GitHub Actions run `53101482999` completed successfully on `f0010de`; it ran the production Chromium smoke with a real `drop_tease` transition, then the existing cancellation-continuity and context-recovery checks. Follow-on run `53101499616` on `1bee10f` also completed successfully. The previously pending drop-tease runtime scenario is therefore validated.
+
+### Late-completing import persistence race fixed
+
+A further lifecycle review found a narrower race after the earlier import guards: if disposal occurred while `saveAudioBlob()` was in flight, the stale import correctly avoided caching the old `AudioBuffer`, but still returned the `Track` as successfully created and left the persisted blob behind. Updated the post-persistence guard to delete that just-written blob, add the filename to `failed`, and skip publishing/caching the track. Added a regression assertion that checks the stale guard, blob deletion, failure result and that cache/publish happen only after the guard.
+
+Commits: `8f25c94` (engine fix), `87385f1` (regression). Full CI is pending for these newest changes. Do not count the latest stale-import fix as validated until Node tests, lint, build and Chromium all pass.
