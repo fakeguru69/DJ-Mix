@@ -23,7 +23,12 @@ if (!adapterPath) {
   const record = async (id, fn) => {
     const t0 = performance.now();
     try { const details = await fn(); results.push({ scenarioId: id, status: 'PASS', durationMs: performance.now() - t0, details: details ?? null }); }
-    catch (error) { results.push({ scenarioId: id, status: 'FAIL', durationMs: performance.now() - t0, error: { name: error?.name ?? 'Error', message: String(error?.message ?? error) } }); }
+    catch (error) {
+      const code = error?.code;
+      const status = code === 'UNSUPPORTED' ? 'UNSUPPORTED' : code === 'INCONCLUSIVE' ? 'INCONCLUSIVE' : 'FAIL';
+      results.push({ scenarioId: id, status, durationMs: performance.now() - t0,
+        error: { name: error?.name ?? 'Error', code: code ?? null, message: String(error?.message ?? error) } });
+    }
   };
   let engine;
   await record('adapter.create-dispose', async () => {
