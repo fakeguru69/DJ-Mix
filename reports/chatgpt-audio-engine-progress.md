@@ -34,6 +34,11 @@ The previous expression evaluates to approximately -3.0103, an invalid negative 
 1. `975b98c678c62c15c2cf8c85768f1532b721ae9c` — corrected the Q constant and its misleading comment.
 2. `1f6938d3961713634ba06fa9e1cb092eac503985` — added a focused Node regression test.
 3. `920471ac299938885ee802c1fb551bec27a1ea26` — wired the focused test into `npm test`.
+4. `2559ce5752404ee3076e87dbb6223f8345c25beb` — removed the mono fold-down in the bass crossover and routed transition loops/teasers to both full-band and bass branches.
+5. `7e8ef07ad7a8d3c915093a0e900c1f4a92ccc761` — added source-level regression guards for stereo bass and loop/teaser routing.
+6. `ed1cba631dcd79e0b381aa902fc07bc0fa0ec306` — made `echo_out` own its feedback envelope and routed backspin through the outgoing deck gain.
+7. `2fe685145d7622f64d51f090cde37e646c16044f` — added regression guards for echo feedback ownership and backspin routing.
+8. `7b5f4bad004b71eb66837c2894d4ada128211c61` — made the generated reverb impulse deterministic with decorrelated stereo noise.
 
 The regression test is a source-level guard plus a numeric constant check. It is **not** a rendered filter-response test and is not evidence that the complete production signal graph is correct.
 
@@ -50,8 +55,14 @@ The separate `fix/audio-engine-staged-repair` branch was not used or modified. I
 - [x] Added a regression test and wired `npm test`.
 - [ ] Execute tests in a clean checkout / CI and record exact output. A dedicated GitHub Actions workflow was added, but GitHub has not returned a workflow run for the push commit; no CI pass is claimed.
 - [ ] Render and measure the production LP4/HP4 graph in Chromium, including phase and summed response.
-- [ ] Trace every deck, loop, roll, teaser, backspin, send/return and master route.
+- [x] Removed the forced mono fold-down from the bass crossover path.
+- [x] Routed `loop_build`/`loop_tighten` loop sources, `intro_loop`, and `drop_tease` through both the full-band and bass crossover inputs.
+- [x] Made `echo_out` feedback automation explicit so the generic 0.2 feedback setup no longer overwrites its throw envelope.
+- [x] Routed backspin FX through the outgoing deck gain so transition ducking applies.
+- [x] Made generated reverb noise deterministic and stereo-decorrelated.
+- [ ] Complete the route audit for scratch/roll/one-shot FX, all sends/returns, and master output.
 - [ ] Render gain matching, true peak, clipping, FX tails, loop boundaries and automation under load.
+- [ ] Fix/validate the slip-roll dry-signal overlap and scheduled filter-sweep topology; source review shows both remain open.
 - [ ] Test AudioContext lifecycle, cancellation, restart and phone-class performance.
 - [ ] Compare exact candidate SHAs against `main`, `console-tools`, `repair/audio-engine-stage-1`, and all relevant unmerged branches before recommending integration.
 
@@ -63,3 +74,10 @@ Stage 2 must not become the active implementation stage until the Stage 1 audio 
 ## CI wiring
 
 Added `.github/workflows/audio-engine-checks.yml` to run `npm ci`, `npm test`, `npm run lint`, and `npm run build` on pushes to this isolated branch and pull requests to `main`. No workflow run has yet been returned for the push commit, so the checks remain unexecuted/unverified.
+
+
+## Latest audio-engine work (2027-01-01)
+
+The independent branch now contains the Q correction plus stereo/bass routing, transition-loop/teaser routing, echo feedback ownership, backspin gain routing, and deterministic reverb generation. Regression tests currently guard source-level invariants only. They do not establish rendered audio correctness. GitHub Actions has not yet returned a workflow run, so no tests/build are represented as passing.
+
+**Latest code commit:** `7b5f4bad004b71eb66837c2894d4ada128211c61` (audio engine). The progress document itself is being updated separately.
