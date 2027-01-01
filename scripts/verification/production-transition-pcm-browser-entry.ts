@@ -137,6 +137,69 @@ async function measureMinimalTimeline(ctx: AudioContext, durationMs: number): Pr
   }
 }
 
+async function measureTimelineOnSource(ctx: AudioContext, source: AudioNode, durationMs: number): Promise<TimelineResult> {
+  await ctx.audioWorklet.addModule(new URL('./dj-pcm-capture-worklet.js', import.meta.url).href);
+  const node = new AudioWorkletNode(ctx, 'dj-pcm-timeline-probe', {
+    numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+    channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete',
+  });
+  source.connect(node);
+  node.connect(ctx.destination);
+  const complete = new Promise<TimelineResult>((resolve, reject) => {
+    const timeout = window.setTimeout(() => reject(new Error('same-graph timeline probe timed out')), 8000);
+    node.port.onmessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'timeline-complete') return;
+      window.clearTimeout(timeout);
+      resolve(event.data as TimelineResult);
+    };
+  });
+  node.port.postMessage({ type: 'start' });
+  await wait(durationMs);
+  node.port.postMessage({ type: 'stop' });
+  try {
+    return await complete;
+  } finally {
+    try { source.disconnect(node); } catch { /* observer may already be detached */ }
+    node.disconnect();
+    node.port.close();
+  }
+}
+
+async function measureNoCopyCapture(ctx: AudioContext, source: AudioNode, durationMs: number) {
+  const probeTap = await PcmCaptureTap.attach(ctx, source, {
+    maxFrames: ctx.sampleRate * 30, timeoutMs: 10000, copySamples: false, maxTelemetryCallbacks: 2048,
+  });
+  try {
+    probeTap.start();
+    await wait(durationMs);
+    return await probeTap.stop();
+  } catch (error) {
+    probeTap.dispose();
+    throw error;
+  }
+}
+
+function summarizeCaptureProbe(result: Awaited<ReturnType<typeof measureNoCopyCapture>>) {
+  let preArmGapFrames = 0, armedGapFrames = 0, preArmOverlapCallbacks = 0, armedOverlapCallbacks = 0;
+  for (let i = 0; i < result.callbackCount && (i + 1) * 6 <= result.callbackTelemetry.length; i += 1) {
+    const delta = result.callbackTelemetry[i * 6 + 4];
+    const frame = result.callbackTelemetry[i * 6 + 1];
+    if (delta > 0) {
+      if (frame <= result.armFrame) preArmGapFrames += delta;
+      else armedGapFrames += delta;
+    } else if (delta < 0) {
+      if (i < result.armCallbackIndex) preArmOverlapCallbacks += 1;
+      else armedOverlapCallbacks += 1;
+    }
+  }
+  return {
+    callbacks: result.callbackCount, telemetryOverflow: result.telemetryOverflow,
+    armCallbackIndex: result.armCallbackIndex, armFrame: result.armFrame,
+    droppedFrames: result.droppedFrames, contiguous: result.contiguous,
+    preArmGapFrames, armedGapFrames, preArmOverlapCallbacks, armedOverlapCallbacks,
+  };
+}
+
 async function run(): Promise<void> {
   let tap: PcmCaptureTap | null = null;
   let timelineNode: AudioWorkletNode | null = null;
@@ -187,6 +250,37 @@ async function run(): Promise<void> {
       const baselineGapTrials = baselineRuns.filter((item) => item.observedDroppedFrames > 0 || item.observedOverlapCount > 0).length;
       const baselineGapFrames = baselineRuns.reduce((total, item) => total + item.observedDroppedFrames, 0);
       details.push(`DIAGNOSTIC: same production-context constant-source graph, five sequential observers; startup-discontinuous=${baselineGapTrials}/5, startup-gap-frames=${baselineGapFrames}, startup-overlaps=${baselineRuns.reduce((total, item) => total + item.observedOverlapCount, 0)}, traces=${JSON.stringify(baselineRuns.map((item) => ({ startupDropped: item.observedDroppedFrames, startupGaps: item.observedGapCount, startupOverlaps: item.observedOverlapCount, firstGap: item.observedFirstGap, armFrame: item.armFrame }))) }.`);
+
+      // Same running context and production master source; attach exactly one observer at a time.
+      // Alternate observer order across five steady-programme pairs to reduce order bias.
+      const sameGraphComparison: Array<Record<string, unknown>> = [];
+      for (let repetition = 0; repetition < 5; repetition += 1) {
+        let timelineSummary: Record<string, unknown>;
+        let captureSummary: Record<string, unknown>;
+        if (repetition % 2 === 0) {
+          const timelineProbe = await measureTimelineOnSource(ctx!, master!, 500);
+          timelineSummary = {
+            observedDroppedFrames: timelineProbe.observedDroppedFrames,
+            observedGapCount: timelineProbe.observedGapCount,
+            observedOverlapCount: timelineProbe.observedOverlapCount,
+            armedDroppedFrames: timelineProbe.droppedFrames,
+            armCallbackIndex: timelineProbe.armCallbackIndex,
+          };
+          captureSummary = summarizeCaptureProbe(await measureNoCopyCapture(ctx!, master!, 500));
+        } else {
+          captureSummary = summarizeCaptureProbe(await measureNoCopyCapture(ctx!, master!, 500));
+          const timelineProbe = await measureTimelineOnSource(ctx!, master!, 500);
+          timelineSummary = {
+            observedDroppedFrames: timelineProbe.observedDroppedFrames,
+            observedGapCount: timelineProbe.observedGapCount,
+            observedOverlapCount: timelineProbe.observedOverlapCount,
+            armedDroppedFrames: timelineProbe.droppedFrames,
+            armCallbackIndex: timelineProbe.armCallbackIndex,
+          };
+        }
+        sameGraphComparison.push({ repetition: repetition + 1, firstObserver: repetition % 2 === 0 ? 'minimal-timeline' : 'no-copy-capture', timeline: timelineSummary, capture: captureSummary });
+      }
+      details.push(`DIAGNOSTIC: same running production context/master graph, one observer at a time, five alternating-order steady-programme pairs (500 ms each); comparison=${JSON.stringify(sameGraphComparison)}. This compares observer callback telemetry, not physical output.`);
       // Do not stop here on a baseline gap: collect the production-master
       // condition too, so this run can distinguish context-wide from branch
       // specific behaviour. The final production observer gate stays strict.
