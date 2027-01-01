@@ -291,3 +291,23 @@ test('looped deck position uses the actual loop duration after buffer-end clippi
   assert.match(method, /actualLoopBars = Math\.max\(0\.001, \(loopEnd - safeOffset\) \/ barSec\)/);
   assert.match(method, /deck\.loopBars = actualLoopBars/);
 });
+
+test('closed AudioContext is detected by ticker and live interaction entry points', () => {
+  const tickerStart = source.indexOf('private startLoopTicker()');
+  const tickerEnd = source.indexOf('private stopLoopTicker()', tickerStart);
+  assert.ok(tickerStart >= 0 && tickerEnd > tickerStart);
+  assert.match(source.slice(tickerStart, tickerEnd), /this\.ctx\?\.state === 'closed'/);
+  const fxStart = source.indexOf('public async triggerLiveFxPad(');
+  const fxEnd = source.indexOf('public startScrub()', fxStart);
+  assert.ok(fxStart >= 0 && fxEnd > fxStart);
+  assert.match(source.slice(fxStart, fxEnd), /this\.ctx\?\.state === 'closed'/);
+  assert.match(source.slice(fxEnd), /this\.ctx\?\.state === 'closed'/);
+});
+
+test('scrub gain teardown only schedules AudioParams while context is running', () => {
+  const start = source.indexOf('public endScrub(): void');
+  const end = source.indexOf('private earliestMixSec(', start);
+  assert.ok(start >= 0 && end > start);
+  const method = source.slice(start, end);
+  assert.match(method, /this\.ctx\?\.state === 'running'/);
+});
