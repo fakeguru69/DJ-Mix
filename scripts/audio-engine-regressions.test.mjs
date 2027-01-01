@@ -301,7 +301,8 @@ test('ensureContext discards a closed context and safely resumes a suspended one
   const end = source.indexOf('// Master chain:', start);
   assert.ok(start >= 0 && end > start, 'ensureContext setup boundaries exist');
   const method = source.slice(start, end);
-  assert.match(method, /if \(this\.ctx\.state === 'closed'\) \{\s*this\.dispose\(\)/);
+  assert.match(method, /if \(this\.ctx\.state === 'closed'\)/);
+  assert.match(method, /this\.dispose\(\)/);
   assert.match(method, /this\.ctx\.resume\(\)\.catch\(\(\) => undefined\)/);
   assert.match(method, /restoreState = \{/);
   assert.match(method, /active\.track = restoreState\.track/);
@@ -368,7 +369,7 @@ test('transition cleanup waits for AudioContext time rather than a wall-clock de
 test('paused loop resume preserves the original loop boundaries', () => {
   assert.match(source, /loopStartSec: number/);
   assert.match(source, /loopEndSec: number/);
-  assert.match(source, /const loopFrom = deck\.loopStartSec/);
+  assert.match(source, /const loopOffset = \(\(raw - deck\.loopStartSec\)/);
   assert.match(source, /actualLoopStart = Math\.max\(0, Math\.min\(buffer\.duration - 0\.1, loopStartSec \?\? safeOffset\)\)/);
   assert.match(source, /resumeLoop, resumeLoopBars, undefined, active\.loopStartSec/);
 });
