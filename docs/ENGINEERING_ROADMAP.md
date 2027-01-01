@@ -1338,3 +1338,13 @@ These ranges are planning estimates only. Stage 2 and Stage 3 have not yet had a
 3. Add natural-end/restart and repeated-play coverage.
 4. Build a repeatable audio-output/resource test matrix and representative listening set.
 5. Update this estimate after Stage 1 acceptance, then begin Stage 2.
+
+
+### Real transition AudioContext suspend/resume integration — 1 January 2027
+
+- Added an optional AudioContext factory to `DjAudioEngine`. The default remains the browser's native AudioContext; the injected factory is a narrow construction seam so browser verification can suspend and resume the exact context owned by the production engine without reaching into private deck state.
+- Extended the Playwright real-engine harness to play two synthetic demo tracks, schedule a one-bar `phrase_cut` through the public `executeTransition()` API, suspend the captured engine context, wait 2.3 seconds of wall time, and assert that neither the handoff callback nor transition completion occurs while audio time is stopped. It then resumes the context and checks exactly one track-advanced callback and incoming-deck ownership in the public snapshot.
+- Implementation commits: `6ba8305672a1b8b6dd1d019776b70f1b715525b6` (factory seam) and `12d8dc9f4751a3c9f7daef612f256a1f661b3a52` (integration scenario).
+- **Validation status: pending.** The PR workflow lookup for the latest commit did not yet return a run. No pass is claimed. The transition fixture's timing and assertions must be confirmed by actual Chromium CI logs; if the scheduled start is not reached as expected, adjust the test based on observed public state rather than private engine fields.
+- This scenario tests one real transition under a suspended/resumed AudioContext. It does not yet cover abort/restart/dispose during transition, natural-end/restart races, physical source disconnection, graph/output safety, mobile devices, or subjective track quality.
+- Stage 1 remains active; Stage 2 and Stage 3 remain blocked. Keep PR #5 draft and do not merge or compare branches yet. The production comparison/merge gate remains after all three stages, followed by explicit user approval.
