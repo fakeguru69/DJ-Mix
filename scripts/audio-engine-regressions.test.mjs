@@ -1021,5 +1021,5 @@ test('4x peak estimator remains conservative at both frame edges', () => {
   samples[0] = -0.97;
   samples[samples.length - 1] = 0.91;
   const estimate = estimatePeak4x(samples);
-  assert.equal(estimate, 0.97);
+  assert.ok(Math.abs(estimate - 0.97) < 1e-7, 'left-edge Float32 impulse must be preserved');
 });
