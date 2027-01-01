@@ -141,3 +141,17 @@ The first attempt using the musical demo track was not a valid stable-level refe
 PR workflow [53125714260](https://github.com/fakeguru69/DJ-Mix/actions/runs/53125714260) passed typecheck, unit tests, production build, Chromium crossover rendering and full real-engine lifecycle. The isolated-tone PCM regression measured centre/endpoint RMS ratio `0.707` with `gainTrim: 0.5`, and programme gain automation remained unchanged during crossfader movement. It also verified neutral crossfader stages during automated A-to-B and B-to-A transitions, successful A-to-B hard-pan handoff, and B-to-A abort restoring the previous B hard-pan. Lifecycle/source cleanup passed, including 207/207 graph nodes and 10/10 started auxiliary sources disconnected.
 
 This is an initial passing regression, not final acceptance. Expand rendered coverage to both deck identities and all five manual positions `-1,-0.5,0,0.5,1`; test successful handoffs in both directions, fader input during transition, pause/seek/replacement/abort, programme gain continuity/click/peak, and FX-tail persistence. Real music listening and mobile-device performance remain mandatory before declaring Stage 1 complete.
+
+
+### Both-deck five-position rendered regression passed — 1 January 2027
+
+CI passed on [push run 53126100177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126100177) and [PR run 53126103728](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126103728), head `c28f656abe54acfd34980b43e461b006a04f722e`.
+
+The browser test injects a stable 1 kHz tone through each real deck input and captures the deck output after programme gain, dedicated crossfader gain and chopper gate. It sweeps `-1, -0.5, 0, 0.5, 1` for both active deck identities:
+- Both AudioParams receive the expected equal-power coefficient pair at each position.
+- Deck A PCM max coefficient error: `0.000`; repeated endpoint ratio: `1.045`.
+- Deck B PCM max coefficient error: `0.001`.
+- Both programme-gain parameters remain at the 0.5 trim with no crossfader writes.
+- Transition unity-bypass, successful B handoff and aborted B-to-A restoration still pass.
+
+This verifies the independent crossfader law for either deck at all five tested positions on deterministic Chromium audio. Remaining acceptance: overlapping two-deck output and centre headroom, fader movement discontinuity/click and true peak, echo/reverb tails during crossfader/dry cuts, blind listening on representative music, and smartphone performance/underrun profiling. Do not declare the engine accepted or begin detection until those checks pass.
