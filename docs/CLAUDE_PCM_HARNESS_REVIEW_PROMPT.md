@@ -429,3 +429,8 @@ Review the telemetry added in commits `d0a324014226758160817d757d3685f62c225ab0`
 ## New clean run, but intermittent integrity remains
 
 Push run [53173009722](https://github.com/fakeguru69/DJ-Mix/actions/runs/53173009722) completed success. Artifact 18414647256 has 4,201 callbacks, arm callback 0/frame 44,160, zero dropped frames, no gap ranges and no telemetry overflow. Transition PCM is contiguous (170,710 frames / 3.870975 s; peak 0.7058391; RMS 0.0792671). This follows two failed paired runs with 512 and 640 dropped frames. Treat it as intermittent success, not a fix. Maintain the strict gate and require readiness A/B before attributing improvement.
+
+
+## Paired repeat on 96fff64 — exact callback evidence
+
+Push [53173725860](https://github.com/fakeguru69/DJ-Mix/actions/runs/53173725860), artifact 18416010053, and PR [53173730624](https://github.com/fakeguru69/DJ-Mix/actions/runs/53173730624), artifact 18415252066, both fail strict capture with one 512-frame gap [34,560,35,072). Both exact arm at callback 0/frame 34,432; callback 1 begins at 35,072 vs previous exclusive end 34,560. No telemetry overflow. Transition-only windows are contiguous. Same telemetry code previously had a clean push run and a failed PR run, confirming intermittent results rather than a deterministic fix. Test the proposed readiness A/B with 250 ms plus 32 contiguous callbacks before start; preserve pre-arm trace, five or more fresh contexts per condition, balanced order and same fixture/schedule. Do not relax the strict gate or infer DAC dropout.

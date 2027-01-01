@@ -288,3 +288,8 @@ This corrects the previous interpretation: the traces do not establish a pre-arm
 ## Clean full-capture run — 2 January 2027
 
 Push CI [53173009722](https://github.com/fakeguru69/DJ-Mix/actions/runs/53173009722) completed success across all checks, including strict full phrase-fade PCM capture. Artifact 18414647256: 4,201 callback records; arm callback 0 at frame 44,160; zero dropped frames; no gap ranges; no telemetry overflow; contiguous transition window 170,710 frames / 3.870975 s, peak 0.7058391 and RMS 0.0792671. This is one clean run after two immediately preceding failures (512 and 640 dropped frames), so the evidence remains intermittent and does not establish a fix or stable reliability. Preserve the strict gate and perform the readiness A/B; no production DSP/routing changes.
+
+
+## Repeated paired startup-gap failure — 2 January 2027
+
+Both push [53173725860](https://github.com/fakeguru69/DJ-Mix/actions/runs/53173725860) and PR [53173730624](https://github.com/fakeguru69/DJ-Mix/actions/runs/53173730624) on `96fff64c34fc9f45fd8f9c74858ba6d3a70b267b` failed strict capture with the same 512-frame gap [34,560,35,072). Both arm at callback 0/frame 34,432; callback 1 begins at 35,072 vs prior exclusive end 34,560. No telemetry overflow; transition windows remain contiguous. The same telemetry code has also produced one clean run and one different gap size, so the failure is intermittent. Next: controlled readiness A/B; readiness must observe 32 consecutive contiguous callbacks after node attachment and 250 ms warm-up before sending start. At least five fresh contexts per condition, balanced order, identical fixture/schedule. Strict gate remains. No production DSP/routing changes.
