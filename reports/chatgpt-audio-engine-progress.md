@@ -609,3 +609,8 @@ Commits: `5e92b7b` (correct context fixture).
 The same 600 ms pre-warm pattern also exists at the end of `executeTransition()`. The previous fix covered `playTrack()` only, so a transition completion could still schedule stale buffer work across disposal. Applied the same captured-generation and deck-presence guards to the transition callback, and added a dedicated regression assertion. This closes both identified pre-warm timer sites. Full CI remains pending for the latest changes.
 
 Commits: `808cb0d` (transition guard), `207ddc0` (regression).
+
+
+### Natural-end smoke regression assertion synchronised
+
+The test-harness context correction was made in the browser smoke source, but its source-level regression still asserted the old `ctx` allocation expression. CI correctly caught that stale assertion (75 passed, 1 failed). Updated the regression to require `recoveredContext.createBuffer(...)` and its sample rate. Corrected in `b0074f2`; full validation is pending. The runtime natural-end assertion remains mandatory; it has not yet passed in Chromium.
