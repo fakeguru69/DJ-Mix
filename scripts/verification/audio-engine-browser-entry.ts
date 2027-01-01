@@ -1216,15 +1216,21 @@ async function run() {
     // Leave multiple scheduled Slip Roll one-shots active at disposal. They
     // must be stopped and disconnected even though their future onended times
     // have not arrived yet.
+    const persistentAuxSources = [...activeAuxSources];
+    const transientRegistry = engine as unknown as { transientSources: Set<AudioScheduledSourceNode> };
+    const persistentAuxSourcesPreserved = () =>
+      activeAuxSources.size === persistentAuxSources.length &&
+      persistentAuxSources.every((source) => activeAuxSources.has(source));
     await engine.triggerLiveFxPad('slip_roll');
     assert(activeSourceNodes.size > 2,
       `Slip Roll leaves scheduled transient sources active for cancellation coverage (active=${activeSourceNodes.size})`);
     engine.pause();
     await wait(40);
-    assert(activeSourceNodes.size === 0 && activeAuxSources.size === 0,
-      `Pause stops and disconnects already-scheduled one-shot FX sources (bufferSources=${activeSourceNodes.size}, auxiliarySources=${activeAuxSources.size})`);
-    assert(sourceNodesStarted === sourceNodesDisconnected && auxSourcesStarted === auxSourcesDisconnected,
-      'Pause leaves no started one-shot source connected after cancellation');
+    assert(activeSourceNodes.size === 0 && transientRegistry.transientSources.size === 0 &&
+      persistentAuxSourcesPreserved(),
+      `Pause stops all one-shot FX sources while preserving the deck's persistent graph sources (bufferSources=${activeSourceNodes.size}, transientRegistry=${transientRegistry.transientSources.size}, auxiliaryGraphSources=${activeAuxSources.size})`);
+    assert(sourceNodesStarted === sourceNodesDisconnected,
+      'Pause disconnects every started buffer source, including the active deck and one-shot FX');
     await engine.togglePlay(null);
     await wait(40);
     assert(latest?.isPlaying === true, 'playback resumes after the one-shot cancellation fixture');
@@ -1242,8 +1248,9 @@ async function run() {
     };
     const restartedDeck = seekState.activeDeckId === 'A' ? seekState.deckA : seekState.deckB;
     assert(activeSourceNodes.size === 1 && restartedDeck.source !== null &&
-      activeSourceNodes.has(restartedDeck.source) && activeAuxSources.size === 0,
-      `seek cancels prior one-shot FX while retaining only the restarted deck source (bufferSources=${activeSourceNodes.size}, auxiliarySources=${activeAuxSources.size})`);
+      activeSourceNodes.has(restartedDeck.source) && transientRegistry.transientSources.size === 0 &&
+      persistentAuxSourcesPreserved(),
+      `seek cancels prior one-shot FX while retaining only the restarted deck source (bufferSources=${activeSourceNodes.size}, transientRegistry=${transientRegistry.transientSources.size}, auxiliaryGraphSources=${activeAuxSources.size})`);
 
     // An unreadable local file must be reported once, excluded from future
     // automatic selection by the app callback, and never reported as a handoff.

@@ -921,3 +921,6 @@ The browser regression was extended to cover seek/restart as well as Pause: it s
 
 
 The existing source-structure regression in `scripts/check-crossover-response.mjs` was updated to assert the new target-identity cancellation rule rather than the old key-lock-only abort branch. This was required because the first CI attempt correctly exposed that stale static expectation. The run was cancelled by a later branch update before completing the suite; no test pass is claimed from it.
+
+
+A browser-test instrumentation correction was made before accepting the Pause/seek evidence: the engine has persistent per-deck ConstantSourceNode crossover controls, so the harness must not expect the total auxiliary-source set to become empty. It now snapshots those persistent graph sources and asserts they remain while the engine's transient-source registry empties and all started BufferSources disconnect. This distinguishes cleanup of one-shot effects from teardown of the live deck graph.
