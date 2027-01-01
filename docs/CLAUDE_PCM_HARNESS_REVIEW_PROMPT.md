@@ -582,3 +582,8 @@ Distinguish the actual production graph controls: `low` is a lowshelf BiquadFilt
 
 
 The isolated follow-up test patch now adds an `inHigh` schedule assertion for `bass_swap` and `filter_blend`. Review whether this is the correct minimum assertion for the production code's incoming high-shelf ramp, and separately require a rendered frequency-response test. Do not overstate this schedule check as proof of full 3-band EQ operation.
+
+
+## Readiness A/B experiment isolation
+
+Review the added `DJ_TRANSITION_PCM_READINESS_EXPERIMENT` flag. It should skip only the two same-context repeat captures and two deck-pair captures for each A/B trial, while preserving the primary production transition, readiness condition, master PCM capture, callback telemetry, and all primary integrity gates. The ordinary non-A/B strict run must still execute the repeat and both-direction deck-pair diagnostics. Check that the runner passes the flag to the page, the page reads it safely, and the A/B summary remains based on the primary metrics. This is intended to reduce 20-context CI cost without weakening the standalone deck-pair diagnostic.

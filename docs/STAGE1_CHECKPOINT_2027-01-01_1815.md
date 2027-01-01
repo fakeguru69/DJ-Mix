@@ -880,3 +880,10 @@ Next Stage 1 EQ work after the current CI run: (1) add an explicit high-shelf sc
 ## 2027-01-02 — High-shelf schedule assertion prepared
 
 The isolated follow-up branch now extends the browser transition-envelope test's required-parameter union with `inHigh`, and requires the incoming deck's `high.gain` ramp for both `bass_swap` and `filter_blend`. This closes the specific source-schedule assertion gap found in the audit. It is still only an AudioParam schedule assertion: it does not prove the rendered frequency response, a complete three-band swap, or audible quality. The branch's test change is not yet on the PR branch; it will be propagated after the current CI runs complete, then must pass typecheck and browser CI.
+
+
+## 2027-01-02 — Readiness A/B harness cost reduction prepared
+
+The 20-context readiness A/B runner currently launches the full production PCM probe for every trial. That probe also performs two same-context repeat transitions and two additional deck-pair transitions, although the A/B experiment only needs the primary transition capture to compare immediate, readiness-gated and delayed-attachment conditions. This unnecessarily multiplies browser transition work and CI duration.
+
+An isolated follow-up branch now adds an explicit readiness-experiment mode passed from the A/B runner into the browser entry. In that mode, the primary capture and its strict integrity checks remain unchanged, but the unrelated repeat/deck-pair diagnostics are skipped. The normal single-run strict capture continues to execute both repeat passes and both deck directions. This is a test-runtime optimisation only; it does not weaken the standalone diagnostic. It is not yet on the PR branch and must pass typecheck/CI before adoption. The current in-flight A/B runs still use the older full-probe path.
