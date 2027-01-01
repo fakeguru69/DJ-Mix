@@ -239,6 +239,10 @@ async function run() {
     };
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(Boolean(engine.getRunningMix()), 'real engine schedules a public-API phrase-cut transition');
+    const lastGainWrite = (param: AudioParam) => gainAutomationWrites.filter((write) => write.param === param).slice(-1)[0]?.value;
+    assert(Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001 &&
+      Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001,
+      'both crossfader stages are neutral during automated transition envelopes');
     assert(Boolean(capturedContext), 'test factory captures the engine-owned AudioContext');
     const ctx = capturedContext!;
     await ctx.suspend();
@@ -268,6 +272,9 @@ async function run() {
       `resumed audio clock completes the transition exactly once (handoffs=${advancedCount}, transitioning=${latest?.isTransitioning}, context=${ctx.state}, audioTime=${ctx.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
     assert(latest?.activeDeck === 'B' && latest?.deckB.trackId === nextTrack.id,
       'real engine snapshot hands active deck ownership to incoming track');
+    assert(Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 1) - 0) < 0.001 &&
+      Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001,
+      'successful B-deck handoff hard-pans the independent crossfader stage to deck B');
     assert((recorder?.samples.length ?? 0) > recorderSamplesAfterSuspend,
       'MixRecorder resumes sampling when AudioContext time advances again');
 
@@ -279,9 +286,15 @@ async function run() {
     };
     await engine.executeTransition(track, reversePlan, 1.2);
     assert(latest?.isTransitioning === true, 'second real transition enters its scheduled state before abort');
+    assert(Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001 &&
+      Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001,
+      'both crossfader stages become neutral for a B-to-A transition');
     engine.seekActiveDeck(12);
     await wait(50);
     assert(latest?.isTransitioning === false, 'public seek aborts an in-flight transition immediately');
+    assert(Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 0) - 0) < 0.001 &&
+      Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 1) - 1) < 0.001,
+      'aborted B-to-A transition restores the previous active B-deck hard-pan');
     assert(advancedCount === 1, 'aborted transition does not emit a track-advanced callback');
     await wait(2500);
     assert(advancedCount === 1, 'aborted transition emits no delayed handoff after its original schedule');
