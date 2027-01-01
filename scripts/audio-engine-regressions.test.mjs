@@ -725,3 +725,13 @@ test('Chromium smoke exercises IndexedDB audio save, load, missing detection and
   assert.match(smoke, /deleteAudioBlob\(storageProbeId\)/);
   assert.match(smoke, /storageRoundTrip && contextState === 'running'/);
 });
+
+
+test('drop-tease one-shot source disconnects after its scheduled stop', () => {
+  const start = source.indexOf("} else if (tech === 'drop_tease')");
+  const end = source.indexOf("} else if (tech === 'drop_swap')", start);
+  assert.ok(start >= 0 && end > start, 'drop-tease transition block exists');
+  const block = source.slice(start, end);
+  assert.match(block, /this\.disconnectOnEnded\(tease\)/);
+  assert.ok(block.indexOf('this.disconnectOnEnded(tease)') < block.indexOf('tease.start('));
+});
