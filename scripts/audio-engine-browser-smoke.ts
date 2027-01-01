@@ -463,22 +463,17 @@ async function runAudioSmoke(): Promise<void> {
       const source = transitionContext!.createBufferSource();
       source.buffer = buffer;
       source.connect(stereoNodes.sourceGain);
-      let resolveEnded!: () => void;
-      const sourceEnded = new Promise<void>((resolve) => { resolveEnded = resolve; });
-      source.onended = () => {
-        source.disconnect();
-        resolveEnded();
-      };
+      source.onended = () => source.disconnect();
       source.start(transitionContext!.currentTime + 0.05);
-      source.stop(transitionContext!.currentTime + 0.5);
+      // Keep the probe alive through the analyser window, then allow the
+      // scheduled source stop to complete before the next frequency is started.
+      source.stop(transitionContext!.currentTime + 0.25);
       await wait(180);
       const data = new Float32Array(responseAnalyser.fftSize);
       responseAnalyser.getFloatTimeDomainData(data);
       let energy = 0;
       for (const value of data) energy += value * value;
-      source.stop(transitionContext!.currentTime + 0.02);
-      await sourceEnded;
-      await wait(20);
+      await wait(120);
       return Math.sqrt(energy / data.length);
     };
     const rms50 = await measureDeckRms(50);
