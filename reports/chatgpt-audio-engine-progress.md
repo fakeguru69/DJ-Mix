@@ -1781,3 +1781,21 @@ After adding the missing result-type fields, run **53117605561** at SHA **5740f6
 The repeated candidate bake-off jobs triggered by this branch update are also still capturing their four pinned candidates; no result is claimed from those in-progress runs. The earlier completed four-way comparison and its measured deltas remain the current comparison evidence.
 
 Next decision is gated on the Chromium result: if it completes, inspect all four FX-mode metrics and confirm the test did not leave FX sends or shared buses active; if it fails or times out, diagnose the emitted stage/timing data and correct the probe or actual graph only on evidence. Do not lower the test threshold to manufacture a pass. Lifecycle soak remains next after this integration probe is stable.
+
+
+### Combined production FX probe passed — 2027-01-01
+
+Run **53117605561** completed successfully at SHA **5740f6ce8fc9af501b578b16f5fce922b7280c04**. The production Chromium browser smoke returned `ok: true`; all existing smoke assertions also remained true, including transition/loop/FX-family completion, cancellation/recovery, recorder stereo probes, deck programme output, transient programme output, context recovery and natural-end cleanup.
+
+Measured combined-FX results (same fixture and measurement windows):
+- Dry: early RMS **0.05243**, tail RMS **0**.
+- Delay only: early RMS **0.06202**, tail RMS **0.001599**.
+- Reverb only: early RMS **0.05317**, tail RMS **0.001165**.
+- Delay + reverb: early RMS **0.06174**, tail RMS **0.002094**.
+- Peak values: dry **0.19485**, delay **0.19485**, reverb **0.19323**, combined **0.19330** (all below the probe's 0.98 ceiling).
+
+The fixture therefore demonstrated measurable delay and reverb tails independently and a larger combined tail than dry, with finite readings and no sampled peak breach. This is evidence that both effects and their combined path produce output in this Chromium fixture; it is **not** a perceptual quality assessment, true-peak certification, clipping guarantee for arbitrary material, or device-performance test. The measured tail RMS is fixture/window-specific.
+
+The prior apparent long-running state was transient: the workflow completed successfully at **2027-01-01 09:13:16Z**. No harness workaround or threshold relaxation was required.
+
+Next Stage 1 work: lifecycle soak and repeated cleanup/resource checks, followed by final full CI and candidate comparison. Detection remains blocked until Stage 1 exit evidence and candidate decision are reviewed.
