@@ -43,7 +43,7 @@ All 24 techniques currently declared in `TransitionTechnique` must have their ow
 | `loop_bridge` | Not yet directly measured |
 | `harmonic_fade` | Schedule-level AudioParam regression passes; rendered PCM envelope pending |
 | `filter_blend` | Schedule-level AudioParam regression passes; filter-frequency and rendered PCM evidence pending |
-| `phrase_cut` | Schedule-level check added for outgoing cut ramp and incoming gain landing at cut; rendered PCM remains pending |
+| `phrase_cut` | Schedule-level regression passes: outgoing matched-gain anchor/cut ramp and incoming linear ramp to matched gain at cut; rendered PCM remains pending |
 | `loop_build` | Not yet directly measured |
 | `loop_tighten` | Not yet directly measured |
 | `intro_loop` | Not yet directly measured |
@@ -110,6 +110,6 @@ The browser lifecycle fixture now contains an explicit, type-checked inventory o
 
 ## Phrase Cut schedule regression added — 1 January 2027
 
-Commit `3af54d616683d87793c729443872937c2e6b23ed` extends the production-engine envelope schedule matrix to `phrase_cut`. In addition to the common matched outgoing programme-gain anchor, it asserts that the outgoing programme gain has a scheduled cut ramp and that the incoming programme gain is set to its matched level at the exact scheduled cut point. The test aborts before handoff and verifies transition ownership clears without a stale callback.
+Commit `3af54d616683d87793c729443872937c2e6b23ed` extends the production-engine envelope schedule matrix to `phrase_cut`. In addition to the common matched outgoing programme-gain anchor, it asserts that the outgoing programme gain has a scheduled cut ramp and that the incoming programme gain has a linear ramp ending at its matched level at the exact scheduled cut point. The test aborts before handoff and verifies transition ownership clears without a stale callback.
 
-CI for this added case is pending at the time of this update. If it passes, Phrase Cut will be schedule-level covered alongside the six existing families. This does not replace rendered PCM capture or listening; it only strengthens the scheduled control assertions.
+Full CI [53132614694](https://github.com/fakeguru69/DJ-Mix/actions/runs/53132614694) passed on code/test commit `e85e42fd2ea66485a27f7a47ce9ce1a4f3f0322c`, including typecheck, unit tests, production build, Chromium crossover render, real-engine desktop lifecycle and 4× CPU mobile-emulated lifecycle. Phrase Cut is now schedule-level covered alongside the six existing families. This does not replace rendered PCM capture or listening; it strengthens the scheduled control assertions only.
