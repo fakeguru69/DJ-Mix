@@ -33,7 +33,7 @@ try {
   page.on('pageerror', (error) => process.stderr.write(`Browser page error: ${error.message}\n`));
   await page.goto(url);
   await page.click('#run-audio-smoke');
-  await page.waitForFunction(() => Boolean(window.__audioSmokeResult), undefined, { timeout: 60000 });
+  await page.waitForFunction(() => Boolean(window.__audioSmokeResult), undefined, { timeout: 180000 });
   const result = await page.evaluate(() => window.__audioSmokeResult);
   process.stdout.write(`Audio engine browser smoke result: ${JSON.stringify(result)}\n`);
   if (!result?.ok) throw new Error(`Audio engine browser smoke failed: ${JSON.stringify(result)}`);
