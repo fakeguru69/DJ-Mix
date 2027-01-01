@@ -110,3 +110,10 @@ test('runner rejects malformed candidate render PCM as a genuine FAIL', () => {
     assert.match(report.results.find(r => r.scenarioId === 'render.valid-pcm').error.message, /invalid PCM length/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test('browser candidate runner requires exact candidate and harness pins before launch', () => {
+  const run = spawnSync(process.execPath, [resolve('scripts/shared-audio-bakeoff/run-browser-candidate.mjs')], { encoding: 'utf8' });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /candidate-source-sha/);
+});
