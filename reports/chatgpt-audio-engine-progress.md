@@ -994,3 +994,39 @@ The live-pad/chopper transition-start fix and the corrected bake-off source pin 
 The corrected four-candidate bake-off [53110026325](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110026325) is still in progress. The live-main, repair, and current-ChatGPT capture jobs have completed successfully; the frozen-Claude capture is still running, and the comparison job is queued. Therefore, no updated comparison result is claimed yet. The earlier four-way result remains valid only for its earlier pinned ChatGPT source SHA, not the newly fixed source.
 
 A follow-up source audit confirmed that abort already calls `clearScheduledTimers()`, which invalidates live-pad and chopper tokens and clears the active-pad/chopper metadata before restoring the active deck. No additional abort patch was justified by this inspection; avoid duplicating cleanup logic without a failing behavioural test.
+
+
+## Corrected-source four-candidate bake-off completed — 2027-01-01, continued
+
+The fresh run [53110026325](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110026325) completed successfully: all four candidate capture jobs, both comparison steps, and artifact uploads passed. The pinned shared harness is still `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`; each comparison has the same six scenarios × five frequencies × three repetitions = 90 measurements. The ChatGPT audio-source SHA was verified as `04824ad756869373b4961063d395c3ecce577bd5` (workflow checkout head `0c1d4339132ee8b7b31e2a32e73dd64443f11da8`); repair source is `055acc49bf151a99df5404722b8bfe2af41197bd`; frozen Claude source is `69cfb1d6529a89c34924a0a179d4378aada26171`; live-main source is `34c4215ea81e552e700dd298a86f335e74d1e578`.
+
+### Current ChatGPT vs repair candidate
+
+- Maximum absolute gain difference: **0.08614 dB**.
+- Maximum 1 kHz-normalised response-curve difference: **0.08634 dB**.
+- Flat: 0.000009 dB gain / 0.000006 dB curve.
+- High-pass: 0.000321 dB gain / 0.000275 dB curve.
+- Low-pass: 0.000109 dB gain / 0.000078 dB curve.
+- Echo Freeze: max gain/curve differences of 0.02516/0.02540 dB at 0.9 s, 0.08614/0.08634 dB at 1.8 s, and 0.02218/0.02241 dB at 3.0 s.
+
+### Current ChatGPT vs live main
+
+- Maximum absolute gain difference: **0.06267 dB**.
+- Maximum response-curve difference: **0.06265 dB**.
+- Flat and high-pass: approximately 0.000001 dB or below; low-pass: 0.000032 dB gain / 0.000025 dB curve.
+- Echo Freeze: max gain/curve differences of 0.01296/0.01332 dB at 0.9 s, 0.06267/0.06265 dB at 1.8 s, and 0.01201/0.01202 dB at 3.0 s.
+
+### Current ChatGPT vs frozen Claude
+
+- Maximum absolute gain difference: **2.51675 dB**.
+- Maximum response-curve difference: **3.50501 dB**.
+- Flat/high-pass/low-pass differences remain effectively zero (maximum gain difference 0.000037 dB).
+- Echo Freeze is the source of the material difference: max gain/curve differences 2.51675/2.70443 dB at 0.9 s, 2.13193/3.50501 dB at 1.8 s, and 1.32231/1.36400 dB at 3.0 s.
+
+### Interpretation
+
+The newly added live-pad/chopper invalidation change did not materially alter the static filter response: the current candidate remains extremely close to live main and repair in flat/LP/HP states. The largest current-vs-repair and current-vs-main deltas are in the Echo Freeze tail, and remain below 0.09 dB in this synthetic measurement matrix. The Claude comparison still shows a distinct Echo Freeze response; this is not a quality verdict. All three comparison JSON files explicitly return `MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD`. The harness is not a transition/overlap, programme-material, true-peak, listening, or mobile-device test.
+
+Artifacts: repair comparison ID `18389562087`; consolidated current-vs-repair/main/Claude comparison ID `18389691928`; capture artifacts are listed in run `53110026325`. The independent full CI for the same branch head is green in run [53110026338](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110026338).
+
+**Stage 1 decision remains unchanged:** retain this branch as the current audio lifecycle/robustness candidate, but do not declare it superior or merge it. Next acceptance work must exercise actual transition families, overlap/abort/loop handoff and concurrent FX with common fixtures, then add programme-material peak/headroom and device/listening evidence. Detection and DJ-technique stages remain blocked; `main` remains untouched.
