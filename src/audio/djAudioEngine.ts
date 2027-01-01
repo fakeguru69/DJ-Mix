@@ -2310,6 +2310,7 @@ export class DjAudioEngine {
         g.gain.linearRampToValueAtTime(0.0001, sliceEnd);
         src.connect(g);
         g.connect(this.liveFilter!);
+        this.disconnectOnEnded(src, [g]);
         src.start(sliceStart);
         src.stop(sliceStart + div);
         cursor += div;
