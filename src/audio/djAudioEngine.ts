@@ -248,6 +248,7 @@ export class DjAudioEngine {
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
+  private contextGeneration = 0;
   private wakeLock: { release: () => Promise<void> } | null = null;
   private initializing = false;
   private loadingLabel: string | null = null;
@@ -777,45 +778,45 @@ export class DjAudioEngine {
   }
 
   private async loadBuffer(track: Track): Promise<AudioBuffer | null> {
-    let generation = this.generation;
+    let contextGeneration = this.contextGeneration;
     try {
       const ctx = this.ensureContext();
-      generation = this.generation;
+      contextGeneration = this.contextGeneration;
       const cached = this.bufferCache.get(track.id);
       if (cached) {
         await this.analyzeIfNeeded(track, cached).catch(() => undefined);
-        return generation === this.generation ? cached : null;
+        return contextGeneration === this.contextGeneration ? cached : null;
       }
 
       if (track.source === 'demo' && track.demoKey) {
         this.loadingLabel = `Synthesizing ${track.title}…`;
         this.emitSnapshot(true);
         await new Promise((r) => setTimeout(r, 12));
-        if (generation !== this.generation) return null;
+        if (contextGeneration !== this.contextGeneration) return null;
         const rendered = renderDemoTrack(ctx, track.demoKey);
-        if (generation !== this.generation) return null;
+        if (contextGeneration !== this.contextGeneration) return null;
         this.cacheBuffer(track.id, rendered.buffer);
         await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
-        if (generation !== this.generation) return null;
+        if (contextGeneration !== this.contextGeneration) return null;
         this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
         this.loadingLabel = null;
         return rendered.buffer;
       }
 
       const stored = await loadAudioBlob(track.id);
-      if (generation !== this.generation || !stored) return null;
+      if (contextGeneration !== this.contextGeneration || !stored) return null;
       this.loadingLabel = `Decoding ${track.title}…`;
       this.emitSnapshot(true);
       const decoded = await ctx.decodeAudioData(stored);
-      if (generation !== this.generation) return null;
+      if (contextGeneration !== this.contextGeneration) return null;
       this.cacheBuffer(track.id, decoded);
       // a song that cannot be measured can still be played
       await this.analyzeIfNeeded(track, decoded).catch(() => undefined);
-      if (generation !== this.generation) return null;
+      if (contextGeneration !== this.contextGeneration) return null;
       this.loadingLabel = null;
       return decoded;
     } catch {
-      if (generation === this.generation) this.loadingLabel = null;
+      if (contextGeneration === this.contextGeneration) this.loadingLabel = null;
       return null;
     }
   }
@@ -2792,6 +2793,7 @@ export class DjAudioEngine {
 
   public dispose(): void {
     this.generation++;
+    this.contextGeneration++;
     this.recorder?.cancel();
     this.stopLoopTicker();
     this.clearScheduledTimers();
