@@ -2274,3 +2274,11 @@ The existing real-engine browser fixture also covers the manual-brake playhead a
 - GitHub Actions run [53133616587](https://github.com/fakeguru69/DJ-Mix/actions/runs/53133616587) is in progress for the browser-regression commit. Do not claim it passed until all jobs finish.
 - Vercel reports its free daily deployment limit; this is separate from GitHub Actions CI.
 - Claude's independent second audit has not yet been recorded. Stage 1 remains active; Detection and DJ-technique work remain gated. Keep PR #5 draft/unmerged and main untouched.
+
+
+## Claude-fix CI correction — 1 January 2027
+
+- The first CI run for browser-regression commit 9c4d2c1a4f6dff9cf781db9757fc4d5708e81182 passed TypeScript but failed the unit-test stage because a source assertion still expected the old manual-loop call resolveLoopWindow(pos, ...). The production change intentionally passes the beat-quantized loopStart.
+- Updated scripts/check-crossover-response.mjs to assert the loopStart path, local beat fitting, and analysed-grid fallback. Test correction commit: f9280a0b20eeefcfb80b6110771cee2979f9d9f0.
+- Fresh push CI [53133798877](https://github.com/fakeguru69/DJ-Mix/actions/runs/53133798877) is in progress; PR CI [53133803821](https://github.com/fakeguru69/DJ-Mix/actions/runs/53133803821) is queued. No pass is claimed yet.
+- Typecheck passed on the first run; unit tests failed only at the stale loop source assertion. Production build and browser lifecycle steps were skipped by the workflow after that failure.
