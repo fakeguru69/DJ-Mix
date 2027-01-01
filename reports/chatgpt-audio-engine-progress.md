@@ -522,3 +522,8 @@ GitHub Actions runs `53101318563` (`db1ce2b`), `53101327393` (`ca76a4c`) and `53
 ### IndexedDB browser round-trip validation passed
 
 GitHub Actions run `53101410333` completed successfully on `26c5a44`: Node regressions, lint/TypeScript, production build, Chromium dependency installation and production browser smoke all passed. The smoke successfully included the IndexedDB save/read byte-for-byte check, present-vs-missing local-track detection, and deletion cleanup. This validates the dedicated storage round-trip scenario. The newer drop-tease cleanup/browser scenario is still pending full Chromium completion.
+
+
+### Drop-tease source cleanup validation
+
+GitHub Actions run `53101463738` completed successfully on `d71221d`, validating the new `disconnectOnEnded(tease)` source cleanup with regressions, lint/TypeScript, build and the existing Chromium smoke. The expanded Chromium runtime scenario that executes a `drop_tease` transition was added in `f0010de`; its full CI is still in progress (run `53101482999` and descendants). Do not treat the runtime scenario as validated until that run passes.
