@@ -15,6 +15,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     this.droppedFrames = 0;
     this.firstFrame = null;
     this.lastFrameExclusive = null;
+    this.lastProcessedFrameExclusive = null;
     this.chunkCount = 0;
     this.port.onmessage = (event) => {
       const message = event.data;
@@ -73,12 +74,16 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     // A disconnected/idle upstream input is still rendered silence, not a
     // missing capture interval. Preserve those zero-valued frames so the PCM
     // timeline remains contiguous before a source starts and during gaps.
-    const frames = output[0]?.length ?? left?.length ?? 128;
+    const frames = left?.length || output[0]?.length || 128;
+    if (this.lastProcessedFrameExclusive !== null && currentFrame > this.lastProcessedFrameExclusive) {
+      this.droppedFrames += currentFrame - this.lastProcessedFrameExclusive;
+    }
 
     if (!this.current) {
       const buffer = this.freeBuffers.pop();
       if (!buffer) {
         this.droppedFrames += frames;
+        this.lastProcessedFrameExclusive = currentFrame + frames;
         return true;
       }
       this.current = buffer;
@@ -96,6 +101,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     }
     if (this.firstFrame === null) this.firstFrame = currentFrame;
     this.lastFrameExclusive = currentFrame + frames;
+    this.lastProcessedFrameExclusive = currentFrame + frames;
     this.writeFrame += frames;
     this.capturedFrames += frames;
 
