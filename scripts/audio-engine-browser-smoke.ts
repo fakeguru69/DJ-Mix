@@ -14,6 +14,8 @@ declare global {
       transitionCompleted?: boolean;
       loopBuildCompleted?: boolean;
       loopSourcesCleaned?: boolean;
+      spaceDropCompleted?: boolean;
+      dubBrakeCompleted?: boolean;
       transitionExecutionMs?: number;
       outgoingPosition?: number;
       snapshotPosition?: number;
@@ -254,6 +256,65 @@ async function runAudioSmoke(): Promise<void> {
       })}`);
     }
 
+    const runSweepTransition = async (targetTrack: Track, fromTrackId: string, technique: TransitionPlan['technique']) => {
+      await engine.ensureBuffer(targetTrack);
+      const outgoingDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+      const position = engineInternals.getDeckPosition(outgoingDeck);
+      const sweepPlan: TransitionPlan = {
+        fromTrackId,
+        toTrackId: targetTrack.id,
+        technique,
+        bars: 1,
+        mixOutSec: position + 2.0,
+        mixInSec: 0,
+        syncRate: 1,
+        punch: false,
+        midCutDb: 0,
+        showcase: false,
+        scratchPattern: 'stab',
+        entryPoint: 'beat1',
+        fx: { riserRoll: false, subBoom: false, reverseSwell: false },
+        reason: 'Chromium scheduled filter sweep smoke',
+        isManualOverride: true,
+        bpmRatio: 1,
+        harmonicLabel: 'same',
+        check: { verdict: 'works', items: [], penalty: 0 },
+        cueShift: { applied: 0, canEarlier: false, canLater: false },
+        inShift: { applied: 0, canEarlier: false, canLater: false },
+        alternatives: [],
+      };
+      await engine.executeTransition(targetTrack, sweepPlan, position + 2.0);
+      for (let i = 0; i < 100; i++) {
+        const snapshot = latestSnapshot;
+        const active = snapshot?.activeDeck === 'A' ? snapshot.deckA : snapshot?.deckB;
+        if (snapshot && !snapshot.isTransitioning && active?.trackId === targetTrack.id) return true;
+        await wait(100);
+      }
+      return false;
+    };
+
+    const spaceTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-space',
+      title: 'Browser Audio Smoke Space',
+      demoKey: 'trance',
+      bpm: 120,
+      createdAt: Date.now() + 3,
+    };
+    const spaceDropCompleted = await runSweepTransition(spaceTrack, loopTrack.id, 'space_drop');
+    if (!spaceDropCompleted) throw new Error('Production high-pass space-drop sweep did not complete');
+
+    const dubTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-dub',
+      title: 'Browser Audio Smoke Dub',
+      demoKey: 'techhouse',
+      bpm: 120,
+      createdAt: Date.now() + 4,
+    };
+    const dubBrakeCompleted = await runSweepTransition(dubTrack, spaceTrack.id, 'dub_brake');
+    if (!dubBrakeCompleted) throw new Error('Production low-pass dub-brake sweep did not complete');
+
     // Inject a stereo anti-phase 100 Hz signal directly into the production bass crossover.
     // A mono fold-down would cancel this signal; the production stereo path must retain both sides.
     engine.pause();
@@ -325,8 +386,8 @@ async function runAudioSmoke(): Promise<void> {
     }
     const contextState = ctx.state;
     const snapshot = latestSnapshot;
-    const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && contextState === 'running' &&
-      Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
+    const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted &&
+      contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8;
     window.__audioSmokeResult = {
       ok,
@@ -337,6 +398,8 @@ async function runAudioSmoke(): Promise<void> {
       transitionCompleted,
       loopBuildCompleted,
       loopSourcesCleaned,
+      spaceDropCompleted,
+      dubBrakeCompleted,
       transitionExecutionMs,
       fitLocalBeatMs,
       outgoingPosition,
