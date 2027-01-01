@@ -456,3 +456,14 @@ Second A/B push [53176902558](https://github.com/fakeguru69/DJ-Mix/actions/runs/
 Inspect commits 044bda2 and a8c275d. The PR artifact [18417275340](https://github.com/fakeguru69/DJ-Mix/actions/runs/53176906418) contains an armed callback 277 with delta -128 frames and flag 9 (capturing + overlap). The old PCM dropped-frame metric counted forward gaps only, so it did not reject this backwards movement. The harness now explicitly rejects armed-window negative deltas and the A/B summary separates pre-arm/armed overlap counts and armed-window integrity.
 
 Please challenge whether this is the right acceptance interpretation, whether overlap classification at/before arm callback is sound, and whether the telemetry could contain integer wrap/quantum artifacts. Do not equate a callback timeline anomaly with an audible device dropout. Verify the code path and propose deterministic tests.
+
+## Review update: overlap boundary and latest CI — 2 January 2027
+
+The arm-boundary classification was corrected in commit b0f1b0d: a callback whose index equals armCallbackIndex is armed, not pre-arm. Commit 3d27e7b adds a deterministic test for a backwards frame delta on the arm callback. Please verify this exact boundary logic and test.
+
+Latest paired CI on 3d27e7b:
+- Push [53179822141](https://github.com/fakeguru69/DJ-Mix/actions/runs/53179822141): strict immediate capture fails with 512 forward-gap frames; A/B immediate 1/5 armed passes, gated 5/5 armed passes but 1/5 full observed-timeline passes. Gated pre-arm gaps total 1,664 frames across four callbacks. Zero overlaps.
+- PR [53179827677](https://github.com/fakeguru69/DJ-Mix/actions/runs/53179827677): strict immediate capture fails with 384 forward-gap frames; A/B immediate 5/5 armed and full-timeline passes; gated 5/5 armed but 0/5 full-timeline passes. Gated pre-arm gaps total 2,048 frames across five callbacks. Zero overlaps.
+- Combined A/B immediate armed 6/10; gated armed 10/10; gated full timeline 1/10. Strict capture failed in both CI events.
+
+Challenge the noisy difference between strict single capture and five-trial A/B samples. Ensure the A/B results do not weaken strict acceptance. Also assess the negative-delta check and whether currentFrame can legitimately regress in this environment. Browser playback-stats underrun counters were unsupported; do not infer physical output continuity from worklet telemetry. Next investigate with a minimal observer and output timestamp comparison. Stage 1 still open; 0/24 technique PCM acceptance.

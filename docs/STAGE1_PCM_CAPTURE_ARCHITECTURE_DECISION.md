@@ -317,3 +317,13 @@ Across the first and second A/B batches: immediate 2/20 armed-window passes; gat
 Artifact [18417275340](https://github.com/fakeguru69/DJ-Mix/actions/runs/53176906418) includes an armed callback 277 with a -128-frame delta (flag 9: capturing + overlap). The same immediate trial also had forward gaps. Existing PCM droppedFrames only counts forward gaps, so the old strict check could miss a backwards frame movement. Commit 044bda2 adds an armed-window overlap rejection in the browser acceptance harness; commit a8c275d updates A/B metrics to split pre-arm and armed overlaps and calculate armed-window integrity independently of droppedFrames.
 
 Treat a negative currentFrame delta as a telemetry integrity failure, not proof of audible output dropout. This is an acceptance-gate correction, not a production DSP change. Verify typecheck and CI before treating the new gate as validated.
+
+## Latest CI validation of callback overlap gate — 2 January 2027
+
+Commit 3d27e7b adds a deterministic test for backwards callback movement and corrects the arm-boundary rule: callbacks with index less than arm index are pre-arm; the arm callback is part of the armed interval. A negative frame delta on the arm callback must fail armed-window integrity. Commit b0f1b0d applies this classification in both the strict browser harness and A/B report.
+
+Paired CI:
+- Push [53179822141](https://github.com/fakeguru69/DJ-Mix/actions/runs/53179822141): strict immediate capture failed with 512 forward-gap frames. A/B immediate 1/5 armed-window passes, 1,536 armed-gap frames; gated 5/5 armed-window passes, only 1/5 pre-arm-continuous, 1,664 pre-arm gap frames. Zero backwards overlaps.
+- PR [53179827677](https://github.com/fakeguru69/DJ-Mix/actions/runs/53179827677): strict immediate capture failed with 384 forward-gap frames. A/B immediate 5/5 armed and full-timeline passes; gated 5/5 armed but 0/5 full-timeline passes, 2,048 pre-arm gap frames. Zero backwards overlaps.
+
+Combined A/B: immediate 6/10 armed-window passes; gated 10/10 armed-window passes but only 1/10 full observed-timeline passes. Strict capture failed in both CI events. This variability means readiness gating is not an acceptance substitute. These are AudioWorklet callback traces, not direct physical output measurements; playback-stats underrun counters were unsupported. Continue to keep startup and armed-window integrity separate. Next investigate callback discontinuity with a minimal observer and output timestamp comparison. No production DSP/routing change; Stage 1 remains open and technique PCM acceptance 0/24.
