@@ -560,6 +560,7 @@ async function runAudioSmoke(): Promise<void> {
       contextState,
       isPlaying: Boolean(snapshot?.isPlaying),
       peak,
+      peak4x,
       filterValue: snapshot?.filterValue ?? 0,
       transitionCompleted,
       loopBuildCompleted,
