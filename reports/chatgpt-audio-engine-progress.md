@@ -1772,3 +1772,12 @@ Implementation commits: **16b8c38d89b66372253667c395df31813f5d41d1** (initial pr
 ### Combined-FX smoke compile correction — 2027-01-01
 
 The first CI run of the new FX probe passed all **91 unit tests** but failed TypeScript lint because the browser smoke result's declared window-result type did not yet include the two new fields (`combinedFxPreserved` and `combinedFxMeasurements`). This was a test-result typing omission, not a DSP or runtime assertion failure. Added the two optional result fields in commit **5740f6ce8fc9af501b578b16f5fce922b7280c04**. A fresh full CI run is required; no FX probe result is accepted until Chromium actually executes it.
+
+
+### Corrected combined-FX probe: fresh CI status — 2027-01-01
+
+After adding the missing result-type fields, run **53117605561** at SHA **5740f6ce8fc9af501b578b16f5fce922b7280c04** passed clean dependency installation, all **91 unit tests**, TypeScript lint and production build. Chromium dependencies also installed successfully. The production browser smoke step is still running; therefore the new dry/delay/reverb/combined measurement is **not yet passed or failed**. A log-artifact retrieval attempt while the job was running returned a temporary BlobNotFound response, not a test result.
+
+The repeated candidate bake-off jobs triggered by this branch update are also still capturing their four pinned candidates; no result is claimed from those in-progress runs. The earlier completed four-way comparison and its measured deltas remain the current comparison evidence.
+
+Next decision is gated on the Chromium result: if it completes, inspect all four FX-mode metrics and confirm the test did not leave FX sends or shared buses active; if it fails or times out, diagnose the emitted stage/timing data and correct the probe or actual graph only on evidence. Do not lower the test threshold to manufacture a pass. Lifecycle soak remains next after this integration probe is stable.
