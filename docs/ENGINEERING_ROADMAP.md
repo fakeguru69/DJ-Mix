@@ -2178,3 +2178,14 @@ The six items have regression coverage; this is not an independent Claude sign-o
 5. Run the documented physical iOS/Android device matrix for CPU, memory, end-to-end output latency, underruns, background/audio-focus interruptions and sustained playback. Browser CPU throttling is not a substitute.
 
 **Gate:** Stage 1 is not accepted. Detection is not started; DJ-technique work remains gated behind Detection. PR #5 stays draft/unmerged and `main` untouched.
+
+
+## CI poll — latest test hardening head (1 January 2027)
+
+- Latest code/test head: `529d41b919069cd6f7521dbb317b6c3d1725a33c`.
+- Added two explicit preconditions to the real-engine lifecycle test: pause-abort and track-replacement scenarios must have emitted no handoff before the cancellation/replacement action. The existing post-action checks still compare against scenario-local handoff baselines, including the delayed-callback window.
+- Push CI [53130000501](https://github.com/fakeguru69/DJ-Mix/actions/runs/53130000501) and PR CI [53130003858](https://github.com/fakeguru69/DJ-Mix/actions/runs/53130003858) have both passed typecheck, unit tests, production build and production Chromium crossover rendering. At the latest poll, both remain in progress in the real-engine desktop lifecycle step; 4× mobile-emulated lifecycle has not started. **No full-CI pass is claimed yet.**
+- The source now contains both scenario-local baseline checks and the new no-early-handoff assertions; source verification confirms they are present at the current branch head.
+- Technique matrix status is unchanged: specification only; Phrase Cut has one partial gain-anchor assertion. Do not describe the remaining 23 techniques as verified.
+- Next: wait for the desktop and 4× mobile lifecycle jobs to finish. If either fails, inspect its failure before editing; rerun after a minimal correction. Then start the first real-engine envelope slice with blend/fade and bass-swap families, keeping per-technique expected shape and PCM evidence distinct.
+- Stage 1 remains open; true-peak calibration, representative full-track listening and physical iOS/Android profiling remain required. Detection and DJ-technique phases stay gated. PR #5 remains draft/unmerged; `main` untouched.
