@@ -90,3 +90,63 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('dj-pcm-capture', DjPcmCaptureProcessor);
+
+
+/* Minimal diagnostic probe: observes AudioWorklet callback timeline only.
+ * It deliberately does not copy input samples or allocate in process().
+ */
+class DjPcmTimelineProbe extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.running = false;
+    this.stopRequested = false;
+    this.callbackCount = 0;
+    this.renderedFrames = 0;
+    this.droppedFrames = 0;
+    this.firstFrame = null;
+    this.lastFrameExclusive = null;
+    this.firstGap = null;
+    this.port.onmessage = (event) => {
+      if (event.data?.type === 'start') {
+        this.running = true;
+        this.stopRequested = false;
+      } else if (event.data?.type === 'stop') {
+        this.stopRequested = true;
+      }
+    };
+  }
+
+  process(inputs, outputs) {
+    const output = outputs[0];
+    for (let channel = 0; channel < output.length; channel += 1) output[channel].fill(0);
+    if (this.stopRequested) {
+      this.running = false;
+      this.stopRequested = false;
+      this.port.postMessage({
+        type: 'timeline-complete',
+        sampleRate,
+        callbackCount: this.callbackCount,
+        renderedFrames: this.renderedFrames,
+        droppedFrames: this.droppedFrames,
+        firstFrame: this.firstFrame,
+        lastFrameExclusive: this.lastFrameExclusive,
+        firstGap: this.firstGap,
+      });
+      return true;
+    }
+    if (!this.running) return true;
+    const frames = outputs[0]?.[0]?.length || inputs[0]?.[0]?.length || 128;
+    if (this.lastFrameExclusive !== null && currentFrame > this.lastFrameExclusive) {
+      const missing = currentFrame - this.lastFrameExclusive;
+      this.droppedFrames += missing;
+      if (this.firstGap === null) this.firstGap = { startFrame: this.lastFrameExclusive, endFrame: currentFrame };
+    }
+    if (this.firstFrame === null) this.firstFrame = currentFrame;
+    this.lastFrameExclusive = currentFrame + frames;
+    this.renderedFrames += frames;
+    this.callbackCount += 1;
+    return true;
+  }
+}
+
+registerProcessor('dj-pcm-timeline-probe', DjPcmTimelineProbe);

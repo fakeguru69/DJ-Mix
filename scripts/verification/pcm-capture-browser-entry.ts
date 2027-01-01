@@ -52,13 +52,46 @@ async function run(): Promise<void> {
     analyser.connect(silentReference);
     silentReference.connect(context.destination);
 
+    // First run a no-copy AudioWorklet probe on this exact source graph.
+    // It counts callbacks and frame indices only, with no PCM allocation/copy.
+    await context.audioWorklet.addModule(new URL('./dj-pcm-capture-worklet.js', import.meta.url).href);
+    const timelineNode = new AudioWorkletNode(context, 'dj-pcm-timeline-probe', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      channelCount: 2,
+      channelCountMode: 'explicit',
+      channelInterpretation: 'discrete',
+    });
+    masterGain.connect(timelineNode);
+    timelineNode.connect(context.destination);
+    await context.resume();
+    oscillator.start(context.currentTime + 0.04);
+    const timeline = await new Promise<{
+      sampleRate: number; callbackCount: number; renderedFrames: number;
+      droppedFrames: number; firstFrame: number | null; lastFrameExclusive: number | null;
+      firstGap: { startFrame: number; endFrame: number } | null;
+    }>((resolve, reject) => {
+      const timeout = window.setTimeout(() => reject(new Error('timeline probe timed out')), 5000);
+      timelineNode.port.onmessage = (event: MessageEvent) => {
+        if (event.data?.type !== 'timeline-complete') return;
+        window.clearTimeout(timeout);
+        resolve(event.data);
+      };
+      timelineNode.port.postMessage({ type: 'start' });
+      void wait(450).then(() => timelineNode.port.postMessage({ type: 'stop' }));
+    });
+    timelineNode.disconnect();
+    timelineNode.port.close();
+    details.push(`No-copy timeline probe: ${timeline.callbackCount} callbacks, ${timeline.renderedFrames} frames, dropped=${timeline.droppedFrames}, first=${timeline.firstFrame}, last=${timeline.lastFrameExclusive}, firstGap=${JSON.stringify(timeline.firstGap)}`);
+    report('running');
+
+    // Now run the existing bounded PCM-copy path against the same running context.
     tap = await PcmCaptureTap.attach(context, masterGain, {
       maxFrames: context.sampleRate * 2,
       timeoutMs: 5000,
     });
-    await context.resume();
     tap.start();
-    oscillator.start(context.currentTime + 0.04);
     await wait(450);
     const reference = new Float32Array(analyser.fftSize);
     analyser.getFloatTimeDomainData(reference);
@@ -71,6 +104,8 @@ async function run(): Promise<void> {
     assert(result.sampleRate === 48000, `PCM reports the actual context sample rate (actual=${result.sampleRate})`);
     assert(result.frames >= 48000 * 0.25,
       `PCM capture contains at least 250 ms of rendered samples (frames=${result.frames})`);
+    assert(timeline.droppedFrames === 0 && timeline.callbackCount > 0,
+      `no-copy AudioWorklet timeline is contiguous (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, firstGap=${JSON.stringify(timeline.firstGap)})`);
     assert(result.droppedFrames === 0 && result.contiguous,
       `PCM frame stream is contiguous with no dropped frames (dropped=${result.droppedFrames}, first=${result.firstFrame}, last=${result.lastFrameExclusive}, ranges=${JSON.stringify(result.gapRanges)}, rangesTruncated=${result.gapRangesTruncated})`);
     assert(!result.limitExceeded, 'PCM capture stayed within its preallocated maximum frame budget');
