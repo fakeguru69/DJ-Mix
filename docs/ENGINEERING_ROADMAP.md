@@ -1289,3 +1289,52 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Validation status: **implementation committed, CI execution pending**. Do not count this as passed until the PR workflow completes and the harness output is inspected. A green basic lifecycle smoke test will still not prove transition suspend/resume, transition abort, natural-end races, physical source disconnection, phone resource limits, or real-song quality.
 - Next step after CI: fix any test/engine defects exposed by Chromium; then extend the harness to capture the actual AudioContext instance and test a controlled suspend/resume transition. Keep that test isolated and bounded. Add natural-end/restart coverage after transition ownership is reliable.
 - Stage 1 remains active. Stage 2 detection and Stage 3 DJ technique remain blocked. PR #5 remains draft/unmerged; no merge or branch comparison has been performed.
+
+
+### Delivery estimate and merge decision gates — 1 January 2027
+
+#### Latest verified result
+
+- PR #5 CI run **53087466876** completed successfully on the current branch head at the time of this check.
+- Passed in that run: TypeScript typecheck, unit tests, production build, Chromium production crossover render, and the new real-`DjAudioEngine` browser lifecycle smoke test.
+- The real-engine test emitted six individual PASS assertions: demo playback starts; the active demo track is visible in the snapshot; pause updates the snapshot; togglePlay resumes the retained buffer; seek restarts near eight seconds; pause/dispose leave playback stopped.
+- This validates the first public-API lifecycle path in headless Chromium. It does **not** validate transition suspension/resumption, abort races, natural-end races, mobile/browser diversity, physical source disconnection, or subjective mix quality.
+- Vercel's separate status is still a build-rate-limit failure; it is not evidence of a code/test failure. Recheck deployment status when an actual app-preview build is needed.
+
+#### Remaining work estimate (scope-based, not a calendar promise)
+
+The project is not close to a safe production merge yet. The first integration smoke test is green, but the critical DJ transition lifecycle remains untested.
+
+| Workstream | Remaining gates | Rough effort estimate |
+|---|---|---:|
+| Stage 1 — Audio engine | Real transition suspend/resume; abort/restart/dispose race coverage; natural-end/repeated-start race coverage; audio graph/output safety and resource tests; representative real-track listening and regression checks | 3–6 focused engineering passes |
+| Stage 2 — Detection engine | Audit existing detector and competing branches; establish labelled evaluation corpus; benchmark beat/downbeat, phrase/section, vocal, energy and key detection as applicable; calibrate confidence/fallbacks; regression and browser/app integration | 4–8 focused engineering passes |
+| Stage 3 — DJ technique | Audit technique planner and competing branches; define transition-quality rubric; validate timing/phrase alignment, harmonic/energy/vocal clash, FX and fallback choices; compare generated transitions on representative tracks; regression and app integration | 4–8 focused engineering passes |
+| Final comparison and integration | Rebase/resolve candidate, compare every viable branch against `main` and each other on identical fixtures; review diffs and test evidence; run full CI and app smoke tests; prepare staged merge/rollback plan | 2–4 focused engineering passes |
+
+These ranges are planning estimates only. Stage 2 and Stage 3 have not yet had a full implementation audit, so their estimates have lower confidence and may change when their test corpora and acceptance criteria are established. “Focused engineering pass” means a bounded implementation/verification cycle, not a guaranteed day or calendar duration.
+
+#### Explicit decision points
+
+1. **Finish Stage 1 before starting Stage 2.** Stage 1 is accepted only when the transition suspend/resume, abort/restart/dispose, natural-end/restart and resource/output gates pass, plus representative listening/regression evidence. A green typecheck/build alone is insufficient.
+2. **Finish Stage 2 before starting Stage 3.** Detection is accepted only against a documented labelled corpus and measurable error/confidence thresholds, with regressions checked on the same fixtures.
+3. **Finish Stage 3 before deciding on the production candidate.** Technique is accepted only after repeatable transition-quality comparisons and failure/fallback checks, not because a few demo mixes sound good.
+4. **Then run the all-branch comparison.** Compare this candidate with `main` and every relevant unmerged branch (including `console-tools`, `fix/audio-engine-detection-technique-staged`, `fix/audio-engine-stage-1-crossover`, `fix/audio-engine-stage-2-verification`, `chatgpt/audio-engine-stage-1-20270101`, and any additional active candidates found at that time). Use identical commits/fixtures where possible, report ahead/behind and file-level diffs, CI results, quality metrics and known regressions. Do not choose a branch by its name or commit count.
+5. **Only after the comparison report** recommend one of: merge the candidate, cherry-pick selected improvements, combine/hybridise, or reject it in favour of another branch. Obtain the user's explicit approval before merging to `main` or changing the live app.
+6. **After approval**, merge in a controlled way, run main-branch CI, verify the deployed app/preview, and keep a rollback path. No automatic merge is authorised by this roadmap.
+
+#### Current distance to production decision
+
+- Stage 1: first browser smoke gate passed; **four major validation groups remain** (transition lifecycle; abort/natural-end lifecycle; graph/output/resource safety; representative track quality and regression).
+- Stage 2: not started; full audit and corpus/threshold definition remain.
+- Stage 3: not started; full audit and repeatable technique-quality validation remain.
+- Final all-branch comparison: not started; deliberately scheduled after Stages 1–3 have passed.
+- Production merge: not authorised and not scheduled. `main` remains the live baseline.
+
+#### Immediate next actions
+
+1. Extend the browser harness to observe a real transition and a real AudioContext suspend/resume boundary without reading private deck state.
+2. Add an abort/restart/dispose transition test and verify exactly-once / zero-late-callback behaviour.
+3. Add natural-end/restart and repeated-play coverage.
+4. Build a repeatable audio-output/resource test matrix and representative listening set.
+5. Update this estimate after Stage 1 acceptance, then begin Stage 2.
