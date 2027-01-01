@@ -937,4 +937,5 @@ test('Chromium smoke exercises spiral-riser, backspin, vinyl-brake and echo-out 
   assert.match(smoke, /runSweepTransition\(vinylTrack, backspinTrack\.id, 'vinyl_brake'/);
   assert.match(smoke, /runSweepTransition\(echoTrack, vinylTrack\.id, 'echo_out'/);
   assert.match(smoke, /spiralRiserCompleted && backspinCompleted && vinylBrakeCompleted && echoOutCompleted/);
+  assert.match(smoke, /dropTeaseCompleted,[\s\S]*?fakeoutDropCompleted,[\s\S]*?slipRollCompleted,[\s\S]*?spiralRiserCompleted,[\s\S]*?backspinCompleted,[\s\S]*?vinylBrakeCompleted,[\s\S]*?echoOutCompleted,/);
 });
