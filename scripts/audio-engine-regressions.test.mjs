@@ -815,3 +815,14 @@ test('playTrack next-track prewarm is invalidated by engine disposal', () => {
   assert.match(method, /if \(generation !== this\.generation \|\| !this\.deckA \|\| !this\.deckB\) return/);
   assert.match(method, /this\.getActiveDeck\(\)\.track\?\.id === track\.id/);
 });
+
+
+test('transition next-track prewarm is invalidated by engine disposal', () => {
+  const start = source.indexOf('public async executeTransition(');
+  const end = source.indexOf('public heardFrom(', start);
+  assert.ok(start >= 0 && end > start, 'executeTransition method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /const generation = this\.generation/);
+  assert.match(method, /if \(generation !== this\.generation \|\| !this\.deckA \|\| !this\.deckB\) return/);
+  assert.match(method, /this\.getActiveDeck\(\)\.track\?\.id === toTrack\.id/);
+});
