@@ -668,3 +668,13 @@ This pair shows why a readiness-gated result cannot stand in for the strict prod
 The new backwards-overlap rejection is exercised and did not trigger in these two A/B sets; the strict failures here are forward gaps. The test harness captures callback timing, not the physical output stream. Output timestamp/latency fields were collected, but browser playback-stats underrun counters are unsupported in this Chromium run, so there is still no direct physical-output underrun measurement.
 
 Next: isolate the browser's callback gap using a minimal AudioWorklet observer and compare it against destination/output timestamp evidence, with the same browser load and a known graph-startup schedule. Keep strict immediate capture. No production DSP/routing changes. Stage 1 remains open; technique-specific PCM acceptance remains 0/24.
+
+## Cumulative readiness A/B summary — 80 fresh-context trials — 2 January 2027
+
+Combining the four paired push/PR batches (artifacts 18416706258, 18415949145, 18415673837, 18417275340, 18418195552, 18417298756, 18416554341, 18417923102): 40 immediate-arm and 40 readiness-gated fresh-context trials.
+- Immediate-arm: 7/40 armed-window integrity passes; 33/40 fail due to forward gaps. One failed immediate trial also contained an armed -128-frame overlap.
+- Readiness-gated: 40/40 armed-window integrity passes; no armed forward gaps or backwards overlaps.
+- Full observed timeline: only 4/40 readiness-gated trials were gap-free from first callback through the arm/capture window. The other 36/40 had a pre-arm gap (384–896 frames). Thus 90% of gated trials still show a startup callback discontinuity; the gate only waits until after it before starting the PCM capture window.
+- Latest pair 3d27e7b: push immediate 1/5 and PR immediate 5/5 armed/full-timeline passes, while gated was 5/5 armed in both conditions but only 1/10 gated full-timeline passes. The strict immediate-arm single capture failed in both CI runs, illustrating sampling variability between the independent single capture and five-trial A/B.
+
+The callback telemetry now rejects backwards movement in the armed interval, including on the arm callback, and the unit tests cover this boundary. The latest 3d27e7b workflows failed only the unchanged strict immediate-arm full-capture step; typecheck, unit tests, build, readiness A/B diagnostics and lifecycle checks passed. Do not use the gated 40/40 as a replacement for strict capture or as evidence of physical output continuity. Keep startup gaps, armed gaps and overlap counts separate. Stage 1 remains open; 0/24 technique PCM acceptance. Next: isolate first-callback discontinuity in a minimal fresh-context/constant-source graph and compare with the already-running production master graph.

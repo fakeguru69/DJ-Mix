@@ -467,3 +467,9 @@ Latest paired CI on 3d27e7b:
 - Combined A/B immediate armed 6/10; gated armed 10/10; gated full timeline 1/10. Strict capture failed in both CI events.
 
 Challenge the noisy difference between strict single capture and five-trial A/B samples. Ensure the A/B results do not weaken strict acceptance. Also assess the negative-delta check and whether currentFrame can legitimately regress in this environment. Browser playback-stats underrun counters were unsupported; do not infer physical output continuity from worklet telemetry. Next investigate with a minimal observer and output timestamp comparison. Stage 1 still open; 0/24 technique PCM acceptance.
+
+## Claude review: cumulative 80-trial evidence
+
+Across four paired push/PR A/B batches (80 fresh contexts): immediate-arm armed-window integrity passed 7/40; readiness-gated armed-window integrity passed 40/40. Only 4/40 gated traces were gap-free from first observed callback through capture; 36/40 contained a pre-arm gap of 384–896 frames. One immediate failed trial also contained a -128-frame backwards armed overlap, which is now rejected and covered by deterministic tests. The latest 3d27e7b CI pair had immediate A/B 1/5 and 5/5 passes respectively, but the separate strict immediate-arm capture failed in both runs. This demonstrates substantial run-to-run variability; do not average away the strict failures or treat gated armed-window passes as whole-timeline continuity.
+
+Please challenge the test's interpretation, particularly the difference between callback telemetry and physical output. Next experiment: compare first-callback timing in a minimal fresh AudioContext with a constant source against the same observer attached to an already-running production master graph. Preserve strict immediate-arm capture and separate startup gaps, armed gaps and negative overlaps. No production DSP/routing changes; Stage 1 remains open and technique PCM acceptance 0/24.
