@@ -892,7 +892,7 @@ export class DjAudioEngine {
       window.clearInterval(this.rafId);
       this.rafId = null;
     }
-    void this.wakeLock?.release();
+    if (this.wakeLock) void this.wakeLock.release().catch(() => undefined);
     this.wakeLock = null;
   }
 
