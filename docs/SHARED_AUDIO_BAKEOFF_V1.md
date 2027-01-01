@@ -223,3 +223,12 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - Expanded comparator to require the complete frequency × scenario × repetition matrix; it now rejects duplicate rows and a frequency/scenario cell missing from both candidates. Response-span summaries are separated by scenario and repetition.
 - Added tests for complete matrix coverage and duplicate-row rejection. The run at the latest code head is pending; do not mark this increment validated until both general CI and candidate capture workflow pass.
 - Caveat: this is a filter response smoke, not a calibrated EQ/crossover, phase/group-delay, transition, FX-tail or listening test. Next after CI: inspect the captured response curves and add transition/FX/fault scenarios using the common API.
+
+
+## Filter and Echo Freeze scenario increment — 1 January 2027
+
+- Browser capture now measures flat, low-pass, high-pass and early Echo Freeze output for every one of the five frozen tone frequencies and three repetitions.
+- The filter scenarios use the common public `setLiveFilter(-1/+1)` API and 500 ms settling. Echo Freeze is triggered via the common `triggerLiveFxPad('echo_freeze')` API and sampled 500 ms after activation.
+- Comparator checks the full scenario × frequency × repetition matrix, including duplicates and missing cells; per-scenario response spans are kept separate.
+- The current capture/CI runs are pending. This increment is not validated until both workflows pass and the raw response/FX measurements have been inspected.
+- Remaining: FX decay/termination and cleanup, transitions and overlapping playback, seeded failure injection, interruption/recovery, physical-device checks and cross-run native suites.
