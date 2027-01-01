@@ -811,3 +811,19 @@ Readiness A/B in the same pair:
 - Gated pre-arm gaps remain visible and must not be described as whole-timeline clean.
 
 Next experiment: strengthen the readiness threshold (longer warm-up and a larger consecutive-contiguous callback run) and test it across at least 20 fresh contexts, recording pre-arm and armed gaps separately. If armed-window misses persist, stop tuning readiness heuristically and investigate callback delivery/AudioWorklet scheduling with a minimal node and controlled render load. Keep strict gate unchanged; no production DSP changes. Stage 1 remains open; technique-specific PCM acceptance 0/24.
+
+## Stable-readiness capture gate passes in paired CI — 2 January 2027
+
+The stronger readiness A/B (1,000 ms render warm-up plus 128 consecutive contiguous AudioWorklet callbacks) was run across 20 fresh contexts in each CI event:
+- Push [53200876207](https://github.com/fakeguru69/DJ-Mix/actions/runs/53200876207): gated 10/10 armed-window passes, 2/10 whole observed timelines gap-free; immediate 0/5; 3-second delayed attach 2/5.
+- PR [53200880584](https://github.com/fakeguru69/DJ-Mix/actions/runs/53200880584): gated 10/10 armed-window passes, 4/10 whole observed timelines gap-free; immediate 2/5; delayed attach 0/5.
+Across both events: stronger gate 20/20 armed-window passes, immediate 2/10, delayed attach 2/10. Gated traces still contain pre-arm gaps in 14/20 contexts (8 push, 6 PR). No armed gaps or overlaps occurred in the 20 gated traces.
+
+The strict production phrase-fade capture now waits for the same readiness condition before arming. Both paired CI workflows completed SUCCESS:
+- Push run [53200876207](https://github.com/fakeguru69/DJ-Mix/actions/runs/53200876207).
+- PR run [53200880584](https://github.com/fakeguru69/DJ-Mix/actions/runs/53200880584).
+Both strict captures recorded zero dropped frames, no gap ranges, no telemetry overflow, and contiguous transition windows. Full capture: push 492,544 frames / 11.1688 s; PR 493,952 frames / 11.2007 s. The phrase-fade transition window in both: 170,710 frames / 3.870975 s, peak 0.705839, RMS 0.079267. Typecheck, unit tests, production build, Chromium crossover, PCM calibration, lifecycle, 44.1 kHz, 48 kHz and 4x CPU-emulated lifecycle all passed.
+
+Interpretation: this is a verified improvement to the test harness's capture-start protocol, not a production audio-engine fix. Pre-arm callback gaps remain visible in telemetry and are not evidence of physical output dropout; browser playback underrun counters were unsupported. The strict armed-window gate remains unchanged. Readiness gating excludes startup callbacks before the capture arm boundary; it does not claim whole-context callback continuity.
+
+Stage 1 next: begin technique-specific PCM acceptance, starting with Phrase Fade. Derive expected envelopes from the actual production schedule and source gains; assert both deck directions, first-audible timing, RMS/peak bounds, transition endpoint levels, clipping/true-peak and abort tails. Keep full-track listening and physical target-device tests as separate gates. Do not advance to detection or technique intelligence until the complete Stage 1 audio-tool matrix is accepted.

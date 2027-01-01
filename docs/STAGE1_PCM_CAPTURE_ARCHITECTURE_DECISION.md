@@ -426,3 +426,16 @@ Priming is not a reliable fix. A completed uncaptured transition does not preven
 Readiness A/B: push immediate 0/5 armed, gated 5/5 armed but 0/5 whole timeline, delayed 1/5 armed. PR immediate 0/5, gated 4/5 armed (one overlap and one gap), 1/5 whole timeline, delayed 2/5 armed. Keep startup and armed integrity separate.
 
 Next: test stronger readiness (longer warm-up and more consecutive contiguous callbacks) over at least 20 fresh contexts. If armed misses persist, investigate callback scheduling with minimal node / controlled render load rather than tuning thresholds indefinitely. Strict gate unchanged; no DSP changes. Stage 1 open; technique PCM acceptance 0/24.
+
+## Stable-readiness capture gate passes in paired CI — 2 January 2027
+
+The A/B uses 1,000 ms warm-up plus 128 consecutive contiguous callbacks:
+- Push [53200876207](https://github.com/fakeguru69/DJ-Mix/actions/runs/53200876207): gated 10/10 armed-window passes, 2/10 whole observed timelines; immediate 0/5; delayed attach 2/5.
+- PR [53200880584](https://github.com/fakeguru69/DJ-Mix/actions/runs/53200880584): gated 10/10 armed-window passes, 4/10 whole timelines; immediate 2/5; delayed attach 0/5.
+Combined: gated 20/20 armed-window passes; immediate 2/10; delayed 2/10. Pre-arm gaps remain in 14/20 gated traces; no gated armed gaps or overlaps.
+
+The strict production phrase-fade capture now waits for readiness before arming. Both push and PR workflows succeeded. Both strict captures had zero dropped frames, no gap ranges or telemetry overflow, and contiguous transition windows. Capture lengths were 492,544 frames (11.1688 s) and 493,952 frames (11.2007 s). Transition window in both: 170,710 frames (3.870975 s), peak 0.705839, RMS 0.079267. Typecheck, tests, build, Chromium crossover, PCM calibration, lifecycle, 44.1/48 kHz and 4x CPU-emulated lifecycle passed.
+
+This is a capture-harness protocol improvement only, not a production DSP fix. Gaps before the arm boundary remain in telemetry and do not establish physical output dropout. Strict armed-window no-gap gate unchanged; pre-arm interval is explicitly outside the capture window.
+
+Next: start technique-specific PCM acceptance with Phrase Fade, deriving expected envelopes from production schedules and gains. Test both deck directions, first-audible timing, RMS/peak, endpoints, clipping/true-peak and abort tails. Continue to defer detection and technique intelligence until Stage 1's full tool matrix passes.
