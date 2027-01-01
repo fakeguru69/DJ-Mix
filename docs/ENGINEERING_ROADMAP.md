@@ -1162,3 +1162,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Run [53065380177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53065380177) passed on code/test commit `41184af2332dde4f60d4515fd309f46daa0716e6`: TypeScript, unit tests, production build, Chromium install and rendered audio verification all succeeded.
 - The key-lock tests now cover the owner-aborted state and verify prewarm/transition jobs receive the owner signal; invalidation helper is wired into replacement, no-key-lock paths, track removal, timeout, transition abort/completion and engine disposal.
 - This is CI verification of the guard and existing synthetic render suite. It does not show that `OfflineAudioContext.startRendering()` can be interrupted (it cannot), nor does it provide mobile peak-memory, latency or listening evidence. Stage 1 remains open.
+
+
+### Key-lock sample-clock boundary correction — 2027-01-01
+
+- Code commit `8b1a395293ffde8d41bb3c29455ad8c40c61bda8`: corrected `resolveKeyLockRenderWindow()` to snap the render origin down to the exact decoded-buffer sample boundary and compute the render length from the aligned first sample through the ceiling of the requested end boundary.
+- Reason: the previous implementation computed `firstSample = floor(fromSec * sampleRate)` but retained the unsnapped `fromSec` as the Signalsmith scheduling origin, while calculating length only from the unsnapped duration. For fractional-sample origins this mixed two clocks and could shorten the rendered window by a fraction of a sample. The corrected origin now matches the copied input slice and schedule timeline; the end sample is included.
+- Regression tests added in commit `66c0faf7668f0899821cf7a4b44c678fc629bcc6`: exact origin/sample-index alignment, exact end-boundary coverage, and a deliberately fractional-sample entry case.
+- Verification status: implementation and regression test commits are on `repair/audio-engine-stage-1`; no GitHub Actions run has yet been returned for these commits. Do not mark this correction verified until the full CI and Chromium render workflow runs on the updated candidate.
+- Next Stage 1 tasks remain: complete production-graph rendered coverage; key-lock pause/remove/timeout/retry lifecycle, latency and peak-memory tests; source lifecycle integration; transition loudness/true-peak and phone-class CPU/memory checks. Stage 2 detection and Stage 3 technique remain blocked until Stage 1 acceptance.
