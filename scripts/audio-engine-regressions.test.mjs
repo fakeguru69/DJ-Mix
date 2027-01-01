@@ -380,3 +380,22 @@ test('closed-context recovery is applied before pause, seek and mixer controls u
   assert.match(source, /public setCrossfader\(val: number\): void \{[\s\S]*?if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
   assert.match(source, /public setLiveFilter\(val: number\): void \{[\s\S]*?if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
 });
+
+test('master live filter uses fixed parallel dry/low-pass/high-pass paths', () => {
+  assert.match(source, /liveFilter\.connect\(liveFilterDry\);\s*liveFilter\.connect\(liveFilterLowpass\);\s*liveFilter\.connect\(liveFilterHighpass\);/);
+  assert.match(source, /liveFilterDryGain\.connect\(liveFilterMix\);\s*liveFilterLowpassGain\.connect\(liveFilterMix\);\s*liveFilterHighpassGain\.connect\(liveFilterMix\);/);
+  assert.match(source, /liveFilterMix\.connect\(headroom\)/);
+});
+
+test('manual master filter changes are gain-crossfaded without changing BiquadFilterNode.type', () => {
+  const start = source.indexOf('public setLiveFilter(val: number): void');
+  const end = source.indexOf('// ---------- PROCEDURAL FX SYNTHESIZERS', start);
+  assert.ok(start >= 0 && end > start, 'manual live filter method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /gain\.cancelAndHoldAtTime\(now\)/);
+  assert.match(method, /gain\.linearRampToValueAtTime\(target, now \+ 0\.02\)/);
+  assert.doesNotMatch(method, /this\.liveFilter(?:Dry|Lowpass|Highpass)?\.type\s*=/);
+  assert.match(method, /crossfade\(this\.liveFilterDryGain, 1\)/);
+  assert.match(method, /crossfade\(this\.liveFilterLowpassGain, 1\)/);
+  assert.match(method, /crossfade\(this\.liveFilterHighpassGain, 1\)/);
+});
