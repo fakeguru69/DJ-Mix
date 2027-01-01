@@ -307,3 +307,6 @@ After each meaningful work unit, update this document with the exact branch/head
 - Both frozen candidates expose this exact FX pad method and token. The shared comparator already keys on scenario × frequency × repetition and now checks this scenario as part of the complete matrix.
 - This is an initial FX-path smoke only. It does not yet measure decay envelope, feedback stability, tail termination, clicks, overlapping FX or transition/FX interruption.
 - Validation is pending at the latest harness head. The next meaningful step is to inspect measured filter/FX outputs, then add tail-envelope and cleanup tests rather than overinterpreting the fundamental-amplitude snapshot.
+
+
+Each fixture now uses a fresh engine/AudioContext after its Echo Freeze capture. This is deliberate isolation: the delay feedback tail can outlive the send envelope, so reusing the same context for the next fixture could contaminate its flat/filter measurement. The runner disposes the engine, waits briefly for context teardown, and constructs a clean engine before continuing. Browser completion timeout is 120 seconds to accommodate the longer matrix.
