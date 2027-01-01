@@ -345,14 +345,39 @@ async function run() {
       deckA: { track: Track | null; source: AudioBufferSourceNode | null; isPlaying: boolean; nodes: { gain: GainNode } };
       deckB: { track: Track | null; source: AudioBufferSourceNode | null; isPlaying: boolean; nodes: { gain: GainNode } };
       activeDeckId: 'A' | 'B';
+      transitionStartCtx: number;
+      transitionDurSec: number;
     };
     const outgoingBeforeDelete = deleteState.activeDeckId === 'A' ? deleteState.deckA : deleteState.deckB;
+    await wait(Math.max(0, (deleteState.transitionStartCtx - capturedContext!.currentTime + 0.12) * 1000));
     engine.removeTrackCache(nextTrack.id);
     await wait(40);
     assert(latest?.isTransitioning === false && outgoingBeforeDelete.track?.id === track.id &&
       outgoingBeforeDelete.isPlaying && outgoingBeforeDelete.source !== null &&
       outgoingBeforeDelete.nodes.gain.gain.value > 0.95,
-      'deleting an incoming track without key lock restores the outgoing song and cancels its fade');
+      'deleting an incoming track after Phrase Fade begins restores the outgoing song and cancels its fade');
+
+    // A technique that has already scheduled its outgoing BufferSource to stop
+    // needs source recreation, not merely gain restoration. Cancel Drop Swap
+    // just before its scheduled handoff/stop and require a new source at the
+    // outgoing playhead.
+    const dropSwapTrack: Track = {
+      ...nextTrack, id: 'browser-engine-drop-swap-delete', title: 'Drop Swap Delete Fixture',
+    };
+    await engine.executeTransition(dropSwapTrack,
+      { ...transitionPlan, toTrackId: dropSwapTrack.id, technique: 'drop_swap' }, 1.2);
+    const dropSwapOutgoing = deleteState.activeDeckId === 'A' ? deleteState.deckA : deleteState.deckB;
+    const sourceBeforeDropAbort = dropSwapOutgoing.source;
+    const cancelBeforeHandoffMs = Math.max(0,
+      (deleteState.transitionStartCtx + deleteState.transitionDurSec - capturedContext!.currentTime - 0.12) * 1000);
+    await wait(cancelBeforeHandoffMs);
+    engine.removeTrackCache(dropSwapTrack.id);
+    await wait(40);
+    assert(latest?.isTransitioning === false && dropSwapOutgoing.track?.id === track.id &&
+      dropSwapOutgoing.isPlaying && dropSwapOutgoing.source !== null &&
+      dropSwapOutgoing.source !== sourceBeforeDropAbort &&
+      dropSwapOutgoing.nodes.gain.gain.value > 0.95,
+      'deleting during Drop Swap recreates the outgoing source before its scheduled stop and restores full gain');
 
     // A tempo-different incoming track exercises the key-lock preparation path.
     const keyLockDeleteTrack: Track = {

@@ -27,7 +27,8 @@ This does not claim to solve the separate shared delay/reverb tail policy (audit
 
 The Chromium production-engine lifecycle harness now includes:
 
-- Delete an incoming track during a non-key-locked Phrase Fade; assert the transition is cancelled and the outgoing track remains playing with restored programme gain.
+- Delete an incoming track after a non-key-locked Phrase Fade has started; assert the transition is cancelled and the outgoing track remains playing with restored programme gain.
+- Delete an incoming track just before a Drop Swap handoff, after the outgoing source has a scheduled stop; assert cancellation recreates the outgoing source rather than merely restoring its gain.
 - Delete a tempo-different incoming track while key-lock preparation is pending; assert preparation is cancelled and the current track remains selected.
 - Trigger a delayed Fakeout Cut boom, Pause before its scheduled start, and assert all transient sources are stopped/disconnected.
 - Trigger a delayed Fakeout Cut boom, seek, and assert the old-playhead transient registry is cleared.
