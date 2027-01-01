@@ -2244,3 +2244,33 @@ Stage 1 remains open: standards-based oversampled true-peak/clipping validation,
 - Direct schedule-level coverage is now seven techniques (Phrase Cut plus the six earlier families). This remains schedule-level evidence only: rendered PCM envelope, spectral bass handoff, first-audible sample and listening remain open.
 
 Claude audit disposition remains unchanged: all six original findings have targeted regression/source coverage; independent second Claude review is not yet recorded. No Detection phase work starts until Stage 1 gates close.
+
+
+## Claude adversarial audit follow-up — 1 January 2027
+
+Source report: audit/AUDIT.md on branch claude/audit-audio-engine. Claude compared the ChatGPT snapshot, the then-current repair snapshot and the live main snapshot using shared test kit ac891062 in Chromium 159. Treat the reported results as findings against those exact SHAs, not as a fresh certification of today's repair head.
+
+### Highest-priority findings
+
+- **Old-song level dip before a scheduled transition:** the repair branch now anchors the outgoing programme gain at the transition start and has separate programme/transition and crossfader gain stages. The real-engine browser fixture asserts the matched outgoing gain anchor. Still required: repeat Claude's isolated-old-deck, three-second-lookahead measurement across every transition family and render PCM, not just AudioParam schedules.
+- **Global playing state cleared when the outgoing source ends during a mix:** the source-end callback now avoids changing global playback state while a transition owns the handoff. The browser fixture forces the outgoing source to end during a transition and asserts that playback and transition state remain active.
+- **Unreadable next track retried repeatedly:** the engine records unavailable track IDs, calls onTrackUnavailable, and the application excludes failed IDs from subsequent automatic selection. This is the intended skip path; add/retain a current-head repeated-failure regression proving bounded load attempts and successful selection of the following readable track.
+
+### Additional Claude findings addressed in this continuation
+
+- **Pause during first-track loading:** pause() now clears initializing and loadingLabel; generation invalidation prevents the late decode from starting playback. A real-engine browser regression was added.
+- **Wake lock after returning to the foreground:** the engine now listens for visibilitychange and reacquires a screen wake lock when playback remains active; it also clears a released lock reference and retries. Physical iOS/Android verification remains outstanding.
+- **Transition setup exception leaves the UI stuck mixing:** public executeTransition() now wraps the internal setup path, aborts/cleans transition ownership on exceptions and reports a recoverable message. A forced-exception browser regression was added.
+- **Manual loop starts off-beat:** loop start is quantized to the locally fitted beat when reliable, otherwise to the track's analysed grid. A browser regression checks the selected loop start against the beat grid.
+- **Mix Now while paused can strand preparation:** the engine now rejects the request before entering preparation while paused. The browser regression asserts that no preparation/transition lock is left behind; the app's resume-then-Mix-Now path remains separately tested.
+
+### Repair-branch-only awkward cases
+
+The existing real-engine browser fixture also covers the manual-brake playhead against slowed source time, Mix Now after resuming, and clearing stale loop state on the incoming deck. Keep these tests in the shared CI path; they are not grounds to skip physical-device or real-song tests.
+
+### Current verification state
+
+- Code commit: e5236f11d76e42c854d716741cac930de79bca00 (transport/lifecycle fixes); follow-up type correction: fafb956c3ee0fde5d95077e40f58e82c4153480b; browser regression commit: 9c4d2c1a4f6dff9cf781db9757fc4d5708e81182.
+- GitHub Actions run [53133616587](https://github.com/fakeguru69/DJ-Mix/actions/runs/53133616587) is in progress for the browser-regression commit. Do not claim it passed until all jobs finish.
+- Vercel reports its free daily deployment limit; this is separate from GitHub Actions CI.
+- Claude's independent second audit has not yet been recorded. Stage 1 remains active; Detection and DJ-technique work remain gated. Keep PR #5 draft/unmerged and main untouched.
