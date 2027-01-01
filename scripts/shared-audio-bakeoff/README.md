@@ -16,3 +16,12 @@ node --test scripts/shared-audio-bakeoff/audio-metrics.test.mjs
 Pin candidate SHA, harness SHA, browser, OS and sample rate. Use identical fixture bytes, scenario order, timeouts and thresholds. Run each scenario at least three times and report every result. Status values are PASS, FAIL, UNSUPPORTED or INCONCLUSIVE. Never turn unsupported into pass or infrastructure failure into candidate failure.
 
 Thresholds are frozen in the shared contract before the bake-off. Publish raw JSON and dimension-level scorecards; do not hide trade-offs in one aggregate number.
+
+## Deterministic fixtures
+
+`fixtures.mjs` provides candidate-neutral generators for steady tones, impulses, seeded broadband noise and stereo modes (mono, correlated, anti-phase and right-only). All fixture PCM is Float32 interleaved and includes ID, labels, sample rate, channel count, frame count and duration. The generators are deterministic; use the returned samples to compute and publish SHA-256 before a bake-off. Do not regenerate fixtures with different parameters between candidate runs.
+
+Run all pure harness tests:
+```sh
+npm run test:shared-audio
+```
