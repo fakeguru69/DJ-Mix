@@ -25,6 +25,7 @@ import { isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from './
 import { formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from './loopLength.js';
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
 import { createKeyLockFailure, isKeyLockRetryBlocked } from './keyLockRetry.js';
+import { isCurrentWakeLockRequest } from './wakeLockSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -252,6 +253,8 @@ export class DjAudioEngine {
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
   private generation = 0;
   private wakeLock: { release: () => Promise<void> } | null = null;
+  /** Invalidates wake-lock promises that resolve after playback has stopped or restarted. */
+  private wakeLockGeneration = 0;
   private initializing = false;
   private loadingLabel: string | null = null;
   private lastSnapshotTime = 0;
@@ -952,6 +955,8 @@ export class DjAudioEngine {
   }
 
   private stopLoopTicker(): void {
+    // A request may still be pending; invalidate it before releasing any lock already acquired.
+    this.wakeLockGeneration++;
     if (this.rafId !== null) {
       window.clearInterval(this.rafId);
       this.rafId = null;
@@ -967,7 +972,14 @@ export class DjAudioEngine {
         audioSession?: { type: string };
       };
       if (nav.audioSession) nav.audioSession.type = 'playback'; // iPhone: play with the silent switch on
-      this.wakeLock = (await nav.wakeLock?.request('screen')) ?? null;
+      const requestGeneration = this.wakeLockGeneration;
+      const lock = (await nav.wakeLock?.request('screen')) ?? null;
+      if (!isCurrentWakeLockRequest(requestGeneration, this.wakeLockGeneration)) {
+        // The user stopped playback while the browser permission/request was pending.
+        await lock?.release();
+        return;
+      }
+      this.wakeLock = lock;
     } catch {
       // not supported or refused; playback still works
     }
