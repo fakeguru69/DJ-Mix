@@ -505,3 +505,10 @@ The storage cleanup commit `db1ce2b` has passed Node regressions, lint and produ
 Extended the production Chromium smoke to exercise the IndexedDB audio-storage path used by local imports: write a small binary payload, read it back byte-for-byte, verify missing-local-track detection distinguishes a present and absent key, then delete the probe. The smoke now includes `storageRoundTrip` in its overall pass condition. Added a Node source regression to ensure these operations remain in the browser smoke.
 
 Commits: `26c5a44` (browser smoke), `597019c` (regression). Validation pending a fresh full Actions run; earlier storage-helper unit/source checks passed Node tests, lint and production build, but do not validate this new browser scenario.
+
+
+### Drop-tease transient source cleanup
+
+A source-lifecycle audit of all `createBufferSource()` call sites found one transition one-shot (`drop_tease`) that connected directly into the incoming deck's low/crossover paths and scheduled a stop, but did not disconnect itself on `ended`. Added `disconnectOnEnded(tease)` before start so the source releases its connections after the one-bar tease. Added a source regression and extended the production Chromium smoke to execute a real `drop_tease` transition, require it to complete, and then run the existing transition-cancellation continuity check from the new active deck.
+
+Commits: `d71221d` (engine cleanup), `2b73afd` (source regression), `f0010de` (browser scenario), `dfaaea7` (browser regression assertion). Validation pending fresh CI. This is a resource-lifecycle hardening change; no claim is made yet that the new drop-tease browser scenario passes.
