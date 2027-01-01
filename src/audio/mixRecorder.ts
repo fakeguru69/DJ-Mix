@@ -2,12 +2,13 @@
  * Notes how loud each mix that was actually played came out, second by second, so it can be
  * reviewed later: a hole shows as a dip, a slam as a jump. It measures; it records no audio.
  */
+import { estimatePeak4x } from './peakMath.mjs';
+
 const STORE = 'cueflow_mixlog';
 const EVENT = 'cueflow-mixlog';
 /** Seconds measured before the mix starts and after it ends */
 const AROUND = 8;
 const KEEP = 40;
-import { estimatePeak4x } from './peakMath.mjs';
 
 export interface MixLogEntry {
   at: string;
