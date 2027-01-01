@@ -102,7 +102,7 @@ A source trace found an important integration constraint for the proposed separa
 - Therefore a naïve new crossfader GainNode left at the pre-transition hard-pan value would mute the incoming deck throughout its transition. The new node must be made neutral (unity on both decks) while automated transition envelopes run, then be set to the completed active-deck hard-pan after handoff. On abort/interruption it must restore the pre-transition active deck's hard-pan. Manual fader movement outside transitions changes only this separate node.
 - Track loading/resume must also synchronize the separate stage to the active deck hard-pan while programme gain is reset from `levelOf(track)`. Do not set programme gain to unity as a workaround; it owns trim and transition envelopes.
 
-This is now a required part of the implementation and regression matrix. Test manual fader moves, transition start (both crossfader stages unity), crossfader input during transition (stored for the post-transition state, no mid-transition interruption), successful handoff (new active deck hard-panned), and abort (old active deck restored). Verify FX sends remain tapped before programme/crossfader/chopper gain as currently wired so existing tails are not inadvertently gated or attenuated. The refactor is still not implemented.
+This is now a required part of the implementation and regression matrix. Test manual fader moves, transition start (both crossfader stages unity), manual crossfader input during transition (ignored while technique envelopes own the blend; active-deck hard-pan restored at handoff/abort), successful handoff (new active deck hard-panned), and abort (old active deck restored). Verify FX sends remain tapped before programme/crossfader/chopper gain as currently wired so existing tails are not inadvertently gated or attenuated. The refactor is still not implemented.
 
 
 ### First production implementation landed — 1 January 2027
@@ -213,3 +213,12 @@ PR workflow [53126591182](https://github.com/fakeguru69/DJ-Mix/actions/runs/5312
 The first reverse-handoff run failed only because the test expected the wrong B-deck coefficient after switching to A; the assertion was corrected to expect A=1/B=0. No production change was required for that test correction. Latest CI confirms the corrected expectation.
 
 Remaining audio-engine gates: programme-gain continuity and click detection across transitions, reconstructed true-peak/clipping under concurrent decks and FX, explicit echo/reverb tail persistence through fader moves/handoffs, representative music listening, and phone-class browser performance. Detection remains blocked.
+
+
+### Echo and convolution-reverb tail regression passes — 1 January 2027
+
+PR workflow [53127308124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127308124) passed all CI steps on `bb6a46811509c0acd41a64abcb505111871b0a0e`. The real-engine Chromium test injects a deterministic 1 kHz source into Deck B, taps its dry output and the shared pre-master bus, and hard-cuts the deck with the crossfader. Dry RMS was `0.0000000`; Echo Freeze tail RMS on the shared bus was `0.014450`. After stopping delay feedback and flushing the delay line, the test sends signal to the production convolution reverb, removes the send, and measures dry RMS `0.0000000` with reverb tail RMS `0.002311`. This verifies both FX tails survive dry-path/crossfader cut in the browser graph.
+
+The transition policy is now explicit: manual crossfader input is ignored during automated transition envelopes; the separate stages remain unity and the engine restores the new/previous active-deck hard-pan on handoff/abort. The earlier design note describing fader input as stored for post-transition use was corrected to match implementation.
+
+Remaining: test FX tails through automated successful handoff and abort, programme gain continuity/click/true peak under concurrent decks/FX, representative music listening and phone-class browser performance. This is not complete audio-engine acceptance.
