@@ -1165,6 +1165,22 @@ export class DjAudioEngine {
 
   /** Cancels a mix in progress and leaves only the current song */
   private abortTransition(): void {
+    // Capture the outgoing transport before cancellation. Some techniques (for
+    // example Drop Swap) have already scheduled its BufferSource to stop; a
+    // gain reset alone cannot revive that one-shot source.
+    const wasTransitioning = this.isTransitioning;
+    const activeBeforeAbort = this.deckA && this.deckB ? this.getActiveDeck() : null;
+    const restoreOutgoing = wasTransitioning && this.isPlaying && activeBeforeAbort?.isPlaying &&
+      activeBeforeAbort.track && activeBeforeAbort.buffer && this.ctx
+      ? {
+          deck: activeBeforeAbort,
+          track: activeBeforeAbort.track,
+          buffer: activeBeforeAbort.buffer,
+          offset: this.getDeckPosition(activeBeforeAbort),
+          rate: this.rateAt(activeBeforeAbort, this.ctx.currentTime),
+          heardFromSec: activeBeforeAbort.heardFromSec,
+        }
+      : null;
     this.recorder?.cancel();
     this.stopChopper();
     this.stopTransientSources();
@@ -1275,6 +1291,16 @@ export class DjAudioEngine {
       gain.setValueAtTime(0.0001, now);
       gain.linearRampToValueAtTime(this.levelOf(loopRollResume.track), now + 0.012);
       loopRollResume.deck.role = 'playing';
+    }
+    if (restoreOutgoing && this.ctx) {
+      const { deck, track, buffer, offset, rate, heardFromSec } = restoreOutgoing;
+      // Recreate rather than merely un-fade: an outgoing one-shot source may
+      // already have a future stop scheduled by the technique being cancelled.
+      this.stopDeckSource(deck);
+      this.resetDeckProcessing(deck, this.levelOf(track));
+      this.startDeckPlayback(deck, buffer, track, offset, rate, false);
+      deck.role = 'playing';
+      deck.heardFromSec = heardFromSec;
     }
     this.isTransitioning = false;
     this.activeTransition = null;
