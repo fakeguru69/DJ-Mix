@@ -877,3 +877,23 @@ New current-vs-Claude-and-main bake-off run [53108671348](https://github.com/fak
 The 4x windowed-sinc estimate is run on two 4,096-sample analyser buffers every 60 ms while the AudioContext is running. Its inner loop evaluates three interpolation phases × twelve taps for each interior sample. Coefficients are precomputed, but the arithmetic cost is still roughly 294,000 multiply-accumulate operations per sample tick (about 4.9 million per second, before loop/index overhead). This is an upper-bound operation-count estimate, not a measured device CPU figure.
 
 The estimator is diagnostic-only and explicitly not certified BS.1770 true peak. Physical Android/iOS profiling is still required to confirm the extra work does not create UI/audio-thread contention or battery impact. Consider decimating the peak-estimation cadence or moving it to a worker only if profiling shows material cost; do not optimise speculatively without measurements.
+
+### Multi-window Echo Freeze bake-off completed
+
+Run [53108691537](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108691537) passed all three captures and both comparisons using the expanded six-scenario matrix (flat, low-pass, high-pass, Echo Freeze at 0.9 s, 1.8 s and 3.0 s), 5 frequencies × 3 repetitions = 90 measurements per pair. Audio-engine CI run [53108691621](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108691621) also passed.
+
+**Current candidate vs live main**
+- Flat, low-pass and high-pass remain essentially identical (maximum per-scenario gain differences ≤0.000032 dB).
+- Echo Freeze maximum gain difference: 0.003373 dB at 0.9 s; **0.048123 dB at 1.8 s**; **0.019967 dB at 3.0 s**.
+- Maximum response-curve difference across the complete matrix: 0.053281 dB.
+
+The earlier single-window comparison had reported a smaller Echo Freeze delta. The expanded matrix shows that later feedback-tail windows can produce a larger, though still modest, difference between the current source snapshot and live main. This likely reflects a small implementation/version difference in the feedback tail and should not be collapsed into the flat-path result.
+
+**Current candidate vs frozen Claude**
+- Flat/LP/HP remain effectively identical (maximum per-scenario gain differences ≤0.000037 dB).
+- Echo Freeze maximum gain difference: **2.519908 dB at 0.9 s**, **2.195121 dB at 1.8 s**, and **1.342274 dB at 3.0 s**.
+- Maximum response-curve difference across the complete matrix: **3.585535 dB**.
+
+The discrepancy persists across the tail, but shrinks by 3.0 s. This is consistent with the earlier source inspection finding different feedback-filter voicing. It still does not establish which effect is preferable; no sound-quality threshold or listener preference test has been applied.
+
+The three-window test is a stronger decay comparison than the previous single capture, but it remains a synthetic tone test with analyser windows, not a full programme-material, loudness, click, or perceptual assessment. Also note the measured candidate source is the pinned production source commit `2accb38c...`; the run's candidate checkout includes the workflow commit `2c274a3b...`. No production audio source changes occurred between those two commits.
