@@ -133,3 +133,12 @@ GitHub Actions run `53074839165` executed at commit `d6f1f06507d6b2db9fdf577b6cc
 2. The procedural-noise test searched for a method boundary that appears earlier in the file than the riser method. Fixed the test boundary in `ea1f694f18042a339b719ba2afd8cc189027890f`.
 
 Because the run checked out the earlier `d6f1f065` commit, it did not include those corrections or the subsequent filter-sweep work. The run therefore provides no passing evidence for the current branch head. Lint and build were skipped after the test failure. The current head still needs a fresh full CI run.
+
+## Audio-clock loop handoffs (2027-01-01, continued)
+
+- Added a per-deck source gain stage before the main and bass crossover branches. Ordinary deck playback now passes through this stage; it can be faded independently of the deck fader.
+- Replaced the `loop_roll` and `loop_bridge` wall-clock toggles of `AudioBufferSourceNode.loop` / `loopEnd` with pre-scheduled loop sources created through the existing audio-clock `loopPlay` helper.
+- At the scheduled transition boundary, the original deck source is faded through its source gain and stopped; the loop source feeds both full-band and bass crossover branches. Loop-roll tightening uses a second source only at a whole-loop boundary to avoid deliberately starting the shorter loop halfway through the previous loop cycle.
+- Loop sources now disconnect and remove themselves from the tracking array on `ended`, avoiding indefinite retention of completed sources.
+
+**Caveat:** this is an audio-clock source handoff, not yet a verified click-free handoff. The source switches to the chosen drum-safe loop point; actual rendered boundary discontinuity and phase must still be measured. The global loop source list also needs stress/cancellation tests. The source-level test suite now guards these handoffs and cleanup.
