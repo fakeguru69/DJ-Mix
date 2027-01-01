@@ -12,3 +12,35 @@ export function resolveAudioClockDelayMs(targetTimeSec, currentTimeSec, minimumP
   const remainingMs = (targetTimeSec - currentTimeSec) * 1000;
   return remainingMs > 0 ? Math.max(pollMs, Math.ceil(remainingMs)) : 0;
 }
+
+
+/** Schedule completion against AudioContext time, with injectable timers for deterministic tests. */
+export function scheduleAudioClockTask(targetTimeSec, readCurrentTime, callback, schedule, clear, minimumPollMs = 25) {
+  let timer = null;
+  let cancelled = false;
+  const pollMs = Number.isFinite(minimumPollMs) && minimumPollMs > 0 ? minimumPollMs : 25;
+  const check = () => {
+    timer = null;
+    if (cancelled) return;
+    let currentTime;
+    try { currentTime = readCurrentTime(); } catch { currentTime = Number.NaN; }
+    const delayMs = resolveAudioClockDelayMs(targetTimeSec, currentTime, pollMs);
+    if (delayMs > 0) {
+      timer = schedule(check, delayMs);
+      return;
+    }
+    cancelled = true;
+    callback();
+  };
+  let initialTime;
+  try { initialTime = readCurrentTime(); } catch { initialTime = Number.NaN; }
+  timer = schedule(check, resolveAudioClockDelayMs(targetTimeSec, initialTime, pollMs));
+  return {
+    cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      if (timer !== null) clear(timer);
+      timer = null;
+    },
+  };
+}
