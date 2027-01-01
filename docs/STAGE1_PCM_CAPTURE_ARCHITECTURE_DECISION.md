@@ -145,3 +145,38 @@ True-peak estimates must state the oversampling/reconstruction method and remain
 - No independent Claude verdict is recorded yet.
 - Raw-PCM technique acceptance: 0/7 first tranche, 0/24 overall.
 - Stage 1 remains open. Detection remains blocked.
+
+
+## Updated investigation protocol after CI run 53162987929 — 2 January 2027
+
+### New evidence and interpretation
+
+Push CI [53162987929](https://github.com/fakeguru69/DJ-Mix/actions/runs/53162987929) passed all 19 substantive steps. The phrase-fade PCM artifact was 44.1 kHz stereo Float32, 579,456 frames / 13.1396 s, zero reported gaps/drops/overflow. In the same run, however, the fresh-context minimal timeline probe reported an 896-frame gap, the same-context minimal probe reported none, and the no-copy PCM topology reported 512 dropped frames. The production timeline-only observer reported no gaps, and the following copy-enabled PCM capture passed. PR run [53162992473](https://github.com/fakeguru69/DJ-Mix/actions/runs/53162992473) failed its production timeline-only gate with one 128-frame gap; its minimal probes reported 1,408 and 384 dropped frames.
+
+This sequence confirms intermittent observer-level timeline findings. It does not establish a physical output dropout or prove that sample copying causes or prevents one. The PCM tap's `currentFrame` detector is not an independent destination reference. The zero-output branch is parallel to the still-connected direct master-to-destination edge, but its transparency has not been established by a matched external reference.
+
+### Deterministic experiment specification
+
+Replace the current sequential, variable-duration diagnostic sequence with a separate runner supporting one condition per browser context. Use one deterministic decoded stereo fixture and a fixed sample rate per experiment. Fix the transition start at an explicit AudioContext frame/time and capture exactly the same number of frames for every repetition. Avoid waiting for a variable wall-clock phrase boundary; either preselect a deterministic transition plan/start or hold the same pre-rendered source buffers and event schedule.
+
+Run at least five repetitions per condition, balanced in order (for example A-B-C-D-D-C-B-A with a predeclared seed), reopening the AudioContext between repetitions:
+- A — production graph with no added observer; record only main-thread context-time/current-time and long-task diagnostics, and retain a deterministic offline expected-output reference.
+- B — minimal timeline-only AudioWorklet connected in the same zero-output branch topology.
+- C — PCM tap with sample copying disabled, retaining the same preallocated storage and callback bookkeeping.
+- D — PCM tap with sample copying enabled.
+
+Do not run multiple observer worklets concurrently. For every worklet callback, record or summarize: monotonic callback index, global `currentFrame`, input/output channel lengths, callback quantum, previous callback end frame, gap size, sample rate and processor state. On the main thread, record AudioContext state, `currentTime`, `getOutputTimestamp()` where supported, exact start/stop command times, `performance.now()`, long-task entries and context state changes. Preserve raw per-run JSON and all gap intervals; never average away a failing repetition.
+
+### What the experiment can prove
+
+- A/B differences identify whether adding a given observer topology changes the observed callback pattern under a fixed fixture and schedule.
+- C/D differences estimate the incremental effect of sample reads/copies only if topology, frame count, context, schedule and order are otherwise matched.
+- Consistent callback continuity does not prove physical device continuity.
+- An offline render of the same deterministic fixture gives a sample-accurate expected signal for DSP/envelope comparison, but it is not a measurement of the live destination.
+- A separately calibrated system/loopback capture can test actual output continuity on supported host hardware, but should be a separate device test, not another competing AudioWorklet observer in the same graph. Document OS/audio-interface latency, sample-rate conversion and loopback calibration.
+
+### Gate discipline
+
+Keep the strict PCM tap zero-gap/no-overflow check as an observer-capture validity gate, but label it exactly as such. Do not interpret its failure as audible dropout until an independent output reference corroborates it. Do not interpret its pass as technique quality. A technique can be PCM-accepted only after technique-specific envelope, band-energy, first-audible, peak/true-peak, discontinuity and tail criteria pass against calibrated deterministic fixtures. Device-verified remains a separate physical target-device gate.
+
+No production DSP/routing or capture transport change is justified by the present evidence. Do not add SharedArrayBuffer, transferable-buffer pools, gap interpolation, gap suppression or buffer-size workarounds until the controlled matrix identifies a repeatable bottleneck.

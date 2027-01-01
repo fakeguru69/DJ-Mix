@@ -291,3 +291,36 @@ Please review whether this timing correction is logically sufficient and whether
 - Echo-tail test correction in `f4b149668588795cb8934c4743d96ef3ad704cb7` is not yet verified. Runs [53161153966](https://github.com/fakeguru69/DJ-Mix/actions/runs/53161153966) and [53161158712](https://github.com/fakeguru69/DJ-Mix/actions/runs/53161158712) on head `7a26d637aaa17ad9b443267f5f7de488266a687a` both failed earlier at the strict PCM gate, so the 4× lifecycle check was skipped. Push no-copy was clean (238,080 frames), copy-enabled lost 512 frames; PR no-copy lost 512 frames and copy-enabled lost 512 frames. Production timeline-only probes were contiguous in both.
 - Commit `40bfdb625d2ca0a95821a1d03047fcec1c2eb3b9` changes CI so the four independent engine lifecycle/sample-rate/4× CPU steps still run if the PCM capture step itself fails, while the overall job remains failed. They remain skipped if the capture step was never reached, and cancellation is respected. The workflow change has not yet been validated by CI at the time this addendum was written.
 - Please assess whether this conditional correctly separates independent acceptance gates and whether any unintended workflow behavior is introduced. Then, when a fresh CI run is available, inspect the Echo-tail diagnostics under ordinary and 4× profiles. Distinguish an actual FX path regression from an invalid measurement window; do not weaken the assertion.
+
+
+## Addendum — full passing push plus contradictory PR timeline failure (2 January 2027)
+
+Please update your independent review using the exact tested source at commit `8f156a25fa919c98f2b26e873067c29ba366a94e`.
+
+Push CI [53162987929](https://github.com/fakeguru69/DJ-Mix/actions/runs/53162987929) completed successfully through all 19 substantive steps, including the strict copy-enabled phrase-fade capture, ordinary lifecycle, 44.1 kHz, 48 kHz and 4× CPU/mobile-profile lifecycle. The uploaded WAV (artifact `18411003518`) is 44.1 kHz stereo Float32, 579,456 frames / 13.1396 s, zero dropped frames/gaps/overflow, peak 0.8095443, RMS 0.0992347, L/R RMS 0.0992387 / 0.0992306. This is one successful capture, not repeatability or technique acceptance.
+
+In that same push run:
+- Fresh-context minimal probe: 417 callbacks / 53,376 frames; 896 dropped frames in [128, 1,024).
+- Same-context minimal probe: 417 callbacks / 53,376 frames; zero gaps.
+- Production-master timeline-only observer: 6,356 callbacks / 813,568 frames; zero gaps, fixed 128-frame quanta.
+- No-copy PCM topology: 512 dropped frames in [39,424, 39,936), no overflow.
+- Following copy-enabled complete capture: zero dropped frames, no gap ranges, no overflow.
+
+PR CI [53162992473](https://github.com/fakeguru69/DJ-Mix/actions/runs/53162992473) failed at the production timeline-only strict gate before downstream lifecycle tests. Fresh-context baseline reported 1,408 dropped frames, same-context baseline 384, and production timeline-only observer 128 dropped frames in one 128-frame gap. This is a new counterexample to assuming the production timeline observer is always contiguous.
+
+Echo-tail test correction is now verified in all four push-run profiles:
+- ordinary: before RMS 4.08e-2, after RMS 1.09e-3;
+- 44.1 kHz: 4.14e-2 / 1.21e-3;
+- 48 kHz: 4.19e-2 / 1.08e-3;
+- 4× mobile-emulated: 4.11e-2 / 1.06e-3.
+All used a 0.363 s dotted-eighth delay with AudioContext running. This validates the lifecycle probe timing correction; it is not full Echo Freeze acceptance.
+
+Audit questions:
+1. Explain why the minimal fresh/same-context results can diverge, and why a production timeline-only processor can fail in the PR workflow but pass in the push workflow. Separate established Web Audio semantics from hypotheses about scheduling, graph pull, Chromium load, and test harness.
+2. Given a no-copy gap and a subsequent copy-enabled pass in one run, plus copy-enabled failures on other commits/runs, what can be inferred about the sample-copy loop? Avoid causal claims without controlled repetitions.
+3. Assess whether `currentFrame` discontinuities in this processor establish skipped processing quanta, or can arise from graph scheduling/topology semantics. What additional per-callback observations would distinguish these cases?
+4. Design the smallest deterministic experiment with one observer condition at a time, balanced random/order control, fixed exact frame duration and transition schedule, at least five repetitions per condition, and preserved per-run traces.
+5. Recommend an independent output continuity/transparency reference that does not add a second real-time AudioWorklet observer to the same graph. State what can be verified in Chromium CI versus what requires physical loopback/device testing.
+6. Check that the strict PCM gate is still correctly scoped. A capture pass must not imply DAC continuity, technique quality, or phone-device performance.
+
+Do not implement code or edit the repository. Cite exact current source lines and keep facts, hypotheses and missing evidence separate. Stage 1 remains the sole priority; detection and technique intelligence remain blocked.
