@@ -248,13 +248,15 @@ async function runAudioSmoke(): Promise<void> {
     // Exercise actual deck-source -> EQ/crossover -> deck gain/crossfader ->
     // master filter/compressor/master gain output. This is intentionally
     // separate from the low-level crossover-node probe below.
-    const graph = engine as unknown as {
+    const audioEngineForProgramme = engine;
+    if (!audioEngineForProgramme) throw new Error('Audio engine unavailable for programme probe');
+    const graph = audioEngineForProgramme as unknown as {
       deckA: { nodes: { sourceGain: GainNode } };
       deckB: { nodes: { sourceGain: GainNode } };
     };
     const channelSplitter = ctx.createChannelSplitter(2);
-    const leftAnalyser = ctx.createAnalyser();
-    const rightAnalyser = ctx.createAnalyser();
+    const deckLeftAnalyser = ctx.createAnalyser();
+    const deckRightAnalyser = ctx.createAnalyser();
     leftAnalyser.fftSize = 4096;
     rightAnalyser.fftSize = 4096;
     const leftSilent = ctx.createGain();
@@ -270,9 +272,9 @@ async function runAudioSmoke(): Promise<void> {
     rightSilent.connect(ctx.destination);
 
     const measureDeckProgramme = async (crossfader: number, polarityB: 1 | -1, useDeckA: boolean, useDeckB: boolean) => {
-      engine.pause();
-      engine.setLiveFilter(0);
-      engine.setCrossfader(crossfader);
+      audioEngineForProgramme.pause();
+      audioEngineForProgramme.setLiveFilter(0);
+      audioEngineForProgramme.setCrossfader(crossfader);
       await wait(100);
       const makeSource = (gain: GainNode, polarity: number) => {
         const buffer = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 0.8), ctx.sampleRate);
@@ -326,7 +328,7 @@ async function runAudioSmoke(): Promise<void> {
     if (!deckProgrammeOutputPreserved) {
       throw new Error(`Full deck-to-master programme probe failed: ${JSON.stringify({ deckAEndpoint, deckBEndpoint, dualDeckCentre, antiCorrelatedCentre })}`);
     }
-    await engine.togglePlay(null);
+    await audioEngineForProgramme.togglePlay(null);
     await wait(120);
 
     engine.setLiveFilter(-0.65);
