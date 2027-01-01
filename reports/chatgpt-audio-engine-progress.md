@@ -1588,3 +1588,10 @@ Important: the previous four capture artifacts are valid as completed captures, 
 
 
 The corrected workflow has triggered fresh bake-off **53114801468** at the updated workflow commit **6e6acc99f582c6dff94d785bc3a3c88c482581df**. All four capture jobs have started and are checking out the new pinned harness; the comparison stage has not yet begun. This rerun will validate the corrected test and regenerate all four captures under one exact harness version.
+
+
+### Full deck-to-master programme probe added — 2027-01-01
+
+Added a production-graph browser probe in `scripts/audio-engine-browser-smoke.ts`. Unlike the earlier crossover-node probe, this injects deterministic stereo buffers at each real deck's `sourceGain`, traverses the production EQ/crossover/filter and deck-gain paths, applies the production crossfader, and measures the output after `masterGain` (therefore through the master compressor and gain). Cases: Deck A at its endpoint, Deck B at its endpoint, both decks at centre, and opposite-polarity dual-deck overlap at centre. It records per-channel RMS and peak and makes non-silent stereo output / bounded sample peak a smoke gate. The captured measurements are exposed in the browser smoke JSON.
+
+Implementation commits: **e48555e598657e8b57cd3e37025690b5ffedf620** (probe) and **0c588f4b7288a5e46748c4213322cadace6d28a2** (reporting and gating). CI run **53114889890** is validating the first commit; the later commit triggered a further run. These tests are newly added and are not yet validated by completed CI. They do not yet cover labelled music programme material, effects-send tails, peak/crest distributions or physical mobile devices. The synthetic 220 Hz probes are a path-integrity test, not a sound-quality verdict.
