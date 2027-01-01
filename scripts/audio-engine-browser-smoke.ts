@@ -318,6 +318,69 @@ async function runAudioSmoke(): Promise<void> {
     const deckBEndpoint = await measureDeckProgramme(1, 1, true, true);
     const dualDeckCentre = await measureDeckProgramme(0, 1, true, true);
     const antiCorrelatedCentre = await measureDeckProgramme(0, -1, true, true);
+    // Add a high-crest-factor, two-deck transient programme fixture. Deck A
+    // and B use offset pulse trains and different L/R amplitudes/polarities so
+    // this exercises transient headroom and non-identical stereo content
+    // through the same production graph, rather than another steady sine.
+    const measureTransientProgramme = async () => {
+      audioEngineForProgramme.pause();
+      audioEngineForProgramme.setLiveFilter(0);
+      audioEngineForProgramme.setCrossfader(0);
+      await wait(100);
+      const makeTransientSource = (gain: GainNode, offsetSamples: number, rightAmplitude: number, invertRight: boolean) => {
+        const frameCount = Math.floor(ctx.sampleRate * 0.8);
+        const buffer = ctx.createBuffer(2, frameCount, ctx.sampleRate);
+        const left = buffer.getChannelData(0);
+        const right = buffer.getChannelData(1);
+        const period = Math.floor(ctx.sampleRate * 0.03);
+        const width = Math.max(8, Math.floor(ctx.sampleRate * 0.0015));
+        for (let start = offsetSamples; start < frameCount; start += period) {
+          const polarity = Math.floor(start / period) % 2 === 0 ? 1 : -1;
+          for (let j = 0; j < width && start + j < frameCount; j++) {
+            left[start + j] = 0.9 * polarity;
+            right[start + j] = rightAmplitude * polarity * (invertRight ? -1 : 1);
+          }
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(gain);
+        source.start(ctx.currentTime + 0.04);
+        source.stop(ctx.currentTime + 0.44);
+        return source;
+      };
+      const sources = [
+        makeTransientSource(graph.deckA.nodes.sourceGain, 0, 0.62, false),
+        makeTransientSource(graph.deckB.nodes.sourceGain, Math.floor(ctx.sampleRate * 0.015), 0.78, true),
+      ];
+      await wait(180);
+      const leftData = new Float32Array(deckLeftAnalyser.fftSize);
+      const rightData = new Float32Array(deckRightAnalyser.fftSize);
+      deckLeftAnalyser.getFloatTimeDomainData(leftData);
+      deckRightAnalyser.getFloatTimeDomainData(rightData);
+      const stats = (data: Float32Array) => {
+        let sum = 0;
+        let peak = 0;
+        for (const value of data) {
+          sum += value * value;
+          peak = Math.max(peak, Math.abs(value));
+        }
+        const rms = Math.sqrt(sum / data.length);
+        return { rms, peak, crestFactor: peak / Math.max(rms, 1e-12) };
+      };
+      const left = stats(leftData);
+      const right = stats(rightData);
+      for (const source of sources) { try { source.stop(); } catch { /* already stopped */ } source.disconnect(); }
+      return { left, right, crossfader: 0, sourcePeak: 0.9, pulseWidthMs: 1.5, pulsePeriodMs: 30 };
+    };
+    const transientProgramme = await measureTransientProgramme();
+    const transientProgrammePreserved =
+      transientProgramme.left.rms > 0.005 && transientProgramme.right.rms > 0.005 &&
+      transientProgramme.left.peak > 0.02 && transientProgramme.right.peak > 0.02 &&
+      transientProgramme.left.peak < 0.98 && transientProgramme.right.peak < 0.98 &&
+      transientProgramme.left.crestFactor > 2 && transientProgramme.right.crestFactor > 2;
+    if (!transientProgrammePreserved) {
+      throw new Error(`High-crest-factor deck programme probe failed: ${JSON.stringify(transientProgramme)}`);
+    }
     const deckProgrammeOutputPreserved =
       deckAEndpoint.left.rms > 0.02 && deckAEndpoint.right.rms > 0.02 &&
       deckBEndpoint.left.rms > 0.02 && deckBEndpoint.right.rms > 0.02 &&
