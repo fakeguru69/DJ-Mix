@@ -122,3 +122,17 @@ The current browser harness was inspected against the production engine before c
 ### Decision
 
 No production DSP or graph topology change is justified by this inspection. Hold implementation until the capture architecture is reviewed, then implement the smallest passive capture seam and validate instrumentation transparency with matched captured/uncaptured baselines.
+
+
+## Explicit browser sample-rate selection added — 1 January 2027, 21:20 Singapore
+
+The real-engine Chromium runner now accepts `DJ_ENGINE_SAMPLE_RATE=44100` or `48000`. It passes the request through the page URL to the existing engine-owned AudioContext factory, which constructs `new AudioContext({ sampleRate })`. The browser test fails explicitly if the resulting `AudioContext.sampleRate` differs from the requested value; it does not silently claim that a requested rate was tested. The default remains browser-selected when the environment variable is absent.
+
+Example invocations (after installing the repository's normal dependencies and Playwright):
+
+```sh
+DJ_ENGINE_SAMPLE_RATE=44100 node scripts/verification/run-audio-engine-browser.mjs
+DJ_ENGINE_SAMPLE_RATE=48000 node scripts/verification/run-audio-engine-browser.mjs
+```
+
+This is an enabling harness change only. It does not yet add raw PCM capture, run the complete technique matrix at both rates, or establish that every target browser/device supports both requested rates. Those outcomes must be reported from actual runs. CI has not yet returned a run for these code commits; do not count the sample-rate path as verified until both invocations pass in CI or a recorded local Chromium run.
