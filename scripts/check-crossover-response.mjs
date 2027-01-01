@@ -164,8 +164,12 @@ assert.equal(Object.isFrozen(DJ_LOOP_LENGTHS), true,
 
 
 const loopEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
-assert.match(loopEngineSource, /resolveLoopWindow\(pos, active\.buffer\.duration, active\.track\.bpm, bars\)/,
-  'engine must reject loops that would be truncated at the end of the track');
+assert.match(loopEngineSource, /resolveLoopWindow\(loopStart, active\.buffer\.duration, active\.track\.bpm, bars\)/,
+  'engine must reject beat-quantized loops that would be truncated at the end of the track');
+assert.match(loopEngineSource, /fitLocalBeat\(active\.buffer, pos, beatSec\)/,
+  'manual loops must prefer a locally fitted beat rather than the arbitrary button-press position');
+assert.match(loopEngineSource, /gridBeat/,
+  'manual loops must fall back to the analysed beat grid when local fitting is unreliable');
 assert.match(loopEngineSource, /!isSupportedLoopLength\(bars\)/,
   'engine must reject unsupported loop lengths before restarting playback');
 assert.match(loopEngineSource, /Locked \$\{formatLoopLength\(bars\)\} loop/,
