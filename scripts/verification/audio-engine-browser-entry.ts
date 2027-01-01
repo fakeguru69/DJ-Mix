@@ -158,8 +158,8 @@ async function run() {
     // programme GainNode, then setCrossfader writes its coefficient to that
     // same AudioParam. This is a regression fixture for the planned separation.
     const gainState = engine as unknown as {
-      deckA: { nodes: { low: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode } };
-      deckB: { nodes: { low: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode } };
+      deckA: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode } };
+      deckB: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode } };
     };
     const trimFixture: Track = { ...track, id: 'browser-engine-trim-fixture', gainTrim: 0.5 };
     await engine.playTrack(trimFixture);
@@ -171,8 +171,8 @@ async function run() {
     assert(Math.abs((trimWrites[trimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
       'non-unity track trim is scheduled on the independent programme GainNode');
 
-    // Replace the time-varying demo track with a stable, known-amplitude test
-    // tone routed through the actual production deck processing/gain graph.
+    // Inject a stable, known-amplitude test tone into the actual production
+    // deck processing/gain graph, isolated from the demo track's source.
     // This isolates the fader coefficient from musical phrase dynamics.
     engine.pause();
     const testTone = trackAuxSource(capturedContext!.createOscillator());
@@ -181,7 +181,11 @@ async function run() {
     testTone.frequency.value = 1000;
     testToneGain.gain.value = 0.1;
     testTone.connect(testToneGain);
-    testToneGain.connect(trimDeck.nodes.low);
+    // Bypass the track's lowshelf output and inject the oscillator at the
+    // following stage, isolating this fixture from any residual deck/bass source.
+    trimDeck.nodes.low.disconnect(trimDeck.nodes.body);
+    trimDeck.nodes.bass.gain.value = 0;
+    testToneGain.connect(trimDeck.nodes.body);
     testTone.start();
     await wait(100);
 
