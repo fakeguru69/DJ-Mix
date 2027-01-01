@@ -1033,7 +1033,7 @@ test('MixRecorder measures full-mix and bass peaks per stereo channel before tak
   assert.match(recorder, /this\.allSplitter\.connect\(this\.allRightPeak, 1\)/);
   assert.match(recorder, /this\.bassSplitter\.connect\(this\.bassLeftPeak, 0\)/);
   assert.match(recorder, /this\.bassSplitter\.connect\(this\.bassRightPeak, 1\)/);
-  assert.match(recorder, /sampled = Math\\.max\\(sampled, Math\\.abs\\(leftSample\\), Math\\.abs\\(rightSample\\)\\)/);
+  assert.ok(recorder.includes('sampled = Math.max(sampled, Math.abs(leftSample), Math.abs(rightSample))'));
   assert.match(recorder, /Math\.max\(\s*estimatePeak4x\(this\.peakLeftData\),\s*estimatePeak4x\(this\.peakRightData\)/);
   assert.match(recorder, /measureStereo\(this\.allLeftPeak, this\.allRightPeak\)/);
   assert.match(recorder, /measureStereo\(this\.bassLeftPeak, this\.bassRightPeak\)/);
