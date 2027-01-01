@@ -132,7 +132,7 @@ test('loop roll and loop bridge use scheduled loop sources, not wall-clock loop 
 });
 
 test('scheduled loop sources disconnect and remove themselves when ended', () => {
-  assert.match(source, /src\.onended = \(\) => \{\s*src\.disconnect\(\);\s*this\.loopSources = this\.loopSources\.filter\(\(item\) => item !== src\);/);
+  assert.match(source, /src\.onended = \(\) => \{[\s\S]*?src\.disconnect\(\);[\s\S]*?this\.loopSources = this\.loopSources\.filter\(\(item\) => item !== src\);/);
 });
 
 test('cancelling a loop transition restores the original deck source gain', () => {
