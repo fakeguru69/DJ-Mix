@@ -1229,6 +1229,22 @@ async function run() {
     await wait(40);
     assert(latest?.isPlaying === true, 'playback resumes after the one-shot cancellation fixture');
 
+    // F2 also covers seek/restart: cancel the currently scheduled one-shots,
+    // but keep exactly the replacement deck source started by the seek.
+    await engine.triggerLiveFxPad('slip_roll');
+    assert(activeSourceNodes.size > 2, 'Slip Roll sources are active before seek cancellation');
+    engine.seekActiveDeck(10);
+    await wait(40);
+    const seekState = engine as unknown as {
+      activeDeckId: 'A' | 'B';
+      deckA: { source: AudioBufferSourceNode | null };
+      deckB: { source: AudioBufferSourceNode | null };
+    };
+    const restartedDeck = seekState.activeDeckId === 'A' ? seekState.deckA : seekState.deckB;
+    assert(activeSourceNodes.size === 1 && restartedDeck.source !== null &&
+      activeSourceNodes.has(restartedDeck.source) && activeAuxSources.size === 0,
+      `seek cancels prior one-shot FX while retaining only the restarted deck source (bufferSources=${activeSourceNodes.size}, auxiliarySources=${activeAuxSources.size})`);
+
     // An unreadable local file must be reported once, excluded from future
     // automatic selection by the app callback, and never reported as a handoff.
     const unreadableTrack: Track = {
