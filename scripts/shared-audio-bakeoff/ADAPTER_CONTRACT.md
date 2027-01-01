@@ -65,3 +65,16 @@ Freeze and review these before running candidates; do not tune them after seeing
 ## Result row
 
 Candidate, branch, SHA, harness SHA, scenario ID, fixture IDs, run index, status, raw measurements, assertions, duration, browser/OS and notes. Keep PASS/FAIL/UNSUPPORTED/INCONCLUSIVE separate.
+
+
+## Adapter outcome signalling
+
+For scenario operations that cannot be judged, throw an Error carrying one of these exact codes:
+
+~~~js
+const error = new Error('operation not exposed by this candidate');
+error.code = 'UNSUPPORTED';
+throw error;
+~~~
+
+Use `UNSUPPORTED` only when the candidate genuinely lacks the capability. Use `INCONCLUSIVE` when the candidate may support the operation but the test cannot produce a valid judgement (for example, an unavailable browser measurement). Any other error is FAIL. Never classify a known defect, assertion mismatch or adapter implementation bug as unsupported/inconclusive.
