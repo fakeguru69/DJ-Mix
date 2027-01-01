@@ -254,6 +254,7 @@ export class DjAudioEngine {
   private chopperActive = false;
   private chopperDeckId: 'A' | 'B' | null = null;
   private chopperLevel = 0;
+  private chopperToken = 0;
   /** Seeded noise stream keeps procedural FX repeatable in offline regression renders. */
   private noiseState = 0x6d2b79f5;
 
@@ -713,6 +714,7 @@ export class DjAudioEngine {
         deck.nodes.gain.gain.setValueAtTime(this.chopperLevel, now);
       }
     }
+    this.chopperToken++;
     this.chopperActive = false;
     this.chopperDeckId = null;
     this.activePad = null;
@@ -1491,6 +1493,7 @@ export class DjAudioEngine {
         chopperDeck.nodes.gain.gain.cancelScheduledValues(now);
         chopperDeck.nodes.gain.gain.setValueAtTime(this.chopperLevel, now);
       }
+      this.chopperToken++;
       this.chopperActive = false;
       this.chopperDeckId = null;
       this.activePad = null;
@@ -1578,6 +1581,7 @@ export class DjAudioEngine {
       if (this.chopperActive && this.chopperDeckId === active.id) {
         active.nodes.gain.gain.cancelScheduledValues(now);
         active.nodes.gain.gain.setValueAtTime(this.chopperLevel, now);
+        this.chopperToken++;
         this.chopperActive = false;
         this.chopperDeckId = null;
         this.activePad = null;
@@ -1586,6 +1590,7 @@ export class DjAudioEngine {
         this.chopperActive = true;
         this.chopperDeckId = active.id;
         this.chopperLevel = level;
+        const chopperToken = ++this.chopperToken;
         this.activePad = 'chopper';
         const stepSec = beat / 4;
         const steps = 1024; // 64 bars of audio-clocked 1/16 gates
@@ -1602,14 +1607,29 @@ export class DjAudioEngine {
           gate.linearRampToValueAtTime(target, at + Math.min(0.004, stepSec * 0.15));
         }
         const durationMs = steps * stepSec * 1000;
-        this.pendingTimers.push(window.setTimeout(() => {
-          if (this.chopperActive && this.chopperDeckId === active.id) {
-            this.chopperActive = false;
-            this.chopperDeckId = null;
-            this.activePad = null;
-            this.emitSnapshot(true);
+        const chopperEnd = start + steps * stepSec;
+        let timerId = 0;
+        const finishChopper = () => {
+          this.pendingTimers = this.pendingTimers.filter((id) => id !== timerId);
+          if (this.ctx !== ctx || chopperToken !== this.chopperToken || !this.chopperActive || this.chopperDeckId !== active.id) return;
+          if (ctx.state === 'closed') {
+            this.dispose();
+            return;
           }
-        }, durationMs + 40));
+          const remaining = chopperEnd - ctx.currentTime;
+          if (remaining > 0.02) {
+            const retryMs = ctx.state === 'running' ? Math.max(20, remaining * 1000 + 20) : 250;
+            timerId = window.setTimeout(finishChopper, retryMs);
+            this.pendingTimers.push(timerId);
+            return;
+          }
+          this.chopperActive = false;
+          this.chopperDeckId = null;
+          this.activePad = null;
+          this.emitSnapshot(true);
+        };
+        timerId = window.setTimeout(finishChopper, durationMs + 40);
+        this.pendingTimers.push(timerId);
         this.setBanner('Trans Chopper 1/16 engaged');
       }
     } else if (pad === 'vinyl_brake_hold') {
