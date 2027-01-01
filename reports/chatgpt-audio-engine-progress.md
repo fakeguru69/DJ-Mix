@@ -251,3 +251,5 @@ Wake-lock release is now rejection-safe during ticker teardown, so a browser tha
 ## Audio-clock transition completion
 
 The transition cleanup timeout now verifies that the AudioContext has actually reached the scheduled transition end before stopping the outgoing deck and flipping active-deck state. If the context is suspended/interrupted or the timer fires early, cleanup is deferred and rechecked against audio time. A generation guard prevents stale callbacks from a cancelled transition mutating a newer playback state. This keeps wall-clock timers in the UI/cleanup role rather than allowing a suspended context to be treated as if its audio had advanced.
+
+Transition cleanup now also completes if the AudioContext was suspended only after the scheduled audio end had already passed; it waits only while audio time is still ahead. If the context is closed, it tears down the engine instead of touching stale nodes.
