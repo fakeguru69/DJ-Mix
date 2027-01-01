@@ -620,8 +620,8 @@ const echoStart = source.indexOf("} else if (tech === 'echo_out') {");
 const echoEnd = source.indexOf("} else if (tech === 'double_drop') {", echoStart);
 assert.ok(echoStart >= 0 && echoEnd > echoStart, 'echo_out transition branch must exist');
 const echoBlock = source.slice(echoStart, echoEnd);
-assert.match(echoBlock, /delayFeedback!\.gain\.setValueAtTime\(feedbackStart, throwAt\)/, 'echo_out must arm its validated feedback level at the throw point');
-assert.match(echoBlock, /delayFeedback!\.gain\.setValueAtTime\(feedbackStart, now\)/, 'echo_out must reassert its validated feedback at transition start after generic feedback setup');
+assert.match(echoBlock, /delayFeedback!\.gain\.setValueAtTime\(this\\.echoFeedback, throwAt\)/, 'echo_out must arm its validated feedback level at the throw point');
+assert.match(echoBlock, /delayFeedback!\.gain\.setValueAtTime\(this\\.echoFeedback, now\)/, 'echo_out must reassert its validated feedback at transition start after generic feedback setup');
 assert.match(echoBlock, /delayFeedback!\.gain\.linearRampToValueAtTime\(feedbackEnd, tail\)/, 'echo_out feedback must decay to its validated end level over the scheduled tail');
 
 const Q = Math.SQRT1_2;
