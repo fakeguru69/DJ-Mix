@@ -18,6 +18,8 @@ declare global {
     __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
     __DJ_TRANSITION_PCM_OBSERVER_ORDER__?: 'timeline-first' | 'capture-first';
     __DJ_TRANSITION_PCM_PRIME_BEFORE_CAPTURE__?: boolean;
+    __DJ_TRANSITION_PCM_READY_WARMUP_MS__?: number;
+    __DJ_TRANSITION_PCM_READY_CALLBACKS__?: number;
   }
 }
 const details: string[] = [];
@@ -250,6 +252,8 @@ async function run(): Promise<void> {
     const pcmCopyDisabled = window.__DJ_TRANSITION_PCM_COPY_DISABLED__ === true;
     const readinessGated = window.__DJ_TRANSITION_PCM_READINESS_GATED__ === true;
     const captureAttachDelayMs = Math.max(0, window.__DJ_TRANSITION_PCM_ATTACH_DELAY_MS__ ?? 0);
+    const readinessWarmupMs = Math.max(250, window.__DJ_TRANSITION_PCM_READY_WARMUP_MS__ ?? 250);
+    const readinessCallbacks = Math.max(32, window.__DJ_TRANSITION_PCM_READY_CALLBACKS__ ?? 32);
     const observerOrder = window.__DJ_TRANSITION_PCM_OBSERVER_ORDER__ ?? 'timeline-first';
     const primeBeforeCapture = window.__DJ_TRANSITION_PCM_PRIME_BEFORE_CAPTURE__ === true;
     if (timelineOnly) {
@@ -375,11 +379,11 @@ async function run(): Promise<void> {
         details.push(`DIAGNOSTIC: delayed observer attachment by ${captureAttachDelayMs} ms after production engine playTrack; no capture node existed during this wait.`);
         await wait(captureAttachDelayMs);
       }
-      tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: !pcmCopyDisabled });
+      tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: !pcmCopyDisabled, readyWarmupMs: readinessWarmupMs, readyConsecutiveCallbacks: readinessCallbacks });
       observerAttachCtx = ctx!.currentTime;
       if (readinessGated) {
         const ready = await tap.waitUntilReady();
-        details.push(`DIAGNOSTIC: readiness gate observed 250 ms worklet warm-up and ${ready.consecutiveCallbacks} consecutive contiguous callbacks (ready callback=${ready.callbackIndex}, frame=${ready.frame}, elapsedFrames=${ready.elapsedFrames}).`);
+        details.push(`DIAGNOSTIC: readiness gate observed ${readinessWarmupMs} ms worklet warm-up and ${ready.consecutiveCallbacks} consecutive contiguous callbacks (required=${readinessCallbacks}) (ready callback=${ready.callbackIndex}, frame=${ready.frame}, elapsedFrames=${ready.elapsedFrames}).`);
       }
       observerStartCommandCtx = ctx!.currentTime;
       outputStart = readOutputPathSnapshot(ctx!, 'outputStart');
