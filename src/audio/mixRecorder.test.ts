@@ -59,3 +59,85 @@ test('MixRecorder is inert after disposal and disconnects its analysis graph onc
   assert.deepEqual(analyserNodes.map((node) => node.disconnectCount), [1, 1]);
   assert.deepEqual(filterNodes.map((node) => node.disconnectCount), [1]);
 });
+
+
+test('MixRecorder persists a completed mix log and dispatches its event', () => {
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const values = new Map<string, string>();
+  let dispatched = 0;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem(key: string) { return values.get(key) ?? null; },
+      setItem(key: string, value: string) { values.set(key, value); },
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { dispatchEvent() { dispatched += 1; return true; } },
+  });
+  try {
+    const { context, recorder } = makeRecorder();
+    const meta = { from: 'A', to: 'B', move: 'phrase-cut', outSec: 2, inSec: 1, bars: 1, rate: 1 };
+    for (let t = 0; t <= 2; t += 0.25) {
+      context.currentTime = t;
+      recorder.sample();
+    }
+    recorder.start(meta, 2, 4);
+    for (let t = 2.25; t <= 12.25; t += 0.25) {
+      context.currentTime = t;
+      recorder.sample();
+    }
+    const entries = JSON.parse(values.get('cueflow_mixlog') ?? '[]');
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].from, 'A');
+    assert.equal(entries[0].to, 'B');
+    assert.equal(entries[0].move, 'phrase-cut');
+    assert.equal(entries[0].start, 8);
+    assert.equal(entries[0].end, 10);
+    assert.equal(entries[0].all.length, 18);
+    assert.equal(entries[0].bass.length, 18);
+    assert.equal(dispatched, 1);
+    recorder.dispose();
+  } finally {
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
+
+test('MixRecorder discards an interrupted mix instead of saving it', () => {
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const values = new Map<string, string>();
+  let dispatched = 0;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem(key: string) { return values.get(key) ?? null; },
+      setItem(key: string, value: string) { values.set(key, value); },
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { dispatchEvent() { dispatched += 1; return true; } },
+  });
+  try {
+    const { context, recorder } = makeRecorder();
+    recorder.start({ from: 'A', to: 'B', move: 'aborted', outSec: 2, inSec: 1, bars: 1, rate: 1 }, 2, 4);
+    context.currentTime = 3;
+    recorder.cancel();
+    context.currentTime = 12.25;
+    recorder.sample();
+    assert.equal(values.has('cueflow_mixlog'), false);
+    assert.equal(dispatched, 0);
+    recorder.dispose();
+  } finally {
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
