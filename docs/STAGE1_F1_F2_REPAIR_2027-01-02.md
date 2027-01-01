@@ -128,3 +128,16 @@ Further source tracing identifies a likely test-ordering explanation for the rep
 In the production implementation, `pause()` calls `abortTransition()`, and `abortTransition()` calls `resetDeckProcessing(active, this.levelOf(active.track))`. That reset legitimately writes the active deck's programme `nodes.gain.gain` AudioParam. Therefore the existing count comparison includes a write that occurs before the fader sweep and can fail even if `setCrossfader()` never touches programme gain.
 
 This is a likely false-positive caused by the test baseline, not yet proof of a product defect. PR #6 has been given a precise review comment: take the baseline after Pause/reset, immediately before the sweep, then assert the write delta across the sweep only. Retain the five per-position crossfader AudioParam checks and rendered-PCM equal-power checks. The change still needs CI rerun; do not count the lifecycle matrix as passed yet.
+
+
+## Crossfader lifecycle assertion correction submitted to PR #6 — 2027-01-02
+
+After narrowing the lifecycle failure to a pre-sweep baseline captured before Pause, a test-only correction was committed directly to PR #6 branch `fix/f1-f2-transition-cancel-effects`:
+
+- Commit: `dda4cd5a4a9fb50a8777fce1186be3646f45b1f6`
+- The initial 0.5 programme trim assertion is retained.
+- The programme-gain write-count baseline is now captured after `engine.pause()` and its legitimate abort/reset work.
+- The fader sweep still asserts that no further programme-gain writes occur, and all five per-position equal-power coefficient checks and rendered-PCM checks remain intact.
+- No production audio-engine code was changed in this test-only commit.
+
+A new push workflow `53217553080` was queued for this commit. At the latest poll it was in progress at Node setup; all browser, PCM, lifecycle, sample-rate and mobile checks were still pending. The correction is not yet verified. PR #6 remains draft/unmerged.
