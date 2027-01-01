@@ -686,7 +686,7 @@ test('local file imports reject stale contexts and never repopulate a disposed e
   assert.ok(start >= 0 && end > start, 'local import method boundaries exist');
   const method = source.slice(start, end);
   assert.match(method, /const importGeneration = this\.contextGeneration/);
-  assert.match(method, /importGeneration !== this\.contextGeneration \|\| this\.ctx !== ctx \|\| ctx\.state === 'closed'/);
-  assert.match(method, /await saveAudioBlob\([\s\S]*?if \(importGeneration === this\.contextGeneration && this\.ctx === ctx && ctx\.state !== 'closed'\) \{\s*this\.cacheBuffer\(trackId, decoded\)/);
+  assert.match(method, /const isImportContextCurrent = \(\) => importGeneration === this\.contextGeneration && this\.ctx === ctx && ctx\.state !== 'closed'/);\n  assert.match(method, /if \(!isImportContextCurrent\(\)\)/);
+  assert.match(method, /await saveAudioBlob\([\s\S]*?if \(isImportContextCurrent\(\)\) \{\s*this\.cacheBuffer\(trackId, decoded\)/);
   assert.match(method, /if \(importGeneration === this\.contextGeneration && this\.ctx === ctx\) \{\s*this\.loadingLabel = null/);
 });
