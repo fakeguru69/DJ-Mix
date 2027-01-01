@@ -230,6 +230,32 @@ async function run() {
       centreRatio > 0.66 && centreRatio < 0.75 &&
       Math.abs(rmsAtEndpointAgain / rmsAtActiveEndpoint - 1) < 0.12,
       `rendered PCM preserves 0.5 trim and equal-power centre coefficient (centre/endpoint=${centreRatio.toFixed(3)}, initial/endpoint=${(rmsAtActiveEndpoint / Math.max(rmsAtEndpointAgain, 1e-9)).toFixed(3)})`);
+
+    // Exercise the full equal-power law at all five canonical fader positions.
+    // Check both deck AudioParams, and compare active-deck rendered RMS against
+    // the endpoint reference for each coefficient.
+    const faderPositions = [-1, -0.5, 0, 0.5, 1] as const;
+    const activeEndpoint = activeDeckId === 'A' ? -1 : 1;
+    for (const position of faderPositions) {
+      engine.setCrossfader(position);
+      await wait(150);
+      const angle = ((position + 1) / 2) * (Math.PI / 2);
+      const expectedA = Math.cos(angle);
+      const expectedB = Math.sin(angle);
+      const writeA = gainAutomationWrites.filter((write) => write.param === gainState.deckA.nodes.crossfaderGain.gain).slice(-1)[0];
+      const writeB = gainAutomationWrites.filter((write) => write.param === gainState.deckB.nodes.crossfaderGain.gain).slice(-1)[0];
+      assert(writeA?.method === 'setTargetAtTime' && Math.abs(writeA.value - expectedA) < 0.002 &&
+        writeB?.method === 'setTargetAtTime' && Math.abs(writeB.value - expectedB) < 0.002,
+        `both decks receive the equal-power crossfader coefficients at position ${position} (A=${writeA?.value}, B=${writeB?.value})`);
+      const measured = await captureDeckRms();
+      const expectedActive = activeDeckId === 'A' ? expectedA : expectedB;
+      const expectedRatio = expectedActive;
+      const measuredRatio = measured / Math.max(rmsAtEndpointAgain, 1e-9);
+      assert(Math.abs(measuredRatio - expectedRatio) < 0.10,
+        `active-deck rendered RMS follows crossfader position ${position} (measured=${measuredRatio.toFixed(3)}, expected=${expectedRatio.toFixed(3)})`);
+    }
+    engine.setCrossfader(activeEndpoint);
+    await wait(150);
     outputTap.disconnect();
     testTone.stop();
     testTone.disconnect();
