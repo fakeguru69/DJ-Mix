@@ -132,6 +132,22 @@ async function run() {
     await wait(2500);
     assert(advancedCount === 1, 'restarted playback receives no stale callback from the cancelled transition');
 
+    // A source reaching its natural end must not clear a replacement source.
+    // The deephouse demo fixture is rendered as 40 bars at 118 BPM (~81.36 s).
+    // Starting near the buffer tail makes the real BufferSource end quickly.
+    await engine.playTrack(track, 81.05);
+    await wait(550);
+    const endedDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
+    assert(endedDeck?.isPlaying === false, 'natural demo-buffer end releases the active deck playback state');
+
+    await engine.playTrack(track, 81.05);
+    await wait(100);
+    await engine.playTrack(track, 0);
+    await wait(550);
+    const restartedDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
+    assert(restartedDeck?.isPlaying === true && latest?.isPlaying === true,
+      'natural-end callback from replaced source cannot stop newly restarted playback');
+
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
