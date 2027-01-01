@@ -1156,6 +1156,7 @@ export class DjAudioEngine {
   }
 
   public toggleLoop(bars = 4): void {
+    if (this.ctx?.state === 'closed') this.ensureContext();
     const active = this.getActiveDeck();
     if (!active?.track || !active.buffer || !this.isPlaying) return;
     const pos = this.getDeckPosition(active);
