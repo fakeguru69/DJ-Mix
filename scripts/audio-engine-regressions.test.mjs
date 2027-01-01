@@ -120,6 +120,7 @@ test('loop roll and loop bridge use scheduled loop sources, not wall-clock loop 
   const rollEnd = source.indexOf("} else {\n      // harmonic_fade / loop_bridge", rollStart);
   assert.ok(rollStart >= 0 && rollEnd > rollStart, 'loop-roll branch boundaries exist');
   const roll = source.slice(rollStart, rollEnd);
+  assert.match(roll, /const firstLoopEnd = tightenAt < hitCtx - 0\.02 \? tightenAt : releaseAt/);
   assert.match(roll, /loopPlay\(outBuffer, outDeck\.nodes\.low/);
   assert.match(roll, /outDeck\.sourceGain\.gain\.linearRampToValueAtTime\(0\.0001, now \+ 0\.02\)/);
   assert.doesNotMatch(roll, /setTimeout|\.loopEnd\s*=|\.loop\s*=/);
