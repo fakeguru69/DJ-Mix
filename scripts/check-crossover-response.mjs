@@ -412,14 +412,14 @@ const prewarmStart = source.indexOf('private prepareKeyLock(');
 const prewarmEnd = source.indexOf('public removeTrackCache(', prewarmStart);
 assert.ok(prewarmStart >= 0 && prewarmEnd > prewarmStart, 'key-lock prewarm method must exist');
 const prewarmBlock = source.slice(prewarmStart, prewarmEnd);
-assert.match(prewarmBlock, /if \(Math\.abs\(12 \* Math\.log2\(rate \|\| 1\)\) < 0\.3\) \{[\s\S]{0,180}this\.keyLocked = null;/,
+assert.match(prewarmBlock, /if \(Math\.abs\(12 \* Math\.log2\(rate \|\| 1\)\) < 0\.3\) \{[\s\S]{0,180}this\.clearKeyLockJob();/,
   'a prewarm plan below the pitch-correction threshold must release the previously cached full-track copy');
-assert.match(prewarmBlock, /if \(!key\) \{\s*this\.keyLocked = null;/,
+assert.match(prewarmBlock, /if \(!key\) \{\s*this\.clearKeyLockJob();/,
   'an invalid replacement prewarm identity must not retain a stale key-lock copy');
 assert.match(source, /private clearKeyLockJob\(\): void[\s\S]{0,180}this\.keyLocked\?\.controller\.abort\(\)/, 'cache invalidation must abort the render owner');
 assert.match(source, /keyLockedCopy\(ctx, inBuf, \{[\s\S]{0,180}job\.controller\.signal\)/, 'transition render must receive owner signal');
 assert.match(source, /keyLockedCopy\(this\.ensureContext\(\), buffer, \{[\s\S]{0,180}job\.controller\.signal\)/, 'prewarm render must receive owner signal');
-assert.match(source, /awaitKeyLockReady\(job\.promise, KEY_LOCK_READY_TIMEOUT_MS\),
+assert.match(source, /awaitKeyLockReady\(job\.promise, KEY_LOCK_READY_TIMEOUT_MS\)/,
   'transition readiness must have a bounded key-lock wait');
 const keyLockReadinessStart = source.indexOf('if (needsKeyLock && key && job?.key === key && job.promise && !job.buffer)');
 const keyLockReadinessEnd = source.indexOf('const lockedBuf', keyLockReadinessStart);
@@ -433,10 +433,10 @@ const transitionKeyLockStart = source.indexOf('const needsKeyLock = overlaps &&'
 const transitionKeyLockEnd = source.indexOf('let keyLockFailed = false;', transitionKeyLockStart);
 assert.ok(transitionKeyLockStart >= 0 && transitionKeyLockEnd > transitionKeyLockStart,
   'transition key-lock decision block must exist');
-assert.match(source.slice(transitionKeyLockStart, transitionKeyLockEnd), /if \(!needsKeyLock\) \{[\s\S]{0,220}this\.keyLocked = null;\s*job = null;/,
+assert.match(source.slice(transitionKeyLockStart, transitionKeyLockEnd), /if \(!needsKeyLock\) \{[\s\S]{0,220}this\.clearKeyLockJob\(\);\s*job = null;/,
   'a transition that does not require key-lock must release an unrelated prewarmed full-track copy');
 
-assert.ok((source.match(/if \(this\.keyLocked === job\) \{\s*this\.keyLocked = null;/g) ?? []).length >= 2,
+assert.ok((source.match(/if \(this\.keyLocked === job\) \{\s*this\.clearKeyLockJob();/g) ?? []).length >= 2,
   'failed key-lock prewarm and transition jobs must clear only their own current cache entry so a later attempt can retry');
 assert.ok((source.match(/if \(this\.keyLocked === job\) \{[\s\S]{0,120}job!?\.buffer = copy;/g) ?? []).length >= 2,
   'prewarm and transition completions must populate only the still-current key-lock cache entry');
