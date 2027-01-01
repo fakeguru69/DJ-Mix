@@ -800,9 +800,17 @@ async function run() {
     const rapidMaxDelta = Math.max(...rapidFaderMetrics.map((metric) => metric.maxDelta));
     const rapidPeak = Math.max(...rapidFaderMetrics.map((metric) => metric.peak));
     const rapidInterpolatedPeak = Math.max(...rapidFaderMetrics.map((metric) => metric.interpolatedPeak4x));
+    const baselinePeak = Math.max(...baselineClickMetrics.map((metric) => metric.peak));
+    const baselineInterpolatedPeak = Math.max(...baselineClickMetrics.map((metric) => metric.interpolatedPeak4x));
+    const rapidByPosition = rapidFaderMetrics.map((metric, index) => ({
+      position: [1, 0.5, 0, -0.5, -1, -0.5, 0, 0.5, 1][index],
+      delta: Number(metric.maxDelta.toFixed(5)),
+      peak: Number(metric.peak.toFixed(5)),
+      interpolatedPeak: Number(metric.interpolatedPeak4x.toFixed(5)),
+    }));
     assert(baselineMaxDelta > 1e-4 && rapidMaxDelta < baselineMaxDelta * 1.6 + 1e-4 &&
       rapidPeak < 0.03 && rapidInterpolatedPeak < 0.03,
-      `rapid fader automation remains click-bounded (baselineDelta=${baselineMaxDelta.toFixed(5)}, rapidDelta=${rapidMaxDelta.toFixed(5)}, samplePeak=${rapidPeak.toFixed(5)}, 4xInterpolatedPeak=${rapidInterpolatedPeak.toFixed(5)})`);
+      `rapid fader automation remains click-bounded (baselineDelta=${baselineMaxDelta.toFixed(5)}, baselinePeak=${baselinePeak.toFixed(5)}, baseline4xPeak=${baselineInterpolatedPeak.toFixed(5)}, rapidDelta=${rapidMaxDelta.toFixed(5)}, samplePeak=${rapidPeak.toFixed(5)}, 4xInterpolatedPeak=${rapidInterpolatedPeak.toFixed(5)}, byPosition=${JSON.stringify(rapidByPosition)})`);
     engine.setCrossfader(1);
     await wait(150);
     clickTap.disconnect();
