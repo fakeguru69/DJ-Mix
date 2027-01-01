@@ -12,7 +12,7 @@
     "cap:sync": "npm run build && npx cap sync",
     "cap:android": "npm run build && npx cap sync android && npx cap open android",
     "cap:ios": "npm run build && npx cap sync ios && npx cap open ios",
-    "test": "node scripts/check-crossover-response.mjs && node --test src/audio/mixRecorderSchedule.test.mjs"
+    "test": "node scripts/check-crossover-response.mjs && node --test src/audio/mixRecorderSchedule.test.mjs && node --import tsx --test src/audio/mixRecorder.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
