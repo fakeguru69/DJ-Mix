@@ -1193,6 +1193,9 @@ export class DjAudioEngine {
       active.startOffset = this.getDeckPosition(active);
       this.stopDeckSource(active);
     }
+    // Pause is a hard transport stop: tear down the chopper sources now rather
+    // than relying on an AudioContext-clock release callback after playback stops.
+    this.stopChopper(true);
     this.abortTransition();
     this.isPlaying = false;
     this.activeTransition = null;
