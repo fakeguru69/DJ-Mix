@@ -140,3 +140,24 @@ The shared harness must provide a stable public adapter contract, deterministic 
 - For disputed results, publish both original outcomes, inspect raw traces/audio, then agree a common interpretation or add a separately versioned neutral test. Never erase the disagreement.
 - Compare test coverage and false-positive/false-negative behaviour of the suites themselves, not just engine pass counts.
 - Freeze candidate commit SHAs, test-suite SHAs, fixture hashes, browser versions and run configuration in every report.
+## Clarification: compare the test engines as products too — 1 January 2027
+
+The bake-off has two separate scorecards, not just an engine scorecard:
+
+**A. Production-engine scorecard.** Compare correctness, rendered sound, stability, lifecycle, musical behaviour, performance and device behaviour using both suites.
+
+**B. Test-engine scorecard.** Compare the verification systems themselves for coverage, correctness of measurements, repeatability, determinism, portability, ease of setup, adapter burden, runtime, diagnostic quality, false positives/negatives, raw evidence and ability to test the other candidate without private-source coupling.
+
+Do not assume our test engine is superior simply because it is ours, or that the other AI's test engine is authoritative. First run each suite against each candidate. Then assess suite quality independently using known seeded defects, reference signals with known answers, repeated-run variance, mutation/fault injection where feasible, and a portability exercise in which a third-party adapter runs without changing test semantics. A suite finding more failures is not automatically better: validate whether findings are real and whether the suite misses seeded faults.
+
+**Cross-matrix:** our engine × our suite; our engine × competing suite; competing engine × our suite; competing engine × competing suite; live baseline × both suites where supported. Then compare the suites themselves and publish a separate test-engine report.
+
+After that, preserve useful tests from both suites, resolve duplicate/conflicting measurements, and create a combined neutral verification suite/version. Use it to retest the selected integration candidate. The combined suite must retain provenance for each test and must not silently drop a test because it disadvantages a candidate.
+
+### Current progress correction — 1 January 2027
+
+- The shared verification branch has an initial adapter/measurement foundation, not a complete independently runnable test product yet.
+- Cross-running the two test engines has not started; the competing suite and adapter interface still need to be obtained/confirmed, and our suite needs its portable runner/fixtures/adapters completed.
+- Latest known audio PR CI run 53092458117 failed the live lifecycle scenario: Chopper pause still left two active auxiliary sources. The earlier production fix is not verified. Keep this as an open defect; do not mark the audio stage complete.
+- No production-engine winner, test-engine winner, combined test suite or integration candidate has been selected.
+- The next work is to finish the portable test engine and continue fixing/verifying the audio engine in parallel. Detection and DJ-technique stages remain queued.
