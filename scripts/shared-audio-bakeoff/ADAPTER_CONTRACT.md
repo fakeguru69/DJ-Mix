@@ -78,3 +78,8 @@ throw error;
 ~~~
 
 Use `UNSUPPORTED` only when the candidate genuinely lacks the capability. Use `INCONCLUSIVE` when the candidate may support the operation but the test cannot produce a valid judgement (for example, an unavailable browser measurement). Any other error is FAIL. Never classify a known defect, assertion mismatch or adapter implementation bug as unsupported/inconclusive.
+
+
+## Fixture ownership and mutation
+
+The canonical fixture is owned by the harness. Before handing PCM to an adapter, the runner creates an isolated copy of the sample buffer. An adapter may receive a mutable typed array because JavaScript cannot portably freeze non-empty typed arrays; it must not mutate the copy intentionally. Any mutation cannot affect the canonical fixture or another adapter's copy. Hashes and signal measurements are always calculated from canonical bytes, never an adapter-mutated buffer.
