@@ -56,7 +56,7 @@ export function createStereoFixture({ id = 'stereo-anti-phase', mode = 'anti-pha
 
 /**
  * Give each candidate/scenario an isolated PCM buffer. Typed arrays cannot be
- * be frozen portably; copying prevents an adapter from mutating the canonical
+ * frozen portably; copying prevents an adapter from mutating the canonical
  * fixture bytes used by later measurements or candidate runs.
  */
 export function cloneFixture(fixture) {
