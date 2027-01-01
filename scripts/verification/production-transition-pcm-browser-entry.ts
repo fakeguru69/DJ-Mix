@@ -151,17 +151,20 @@ async function run(): Promise<void> {
     const pcmCopyDisabled = window.__DJ_TRANSITION_PCM_COPY_DISABLED__ === true;
     const readinessGated = window.__DJ_TRANSITION_PCM_READINESS_GATED__ === true;
     if (timelineOnly) {
-      // Establish an environment-only reference before the production engine
-      // creates its graph. Compare it with the same minimal branch in the live
-      // engine context below; neither probe runs concurrently with another.
-      const freshContext = new AudioContext();
-      try {
-        await freshContext.resume();
-        const fresh = await measureMinimalTimeline(freshContext, 1200);
-        details.push(`DIAGNOSTIC: fresh-context minimal graph; armed dropped=${fresh.droppedFrames}, startup dropped=${fresh.observedDroppedFrames}, startup gaps=${fresh.observedGapCount}, startup overlaps=${fresh.observedOverlapCount}, callbacks before/after arm=${fresh.observedCallbackCount}/${fresh.callbackCount}, first startup gap=${JSON.stringify(fresh.observedFirstGap)}. Not physical output continuity.`);
-      } finally {
-        await freshContext.close();
+      // Repeat fresh-context startup five times before the production graph exists.
+      const freshRuns: TimelineResult[] = [];
+      for (let repetition = 0; repetition < 5; repetition += 1) {
+        const freshContext = new AudioContext();
+        try {
+          await freshContext.resume();
+          freshRuns.push(await measureMinimalTimeline(freshContext, 1200));
+        } finally {
+          await freshContext.close();
+        }
       }
+      const freshGapTrials = freshRuns.filter((item) => item.observedDroppedFrames > 0 || item.observedOverlapCount > 0).length;
+      const freshGapFrames = freshRuns.reduce((total, item) => total + item.observedDroppedFrames, 0);
+      details.push(`DIAGNOSTIC: fresh-context minimal graph, five fresh contexts; startup-discontinuous=${freshGapTrials}/5, startup-gap-frames=${freshGapFrames}, startup-overlaps=${freshRuns.reduce((total, item) => total + item.observedOverlapCount, 0)}, traces=${JSON.stringify(freshRuns.map((item) => ({ startupDropped: item.observedDroppedFrames, startupGaps: item.observedGapCount, startupOverlaps: item.observedOverlapCount, firstGap: item.observedFirstGap, armFrame: item.armFrame }))) }. Not physical output continuity.`);
     }
     await engine.playTrack(outgoing);
     const internal = engine as unknown as {
@@ -176,10 +179,14 @@ async function run(): Promise<void> {
 
     let timelineComplete: Promise<TimelineResult> | null = null;
     if (timelineOnly) {
-      // Compare the same minimal branch in the live production AudioContext.
-      // This is a separate window from the fresh-context baseline above.
-      const baseline = await measureMinimalTimeline(ctx!, 1200);
-      details.push(`DIAGNOSTIC: same production-context constant-source graph; armed dropped=${baseline.droppedFrames}, startup dropped=${baseline.observedDroppedFrames}, startup gaps=${baseline.observedGapCount}, startup overlaps=${baseline.observedOverlapCount}, first startup gap=${JSON.stringify(baseline.observedFirstGap)}.`);
+      // Repeat the constant-source observer branch five times in the already-running production AudioContext.
+      const baselineRuns: TimelineResult[] = [];
+      for (let repetition = 0; repetition < 5; repetition += 1) {
+        baselineRuns.push(await measureMinimalTimeline(ctx!, 1200));
+      }
+      const baselineGapTrials = baselineRuns.filter((item) => item.observedDroppedFrames > 0 || item.observedOverlapCount > 0).length;
+      const baselineGapFrames = baselineRuns.reduce((total, item) => total + item.observedDroppedFrames, 0);
+      details.push(`DIAGNOSTIC: same production-context constant-source graph, five sequential observers; startup-discontinuous=${baselineGapTrials}/5, startup-gap-frames=${baselineGapFrames}, startup-overlaps=${baselineRuns.reduce((total, item) => total + item.observedOverlapCount, 0)}, traces=${JSON.stringify(baselineRuns.map((item) => ({ startupDropped: item.observedDroppedFrames, startupGaps: item.observedGapCount, startupOverlaps: item.observedOverlapCount, firstGap: item.observedFirstGap, armFrame: item.armFrame }))) }.`);
       // Do not stop here on a baseline gap: collect the production-master
       // condition too, so this run can distinguish context-wide from branch
       // specific behaviour. The final production observer gate stays strict.
