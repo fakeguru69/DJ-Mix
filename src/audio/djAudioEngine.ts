@@ -777,38 +777,45 @@ export class DjAudioEngine {
   }
 
   private async loadBuffer(track: Track): Promise<AudioBuffer | null> {
+    let generation = this.generation;
     try {
       const ctx = this.ensureContext();
+      generation = this.generation;
       const cached = this.bufferCache.get(track.id);
       if (cached) {
         await this.analyzeIfNeeded(track, cached).catch(() => undefined);
-        return cached;
+        return generation === this.generation ? cached : null;
       }
 
       if (track.source === 'demo' && track.demoKey) {
         this.loadingLabel = `Synthesizing ${track.title}…`;
         this.emitSnapshot(true);
         await new Promise((r) => setTimeout(r, 12));
+        if (generation !== this.generation) return null;
         const rendered = renderDemoTrack(ctx, track.demoKey);
+        if (generation !== this.generation) return null;
         this.cacheBuffer(track.id, rendered.buffer);
         await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
+        if (generation !== this.generation) return null;
         this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
         this.loadingLabel = null;
         return rendered.buffer;
       }
 
       const stored = await loadAudioBlob(track.id);
-      if (!stored) return null;
+      if (generation !== this.generation || !stored) return null;
       this.loadingLabel = `Decoding ${track.title}…`;
       this.emitSnapshot(true);
       const decoded = await ctx.decodeAudioData(stored);
+      if (generation !== this.generation) return null;
       this.cacheBuffer(track.id, decoded);
       // a song that cannot be measured can still be played
       await this.analyzeIfNeeded(track, decoded).catch(() => undefined);
+      if (generation !== this.generation) return null;
       this.loadingLabel = null;
       return decoded;
     } catch {
-      this.loadingLabel = null;
+      if (generation === this.generation) this.loadingLabel = null;
       return null;
     }
   }
