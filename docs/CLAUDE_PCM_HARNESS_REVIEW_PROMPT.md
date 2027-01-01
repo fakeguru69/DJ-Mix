@@ -263,3 +263,15 @@ Please update your verdict and prioritize the smallest controlled next experimen
 4. Which one test should run next, with exact controls, expected measurements and pass/fail interpretation?
 
 No code changes or commits. Please inspect the current branch source and latest checkpoint rather than relying on this prompt alone. Be adversarial and distinguish facts, hypotheses and unknowns.
+
+
+## Addendum — repeated A/B result on 5fde6d7 (1 January 2027)
+
+Latest branch head for this addendum: `5fde6d7ad08e701239a3cc64046360b3205741b3`.
+
+- PR CI [53160510559](https://github.com/fakeguru69/DJ-Mix/actions/runs/53160510559): production timeline-only observer contiguous (6,360 callbacks / 814,080 frames); no-copy PCM mode 238,592 frames / 5.410 s with zero gaps; following copy-enabled mode failed with 384 missing frames in [27,136, 27,520).
+- Push CI [53160507311]: same timeline-only count and zero gaps; no-copy mode 866,944 frames / 19.659 s had 512 missing frames in [43,392, 43,904); following copy-enabled mode had 256 missing frames in [42,752, 43,008). Neither reported capture overflow. Both production transitions completed and handed off once.
+- This contradicts a simple copy-loop-only explanation: the no-copy mode itself has failed in the push run and had a larger gap than the copy-enabled run. The PR run again had clean no-copy and failed copy-enabled. Both modes use the same `currentFrame` vs prior processed end-frame gap detector. The timeline-only probe uses a separate processor topology and can remain clean in the same job.
+- The A/B modes are sequential, separate browser invocations, and the capture windows differ substantially (5.41 s vs 19.66 s across workflows). Treat them as useful but imperfect controls, not as a causal experiment. No physical destination or independent programme reference has been captured.
+
+Please revise your prior assessment accordingly. Recommend a balanced repeated experiment with matched fixture, exact transition timing, capture duration, sample rate and browser/context conditions, at least three runs per mode, and independent destination/reference evidence. Explain whether a paired no-copy/copy-enabled topology within one AudioContext is valid or whether its extra concurrent observer would contaminate the comparison. Do not propose relaxing the gap gate or changing production DSP based on these data.
