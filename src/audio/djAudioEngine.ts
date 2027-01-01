@@ -285,8 +285,12 @@ export class DjAudioEngine {
 
   private ensureContext(): AudioContext {
     let restoreState: { track: Track; buffer: AudioBuffer; position: number; heardFromSec: number } | null = null;
+    let restoreFilterValue = this.filterValue;
+    let restoreCrossfader = this.crossfader;
     if (this.ctx) {
       if (this.ctx.state === 'closed') {
+        restoreFilterValue = this.filterValue;
+        restoreCrossfader = this.crossfader;
         if (this.deckA && this.deckB) {
           const active = this.getActiveDeck();
           if (active.track && active.buffer) {
@@ -406,6 +410,8 @@ export class DjAudioEngine {
 
     this.deckA = this.createDeckState('A');
     this.deckB = this.createDeckState('B');
+    this.filterValue = restoreFilterValue;
+    this.crossfader = restoreCrossfader;
     if (restoreState) {
       const active = this.getActiveDeck();
       active.track = restoreState.track;
