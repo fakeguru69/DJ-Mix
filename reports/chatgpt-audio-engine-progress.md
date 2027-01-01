@@ -491,3 +491,10 @@ The local-import path persists decoded files through IndexedDB. Auditing its sto
 Commits: `db1ce2b` (storage cleanup), `ca76a4c` (regression).
 
 **Validation:** the prior code head passed Node tests, lint and production build, but its Chromium smoke was still running. These storage changes are newer and require a fresh complete CI run; do not count them as validated yet.
+
+
+### Chromium validation milestone
+
+GitHub Actions run `53101218375` completed successfully on commit `1245509` (`124550999c9ac8c38082fd24fdbcf52686d9ccc0`). Node regressions, lint/TypeScript, production build, Chromium dependency installation and the production audio-engine browser smoke all passed, including the previously added transition-cancellation/outgoing-source continuity scenario. This validates the code present at `1245509`; it does **not** validate subsequent regression-count or IndexedDB cleanup commits.
+
+The storage cleanup commit `db1ce2b` has passed Node regressions, lint and production build; its Chromium smoke is still pending in run `53101318563`. The added storage-connection regression at `ca76a4c` has also passed Node regressions and lint; production build and browser smoke are still pending in run `53101327393`. The latest progress-report-only commit is `fd0c709`; its workflow is still running. No later code changes are treated as fully validated until their complete CI run passes.
