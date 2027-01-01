@@ -170,7 +170,10 @@ test('live chopper uses audio-clock gate automation instead of a wall-clock inte
 test('chopper automation is restored on cancellation and when another pad takes ownership', () => {
   assert.match(source, /active\.nodes\.gain\.gain\.cancelScheduledValues\(now\);\s*active\.nodes\.gain\.gain\.setValueAtTime\(this\.chopperLevel, now\)/);
   assert.match(source, /chopperDeck\.nodes\.gain\.gain\.cancelScheduledValues\(now\);\s*chopperDeck\.nodes\.gain\.gain\.setValueAtTime\(this\.chopperLevel, now\)/);
-  assert.match(source, /if \(chopperWasActive\) this\.activePad = null/);
+  const start = source.indexOf('private clearScheduledTimers(): void');
+  const end = source.indexOf('private setBanner(', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(source.slice(start, end), /this\.activePad = null/);
 });
 
 test('deck position integrates exponential playback-rate segments', () => {
