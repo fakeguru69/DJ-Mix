@@ -14,6 +14,7 @@ export interface AudioBakeoffAdapter {
   };
   create(options: { sampleRate: number; channels: 1 | 2 }): Promise<EngineHandle>;
 }
+export interface RenderRequest { fixture: AudioFixture; }
 export interface EngineHandle {
   loadTrack(slot: 'A' | 'B', fixture: AudioFixture): Promise<void>;
   play(slot?: 'A' | 'B'): Promise<void>;
@@ -90,3 +91,8 @@ The canonical fixture is owned by the harness. Before handing PCM to an adapter,
 Candidate metadata must provide non-empty `name`, `branch`, `commit` and `adapterVersion` strings. `commit` must be a full 40-character Git SHA, not a branch name or abbreviated hash.
 
 Every runner invocation must supply `--harness-sha <40-character-git-sha>`. The result report records this exact value as `harness.commit`, alongside `candidate.commit`. Do not compare reports unless both hashes are present and refer to the exact source versions under test.
+
+
+## Initial render smoke scenario
+
+If the candidate exposes offline rendering, `render({ fixture })` returns an `AudioRender` with a non-empty interleaved `Float32Array`, sample rate and channel count. The initial runner checks structural validity and reports RMS, peak, DC, stereo correlation and adjacent-sample metrics. It does not yet grade transparency or DSP quality; those thresholds belong to the later frozen signal scenario suite. If rendering is genuinely unavailable, report UNSUPPORTED.

@@ -171,3 +171,11 @@ Before coding, refresh branch heads and confirm the production/test source revis
   - `benchmark/chatgpt-frozen-20270101` at `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`.
   - `benchmark/live-frozen-20270101` at `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
 - The refs are preserved; no candidate code has been merged or cherry-picked. The shared harness is still not ready for a fair bake-off: no real candidate adapters, full shared browser audio capture/FX scenario matrix, scorecard generator, calibrated loudness/true-peak pipeline or device/soak protocol.
+
+
+## First PCM render smoke layer — 1 January 2027
+
+- Extended the portable runner with an optional `render({ fixture })` adapter operation. Each candidate receives an isolated fixture copy; returned PCM is structurally validated and measured using the shared metrics module.
+- The report includes sample rate, channels, RMS, peak, DC, stereo correlation and adjacent-sample metrics for a valid render. Missing render capability is recorded as UNSUPPORTED, not silently passed.
+- Added tests for a valid PCM render and for malformed/empty PCM being classified as a genuine FAIL. The initial render smoke reports measurements only; it does not grade transparency or DSP quality.
+- This is the first step beyond transport smoke, not completion of the signal suite. Shared thresholds, browser audio capture, frequency response, calibrated loudness/true peak, decay, clicks, phase and FX remain to be implemented.

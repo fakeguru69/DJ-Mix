@@ -35,7 +35,7 @@ The initial runner dynamically loads a candidate adapter by module path and exer
 node scripts/shared-audio-bakeoff/run-scenarios.mjs ./adapters/my-engine.mjs --json ./results/my-engine.json
 ```
 
-The adapter module exports a default adapter object (or `adapter`) with candidate metadata and `create(options)`, or exports an async `createAdapter()` factory. The runner imports no candidate-private production helpers. The current runner is deliberately only a transport smoke layer; it is not yet the full scenario matrix, browser audio capture, or lifecycle/FX/fault-injection suite. A candidate adapter must report missing operations as UNSUPPORTED in later scenario expansions rather than emulate them.
+The adapter module exports a default adapter object (or `adapter`) with candidate metadata and `create(options)`, or exports an async `createAdapter()` factory. The runner imports no candidate-private production helpers. The current runner is a transport plus optional PCM-render smoke layer; render results are structurally validated and measured but not yet graded against DSP thresholds. It is not yet the full scenario matrix, browser audio capture, or lifecycle/FX/fault-injection suite. A candidate adapter must report missing operations as UNSUPPORTED in later scenario expansions rather than emulate them.
 
 
 ## Outcome classification
@@ -76,3 +76,8 @@ node scripts/shared-audio-bakeoff/run-scenarios.mjs ./adapters/my-engine.mjs --h
 ~~~
 
 The version 1.1 report includes `candidate.commit` and `harness.commit`. A branch name or short SHA is not a substitute for either pin. Runs without a valid harness SHA or candidate SHA are rejected before engine creation.
+
+
+## PCM render smoke
+
+When an adapter exposes `render({ fixture })`, the runner validates the returned PCM shape and reports candidate-neutral RMS, peak, DC, stereo correlation and adjacent-sample metrics. Missing render support is UNSUPPORTED, not PASS. This smoke check does not assert sound-quality thresholds or replace the later shared frequency-response, loudness, true-peak, decay and click suite.

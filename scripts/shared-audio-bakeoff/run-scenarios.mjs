@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { createToneFixture, createImpulseFixture, createNoiseFixture, createStereoFixture, cloneFixture } from './fixtures.mjs';
+import { measurePcm } from './audio-metrics.mjs';
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const adapterPath = process.argv[2];
@@ -57,6 +58,16 @@ if (!adapterPath || !/^[a-f0-9]{40}$/i.test(harnessSha ?? '')) {
       await engine.resume();
       await engine.seek('A', 0.5);
       return await engine.snapshot();
+    });
+    await record('render.valid-pcm', async () => {
+      if (typeof engine.render !== 'function') {
+        const error = new Error('candidate does not expose render()');
+        error.code = 'UNSUPPORTED';
+        throw error;
+      }
+      const audio = await engine.render({ fixture: cloneFixture(fixture) });
+      const metrics = measurePcm(audio);
+      return { sampleRate: audio.sampleRate, channels: audio.channels, ...metrics };
     });
     await record('transport.dispose-idempotence', async () => {
       await engine.dispose();
