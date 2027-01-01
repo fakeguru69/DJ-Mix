@@ -1193,3 +1193,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Added source-regression assertions for timer-handle cancellation, handle reset, abort wiring and disposal wiring in `scripts/check-crossover-response.mjs`.
 - Test commit: `00d8fdf7e114c26576790f9e1b749fdbd8239b3e`. This is a test-coverage addition only; it does not claim runtime browser/device validation. A current-head test/build run is still required, and the previous Vercel build-rate-limit status must not be treated as a code-test result.
 - Next Stage 1 focus: add rendered/integration coverage for AudioContext suspend/resume and scheduled transition completion; exercise natural end/stop/restart/handoff; then complete the shared production-graph render and key-lock latency/memory/device gates. Stage 2 and Stage 3 remain blocked.
+
+
+### Stage 1 CI trigger coverage corrected — 1 January 2027
+
+- Audit finding: the branch-specific CI workflow did not include `repair/audio-engine-stage-1` in its `push.branches` filter. It only ran on `main` and the older `fix/audio-engine-staged-repair` branch (plus pull requests targeting main and manual dispatch). This explains why pushing the current stage-one branch did not create a push-triggered workflow run; absence of a run was a workflow configuration gap, not evidence that the tests passed or failed.
+- Correction: added `repair/audio-engine-stage-1` to the push branch filter in `.github/workflows/ci.yml`. Commit: `2e0b18821353be129afc1e2a8a7263b17e8f4c5a`.
+- The existing CI job runs TypeScript, `npm test`, production build, and the Chromium crossover render harness when present. This commit should allow subsequent pushes on the working branch to trigger those checks. The workflow run for this commit must still be inspected; no pass is claimed here.
+- Gap remains: the current Chromium harness is focused on crossover and synthetic audio checks. It does not yet exercise a live `djAudioEngine` transition through AudioContext suspend/resume, abort, natural end and restart. Add that integration harness as a distinct Stage 1 acceptance item; do not treat source-text assertions as a substitute.
+- Stage order unchanged: complete Stage 1 audio-engine gates before beginning Stage 2 detection, then Stage 3 DJ technique. No merge to `main` until validation and branch comparison are complete.
