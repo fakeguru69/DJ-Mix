@@ -136,3 +136,10 @@ DJ_ENGINE_SAMPLE_RATE=48000 node scripts/verification/run-audio-engine-browser.m
 ```
 
 This is an enabling harness change only. It does not yet add raw PCM capture, run the complete technique matrix at both rates, or establish that every target browser/device supports both requested rates. Those outcomes must be reported from actual runs. CI has not yet returned a run for these code commits; do not count the sample-rate path as verified until both invocations pass in CI or a recorded local Chromium run.
+
+
+## Current architecture decision note — 1 January 2027
+
+Before implementing capture, read `docs/STAGE1_PCM_CAPTURE_ARCHITECTURE_DECISION.md`. It records the provisional recommendation for a separate, test-only, parallel post-master AudioWorklet tap and the required matched transparency, bounded-buffer/overflow, frame-continuity and teardown gates. This is not yet an approved or implemented capture path; independent Claude challenge remains outstanding.
+
+Important harness distinction: the existing production transition probes schedule each technique and abort before its future start. They are schedule/cancellation regressions, not completed transition renders. Keep them unchanged and create a separate PCM runner that captures a full production transition plus pre-roll and post-roll.
