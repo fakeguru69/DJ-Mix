@@ -202,6 +202,9 @@ export class DjAudioEngine {
   private liveFilter: BiquadFilterNode | null = null;
   /** Nodes in the shared output/FX graph, disconnected as one owned resource group. */
   private outputGraphNodes: AudioNode[] = [];
+  /** Short one-shot sources must be stopped explicitly before AudioContext.close(). */
+  private transientSources = new Set<AudioScheduledSourceNode>();
+  private transientNodes = new Set<AudioNode>();
 
   private deckA: ActiveDeckState | null = null;
   private deckB: ActiveDeckState | null = null;
@@ -1366,7 +1369,11 @@ export class DjAudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
     osc.connect(g);
     g.connect(this.liveFilter);
+    this.transientSources.add(osc);
+    this.transientNodes.add(g);
     osc.onended = () => {
+      this.transientSources.delete(osc);
+      this.transientNodes.delete(g);
       osc.disconnect();
       g.disconnect();
     };
@@ -2924,6 +2931,16 @@ export class DjAudioEngine {
     this.keyLockFailure = null;
     this.stopLoopTicker();
     this.stopChopper(true);
+    for (const source of this.transientSources) {
+      source.onended = null;
+      try { source.stop(); } catch { /* already stopped or ended */ }
+      try { source.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.transientSources.clear();
+    for (const node of this.transientNodes) {
+      try { node.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.transientNodes.clear();
     this.recorder?.dispose();
     this.recorder = null;
     this.clearScheduledTimers();
