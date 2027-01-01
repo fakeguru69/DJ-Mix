@@ -44,6 +44,10 @@ declare global {
         bassLpFrequency: number;
         crossoverQ: number;
         bassLpQ: number;
+        bodyMagnitudeAtCrossover: number;
+        body2MagnitudeAtCrossover: number;
+        crossoverMagnitudeAtCrossover: number;
+        bassLpMagnitudeAtCrossover: number;
       };
       bassOnly50?: number;
       bassOnly150?: number;
@@ -496,6 +500,17 @@ async function runAudioSmoke(): Promise<void> {
     const crossover150Db = responseDb(rms150);
     const crossover300Db = responseDb(rms300);
     const crossoverMaxDeviationDb = Math.max(Math.abs(crossover50Db), Math.abs(crossover150Db), Math.abs(crossover300Db));
+    const crossoverProbeFrequency = new Float32Array([BASS_HZ]);
+    const crossoverProbeMagnitude = new Float32Array(1);
+    const crossoverProbePhase = new Float32Array(1);
+    stereoNodes.body.getFrequencyResponse(crossoverProbeFrequency, crossoverProbeMagnitude, crossoverProbePhase);
+    const bodyMagnitudeAtCrossover = crossoverProbeMagnitude[0];
+    stereoNodes.body2.getFrequencyResponse(crossoverProbeFrequency, crossoverProbeMagnitude, crossoverProbePhase);
+    const body2MagnitudeAtCrossover = crossoverProbeMagnitude[0];
+    stereoNodes.crossover.getFrequencyResponse(crossoverProbeFrequency, crossoverProbeMagnitude, crossoverProbePhase);
+    const crossoverMagnitudeAtCrossover = crossoverProbeMagnitude[0];
+    stereoNodes.bassLp.getFrequencyResponse(crossoverProbeFrequency, crossoverProbeMagnitude, crossoverProbePhase);
+    const bassLpMagnitudeAtCrossover = crossoverProbeMagnitude[0];
     stereoNodes.bass.gain.setValueAtTime(1, transitionContext!.currentTime);
     stereoNodes.vocal.gain.setValueAtTime(1, transitionContext!.currentTime);
     await engine.togglePlay(null);
@@ -581,6 +596,10 @@ async function runAudioSmoke(): Promise<void> {
         bassLpFrequency: stereoNodes.bassLp.frequency.value,
         crossoverQ: stereoNodes.crossover.Q.value,
         bassLpQ: stereoNodes.bassLp.Q.value,
+        bodyMagnitudeAtCrossover,
+        body2MagnitudeAtCrossover,
+        crossoverMagnitudeAtCrossover,
+        bassLpMagnitudeAtCrossover,
       },
       bassOnly50,
       bassOnly150,
