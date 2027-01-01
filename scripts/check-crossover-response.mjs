@@ -327,6 +327,10 @@ assert.match(source, /oscillator\.type = 'square'/,
   'chopper must use an audio-clock oscillator rather than wall-clock interval toggles');
 assert.ok(!source.includes('this.chopperTimer'),
   'chopper must not use a wall-clock interval to schedule audible gate changes');
+assert.match(source, /depth\.gain\.linearRampToValueAtTime\(0, releaseEnd\)/,
+  'chopper release must ramp modulation depth to zero rather than disconnect abruptly');
+assert.match(source, /offset\.offset\.linearRampToValueAtTime\(1, releaseEnd\)/,
+  'chopper release must ramp its offset to unity over the same short envelope');
 assert.match(source, /this\.stopChopper\(\);[\s\S]{0,120}this\.isTransitioning = true/,
   'starting a transition must release the active chopper modulator');
 const disposeStart = source.indexOf('public dispose(): void');
