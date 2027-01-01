@@ -1489,7 +1489,8 @@ export class DjAudioEngine {
     } else if (pad === 'fakeout_cut') {
       this.activePad = 'fakeout_cut';
       active.nodes.gain.gain.cancelAndHoldAtTime(now);
-      active.nodes.gain.gain.setValueAtTime(0.001, now);
+      active.nodes.gain.gain.setValueAtTime(level, now);
+      active.nodes.gain.gain.linearRampToValueAtTime(0.001, now + 0.005);
       active.nodes.gain.gain.setValueAtTime(0.001, now + beat * 1.25);
       active.nodes.gain.gain.linearRampToValueAtTime(level, now + beat * 1.3);
       this.triggerSubBoom(0.85, beat * 1.25);
