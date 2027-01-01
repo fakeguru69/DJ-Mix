@@ -2046,3 +2046,19 @@ Three remaining Claude comments are now being closed with targeted regressions:
 Test additions and integration wiring are in commit `d2de4e954f7314eeada05e008fe6a3a74ad4ecda`. CI is running. Do not declare all Claude comments fixed until this run passes and source-level review confirms the three cases. The first two Claude findings (fade start anchoring and preserving global playing state while the outgoing deck ends) remain code-corrected; failed-track handling is now browser-verified by the clean CI above.
 
 Audio-engine acceptance is still gated by representative-song blind listening, calibrated true-peak/oversampled measurement, and actual phone-class browser profiling (CPU, memory, latency and underruns). Detection and DJ-technique phases must not start before these gates are completed.
+
+
+### 4x mobile-emulated CPU stress run passed — 1 January 2027
+
+Full CI [53128402769](https://github.com/fakeguru69/DJ-Mix/actions/runs/53128402769) passed on `82f10d9fb0c3ab1bd81ec5050ff06d052b74ea2c`, including typecheck, unit tests, production build, Chromium crossover, desktop engine lifecycle, and the mobile-emulated lifecycle run.
+
+Mobile-emulated profile: viewport 390×844, device scale factor 3, CDP CPU throttling 4×. The full public-API lifecycle suite completed, including trim/fader PCM sweeps, two-deck blend, both transition directions, Echo Freeze and reverb tails, rapid fader movement, repeated seeks, FX/loop stress and disposal.
+
+Browser-reported AudioContext metadata in both desktop and mobile-emulated runs:
+- Sample rate: `44,100 Hz`
+- `baseLatency`: `0.0100 s`
+- `outputLatency`: `0.0320 s`
+
+The desktop lifecycle took about 39.5s; mobile-emulated 4× run took about 55.2s. The initial mobile attempt used a 12s wall-clock transition deadline and timed out before the throttled AudioContext reached the scheduled finish. The stress profile now uses a 60s transition deadline and 300s runner timeout; production transition scheduling is unchanged.
+
+**Interpretation limit:** CDP CPU throttling and mobile viewport emulation are not a physical phone, do not guarantee mobile audio-thread behaviour, and browser-reported latency metadata is not measured end-to-end output latency. Still required: real iOS/Android device testing for CPU, memory, output latency and underruns; calibrated true-peak measurement; representative-song listening. Detection remains gated.
