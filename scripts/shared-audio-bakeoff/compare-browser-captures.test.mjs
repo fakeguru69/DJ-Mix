@@ -101,7 +101,7 @@ test('requires the complete frequency by scenario by repetition matrix', () => {
   assert.equal(result.summary.scenarioCount, 4);
   assert.equal(result.summary.repetitionCount, 3);
   assert.equal(result.summary.firstResponseSpanDbByScenario.lowpass.byRepetition.length, 3);
-  a.results = a.results.filter(row => !(row.scenario === 'lowpass' && row.frequencyHz === 250 && row.repetition === 2));
+  a.results = a.results.filter(row => !(row.scenario === 'lowpass' && row.frequencyHz === 4000 && row.repetition === 2));
   b.results = b.results.filter(row => !(row.scenario === 'lowpass' && row.frequencyHz === 250 && row.repetition === 2));
   assert.throws(() => compareCaptureReports(a, b), /result matrix is incomplete/);
 });
