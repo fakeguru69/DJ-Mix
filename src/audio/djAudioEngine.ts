@@ -2022,6 +2022,14 @@ export class DjAudioEngine {
     const outBuffer = outDeck.buffer!;
 
     this.clearScheduledTimers();
+    // A transition takes ownership of the active deck's automation. Invalidate
+    // live-pad completion callbacks and clear the chopper toggle state as well
+    // as cancelling their scheduled gain events below.
+    this.livePadToken++;
+    this.chopperToken++;
+    this.chopperActive = false;
+    this.chopperDeckId = null;
+    this.activePad = null;
     // Cancel leftover live-pad/EQ/send automation before planning a transition,
     // while preserving the outgoing source's exact position and current speed.
     const transitionCtx = ctx.currentTime;
