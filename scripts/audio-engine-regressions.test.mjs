@@ -1038,3 +1038,14 @@ test('MixRecorder measures full-mix and bass peaks per stereo channel before tak
   assert.match(recorder, /samplePeak\(this\.allLeftPeak, this\.allRightPeak\)/);
   assert.match(recorder, /samplePeak\(this\.bassLeftPeak, this\.bassRightPeak\)/);
 });
+
+
+test('Chromium smoke verifies MixRecorder retains an anti-phase stereo peak', () => {
+  const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /import \{ MixRecorder \} from '\.\.\/src\/audio\/mixRecorder'/);
+  assert.match(smoke, /recorderProbeRight\[i\] = -value/);
+  assert.match(smoke, /const recorderProbe = new MixRecorder\(ctx, recorderProbeSource\)/);
+  assert.match(smoke, /recorderProbe\.sample\(\)/);
+  assert.match(smoke, /stereoRecorderPeak > 0\.3 && stereoRecorderPeak4x > 0\.3/);
+  assert.match(smoke, /crossoverMaxDeviationDb < 3 && stereoRecorderAntiPhasePreserved/);
+});
