@@ -1420,3 +1420,26 @@ The corrected benchmark workflow has triggered a new four-way run [53113704177](
 A fresh full CI run [53113704228](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704228) is also running against the workflow-correction commit. Its clean install, Node tests, lint and production build have passed; Chromium dependency installation is in progress. The previous full CI run [53113200744](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200744) remains the latest completed full pass, including production Chromium smoke.
 
 The benchmark's source identity is now aligned with what its harness checks: the last commit changing `src/audio/djAudioEngine.ts` is `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`. The separate recorder changes are included in the candidate checkout, but the harness provenance assertion is specifically for `djAudioEngine.ts`; this distinction caused the earlier false pin mismatch.
+
+
+### Testing-engine strategy and independent harness audit — 2027-01-01
+
+**Decision:** do not choose ChatGPT's or Claude's test suite as the sole authority. Retain the pinned shared audio bake-off harness as the candidate-neutral measurement/comparison foundation, and combine the strongest independently useful tests from both candidate branches under one versioned acceptance contract. Candidate-specific regression suites remain useful for catching implementation defects, but their pass counts are not comparable unless the tests and thresholds are common, frozen and applied unchanged to every candidate.
+
+Audit of pinned harness `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`:
+- Positive: exact harness and candidate commit pins; frozen Float32 WAV fixture hashes; identical Chromium capture path; independent candidate jobs; stereo final-output capture; repeated measurements; full-matrix and format/hash checks; no automatic winner or quality threshold.
+- Current live browser capture scope is still narrow: five steady tone frequencies, three repetitions, flat/low-pass/high-pass and Echo Freeze windows. It measures response and PCM properties, not full mix quality.
+- Comparator's current primary outputs are tone amplitude / response-curve differences and per-scenario spans. It does not yet score or gate peak/headroom, loudness, crest factor, stereo correlation, phase, click/discontinuity, FX decay/stability or transition quality.
+- The README describes a broader intended layered suite (offline DSP, browser integration, lifecycle/soak, physical device/listening), but that intended scope must not be confused with tests currently executed by this bake-off workflow.
+- Existing production Chromium smoke in the candidate branch is complementary: it covers transport, multiple transition families, cancellation, scrub cleanup, context recovery, IndexedDB and stereo crossover/recorder probes. It currently uses synthetic/demo material and does not constitute a neutral four-candidate output-quality comparison.
+
+**Combined test architecture to build before Stage 1 acceptance:**
+1. Freeze a candidate-neutral contract and fixture corpus first. Publish the scenario IDs, exact input hashes, metrics, thresholds, repetitions and status semantics before comparing candidate outcomes.
+2. Keep the shared browser capture runner and add real output-path programme tests: correlated and uncorrelated stereo, mono, anti-phase, asymmetric L/R, two simultaneous decks, full-level overlap, crossfader positions, transient/high-crest-factor fixtures, delay/reverb and overlapping FX.
+3. Add offline deterministic DSP checks where the relevant graph can be rendered faithfully. Do not replace the production graph with a simplified model and call it engine validation.
+4. Retain the production browser smoke and expand it with deterministic measurements, transition/cancel matrix, injected load/storage/context failures and repeated lifecycle cycles.
+5. Add objective metrics and explicit acceptance bands: peak/headroom, RMS/loudness, crest factor, stereo correlation, DC, discontinuity/click proxy, frequency response, FX decay/tail, plus run-to-run variance. Any peak estimate must be labelled accurately; the current 4x interpolation estimate is not certified BS.1770 true peak.
+6. Run identical frozen suite on ChatGPT, Claude, repair and main at pinned commits. Classify each scenario PASS/FAIL/UNSUPPORTED/INCONCLUSIVE; publish raw PCM/JSON and per-dimension scorecards. Do not average away a serious failure.
+7. Complete physical-device/mobile and blind listening checks before claiming overall sound-quality superiority. CI cannot establish those properties.
+
+**Recorder coverage addition:** production Chromium smoke now includes separate asymmetric stereo (0.4 left / 0.1 right) and mono-input probes in addition to anti-phase stereo. They assert RMS and peak retention and are included in the main smoke health gate. These are recorder checks only, not full master-output programme tests. CI is running against the new change; results are pending.
