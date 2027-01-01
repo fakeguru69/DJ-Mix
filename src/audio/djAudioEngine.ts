@@ -1355,8 +1355,11 @@ export class DjAudioEngine {
   }
 
   public setCrossfader(val: number): void {
+    // Automated transition envelopes own the blend. Ignore manual fader input
+    // until handoff/abort restores the active-deck hard-pan.
+    if (this.isTransitioning) return;
     this.crossfader = Math.max(-1, Math.min(1, val));
-    if (!this.ctx || !this.deckA || !this.deckB || this.isTransitioning) return;
+    if (!this.ctx || !this.deckA || !this.deckB) return;
     const angle = ((this.crossfader + 1) / 2) * (Math.PI / 2);
     const gA = Math.cos(angle);
     const gB = Math.sin(angle);
