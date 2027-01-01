@@ -48,6 +48,11 @@ jobs:
         run: node scripts/verification/run-crossover-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Calibrate bounded raw PCM capture in Chromium
+        if: hashFiles('scripts/verification/run-pcm-capture-browser.mjs') != ''
+        run: node scripts/verification/run-pcm-capture-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
       - name: Exercise real audio engine lifecycle in Chromium
         if: hashFiles('scripts/verification/run-audio-engine-browser.mjs') != ''
         run: node scripts/verification/run-audio-engine-browser.mjs
