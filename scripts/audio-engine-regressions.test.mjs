@@ -250,3 +250,12 @@ test('loop source teardown catches disconnect errors and continues cleanup', () 
   assert.match(method, /src\.stop\(\);[\s\S]*?src\.disconnect\(\);[\s\S]*?catch/);
   assert.match(method, /this\.loopSources = \[\]/);
 });
+
+test('aborting a transition resets processing on both decks', () => {
+  const start = source.indexOf('private abortTransition(): void');
+  const end = source.indexOf('private stopLoopSources()', start);
+  assert.ok(start >= 0 && end > start, 'abort method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /this\.resetDeckProcessing\(other, 0\)/);
+  assert.match(method, /this\.resetDeckProcessing\(active, active\.track \? this\.levelOf\(active\.track\) : active\.gainValue\)/);
+});
