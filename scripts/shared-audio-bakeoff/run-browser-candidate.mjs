@@ -195,7 +195,7 @@ try {
     results: measurements,
   };
   const reportPath = join(outputDir, candidateName + '-browser-capture.json');
-  writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\\n');
+  writeFileSync(reportPath, JSON.stringify(report, null, 2) + String.fromCharCode(10));
   process.stdout.write(JSON.stringify({ reportPath, candidate: report.candidate, harness: report.harness, results: measurements }, null, 2) + '\\n');
 } finally {
   await browser?.close();
