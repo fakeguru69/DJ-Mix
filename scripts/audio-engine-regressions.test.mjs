@@ -902,3 +902,30 @@ test('Chromium smoke exercises fakeout-drop and slip-roll transition families wi
   assert.match(smoke, /fromTrackId: cancelOutTrackId \?\? slipTrack\.id/);
   assert.match(smoke, /track\?\.id === slipTrack\.id/);
 });
+
+test('4x peak estimator stays within 0.012 amplitude of known sinusoidal peaks across the audio band', () => {
+  const frequencies = [0.03, 0.1, 0.2, 0.35, 0.45];
+  const phases = [0.17, 0.61, 1.13];
+  const amplitude = 0.8;
+  for (const frequency of frequencies) {
+    for (const phase of phases) {
+      const samples = new Float32Array(512);
+      for (let i = 0; i < samples.length; i++) {
+        samples[i] = amplitude * Math.sin((2 * Math.PI * frequency * i) + phase);
+      }
+      const estimate = estimatePeak4x(samples);
+      assert.ok(Number.isFinite(estimate), 'non-finite estimate at ' + frequency + ' cycles/sample');
+      assert.ok(Math.abs(estimate - amplitude) < 0.012,
+        'peak estimate error ' + (estimate - amplitude) + ' at ' + frequency + ' cycles/sample, phase ' + phase);
+    }
+  }
+});
+
+test('4x peak estimator scales linearly and returns zero for silence', () => {
+  const samples = new Float32Array(512);
+  for (let i = 0; i < samples.length; i++) samples[i] = 0.37 * Math.sin(2 * Math.PI * 0.23 * i + 0.41);
+  const base = estimatePeak4x(samples);
+  const scaled = Float32Array.from(samples, (value) => value * 0.25);
+  assert.ok(Math.abs(estimatePeak4x(scaled) - base * 0.25) < 1e-6);
+  assert.equal(estimatePeak4x(new Float32Array(128)), 0);
+});
