@@ -2,6 +2,7 @@
 /** Candidate-neutral comparison of two browser-capture reports. Measurements only. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 function finitePositive(value, label) {
   if (!Number.isFinite(value) || value <= 0) throw new Error(label + ' must be finite and positive');
@@ -65,7 +66,7 @@ export function compareCaptureReports(a, b) {
   };
 }
 
-if (process.argv[1] && import.meta.url === new URL('file://' + resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [firstPath, secondPath, outputPath] = process.argv.slice(2);
   if (!firstPath || !secondPath) {
     process.stderr.write('Usage: node compare-browser-captures.mjs <first-report.json> <second-report.json> [output.json]\\n');
