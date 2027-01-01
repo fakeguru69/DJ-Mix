@@ -1136,3 +1136,15 @@ Also made cancellation recovery assert against the actual outgoing deck track ID
 - Branch head at this report update: `ee3745bd69ab12295de00ad4c5699442bf55e913`. The CI run above tested `600f7541dfd178884d44bdaef8042abbe7d68ae7`; the branch subsequently advanced with documentation-only commits. The latest code-bearing commit still requires a branch-head CI confirmation if any source/test changes were added after that tested SHA.
 
 **Next Stage 1 work:** investigate peak-estimator frame-edge behaviour and add deterministic programme-material probes (multitone, transient, stereo, and gain-staging) before any claim about headroom. Then profile sustained sampling and compare full transition output against the other candidate branches. No engine winner or merge decision is justified yet.
+
+
+### Programme-material peak probes added — 2027-01-01
+
+Added two deterministic regression fixtures to the peak estimator suite in commit `26c2ab257970c702cb9a928ed58b2ee205010437`:
+
+- A 48 kHz three-tone signal (997 Hz, 3011 Hz, 7801 Hz) compares the estimator with a 16x dense analytic reference. The test requires absolute peak error below 0.006, preserves the sampled peak, and verifies the input buffer is not mutated.
+- A high-crest-factor fixture combines a low-level 997 Hz tone with a 0.92 full-sample transient and checks that the peak diagnostic does not smooth away the transient.
+
+These are deterministic signal-processing regression tests, not a full programme-material loudness or headroom certification. They do not exercise the complete production output graph or replace listening/true-peak reference testing.
+
+**Validation pending:** full Audio Engine CI `53112300383` and four-candidate bake-off `53112300392` were triggered on the test commit. Wait for Node, lint, build and Chromium smoke to pass before counting these additions as validated. The bake-off uses its established synthetic response fixture and is not a test of these new programme-material cases.
