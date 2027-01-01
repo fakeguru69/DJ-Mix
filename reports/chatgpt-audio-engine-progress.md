@@ -314,3 +314,5 @@ The loop-toggle control now routes through the same closed-context recovery path
 Manual transition requests now require active playback once an outgoing track exists; they cannot begin a transition from a paused deck. If playback is paused while the incoming buffer is being prepared, the generation guard returns and clears the `preparing` flag when still owned by that request, preventing a stuck transition state.
 
 Buffer acquisition/decoding now catches failures across context creation, IndexedDB load, demo synthesis and decode, clears the loading label and returns `null`. This keeps `playTrack`/transition preparation from leaving stale loading/preparing UI state or propagating an unhandled rejection from a missing/corrupt audio blob.
+
+Concurrent requests for the same track now share one in-flight decode/synthesis promise. This avoids duplicate IndexedDB reads, audio decodes and demo renders when prewarming overlaps manual play or transition preparation. Disposal clears the in-flight registry; completion handlers only remove the promise they own.
