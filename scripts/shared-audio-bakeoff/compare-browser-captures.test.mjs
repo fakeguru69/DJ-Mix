@@ -60,6 +60,7 @@ test('rejects missing reference frequency and invalid measured amplitude', () =>
   b.results = b.results.filter(row => row.frequencyHz !== 1000);
   assert.throws(() => compareCaptureReports(a, b), /1 kHz reference/);
   a.results = report('a', '1'.repeat(40)).results;
+  b.results = report('b', '2'.repeat(40)).results;
   a.results[0].tone.meanAmplitude = 0;
   assert.throws(() => compareCaptureReports(a, b), /must be finite and positive/);
 });
