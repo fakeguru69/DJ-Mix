@@ -464,3 +464,14 @@ test('live-pad completion timers cannot clear a newer pad activation', () => {
   assert.match(method, /const padToken = \+\+this\.livePadToken/);
   assert.match(method, /if \(this\.livePadToken !== padToken\) return/);
 });
+
+test('vinyl-brake completion waits for AudioContext time and the active pad token', () => {
+  const start = source.indexOf('const brakeEnd = now + 1.1;');
+  const end = source.indexOf('this.emitSnapshot(true);', start);
+  assert.ok(start >= 0 && end > start, 'vinyl brake completion scheduler boundaries exist');
+  const block = source.slice(start, end);
+  assert.match(block, /this\.livePadToken !== padToken/);
+  assert.match(block, /const remaining = brakeEnd - ctx\.currentTime/);
+  assert.match(block, /if \(remaining > 0\.02\)/);
+  assert.match(block, /active\.source\.playbackRate\.setValueAtTime\(1, t\)/);
+});
