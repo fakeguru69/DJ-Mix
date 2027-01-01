@@ -1046,6 +1046,6 @@ test('Chromium smoke verifies MixRecorder retains an anti-phase stereo peak', ()
   assert.match(smoke, /recorderProbeRight\[i\] = -value/);
   assert.match(smoke, /const recorderProbe = new MixRecorder\(ctx, recorderProbeSource\)/);
   assert.match(smoke, /recorderProbe\.sample\(\)/);
-  assert.match(smoke, /stereoRecorderPeak > 0\.3 && stereoRecorderPeak4x > 0\.3/);
+  assert.match(smoke, /stereoRecorderRms > 0\.2 && stereoRecorderPeak > 0\.3 && stereoRecorderPeak4x > 0\.3/);
   assert.match(smoke, /crossoverMaxDeviationDb < 3 && stereoRecorderAntiPhasePreserved/);
 });
