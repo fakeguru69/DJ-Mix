@@ -96,3 +96,10 @@ Every runner invocation must supply `--harness-sha <40-character-git-sha>`. The 
 ## Initial render smoke scenario
 
 If the candidate exposes offline rendering, `render({ fixture })` returns an `AudioRender` with a non-empty interleaved `Float32Array`, sample rate and channel count. The initial runner checks structural validity and reports RMS, peak, DC, stereo correlation and adjacent-sample metrics. It does not yet grade transparency or DSP quality; those thresholds belong to the later frozen signal scenario suite. If rendering is genuinely unavailable, report UNSUPPORTED.
+
+
+## Tone response measurement primitive
+
+The metrics module now exports `measureToneAmplitude(audio, frequencyHz)`, a Hann-windowed single-frequency projection that returns per-channel fundamental amplitude and dBFS, plus `measureResponseErrorDb(measured, reference)` for relative gain error. Tests include non-bin-centred frequencies, independent stereo channel amplitudes, exact 0 dB and -6.02 dB ratios, and invalid inputs.
+
+This is a measurement primitive, not a calibrated or standards-certified frequency-response analyser. It does not yet provide a complete sweep, octave/third-octave aggregation, uncertainty bounds, phase/group-delay analysis or BS.1770 true-peak/loudness. Do not use it alone to declare an engine transparent or compliant.
