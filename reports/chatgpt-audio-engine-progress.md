@@ -1585,3 +1585,6 @@ The four candidate captures in run **53114443886** all completed successfully. T
 I corrected the test to remove the existing 4000 Hz low-pass row for repetition 2, which genuinely makes the declared matrix incomplete. The harness fix is committed as **95ea0d70a29dc648ca772eca18a62ef18776a161** on `harness/audio-pcm-scorecard-20270101`. I updated all nine harness pins in `.github/workflows/current-audio-bakeoff.yml` to that exact commit (workflow update commit **6e6acc99f582c6dff94d785bc3a3c88c482581df**). The push should trigger a fresh four-way run using the corrected, immutable harness pin.
 
 Important: the previous four capture artifacts are valid as completed captures, but their comparator run did not produce comparisons. No candidate winner or PCM comparison result is claimed. Next action is to verify the corrected test run, then inspect the generated comparison JSONs and raw captures. `main` remains untouched.
+
+
+The corrected workflow has triggered fresh bake-off **53114801468** at the updated workflow commit **6e6acc99f582c6dff94d785bc3a3c88c482581df**. All four capture jobs have started and are checking out the new pinned harness; the comparison stage has not yet begun. This rerun will validate the corrected test and regenerate all four captures under one exact harness version.
