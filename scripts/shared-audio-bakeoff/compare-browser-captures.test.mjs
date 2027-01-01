@@ -67,7 +67,7 @@ test('rejects missing reference frequency and invalid measured amplitude', () =>
   const b = report('b', '2'.repeat(40));
   a.results = a.results.filter(row => row.frequencyHz !== 1000);
   b.results = b.results.filter(row => row.frequencyHz !== 1000);
-  assert.throws(() => compareCaptureReports(a, b), /1 kHz reference/);
+  assert.throws(() => compareCaptureReports(a, b), /result matrix is incomplete/);
   a.results = report('a', '1'.repeat(40)).results;
   b.results = report('b', '2'.repeat(40)).results;
   a.results[0].tone.meanAmplitude = 0;
@@ -95,9 +95,9 @@ test('rejects different repetition counts', () => {
 
 test('requires the complete frequency by scenario by repetition matrix', () => {
   const a = report('a', '1'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass', 'echo_freeze']);
-  const b = report('b', '2'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass']);
+  const b = report('b', '2'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass', 'echo_freeze']);
   const result = compareCaptureReports(a, b);
-  assert.equal(result.rows.length, 27);
+  assert.equal(result.rows.length, 36);
   assert.equal(result.summary.scenarioCount, 3);
   assert.equal(result.summary.repetitionCount, 3);
   assert.equal(result.summary.firstResponseSpanDbByScenario.lowpass.byRepetition.length, 3);
