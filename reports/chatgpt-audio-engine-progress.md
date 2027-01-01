@@ -1266,3 +1266,12 @@ This is test synchronisation after a deliberate production refactor. The failed 
 ### Stereo recorder corrected-head workflows queued
 
 The corrected smoke/test head triggered full audio CI [53112788512](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788512) and the four-candidate bake-off [53112788481](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788481). Both were queued when recorded. The bake-off workflow currently pins the candidate engine source separately from the later recorder-fix commit; therefore its output will be useful for regression comparison of the earlier candidate only, not as evidence about the new stereo peak recorder. A subsequent bake-off must pin the recorder-fix head after CI passes.
+
+
+### Bake-off pin updated for the stereo recorder source
+
+The neutral bake-off workflow previously declared a fixed candidate source SHA from the pre-recorder-fix implementation and did not trigger when only `src/audio/mixRecorder.ts` changed. Updated `.github/workflows/current-audio-bakeoff.yml` to:
+- Include `src/audio/mixRecorder.ts` in the path triggers.
+- Record the new stereo peak implementation commit `0206208c61b68142e81682d4f662574fb1a777b2` as the candidate source pin.
+
+Workflow change commit: `2d15959932c8b5801d456ea0f9e8c840f453831a`. The earlier queued bake-off [53112788481](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788481) predates this metadata/trigger correction and must not be cited as the final comparison of the stereo recorder source. The updated workflow should produce a new run on this branch; its exact candidate checkout and source pin must be checked in the output.
