@@ -854,6 +854,7 @@ export class DjAudioEngine {
   }> {
     const ctx = this.ensureContext();
     const importGeneration = this.contextGeneration;
+    const isImportContextCurrent = () => importGeneration === this.contextGeneration && this.ctx === ctx && ctx.state !== 'closed';
     const list = Array.from(files);
     const created: Track[] = [];
     const failed: string[] = [];
@@ -861,7 +862,7 @@ export class DjAudioEngine {
     for (const file of list) {
       // Do not start another decode on a context disposed while the previous
       // file was being read or analysed.
-      if (importGeneration !== this.contextGeneration || this.ctx !== ctx || ctx.state === 'closed') {
+      if (!isImportContextCurrent()) {
         failed.push(file.name);
         continue;
       }
@@ -901,7 +902,7 @@ export class DjAudioEngine {
         await saveAudioBlob(trackId, copyForDb, file.type || 'audio/mpeg');
         // Persistence may finish after disposal; never repopulate the disposed
         // engine's in-memory cache with an AudioBuffer from its old context.
-        if (importGeneration === this.contextGeneration && this.ctx === ctx && ctx.state !== 'closed') {
+        if (isImportContextCurrent()) {
           this.cacheBuffer(trackId, decoded);
         }
         created.push(track);
