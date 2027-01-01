@@ -229,6 +229,17 @@ export class DjAudioEngine {
   private loadingLabel: string | null = null;
   private lastSnapshotTime = 0;
   private chopperTimer: number | null = null;
+  /** Seeded noise stream keeps procedural FX repeatable in offline regression renders. */
+  private noiseState = 0x6d2b79f5;
+
+  private nextNoiseSample(): number {
+    let x = this.noiseState;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    this.noiseState = x >>> 0;
+    return (this.noiseState / 0xffffffff) * 2 - 1;
+  }
 
   // Virtual platter scrub state
   /** Extra loop players used during a mix */
@@ -1055,7 +1066,7 @@ export class DjAudioEngine {
     const len = Math.max(1024, Math.floor(ctx.sampleRate * durSec));
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < len; i++) d[i] = this.nextNoiseSample();
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -1090,7 +1101,7 @@ export class DjAudioEngine {
       const d = buf.getChannelData(ch);
       for (let i = 0; i < len; i++) {
         const p = i / len;
-        d[i] = (Math.random() * 2 - 1) * Math.pow(p, 2.8);
+        d[i] = this.nextNoiseSample() * Math.pow(p, 2.8);
       }
     }
     const src = ctx.createBufferSource();
@@ -1116,7 +1127,7 @@ export class DjAudioEngine {
     const noiseLen = Math.floor(ctx.sampleRate * 0.09);
     const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
-    for (let i = 0; i < noiseLen; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.032));
+    for (let i = 0; i < noiseLen; i++) d[i] = this.nextNoiseSample() * Math.exp(-i / (ctx.sampleRate * 0.032));
 
     const now = ctx.currentTime + lead;
     let cursor = 0;
