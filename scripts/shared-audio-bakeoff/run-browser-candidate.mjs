@@ -245,7 +245,7 @@ try {
     row.relativeTo1kDb = measureResponseErrorDb(row.tone.meanAmplitude, reference1k);
   }
   const report = {
-    schemaVersion: '1.4', judgement: 'MEASUREMENT_ONLY_NO_QUALITY_THRESHOLDS_APPLIED',
+    schemaVersion: '1.5', judgement: 'MEASUREMENT_ONLY_NO_QUALITY_THRESHOLDS_APPLIED',
     candidate: { name: candidateName, branch: candidateBranch, commit: candidateSourceSha, checkoutSha: candidateCheckoutSha },
     harness: { name: 'shared-audio-bakeoff', commit: harnessSha },
     environment: { node: process.version, platform: process.platform, arch: process.arch, browser: browser.version() },
