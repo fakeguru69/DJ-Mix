@@ -312,3 +312,5 @@ Vinyl-brake pad completion now follows the AudioContext clock as well: if the co
 The loop-toggle control now routes through the same closed-context recovery path before reading or restarting a deck.
 
 Manual transition requests now require active playback once an outgoing track exists; they cannot begin a transition from a paused deck. If playback is paused while the incoming buffer is being prepared, the generation guard returns and clears the `preparing` flag when still owned by that request, preventing a stuck transition state.
+
+Buffer acquisition/decoding now catches failures across context creation, IndexedDB load, demo synthesis and decode, clears the loading label and returns `null`. This keeps `playTrack`/transition preparation from leaving stale loading/preparing UI state or propagating an unhandled rejection from a missing/corrupt audio blob.
