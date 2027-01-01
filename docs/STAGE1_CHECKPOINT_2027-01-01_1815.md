@@ -778,3 +778,18 @@ The same-context, same-master-graph comparisons now include copy-enabled capture
 The A/B runner now has 15 trials per run (five each immediate/gated/delayed), and the final count assertion uses order.length. Gap classification is by callback index, so a gap on the arm callback is armed. The runner wait timeout was extended to 90 seconds to accommodate the three sequential transition comparisons. All CI workflows reached the later A/B and lifecycle steps despite strict capture failures; both runs failed at the strict capture step only.
 
 Next: repeat the same-context transition-loaded three-observer comparison with reversed order (copy-enabled first vs no-copy first), and under controlled 4× CPU throttling. This checks order and load sensitivity without changing production DSP. Keep strict acceptance gates. Stage 1 remains open; technique-specific PCM acceptance remains 0/24.
+
+## First-capture vs warmed repeat capture — 2 January 2027
+
+Commit 28125d7 adds two repeat captures after the primary strict production phrase-fade capture, in the same still-running AudioContext and master graph. The first repeat disables sample copying; the second enables it. This lets the initial strict capture remain the acceptance gate while collecting later-run diagnostics even when it fails.
+
+Paired CI:
+- Push [53190992524](https://github.com/fakeguru69/DJ-Mix/actions/runs/53190992524): primary first capture failed with 384 missing frames, [24,448,24,832). Same-context repeat no-copy passed with zero gaps/overlaps; subsequent copy-enabled repeat also passed with zero gaps/overlaps.
+- PR [53190998349](https://github.com/fakeguru69/DJ-Mix/actions/runs/53190998349): primary first capture failed with 512 missing frames, [48,640,49,152). Same-context repeat no-copy passed with zero gaps/overlaps; subsequent copy-enabled repeat also passed with zero gaps/overlaps.
+- Both strict jobs completed all later A/B and lifecycle steps. The only failed workflow step was strict primary phrase-fade capture. Typecheck and other pre-capture checks passed.
+
+The repeated result across push and PR weakens the hypothesis that sample copying itself causes the gap: both no-copy and copy-enabled repeated captures were clean after the first capture. It strengthens a first-capture / graph warm-up / observer-attachment-order hypothesis. It does not prove a cause, and the first capture still fails the unchanged strict gate. Processor currentFrame continuity remains worklet callback evidence, not physical output-device measurement.
+
+The same pair's separate fresh-context A/B: immediate armed integrity 1/10; readiness-gated armed integrity 10/10, but only 2/10 gated full observed timelines were gap-free; delayed attach armed integrity 2/10. Four of ten gated traces had pre-arm gaps. Do not treat the 10/10 gated armed-window result as full timeline continuity.
+
+Next: test a controlled priming transition in a fresh production context before the acceptance capture, then compare (a) immediate strict capture on the first transition, (b) capture after one uncaptured priming transition, and (c) capture after a readiness-gated preflight. Keep all pre-arm telemetry, keep the strict armed-window no-gap gate, and record any omitted startup interval explicitly. This isolates engine/context warm-up from observer attachment. Do not change production DSP/routing or relax the gate. Stage 1 remains open; technique-specific PCM acceptance remains 0/24.

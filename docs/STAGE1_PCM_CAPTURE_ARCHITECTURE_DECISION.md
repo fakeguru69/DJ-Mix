@@ -398,3 +398,17 @@ Same-context, same-master-graph comparisons:
 This discrepancy suggests strong run/graph-schedule sensitivity; it does not prove sample-copy cost harmless or establish physical output continuity. Fresh-context startup gaps occurred 9/10; same-context baseline had one gap in push and none in PR. The A/B now has 15 trials per run and index-based arm classification; timeout is 90 seconds. Later diagnostics continued after strict failure.
 
 Next: reverse the order of same-context transition-loaded no-copy/copy-enabled passes and repeat under controlled 4× CPU throttling. Keep strict gates; no production DSP/routing changes. Stage 1 remains open; technique PCM acceptance 0/24.
+
+## First-capture vs warmed repeat capture — 2 January 2027
+
+Commit 28125d7 added no-copy and copy-enabled repeat captures after the primary strict phrase-fade capture in the same AudioContext/master graph.
+
+- Push [53190992524](https://github.com/fakeguru69/DJ-Mix/actions/runs/53190992524): first capture failed with 384 missing frames [24,448,24,832); subsequent no-copy and copy-enabled captures both passed with zero gaps/overlaps.
+- PR [53190998349](https://github.com/fakeguru69/DJ-Mix/actions/runs/53190998349): first capture failed with 512 missing frames [48,640,49,152); subsequent no-copy and copy-enabled captures both passed with zero gaps/overlaps.
+- Both workflows completed subsequent checks; strict primary phrase-fade capture was the only failed step. Typecheck passed.
+
+This weakens sample-copy overhead as the primary explanation and strengthens a first-capture / warm-up / observer-attachment-order hypothesis, but it does not establish cause or physical output continuity. Strict gate remains failed.
+
+Same pair A/B: immediate armed integrity 1/10; gated armed integrity 10/10, but full observed timeline only 2/10; delayed attach armed integrity 2/10. Four of ten gated traces had pre-arm gaps. Keep these categories separate.
+
+Next: fresh-context priming experiment comparing first-transition capture, capture after one uncaptured priming transition, and capture after readiness-gated preflight. Preserve pre-arm telemetry and strict armed-window continuity gate. No DSP/routing changes. Stage 1 open; technique PCM acceptance 0/24.
