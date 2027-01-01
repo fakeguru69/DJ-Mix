@@ -2105,3 +2105,16 @@ All six Claude audit findings now have explicit passing regression evidence in b
 Other existing passing checks include both-deck five-position equal-power fader sweeps, non-unity programme trims, centre overlap, both handoff directions and abort, echo/reverb tails after dry/crossfader cuts, rapid-fader discontinuity, pause/seek/replacement/disposal, and exact AudioBufferSource/auxiliary-source cleanup.
 
 The 4× run is browser CPU emulation, not a physical-phone benchmark. The six Claude defects are now fixed/covered and this is ready for Claude's independent second audit. **Do not mark Stage 1 accepted or start detection yet:** remaining engineering gates are representative full-track blind listening, calibrated standards-based true-peak/clipping validation, and actual target-phone profiling for CPU, memory, output latency and underruns. PR #5 remains draft/unmerged; `main` untouched.
+
+
+### Claude audit: forced outgoing-source end during overlap — desktop and 4× mobile-emulated verification passed — 1 January 2027
+
+Full CI [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761) passed on `351972e92de3302b78bdf2830233a1ba58834359`: typecheck, unit tests, production build, rendered production crossover, desktop real-engine lifecycle, and mobile-emulated lifecycle (390×844, 3× device scale, 4× CDP CPU throttle).
+
+The additional adversarial regression starts a real Phrase Cut transition, explicitly ends the outgoing `AudioBufferSourceNode` shortly after overlap begins, and verifies the player remains globally `isPlaying` and `isTransitioning`, the incoming deck still completes the handoff exactly once, and later pause-abort/replacement tests do not emit stale handoffs. It passed on desktop and 4× mobile emulation. This closes the missing forced-source-end-during-overlap regression; it does not simulate every exact natural media-boundary or OS audio interruption.
+
+The same run revalidated Claude's other actionable comments: Mix Now after pause starts a real transition; vinyl-brake media position advanced 0.672s desktop / 0.664s under 4× CPU against approximately 0.69s expected; unreadable local tracks report once and are not retried; incoming deck state and its new AudioBufferSource loop flag are cleared.
+
+The synthetic dual-deck + delay/reverb stress render reports sample peak and reconstructed true peak below `-0.92 dBFS` at 48 kHz and 192 kHz. Treat this as a bounded synthetic regression, not complete BS.1770 programme loudness/true-peak certification.
+
+**Stage 1 remains open.** Still required: representative full-track blind listening, actual iOS/Android profiling (CPU, memory, end-to-end latency and underruns), and calibrated standards-based loudness/true-peak review. Detection and DJ-technique phases remain blocked.
