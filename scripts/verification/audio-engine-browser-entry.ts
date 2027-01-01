@@ -133,20 +133,25 @@ async function run() {
     assert(advancedCount === 1, 'restarted playback receives no stale callback from the cancelled transition');
 
     // A source reaching its natural end must not clear a replacement source.
-    // The deephouse demo fixture is rendered as 40 bars at 118 BPM (~81.36 s).
-    // Starting near the buffer tail makes the real BufferSource end quickly.
-    await engine.playTrack(track, 81.05);
-    await wait(550);
+    // Derive the tail position from the actual decoded buffer exposed in the public snapshot.
+    await engine.playTrack(track, 0);
+    const beforeNaturalEnd = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
+    const naturalDuration = beforeNaturalEnd?.durationSec ?? 0;
+    assert(beforeNaturalEnd?.trackId === track.id && naturalDuration > 1,
+      `natural-end fixture must expose the loaded demo buffer duration (snapshot=${JSON.stringify(latest)})`);
+    await engine.playTrack(track, Math.max(0, naturalDuration - 0.35));
+    await wait(800);
     const endedDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
-    assert(endedDeck?.isPlaying === false, 'natural demo-buffer end releases the active deck playback state');
+    assert(endedDeck?.isPlaying === false,
+      `natural demo-buffer end releases active deck playback (duration=${naturalDuration.toFixed(3)}s, context=${capturedContext?.state}, audioTime=${capturedContext?.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
 
-    await engine.playTrack(track, 81.22);
+    await engine.playTrack(track, Math.max(0, naturalDuration - 0.18));
     await wait(100);
     await engine.playTrack(track, 0);
-    await wait(550);
+    await wait(650);
     const restartedDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
     assert(restartedDeck?.isPlaying === true && latest?.isPlaying === true,
-      'natural-end callback from replaced source cannot stop newly restarted playback');
+      `natural-end callback from replaced source cannot stop newly restarted playback (snapshot=${JSON.stringify(latest)})`);
 
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
