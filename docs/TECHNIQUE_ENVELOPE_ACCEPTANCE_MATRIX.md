@@ -120,3 +120,13 @@ Full CI [53132614694](https://github.com/fakeguru69/DJ-Mix/actions/runs/53132614
 The current direct schedule-level coverage remains **7 of 24 techniques**, not 24. The seven passing rows are Phrase Cut, Phrase Fade, Bass Swap, Filter Blend, Long EQ Blend, Breakdown Swap and Harmonic Fade. The browser fixture has an explicit 24-technique inventory guard, but the other 17 techniques still require individual production-engine schedule assertions with technique-specific expected events and abort/handoff checks.
 
 Next increment: add direct schedule tests in coherent groups (drop/cut; loop; FX/brake/scratch), then add rendered PCM capture for the first seven techniques. A schedule passing means only that expected AudioParam automation was issued; it does not establish audible continuity, bass handoff, true peak, FX tail quality or musical suitability. No Stage 1 acceptance is claimed.
+
+
+## Next acceptance increment — 1 January 2027
+
+Before expanding the matrix, keep the evidence categories separate:
+- 24/24 is the declared technique inventory, not test execution.
+- 7/24 is direct production-engine schedule-level regression coverage.
+- 0/24 should be treated as full per-technique rendered-PCM acceptance until the shared production graph is captured and metrics are evaluated.
+
+Add the remaining 17 direct schedule cases in families. For each, define technique-specific AudioParam targets and timing, assert no early handoff, then abort and prove ownership and callbacks are cleared. Only after these schedule tests pass, capture PCM through the same production graph for both deck directions and the supported sample rates. Measure loudness, bass transfer, first audible sample, discontinuity, peak and FX tail. No stage sign-off from schedule tests alone.
