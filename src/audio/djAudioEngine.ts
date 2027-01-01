@@ -17,7 +17,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
-import { buildKeyLockCacheKey } from './keyLockSchedule.js';
+import { awaitKeyLockReady, buildKeyLockCacheKey } from './keyLockSchedule.js';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource, isLoopRollRate, resolveLoopRollSubdivisionSec } from './loopRollSchedule.js';
 import { resolveEchoOutSchedule } from './echoOutSchedule.js';
 import { isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from './echoDivision.js';
@@ -28,6 +28,8 @@ import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.
 const MAX_CACHED_SONGS = 3;
 /** Schedule mixes this far ahead so they survive slow or background timers */
 const LOOKAHEAD_SEC = 3;
+/** Maximum wait before falling back to pitch-shifted playback for this transition. */
+const KEY_LOCK_READY_TIMEOUT_MS = 2500;
 
 interface DeckNodes {
   low: BiquadFilterNode;
@@ -1923,13 +1925,19 @@ export class DjAudioEngine {
       );
     }
     if (needsKeyLock && key && job?.key === key && job.promise && !job.buffer) {
-      try { job.buffer = await job.promise; }
+      try { job.buffer = await awaitKeyLockReady(job.promise, KEY_LOCK_READY_TIMEOUT_MS); }
       catch {
         keyLockFailed = true;
+        if (this.keyLocked === job) this.keyLocked = null;
         this.setBanner('Key lock unavailable — transition will use pitch-shifted playback');
       }
       if (generation !== this.generation || !this.isPlaying) return;
-      if (!keyLockFailed && this.keyLocked !== job) return;
+      if (!keyLockFailed && this.keyLocked !== job) {
+        // The cache identity changed without a generation change. Do not leave
+        // this transition marked active after abandoning its readiness wait.
+        this.abortTransition();
+        return;
+      }
     }
     const lockedBuf = needsKeyLock && Boolean(key) && !keyLockFailed && this.keyLocked === job && job?.key === key ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;

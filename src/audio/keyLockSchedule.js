@@ -68,3 +68,20 @@ export function isValidKeyLockRenderOutput(rendered, expectedChannels, expectedL
   }
   return true;
 }
+
+/**
+ * Bound transition readiness so a stalled offline/worklet render cannot hold
+ * the DJ transition state indefinitely. The underlying render is not cancelled;
+ * callers must invalidate its cache identity when this rejects.
+ */
+export function awaitKeyLockReady(promise, timeoutMs) {
+  if (!promise || typeof promise.then !== 'function' ||
+      !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return Promise.reject(new RangeError('Invalid key-lock readiness wait'));
+  }
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error('Key-lock render timed out')), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
+}

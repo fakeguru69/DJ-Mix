@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
-import { buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
+import { awaitKeyLockReady, buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from '../src/audio/echoDivision.js';
 import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
@@ -290,6 +290,14 @@ assert.notEqual(prewarmKey, buildKeyLockCacheKey({ ...keyLockIdentity, sampleRat
   'decoded-buffer sample rate must invalidate a key-lock render');
 assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, rate: 0 }), null,
   'invalid rate must not create a reusable key-lock identity');
+assert.equal(await awaitKeyLockReady(Promise.resolve('ready'), 50), 'ready',
+  'a completed key-lock render must be accepted before the readiness deadline');
+await assert.rejects(
+  awaitKeyLockReady(new Promise(() => {}), 10),
+  /Key-lock render timed out/,
+  'a stalled key-lock render must time out rather than blocking a transition forever'
+);
+
 assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, bufferLength: Number.NaN }), null,
   'non-finite buffer length must not create a reusable key-lock identity');
 
@@ -305,6 +313,11 @@ assert.match(prewarmBlock, /if \(Math\.abs\(12 \* Math\.log2\(rate \|\| 1\)\) < 
   'a prewarm plan below the pitch-correction threshold must release the previously cached full-track copy');
 assert.match(prewarmBlock, /if \(!key\) \{\s*this\.keyLocked = null;/,
   'an invalid replacement prewarm identity must not retain a stale key-lock copy');
+assert.match(source, /awaitKeyLockReady\(job\.promise, KEY_LOCK_READY_TIMEOUT_MS\)/,
+  'transition readiness must have a bounded key-lock wait');
+assert.match(source, /if \(!keyLockFailed && this\.keyLocked !== job\) \{\s*this\.abortTransition\(\);\s*return;/,
+  'a stale key-lock identity must abort rather than leave the transition stuck');
+
 const transitionKeyLockStart = source.indexOf('const needsKeyLock = overlaps &&');
 const transitionKeyLockEnd = source.indexOf('let keyLockFailed = false;', transitionKeyLockStart);
 assert.ok(transitionKeyLockStart >= 0 && transitionKeyLockEnd > transitionKeyLockStart,
