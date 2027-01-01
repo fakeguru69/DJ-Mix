@@ -403,3 +403,10 @@ Static source review at both pinned candidate commits shows both implementations
 Current browser matrix samples only one 32,768-frame analyser window 900 ms after triggering the pad. It cannot prove decay envelope, feedback stability, sustained hold, release/unfreeze, repeat count or tail termination. Extend the candidate-neutral capture with impulse and seeded-noise inputs, multiple post-trigger windows, RMS envelope and spectral/peak/discontinuity metrics. Include deck pause/stop, repeated trigger, release, and long-tail checks. Compare both candidates without assuming matching is the quality objective.
 
 The existing filter differential (ChatGPT 1.1 kHz band-pass Q 0.4 vs Claude 250 Hz high-pass) plausibly explains the measured spectral delta, but the single-window tone test is insufficient to choose either design.
+
+
+## Time-domain FX measurement primitive — 1 January 2027
+
+Added candidate-neutral `measureRmsEnvelope()` to the shared PCM metrics. It reports consecutive non-overlapping windows with exact frame/time boundaries, RMS and dBFS, peak and per-channel RMS; a final partial window is retained. This allows a later browser capture to quantify a delay/reverb tail's changing energy rather than relying on one snapshot. Unit tests cover a stepped decay, silence, partial windows, stereo channel values and invalid ranges/non-finite samples.
+
+**Scope boundary:** this is a pure measurement primitive, not yet connected to the browser candidate capture. It does not itself create a tail, determine feedback stability, prove a freeze/hold state, or establish a quality threshold. Browser capture still needs to collect sufficiently long, time-aligned PCM windows from a dedicated long fixture and then publish the envelope. The metric is RMS energy, not LUFS.
