@@ -347,3 +347,10 @@ Required candidate-neutral scenario:
 Expected architecture is separate gain stages for track trim and transition/crossfader envelope; the common assertion is on rendered output, not internal node names. Add this to the shared suite before declaring gain matching complete.
 
 Measurement terminology: current production level estimator is 75th-percentile half-second channel-averaged RMS, not BS.1770 LUFS. Report it as relative RMS level only. Calibrated loudness and true-peak results require a distinct validated measurement implementation.
+
+
+## Comparator fixture correction — 1 January 2027
+
+- General CI at commit `346d9db84f04f69d4c6538eba5a8797406d88eb3` failed one unit test (33/34 passed). The missing-matrix test attempted to remove a 250 Hz row although its fixture only contained 80, 1000 and 4000 Hz. The comparator correctly found no missing row; the test itself was wrong.
+- Corrected the fixture to remove the actual 4000 Hz low-pass row in commit `cb7168774ed9f7822d726c4587cfe2162de30cc9`. General CI `53120710480` and the two-candidate browser capture workflow `53120710555` are pending. This failure is not an engine-candidate result.
+- Keep the complete matrix guard intact. Do not accept v2 captures until corrected CI and both candidate capture jobs complete, artifacts are available, and the comparator succeeds.
