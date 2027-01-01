@@ -1400,3 +1400,14 @@ This is not yet a confirmed defect. It is a validation gap. Add a shared offline
 Acceptance should define a sensible peak ceiling and distortion/pumping tolerance based on the app's intended output level, rather than assuming the compressor guarantees a hard ceiling. Do not add another limiter or change gain staging until measurements demonstrate the need; an extra limiter could alter sound and latency.
 
 This output/headroom audit is now explicitly part of the Stage 1 exit gate. Current CI [53113200744](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200744) still has its production Chromium smoke running; its Node tests, lint and build have passed, but no full CI conclusion is available yet.
+
+
+### Validation update — 2027-01-01, 16:45 Singapore time
+
+Full CI [53113200744](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200744) has now completed successfully. All steps passed, including the production Chromium audio-engine browser smoke test. This closes the current automated CI gate for this exact head, but not the broader Stage 1 acceptance gates below.
+
+The four-way bake-off [53113200714](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200714) did not complete. The current ChatGPT capture job failed before capture because its expected source SHA was set to `d86da96a7f8eaf3aef1e81846fb486c51b25d82b`, while the harness correctly reported the last change to `src/audio/djAudioEngine.ts` as `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`. The error is a stale/misidentified pin in the benchmark workflow, not a runtime engine failure. The other candidate capture jobs were still in progress at the last poll; no four-way result can be claimed.
+
+Corrected `.github/workflows/current-audio-bakeoff.yml` to pin the actual engine-source commit `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`. The next workflow run should now pass the provenance assertion for the ChatGPT candidate. This is a benchmark configuration correction; it does not change production audio code.
+
+**Current Stage 1 position:** automated CI is green. The next engineering priority remains real output-path validation (dual-deck summation, transients, FX returns, stereo correlation and peak/headroom), followed by longer lifecycle soak and mobile performance assessment. Detection remains blocked until these checks and the neutral candidate comparison are documented and reviewed.
