@@ -255,3 +255,31 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - The CI run for `055acc49bf151a99df5404722b8bfe2af41197bd` was cancelled by subsequent documentation pushes before completing the unit/browser stages. Therefore there is no full green result for the broader refactor yet.
 - Do not count the earlier sub-boom-only pass as proof of this later change. Run the complete workflow against the latest documented head and inspect the real Chromium disposal report.
 - Shared harness has separately added frozen PCM fixture SHA-256 verification and a synthetic genuine-FAIL exit-code test; its current CI is in progress.
+
+
+## Current execution checkpoint — 1 January 2027, 13:55 Singapore time
+
+### Audio engine
+
+- Current production branch head: `29732da4468a07721aa5ae0b574b52ea98f472e9`.
+- Full CI [53096736341](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096736341) completed **successfully** on that exact head: typecheck, unit tests, production build, Chromium crossover render and real-engine lifecycle all passed.
+- This exact passing head includes the broader transient FX ownership helper, pending Slip Roll disposal coverage and the drop-tease transient ownership correction. This closes the previous uncertainty about whether the broad transient refactor passed CI.
+- Chromium evidence: 97/97 started BufferSourceNodes disconnected; 9/9 oscillator/ConstantSourceNodes disconnected; 198/198 created graph nodes disconnected; AudioContext closed. It also passed 25 repeated seek cycles with bounded active playback sources, Chopper pause cleanup, deferred wake-lock release after pause, timer-registry cleanup and disposal with 17 pending Slip Roll transient sources plus active transition/scrub sources.
+- Run 53096732061 also passed for the exact head. This is a strong CI lifecycle gate, not a complete Stage 1 sign-off: no physical-device screen-off/call/audio-focus test, 60-minute soak, cross-browser/device matrix or representative listening has been completed.
+- Do not claim those device/listening gates passed. Keep Stage 1 open until evidence is obtained or explicitly documented as an external/manual limitation.
+
+### Shared verification harness
+
+- Current branch: `verification/shared-audio-bakeoff-20270101`, head `6e289e4f43284aace1bcf4b5ca8d0a065354891d`.
+- Added candidate PCM isolation: canonical frozen fixtures remain harness-owned, and each adapter receives a fresh copy because non-empty typed arrays cannot be portably frozen. Added a regression test that mutates one copy and verifies canonical and second-copy SHA-256 remain unchanged.
+- Added runner use of `cloneFixture()`, adapter contract and README clarification, and updated this plan.
+- Latest CI [53096846409](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096846409) is in progress for the current verification head. Earlier runs for intermediate commits were cancelled by subsequent pushes; do not count them as passes.
+- The harness remains incomplete: initial four-fixture registry only; no full browser audio capture/scenario matrix, no actual ChatGPT/Claude/live adapters, no scorecard generator, no calibrated BS.1770 true-peak/loudness, no 60-minute/device automation.
+
+### Next execution order
+
+1. Wait for and inspect CI 53096846409 on the current shared-harness head. Fix genuine failures, then avoid pushing intermediate commits during a running workflow.
+2. Continue audio Stage 1 with explicit interruption/abort and repeated FX/transport soak coverage; keep physical device and listening gates separate.
+3. Freeze the Claude candidate and its original suite at exact SHAs when available. Build only thin adapters; do not ask Claude for a duplicate full engine.
+4. Run neutral cross-candidate tests only after adapter support is real; unsupported/inconclusive outcomes must remain separate from failures.
+5. Detection and DJ technique work remain blocked on the audio Stage 1 gate. No merge to `main` without explicit user approval.
