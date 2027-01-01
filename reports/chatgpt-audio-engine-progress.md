@@ -1606,3 +1606,10 @@ The first CI for the new probe stopped at TypeScript lint after all **91 unit te
 The next CI run showed the analyser declarations had been renamed but six references in the probe still used the old names (use-before-declaration errors). Corrected all references consistently in commit **8a7a5143b57c4f26242eb7948b9bcdfb896ec7ae**. The 91 unit tests still passed in that run; lint blocked build and Chromium smoke. This is a second test-code compile repair, not a DSP regression. Awaiting fresh CI on the corrected commit.
 
 The latest corrected source commit is **8a7a5143b57c4f26242eb7948b9bcdfb896ec7ae**. Its fresh Audio engine checks run **53115032048** and fresh four-way bake-off run **53115031958** are queued. Earlier bake-off runs are still spending time in the four Chromium capture steps; no comparison has yet completed. I am keeping the candidate bake-off separate from the programme smoke result: the former compares engine variants, while the latter verifies the current engine's real deck-to-master routing.
+
+
+### Validation follow-up — 2027-01-01
+
+The corrected smoke source at **8a7a5143b57c4f26242eb7948b9bcdfb896ec7ae** has now passed `npm ci`, all **91 unit tests**, lint and production build in Audio engine checks run **53115032048**. Chromium dependencies are installing; the actual production browser smoke (including the new dual-deck programme probe) has not yet run, so the integration test is not yet accepted.
+
+The corrected four-way capture run **53114801468** has now completed all four captures successfully (ChatGPT, frozen Claude, repair and live main). Its comparator job **164477427427** is queued and has not produced PCM comparisons yet. Later duplicate bake-off runs remain queued/in progress; the earliest complete capture set is the one to inspect first. No comparison result or winner is claimed. No DSP change and no merge to `main`.
