@@ -303,6 +303,10 @@ test('ensureContext discards a closed context and safely resumes a suspended one
   const method = source.slice(start, end);
   assert.match(method, /if \(this\.ctx\.state === 'closed'\) \{\s*this\.dispose\(\)/);
   assert.match(method, /this\.ctx\.resume\(\)\.catch\(\(\) => undefined\)/);
+  assert.match(method, /restoreState = \{/);
+  assert.match(method, /active\.track = restoreState\.track/);
+  assert.match(method, /active\.buffer = restoreState\.buffer/);
+  assert.match(method, /active\.startOffset = restoreState\.position/);
 });
 
 test('looped deck position uses the actual loop duration after buffer-end clipping', () => {
