@@ -1,4 +1,4 @@
-/** Frozen byte-level reference fixtures for the initial bake-off corpus.
+/** Frozen byte-level reference fixtures for the initial bake-off corpus, including five browser tone sweep inputs.
  * Hashes are SHA-256 over the raw Float32Array bytes (little-endian interleaved PCM).
  * Do not change fixture parameters or hashes without versioning the corpus.
  */
