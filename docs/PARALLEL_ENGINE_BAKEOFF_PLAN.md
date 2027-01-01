@@ -331,3 +331,19 @@ Corrected corpus v2 adds five 8-second stereo tones with new immutable SHA-256 h
 - Current shared harness deliverable is still incomplete for sign-off: the portable adapter and runner do not yet provide the complete common transition/FX-tail/fault-injection matrix, calibrated loudness/true-peak and phase/group-delay measurements, phone resource profiling, 60-minute soak, blind listening, or independent test-suite scorecards.
 - Frozen refs remain unchanged: Claude engine source `69cfb1d6529a89c34924a0a179d4378aada26171`; ChatGPT engine source `055acc49bf151a99df5404722b8bfe2af41197bd`; live/main baseline `3b2a3175ed2c73969bb083c9700ed04278aa222b`. Do not assume these SHAs represent newer moving branches.
 - Next action: run and inspect the corrected v2 candidate-capture workflow at its exact harness SHA; only after its capture matrix is valid, repeat at least three times per candidate and extend transition/FX-tail/fault cases. Then complete the untouched native-suite 2×2 cross-run matrix. Keep the audio gate active; no detection/technique implementation and no merge to `main`.
+
+
+## Additional common audio test — gain trim must survive crossfader movement
+
+A static audit of the current production deck graph found that the single deck `nodes.gain` GainNode is written by both transition gain matching and `setCrossfader()`. The latter writes equal-power fader coefficients directly, replacing the per-track matched level held in `levels`. This is a candidate P0 defect to reproduce, not yet an accepted audible-failure measurement.
+
+Required candidate-neutral scenario:
+1. Load deterministic stereo fixtures with deliberately unequal per-track gain trims.
+2. Measure the output with crossfader at each endpoint and centre before/after a completed transition.
+3. Move the crossfader in both directions; verify the per-track trim remains independent from the fader envelope.
+4. Check equal-power law, continuity/clicks, peak/loudness, FX tails and final handoff.
+5. Record exact candidate and harness SHAs and raw PCM for each point.
+
+Expected architecture is separate gain stages for track trim and transition/crossfader envelope; the common assertion is on rendered output, not internal node names. Add this to the shared suite before declaring gain matching complete.
+
+Measurement terminology: current production level estimator is 75th-percentile half-second channel-averaged RMS, not BS.1770 LUFS. Report it as relative RMS level only. Calibrated loudness and true-peak results require a distinct validated measurement implementation.
