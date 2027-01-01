@@ -31,8 +31,10 @@ assert.equal(resolveAudioClockDelayMs(12, 12.1), 0,
   'a late wall-clock callback must not be delayed again after the audio target');
 assert.equal(resolveAudioClockDelayMs(12, 11.999, 25), 25,
   'near-target callbacks must use a bounded poll rather than a zero-delay timer');
-assert.equal(resolveAudioClockDelayMs(12, 10, 0), 0,
-  'invalid polling intervals must not schedule a timer');
+assert.equal(resolveAudioClockDelayMs(12, 10, 0), 2000,
+  'an invalid polling interval must fall back to the safe default');
+assert.equal(resolveAudioClockDelayMs(12, Number.NaN), 25,
+  'an invalid audio-clock reading must defer cleanup rather than assume completion');
 
 assert.equal(isCurrentWakeLockRequest(4, 4), true,
   'a wake-lock request from the active playback generation may be retained');
