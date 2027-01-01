@@ -1459,3 +1459,10 @@ The corrected four-way bake-off [53113704177](https://github.com/fakeguru69/DJ-M
 The corrected bake-off [53113704177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177) now has three successful candidate capture jobs: repair, live `main`, and frozen Claude. The ChatGPT candidate capture remains in progress. No comparator job can run until that final capture completes, and no pairwise comparison or winner is claimed at this stage.
 
 The successful candidate jobs each produced a full 91-file capture artifact (90 scenario/frequency/repetition PCM captures plus the JSON report). Their individual capture success only means the runner produced a complete, non-silent, format-valid matrix and completed AudioContext teardown; it is not a sound-quality pass. The ChatGPT capture remains the gating item.
+
+
+### Four-way capture matrix complete — 2027-01-01, 16:58 Singapore time
+
+All four candidate capture jobs in [53113704177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177) have now completed successfully: ChatGPT current, frozen Claude, repair and live `main`. Each generated its 91-file capture artifact. The comparator job has started and successfully downloaded the ChatGPT and Claude artifacts; it is still downloading main and repair at the latest poll. Pairwise comparison output is pending.
+
+Capture completion is not a quality verdict. It confirms each candidate completed the same 90-cell measurement matrix without a capture/format/teardown error. The comparator must still verify matching fixture hashes, candidate/harness pins and matrix completeness before reporting deltas. The measured metrics remain a narrow tone/filter/Echo Freeze characterisation, not full programme-mix validation.
