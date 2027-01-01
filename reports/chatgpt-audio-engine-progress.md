@@ -239,3 +239,5 @@ Closed-context handling is now applied at the loop ticker and live interaction e
 Scheduled-timer cleanup now also clears stale `activePad` UI state whenever a transition starts, a transition is aborted, or the engine is disposed; this prevents an expired live pad from remaining marked active after its timer was cancelled.
 
 Transition startup now normalizes the outgoing deck's pending live-pad, EQ, filter, send and playback-rate automation before applying the new transition. It first captures the current audio-clock playhead and rate, then restores a clean deck graph and re-anchors the source (preserving loop phase when looping). This prevents stale manual FX automation from contaminating the next mix while keeping the current musical position and speed.
+
+Another reset audit found the low-shelf EQ gain was cancelled but not returned to zero. Deck reset now explicitly restores the low shelf to unity (0 dB), preventing an old transition's low EQ automation from carrying into later playback. Added a regression assertion.
