@@ -82,3 +82,10 @@ Next:
 4. Re-run the complete CI workflow and record the final evidence.
 
 The original Claude findings remain subject to the limitations in the table above. The independent second Claude adversarial review is still outstanding; the current 24/24 schedule probes are not a substitute for that review or for PCM/device acceptance.
+
+
+## Rapid-fader diagnostic follow-up — 1 January 2027
+
+The subsequent CI run [53137730603](https://github.com/fakeguru69/DJ-Mix/actions/runs/53137730603) passed TypeScript, unit tests, production build, Chromium crossover rendering and the real-engine lifecycle step, but failed the 4× CPU rapid-fader click-bound assertion. Logged values: baseline adjacent-sample delta 0.01961; rapid maximum delta 0.02614 (increase 0.00653); baseline peak 0.23065; rapid sampled peak 0.23065; 4× interpolated peak 0.23066. Per-position deltas were 0.01018, 0.01018, 0.02614, 0.02614, 0.02614, 0.02614, 0.00286, 0.00283 and 0.00329. The peak did not materially rise, but the rapid-versus-baseline delta predicate failed. This is unresolved evidence, not a confirmed production defect or a confirmed fixture artefact. Keep the threshold and production DSP unchanged while inspecting the exact predicate, analyser capture timing, source isolation and sample-window alignment.
+
+The 24 technique-specific schedule probes were exercised in the real-engine lifecycle step, but this does not constitute rendered-PCM acceptance. No technique is accepted by the full Stage 1 envelope matrix. Detection and technique-intelligence phases remain blocked. The independent second Claude review and physical-device testing remain outstanding.
