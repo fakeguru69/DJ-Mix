@@ -561,3 +561,10 @@ Commits: `58a42a4` (engine guard), `d4e4f2b` (regression). Full CI is pending fo
 ### CI notes
 
 The previous missing-import correction (`06911fe`) passed Node regressions, lint, production build and Chromium smoke. The stale analysis guard at `152e537` passed Node regressions, lint and build; its Chromium step was still running at the last status check. The follow-on regression commit (`bca02a3`) also passed Node regressions, lint and build; Chromium was installing/running. The latest commits above require their own full CI result. Do not treat an in-progress browser step as a pass.
+
+
+### Natural deck playback source cleanup
+
+A source-lifecycle sweep of every `createBufferSource()` call found one remaining gap: the primary deck source was disconnected when explicitly stopped/replaced, but had no `onended` cleanup for natural end-of-file playback. It could therefore remain connected/referenced after finishing, and the engine could continue reporting the active deck as playing. Added identity-guarded `onended` cleanup: disconnect the ended source, clear deck state only if it is still the current source (so an old source cannot clear a replacement), and publish the stopped state when the active deck naturally ends. Added a source-level regression assertion. This is a static regression check; browser validation for this latest change is pending.
+
+Commits: `ffe1626` (source cleanup), `57ed761` (active-state correction), `422b110` (regression).
