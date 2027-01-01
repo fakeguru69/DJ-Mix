@@ -212,6 +212,11 @@ export class DjAudioEngine {
   private transientSources = new Set<AudioScheduledSourceNode>();
   private transientNodes = new Set<AudioNode>();
 
+  /** Stop every owned one-shot source and release its private processing nodes. */
+  private stopTransientSources(): void {
+    this.stopTransientSources();
+  }
+
   /** Own short-lived FX sources until they end or the engine is disposed. */
   private trackTransient(source: AudioScheduledSourceNode, nodes: AudioNode[] = []): void {
     this.transientSources.add(source);
@@ -275,6 +280,8 @@ export class DjAudioEngine {
   private bannerTimeout: number | null = null;
   private activePad: string | null = null;
   private preparing = false;
+  /** Track identity for a transition from preparation through scheduled completion. */
+  private transitionTargetTrackId: string | null = null;
   private warmingId: string | null = null;
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
@@ -1019,12 +1026,12 @@ export class DjAudioEngine {
     this.bufferCache.delete(trackId);
     // A render for a removed incoming track must not be reused by a later mix.
     if (this.keyLockFailure?.trackId === trackId) this.keyLockFailure = null;
-    if (this.keyLocked?.trackId === trackId) {
-      this.clearKeyLockJob();
-      // If executeTransition is awaiting this exact render, abort it as well.
-      // Otherwise its post-await identity check can return while leaving
-      // isTransitioning set, blocking every subsequent mix.
-      if (this.isTransitioning) this.abortTransition();
+    if (this.keyLocked?.trackId === trackId) this.clearKeyLockJob();
+    // A removed incoming track invalidates the transition whether or not it
+    // needed a pitch-corrected copy. Track the target during preparation too,
+    // before the incoming deck has been assigned its source.
+    if (this.transitionTargetTrackId === trackId && (this.preparing || this.isTransitioning)) {
+      this.abortTransition();
     }
   }
 
@@ -1151,8 +1158,10 @@ export class DjAudioEngine {
   private abortTransition(): void {
     this.recorder?.cancel();
     this.stopChopper();
+    this.stopTransientSources();
     this.generation++;
     this.preparing = false;
+    this.transitionTargetTrackId = null;
     // An aborted transition no longer owns its prewarm; prevent a late WASM render from repopulating it.
     this.clearKeyLockJob();
     let loopRollResume: {
@@ -1208,6 +1217,13 @@ export class DjAudioEngine {
       this.transitionLoopRestore = null;
     }
     if (!this.deckA || !this.deckB) return;
+    const active = this.getActiveDeck();
+    // Transition automation may already have attenuated the outgoing deck or
+    // altered its EQ/bass/filter. Restore the current song when a mix is cancelled.
+    if (active.track && active.buffer && this.ctx) {
+      this.resetDeckProcessing(active, this.levelOf(active.track));
+      active.role = 'playing';
+    }
     this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
     this.restoreActiveDeckCrossfader();
     const other = this.getOtherDeck();
@@ -2035,11 +2051,13 @@ export class DjAudioEngine {
     }
 
     this.preparing = true;
+    this.transitionTargetTrackId = toTrack.id;
     const generation = this.generation;
     const inBuf = await this.ensureBuffer(toTrack);
     if (generation !== this.generation || !this.isPlaying) return;
     this.preparing = false;
     if (!inBuf) {
+      this.transitionTargetTrackId = null;
       // Keep the current song active. The unavailable-track callback has
       // excluded this candidate from future queue selection; never report a
       // failed decode as a successful track handoff.
@@ -2943,6 +2961,7 @@ export class DjAudioEngine {
 
       if (this.pendingLoopRollStop?.deck === outDeck) this.pendingLoopRollStop = null;
       this.activeDeckId = inDeck.id;
+      this.transitionTargetTrackId = null;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
       this.isTransitioning = false;
       this.restoreActiveDeckCrossfader(t);

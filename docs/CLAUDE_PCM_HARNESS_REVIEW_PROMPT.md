@@ -587,3 +587,14 @@ The isolated follow-up test patch now adds an `inHigh` schedule assertion for `b
 ## Readiness A/B experiment isolation
 
 Review the added `DJ_TRANSITION_PCM_READINESS_EXPERIMENT` flag. It should skip only the two same-context repeat captures and two deck-pair captures for each A/B trial, while preserving the primary production transition, readiness condition, master PCM capture, callback telemetry, and all primary integrity gates. The ordinary non-A/B strict run must still execute the repeat and both-direction deck-pair diagnostics. Check that the runner passes the flag to the page, the page reads it safely, and the A/B summary remains based on the primary metrics. This is intended to reduce 20-context CI cost without weakening the standalone deck-pair diagnostic.
+
+
+## New review scope — F1/F2 transition cancellation repair (2027-01-02)
+
+Review draft PR #6, branch `fix/f1-f2-transition-cancel-effects`, including `src/audio/djAudioEngine.ts` and `src/audio/djAudioEngineLifecycle.test.ts`.
+
+1. F1: confirm transition target identity is set before asynchronous buffer/key-lock preparation, cleared on every success/failure/abort path, and matched when the incoming track is deleted both before and after `isTransitioning` becomes true. Check races where the deleted track is the outgoing/current deck or a stale cache job.
+2. Confirm abort restores outgoing gain, bass, EQ, filters, crossfader and source playback state. Pay special attention to scheduled source stops in loop-roll paths and the `pendingLoopRollStop` before/after-handoff logic.
+3. F2: verify every one-shot source that can outlive a transport interruption is registered through `trackTransient` or otherwise explicitly stopped. Confirm abort cleanup covers Pause, seek/restart, deletion cancellation and transition setup failure. Distinguish one-shot FX from shared echo/reverb tails and the deliberate sub-boom triggered by skip itself.
+4. Identify missing tests, especially actual browser PCM output after Pause/seek/delete at multiple offsets (before and during techniques), and whether abrupt stop produces clicks. Do not call the fix passed based only on mocked lifecycle tests.
+5. Report exact defects and minimal reproductions; do not expand into detection or DJ-technique intelligence.

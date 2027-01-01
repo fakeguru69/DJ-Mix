@@ -887,3 +887,20 @@ The isolated follow-up branch now extends the browser transition-envelope test's
 The 20-context readiness A/B runner currently launches the full production PCM probe for every trial. That probe also performs two same-context repeat transitions and two additional deck-pair transitions, although the A/B experiment only needs the primary transition capture to compare immediate, readiness-gated and delayed-attachment conditions. This unnecessarily multiplies browser transition work and CI duration.
 
 An isolated follow-up branch now adds an explicit readiness-experiment mode passed from the A/B runner into the browser entry. In that mode, the primary capture and its strict integrity checks remain unchanged, but the unrelated repeat/deck-pair diagnostics are skipped. The normal single-run strict capture continues to execute both repeat passes and both deck directions. This is a test-runtime optimisation only; it does not weaken the standalone diagnostic. It is not yet on the PR branch and must pass typecheck/CI before adoption. The current in-flight A/B runs still use the older full-probe path.
+
+
+## 2027-01-02 — F1/F2 cancellation repair
+
+Implementation is isolated on draft PR #6, branch `fix/f1-f2-transition-cancel-effects`, rebased on the latest validation-branch tip `c4ef024004f762dae3298c6f4fe97c3085d4f7f5` after concurrent progress on the validation branch. No validation-branch or main changes were made by this repair.
+
+### F1 — deleting the incoming track
+
+Previously, `removeTrackCache` aborted only when the removed track matched `keyLocked.trackId`. Cancellation therefore depended on whether a pitch-corrected copy existed. The intended transition target is now tracked from the start of preparation through successful handoff. Removing that target aborts both the preparing and active transition regardless of key-lock use. Abort restores the outgoing deck's stored track level and neutral processing through `resetDeckProcessing` before stopping/resetting the incoming deck.
+
+### F2 — one-shot effects after Pause/seek/cancel
+
+The engine already tracked one-shot sources and their private processing nodes in `transientSources` / `transientNodes`, but only disposed them during engine shutdown. A shared cleanup method now stops and disconnects all tracked one-shots and is called by `abortTransition`, which is reached by Pause, seek/restart, deleted-target cancellation and transition setup failure. It is also reused by dispose. Shared delay/reverb tails and the intentional sub-boom triggered by the skip action remain separate policy/test cases.
+
+Regression tests cover deletion without a key-locked copy, deletion during preparation, restoration of outgoing deck state on abort, and one-shot source/node cleanup. The new test file is added to `npm test`. These tests and browser PCM checks must pass before this repair is accepted. Mocked lifecycle tests alone do not prove actual output silence or absence of clicks.
+
+No detection or DJ technique work was started. PR #6 is draft and targets the validation branch, not main.
