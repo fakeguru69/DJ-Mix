@@ -107,3 +107,12 @@ This enables deliberate 44.1/48 kHz test runs but does not itself execute or pas
 - No production DSP was changed in this CI step. Raw PCM capture remains unimplemented; first-seven technique PCM acceptance remains **0/7** (full inventory **0/24**). Stage 1 remains open.
 - Next: use the committed Claude PCM-harness review prompt to obtain an adversarial architecture decision between a passive real-time capture tap and a shared production graph/offline adapter. Then implement only after production-path parity, clock/scheduling, source lifecycle, and instrumentation-transparency risks are resolved. Follow with synchronized PCM plus event traces for the seven initial techniques, both deck directions, trims, and both sample rates.
 - Existing `MixRecorder` is not a substitute: it stores coarse analyser-derived level summaries, not raw waveform PCM.
+
+
+## Claude review handoff refreshed — 1 January 2027, 21:55 Singapore
+
+- Refreshed `docs/CLAUDE_PCM_HARNESS_REVIEW_PROMPT.md` in commit `5d4879e9812f2be3fca183f1a5c3afe16c511110` so the reviewer starts from the current harness state, not the older pre-sample-rate baseline.
+- The addendum records successful CI run `53144627838`: default-rate lifecycle, explicit 44.1 kHz and 48 kHz real-engine runs, and 4× CPU-emulation lifecycle all passed alongside typecheck, unit tests, build and crossover render.
+- The review now specifically challenges a parallel, test-only AudioWorklet capture tap against a shared production graph/offline adapter. It asks for proof of graph parity, sample-index/event alignment, bounded capture/overflow reporting, no double summing, tap transparency and browser support.
+- PR #5 currently has no submitted independent review or review threads. No Claude architecture verdict has been received in this check; the prompt is ready for the next available Claude session.
+- This is documentation/review preparation only. No production audio graph or DSP was changed. Raw PCM technique acceptance remains 0/7 first-tranche and 0/24 overall. Stage 1 remains open; detection remains blocked.
