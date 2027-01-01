@@ -43,7 +43,7 @@ Stages, in this order:
 | A 60 minute set runs without stopping or running out of memory | **Not checked** | phone |
 | Effects sound right (scratch, backspin, brakes, key lock) | **Not checked** | phone, by ear |
 
-### Early comparison (not final: ChatGPT is still changing its work)
+### Early comparison (not final; full report in `COMPARISON.md`)
 
 | Test (written by Claude) | Claude | ChatGPT `repair/audio-engine-stage-1` |
 |---|---|---|
