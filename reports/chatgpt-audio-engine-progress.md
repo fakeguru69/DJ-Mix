@@ -1411,3 +1411,12 @@ The four-way bake-off [53113200714](https://github.com/fakeguru69/DJ-Mix/actions
 Corrected `.github/workflows/current-audio-bakeoff.yml` to pin the actual engine-source commit `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`. The next workflow run should now pass the provenance assertion for the ChatGPT candidate. This is a benchmark configuration correction; it does not change production audio code.
 
 **Current Stage 1 position:** automated CI is green. The next engineering priority remains real output-path validation (dual-deck summation, transients, FX returns, stereo correlation and peak/headroom), followed by longer lifecycle soak and mobile performance assessment. Detection remains blocked until these checks and the neutral candidate comparison are documented and reviewed.
+
+
+### Corrected comparison rerun started — 2027-01-01
+
+The corrected benchmark workflow has triggered a new four-way run [53113704177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177). The current ChatGPT job now passes the initial provenance check setup and is installing dependencies; the Claude, live-main and repair jobs are also preparing their environments. No capture or comparator result is available yet.
+
+A fresh full CI run [53113704228](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704228) is also running against the workflow-correction commit. Its clean install, Node tests, lint and production build have passed; Chromium dependency installation is in progress. The previous full CI run [53113200744](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200744) remains the latest completed full pass, including production Chromium smoke.
+
+The benchmark's source identity is now aligned with what its harness checks: the last commit changing `src/audio/djAudioEngine.ts` is `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`. The separate recorder changes are included in the candidate checkout, but the harness provenance assertion is specifically for `djAudioEngine.ts`; this distinction caused the earlier false pin mismatch.
