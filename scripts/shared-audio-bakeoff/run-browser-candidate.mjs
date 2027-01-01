@@ -39,7 +39,7 @@ const { chromium } = await import(pathToFileURL(resolve(playwrightPath)).href);
 const frequencies = [80, 250, 1000, 4000, 10000];
 const amplitude = 0.08;
 const sampleRate = 48000;
-const durationSec = 2;
+const durationSec = 8;
 const repeatCount = 3;
 mkdirSync(join(candidateRoot, 'scripts', 'verification'), { recursive: true });
 const tempDir = mkdtempSync(join(candidateRoot, 'scripts', 'verification', 'shared-audio-candidate-'));
@@ -50,7 +50,7 @@ const fixtures = frequencies.flatMap((frequencyHz) => Array.from({ length: repea
     sampleRate, durationSec, channels: 2 });
   const filename = 'fixture-' + frequencyHz + '-r' + repetition + '.wav';
   const inputSha256 = createHash('sha256').update(Buffer.from(fixture.samples.buffer)).digest('hex');
-  const frozen = FROZEN_FIXTURE_REGISTRY.find(entry => entry.id === 'browser-tone-' + frequencyHz + 'Hz');
+  const frozen = FROZEN_FIXTURE_REGISTRY.find(entry => entry.id === 'browser-tone-' + frequencyHz + 'Hz-v2');
   assert.ok(frozen, 'missing frozen browser tone fixture for ' + frequencyHz + ' Hz');
   assert.equal(inputSha256, frozen.sha256, 'browser tone bytes differ from frozen registry at ' + frequencyHz + ' Hz');
   writeFileSync(join(tempDir, filename), Buffer.from(encodeFloat32Wav(fixture)));
@@ -141,16 +141,16 @@ async function run() {
       // Both frozen candidates expose the same live-filter API. Capture the
       // low-pass and high-pass states using identical source fixtures.
       engine.setLiveFilter(-1);
-      await wait(500);
+      await wait(900);
       results.push({ id: fixture.id, scenario: 'lowpass', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
       engine.setLiveFilter(1);
-      await wait(500);
+      await wait(900);
       results.push({ id: fixture.id, scenario: 'highpass', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
       engine.setLiveFilter(0);
       await engine.triggerLiveFxPad('echo_freeze');
-      await wait(500);
+      await wait(900);
       results.push({ id: fixture.id, scenario: 'echo_freeze', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
       // Echo feedback can outlive its send envelope. Dispose this context so
