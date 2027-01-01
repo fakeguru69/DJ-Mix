@@ -5,15 +5,8 @@ export interface PcmCaptureResult {
   droppedFrames: number;
   firstFrame: number | null;
   lastFrameExclusive: number | null;
-  chunkCount: number;
   contiguous: boolean;
-  frameGaps: Array<{ expectedFrame: number; actualFrame: number }>;
   limitExceeded: boolean;
-}
-
-interface CaptureChunk {
-  samples: Float32Array;
-  startFrame: number;
 }
 
 const moduleLoads = new WeakMap<AudioContext, Promise<void>>();
@@ -21,37 +14,31 @@ const moduleLoads = new WeakMap<AudioContext, Promise<void>>();
 /**
  * Verification-only parallel PCM tap. The original source-to-destination
  * connection is deliberately left intact; this node's output is silence.
+ *
+ * The worklet writes into one preallocated, bounded buffer and transfers it
+ * once at stop. This avoids repeated real-time-thread MessagePort transfers.
  */
 export class PcmCaptureTap {
   private readonly node: AudioWorkletNode;
-  private readonly chunks: CaptureChunk[] = [];
-  private readonly chunkFrames: number;
-  private readonly maxFrames: number;
-  private complete: Promise<PcmCaptureResult> | null = null;
-  private resolveComplete: ((result: PcmCaptureResult) => void) | null = null;
-  private rejectComplete: ((error: Error) => void) | null = null;
+  private complete: Promise<PcmCaptureResult>;
+  private resolveComplete!: (result: PcmCaptureResult) => void;
+  private rejectComplete!: (error: Error) => void;
   private timeoutId: number | null = null;
-  private droppedFrames = 0;
-  private firstFrame: number | null = null;
-  private lastFrameExclusive: number | null = null;
-  private chunkCount = 0;
-  private storedFrames = 0;
-  private limitExceeded = false;
   private stopped = false;
 
   private constructor(
     private readonly context: AudioContext,
     private readonly source: AudioNode,
     node: AudioWorkletNode,
-    chunkFrames: number,
-    maxFrames: number,
   ) {
     this.node = node;
-    this.chunkFrames = chunkFrames;
-    this.maxFrames = maxFrames;
+    this.complete = new Promise<PcmCaptureResult>((resolve, reject) => {
+      this.resolveComplete = resolve;
+      this.rejectComplete = reject;
+    });
     this.node.port.onmessage = (event: MessageEvent) => this.onMessage(event.data);
     this.node.onprocessorerror = () => {
-      this.rejectComplete?.(new Error('PCM capture worklet processor failed'));
+      this.rejectComplete(new Error('PCM capture worklet processor failed'));
       this.dispose();
     };
   }
@@ -59,21 +46,13 @@ export class PcmCaptureTap {
   static async attach(
     context: AudioContext,
     source: AudioNode,
-    options: { chunkFrames?: number; poolSize?: number; maxFrames?: number; timeoutMs?: number } = {},
+    options: { maxFrames?: number; timeoutMs?: number } = {},
   ): Promise<PcmCaptureTap> {
     if (!context.audioWorklet) throw new Error('AudioWorklet is unavailable in this AudioContext');
-    const chunkFrames = options.chunkFrames ?? 4096;
-    const poolSize = options.poolSize ?? 8;
     const maxFrames = options.maxFrames ?? context.sampleRate * 10;
     const timeoutMs = options.timeoutMs ?? 10000;
-    if (!Number.isInteger(chunkFrames) || chunkFrames < 128 || chunkFrames % 128 !== 0) {
-      throw new Error('PCM chunkFrames must be an integer multiple of the 128-frame render quantum');
-    }
-    if (!Number.isInteger(poolSize) || poolSize < 2 || poolSize > 32) {
-      throw new Error('PCM poolSize must be an integer from 2 through 32');
-    }
-    if (!Number.isInteger(maxFrames) || maxFrames < 1) {
-      throw new Error('PCM maxFrames must be a positive integer');
+    if (!Number.isInteger(maxFrames) || maxFrames < 128) {
+      throw new Error('PCM maxFrames must be an integer of at least 128');
     }
 
     let loading = moduleLoads.get(context);
@@ -90,21 +69,18 @@ export class PcmCaptureTap {
       channelCount: 2,
       channelCountMode: 'explicit',
       channelInterpretation: 'discrete',
-      processorOptions: { chunkFrames },
+      processorOptions: { maxFrames },
     });
-    const tap = new PcmCaptureTap(context, source, node, chunkFrames, maxFrames);
-    source.connect(node);
-    node.connect(context.destination);
-    for (let index = 0; index < poolSize; index += 1) {
-      const buffer = new ArrayBuffer(chunkFrames * 2 * Float32Array.BYTES_PER_ELEMENT);
-      node.port.postMessage({ type: 'buffer', buffer }, [buffer]);
+    const tap = new PcmCaptureTap(context, source, node);
+    try {
+      source.connect(node);
+      node.connect(context.destination);
+    } catch (error) {
+      tap.dispose();
+      throw error;
     }
-    tap.complete = new Promise<PcmCaptureResult>((resolve, reject) => {
-      tap.resolveComplete = resolve;
-      tap.rejectComplete = reject;
-    });
     tap.timeoutId = window.setTimeout(() => {
-      tap.rejectComplete?.(new Error('PCM capture timed out before worklet completion'));
+      tap.rejectComplete(new Error('PCM capture timed out before worklet completion'));
       tap.dispose();
     }, timeoutMs);
     return tap;
@@ -116,80 +92,50 @@ export class PcmCaptureTap {
   }
 
   stop(): Promise<PcmCaptureResult> {
-    if (this.stopped) return this.complete!;
-    this.stopped = true;
-    this.node.port.postMessage({ type: 'stop' });
-    return this.complete!;
+    if (!this.stopped) {
+      this.stopped = true;
+      this.node.port.postMessage({ type: 'stop' });
+    }
+    return this.complete;
   }
 
   private onMessage(message: {
     type?: string;
     buffer?: ArrayBuffer;
     frames?: number;
-    startFrame?: number;
     sampleRate?: number;
-    capturedFrames?: number;
     droppedFrames?: number;
     firstFrame?: number | null;
     lastFrameExclusive?: number | null;
-    chunkCount?: number;
   }): void {
-    if (message.type === 'chunk' && message.buffer && Number.isInteger(message.frames) &&
-        message.frames! > 0 && Number.isInteger(message.startFrame)) {
-      const frames = message.frames!;
-      const buffer = message.buffer;
-      if (buffer.byteLength < frames * 2 * Float32Array.BYTES_PER_ELEMENT || frames > this.chunkFrames) {
-        this.rejectComplete?.(new Error('PCM worklet returned a malformed or oversized chunk'));
-        this.dispose();
-        return;
-      }
-      const room = Math.max(0, this.maxFrames - this.storedFrames);
-      const keepFrames = Math.min(room, frames);
-      if (keepFrames > 0) {
-        const samples = new Float32Array(buffer, 0, keepFrames * 2).slice();
-        this.chunks.push({ samples, startFrame: message.startFrame! });
-        this.storedFrames += keepFrames;
-      }
-      if (keepFrames !== frames) this.limitExceeded = true;
-      this.node.port.postMessage({ type: 'buffer', buffer }, [buffer]);
+    if (message.type !== 'complete') return;
+    if (this.timeoutId !== null) window.clearTimeout(this.timeoutId);
+    this.timeoutId = null;
+
+    const frames = message.frames ?? 0;
+    const buffer = message.buffer;
+    if (!buffer || !Number.isInteger(frames) || frames < 0 ||
+        buffer.byteLength < frames * 2 * Float32Array.BYTES_PER_ELEMENT) {
+      this.rejectComplete(new Error('PCM worklet returned a malformed capture buffer'));
+      this.dispose();
       return;
     }
-
-    if (message.type === 'complete') {
-      if (this.timeoutId !== null) window.clearTimeout(this.timeoutId);
-      this.timeoutId = null;
-      this.droppedFrames = message.droppedFrames ?? 0;
-      this.firstFrame = message.firstFrame ?? null;
-      this.lastFrameExclusive = message.lastFrameExclusive ?? null;
-      this.chunkCount = message.chunkCount ?? 0;
-      const samples = new Float32Array(this.storedFrames * 2);
-      let offset = 0;
-      let expectedFrame: number | null = null;
-      const frameGaps: Array<{ expectedFrame: number; actualFrame: number }> = [];
-      let contiguous = this.droppedFrames === 0;
-      for (const chunk of this.chunks) {
-        if (expectedFrame !== null && chunk.startFrame !== expectedFrame) {
-          contiguous = false;
-          frameGaps.push({ expectedFrame, actualFrame: chunk.startFrame });
-        }
-        samples.set(chunk.samples, offset);
-        offset += chunk.samples.length;
-        expectedFrame = chunk.startFrame + chunk.samples.length / 2;
-      }
-      this.resolveComplete?.({
-        samples,
-        sampleRate: message.sampleRate ?? this.context.sampleRate,
-        frames: this.storedFrames,
-        droppedFrames: this.droppedFrames,
-        firstFrame: this.firstFrame,
-        lastFrameExclusive: this.lastFrameExclusive,
-        chunkCount: this.chunkCount,
-        contiguous,
-        frameGaps,
-        limitExceeded: this.limitExceeded,
-      });
-      this.dispose();
-    }
+    const droppedFrames = message.droppedFrames ?? 0;
+    const firstFrame = message.firstFrame ?? null;
+    const lastFrameExclusive = message.lastFrameExclusive ?? null;
+    const contiguous = droppedFrames === 0 && firstFrame !== null &&
+      lastFrameExclusive !== null && lastFrameExclusive - firstFrame === frames;
+    this.resolveComplete({
+      samples: new Float32Array(buffer, 0, frames * 2),
+      sampleRate: message.sampleRate ?? this.context.sampleRate,
+      frames,
+      droppedFrames,
+      firstFrame,
+      lastFrameExclusive,
+      contiguous,
+      limitExceeded: droppedFrames > 0 && frames === this.context.sampleRate * 10,
+    });
+    this.dispose();
   }
 
   dispose(): void {
