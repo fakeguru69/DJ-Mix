@@ -326,3 +326,15 @@ To protect both candidates from subsequent work, created immutable-by-convention
 - These refs are preserved for controlled testing only. No merge, cherry-pick or main update has been performed.
 
 - `benchmark/live-frozen-20270101` → `3b2a3175ed2c73969bb083c9700ed04278aa222b` preserves the current live/main engine baseline for comparison.
+
+
+## Latest harness and candidate freeze status — 1 January 2027
+
+- Shared harness branch head `43aeafdbc62b8fa32bea2f48a1d5cb4fbe746ff2` passed full CI [53097556807](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097556807). This validates the schema 1.1 runner pinning changes and fixture-isolation work.
+- The shared harness docs were then updated at `be608b0ac47c9d36f1eb8a3c5a5059ccff9b2dbe` to record the successful run. No implementation change after the passing harness head is claimed.
+- Frozen refs now exist:
+  - Claude: `benchmark/claude-frozen-20270101` → `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`.
+  - ChatGPT: `benchmark/chatgpt-frozen-20270101` → `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`.
+  - Live/main: `benchmark/live-frozen-20270101` → `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
+- The frozen refs are preserved for testing; no merges or cherry-picks have occurred. The native Claude suite remains unchanged and is kept separate from the candidate-neutral harness.
+- Immediate next engineering work: expand the shared harness beyond transport smoke into browser-render capture and common FX/transition/lifecycle scenarios, then create thin adapters for each frozen candidate. Only after that can the first fair cross-run happen. The user plans to have Claude resume at 6pm; use the frozen Claude ref and request adversarial findings against the frozen ChatGPT engine SHA, not a competing rewrite.
