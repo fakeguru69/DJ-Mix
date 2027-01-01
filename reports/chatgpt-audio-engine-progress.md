@@ -204,3 +204,7 @@ Deck and scrub source cleanup now separates `stop()` and `disconnect()` error ha
 Loop-source teardown now also catches disconnect errors independently, so one already-closed node cannot interrupt cleanup of the remaining scheduled loops.
 
 Loop-source `onended` cleanup also catches disconnect errors while always removing the source from the tracking array, preventing stale references if the context is already closed.
+
+## Transition-abort restoration
+
+A cancellation audit found that `abortTransition()` restored the outgoing source gain used by loop handoffs but did not reset the active deck's other scheduled processing parameters. This could leave EQ, filter, bass or send automation from an aborted transition active while a replacement track was still loading. Abort now resets processing on both decks: the inactive deck is stopped/reset, and the active deck is restored to its track trim. Added a regression guard.
