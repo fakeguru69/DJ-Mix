@@ -1539,3 +1539,13 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - Push CI run [53093694552](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093694552) and PR CI run [53093700684](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093700684) both completed successfully. The PR run confirms typecheck, unit tests, production build, crossover rendering and real-engine Chromium lifecycle all passed.
 - This resolves the Chopper pause assertion. It does not close Stage 1. Remaining explicit work includes recorder start/stop/dispose races, wake-lock request resolution during pause/dispose, repeated long-duration transport/seek/FX stress, interruption/device testing and representative listening.
 - Do not begin Stage 2 production work until remaining Stage 1 gates are either passed or explicitly classified as device-only limitations with evidence.
+
+
+## Audio recorder suspended-clock guard — 1 January 2027
+
+- **Finding:** `MixRecorder.sample()` is invoked by a 60 ms wall-clock interval but timestamps samples using `AudioContext.currentTime`. When the AudioContext is suspended, wall-clock callbacks can continue while audio time remains constant. The old code appended duplicate samples on every callback; because pruning is based on audio time, this could grow the sample array without bound during a prolonged suspension.
+- **Correction:** added `src/audio/mixRecorderSchedule.js` with `shouldAppendMixSample()`; `MixRecorder.sample()` now appends only finite, strictly advancing audio-clock timestamps and returns immediately after disposal. `start()` is also inert after disposal.
+- **Regression tests:** `src/audio/mixRecorderSchedule.test.mjs` covers initial sample, increasing time, repeated time, regressing time and non-finite time. `npm test` now runs this Node test after the existing crossover regression.
+- **Commits:** helper `88b7122800809f585c1d25f4b4b682f39281c4de`; test `f85b30d032f9631f495cd986cc76bfa9c01f7294`; production guard `a74fb0fd0527adfedf09ef46aad6bcef56d6881f`; npm test wiring `b48088a85a331607bafb1eac1c9998745d64e228`.
+- **CI:** run [53094475701](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094475701) is queued for the latest commit at this checkpoint. No test result is claimed yet.
+- **Scope:** this closes the duplicate-sample growth path by source-level reasoning and adds a pure regression test. It does not yet prove recorder graph lifecycle under browser disposal or storage failures. A browser-level recorder stress test remains open.
