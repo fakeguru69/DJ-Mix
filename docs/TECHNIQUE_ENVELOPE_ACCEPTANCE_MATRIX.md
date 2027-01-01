@@ -43,7 +43,7 @@ All 24 techniques currently declared in `TransitionTechnique` must have their ow
 | `loop_bridge` | Not yet directly measured |
 | `harmonic_fade` | Schedule-level AudioParam regression passes; rendered PCM envelope pending |
 | `filter_blend` | Schedule-level AudioParam regression passes; filter-frequency and rendered PCM evidence pending |
-| `phrase_cut` | Partial: matched outgoing programme gain is anchored at transition start; complete envelope remains unmeasured |
+| `phrase_cut` | Schedule-level check added for outgoing cut ramp and incoming gain landing at cut; rendered PCM remains pending |
 | `loop_build` | Not yet directly measured |
 | `loop_tighten` | Not yet directly measured |
 | `intro_loop` | Not yet directly measured |
@@ -106,3 +106,10 @@ These six rows are **schedule-level tested only**. They are not rendered-envelop
 ### Inventory integrity check — 1 January 2027
 
 The browser lifecycle fixture now contains an explicit, type-checked inventory of all 24 `TransitionTechnique` values and asserts that the inventory has 24 unique entries. This is a drift guard for the type union and test register; it is **not** evidence that all 24 techniques have been executed or accepted. The direct schedule-level regression coverage remains the six techniques listed above.
+
+
+## Phrase Cut schedule regression added — 1 January 2027
+
+Commit `3af54d616683d87793c729443872937c2e6b23ed` extends the production-engine envelope schedule matrix to `phrase_cut`. In addition to the common matched outgoing programme-gain anchor, it asserts that the outgoing programme gain has a scheduled cut ramp and that the incoming programme gain is set to its matched level at the exact scheduled cut point. The test aborts before handoff and verifies transition ownership clears without a stale callback.
+
+CI for this added case is pending at the time of this update. If it passes, Phrase Cut will be schedule-level covered alongside the six existing families. This does not replace rendered PCM capture or listening; it only strengthens the scheduled control assertions.
