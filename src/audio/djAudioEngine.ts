@@ -24,6 +24,7 @@ import { resolveChopperModulation } from './chopperModulation.js';
 import { isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from './echoDivision.js';
 import { formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from './loopLength.js';
 import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.js';
+import { createKeyLockFailure, isKeyLockRetryBlocked } from './keyLockRetry.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -220,6 +221,7 @@ export class DjAudioEngine {
   }
 
   private keyLocked: { key: string; trackId: string; rate: number; buffer: AudioBuffer | null; promise: Promise<AudioBuffer> | null } | null = null;
+  private keyLockFailure: { key: string; trackId: string; retryAt: number } | null = null;
   private callbacks: EngineCallbacks;
 
   private rafId: number | null = null;
@@ -819,6 +821,7 @@ export class DjAudioEngine {
       // No pitch correction is needed; release any older prepared copy rather
       // than retaining a full-track duplicate after the plan has changed.
       this.keyLocked = null;
+      this.keyLockFailure = null;
       return;
     }
     const sourceTrack = active.track;
@@ -841,8 +844,11 @@ export class DjAudioEngine {
     });
     if (!key) {
       this.keyLocked = null;
+      this.keyLockFailure = null;
       return;
     }
+    if (isKeyLockRetryBlocked(this.keyLockFailure, key, Date.now())) return;
+    if (this.keyLockFailure?.key !== key) this.keyLockFailure = null;
     if (this.keyLocked?.key === key) return;
     const job = { key, trackId: track.id, rate, buffer: null as AudioBuffer | null, promise: null as Promise<AudioBuffer> | null };
     this.keyLocked = job;
@@ -853,9 +859,17 @@ export class DjAudioEngine {
       glideSec,
     });
     void job.promise.then(
-      (copy) => { if (this.keyLocked === job) job.buffer = copy; },
+      (copy) => {
+        if (this.keyLocked === job) {
+          job.buffer = copy;
+          this.keyLockFailure = null;
+        }
+      },
       (err) => {
-        if (this.keyLocked === job) this.keyLocked = null;
+        if (this.keyLocked === job) {
+          this.keyLocked = null;
+          this.keyLockFailure = createKeyLockFailure(key, track.id, Date.now());
+        }
         console.warn('Key lock unavailable', err);
       }
     );
@@ -864,6 +878,7 @@ export class DjAudioEngine {
   public removeTrackCache(trackId: string): void {
     this.bufferCache.delete(trackId);
     // A render for a removed incoming track must not be reused by a later mix.
+    if (this.keyLockFailure?.trackId === trackId) this.keyLockFailure = null;
     if (this.keyLocked?.trackId === trackId) {
       this.keyLocked = null;
       // If executeTransition is awaiting this exact render, abort it as well.
@@ -1960,7 +1975,12 @@ export class DjAudioEngine {
       keyLockFailed = true;
       this.setBanner('Key lock unavailable — transition will use pitch-shifted playback');
     }
-    if (needsKeyLock && key && (!job || job.key !== key)) {
+    if (needsKeyLock && key && isKeyLockRetryBlocked(this.keyLockFailure, key, Date.now())) {
+      keyLockFailed = true;
+      this.setBanner('Key lock temporarily unavailable — transition will use pitch-shifted playback');
+    }
+    if (needsKeyLock && key && !keyLockFailed && (!job || job.key !== key)) {
+      if (this.keyLockFailure?.key !== key) this.keyLockFailure = null;
       job = { key, trackId: toTrack.id, rate: syncRate, buffer: null, promise: null };
       this.keyLocked = job;
       job.promise = keyLockedCopy(ctx, inBuf, {
@@ -1969,9 +1989,17 @@ export class DjAudioEngine {
         glideSec,
       });
       void job.promise.then(
-        (copy) => { if (this.keyLocked === job) job!.buffer = copy; },
+        (copy) => {
+          if (this.keyLocked === job) {
+            job!.buffer = copy;
+            this.keyLockFailure = null;
+          }
+        },
         (err) => {
-          if (this.keyLocked === job) this.keyLocked = null;
+          if (this.keyLocked === job) {
+            this.keyLocked = null;
+            this.keyLockFailure = createKeyLockFailure(key, toTrack.id, Date.now());
+          }
           console.warn('Key lock unavailable', err);
         }
       );
@@ -1981,6 +2009,9 @@ export class DjAudioEngine {
       catch {
         keyLockFailed = true;
         if (this.keyLocked === job) this.keyLocked = null;
+        if (generation === this.generation && this.isPlaying && key) {
+          this.keyLockFailure = createKeyLockFailure(key, toTrack.id, Date.now());
+        }
         this.setBanner('Key lock unavailable — transition will use pitch-shifted playback');
       }
       if (generation !== this.generation || !this.isPlaying) return;
@@ -2821,6 +2852,7 @@ export class DjAudioEngine {
     // itself may finish later, but it must not repopulate this engine's cache.
     this.generation += 1;
     this.keyLocked = null;
+    this.keyLockFailure = null;
     this.stopLoopTicker();
     this.stopChopper();
     this.clearScheduledTimers();
