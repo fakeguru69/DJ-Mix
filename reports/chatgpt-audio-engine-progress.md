@@ -272,3 +272,13 @@ Pause, seek, crossfader and live-filter entry points now also route through clos
 The master live DJ filter previously switched a single `BiquadFilterNode.type` immediately between all-pass, low-pass and high-pass. It now uses fixed parallel dry/all-pass, low-pass and high-pass paths feeding a common bus. Manual filter changes crossfade their path gains on the AudioContext clock over 20 ms and automate the selected filter's frequency/Q without mutating filter type. Disposal releases the new nodes. Added regression guards for topology, crossfades and cleanup.
 
 This avoids unscheduled filter-type switching at the master bus, but the response during crossfades and the audible character of the selected filters still require rendered measurement/listening.
+
+## Latest full CI after master live-filter repair
+
+GitHub Actions run `53077464574` at commit `55d08ec6ec0347eaa0c133345493d9bb8aed0fd6` passed:
+- `npm ci` — success; 0 vulnerabilities reported.
+- `npm test` — **40/40 passed**.
+- `npm run lint` — success.
+- `npm run build` — success.
+
+This includes the fixed parallel master-filter paths and gain-crossfade regression checks. It is still source/unit validation, not rendered audio or listening acceptance.
