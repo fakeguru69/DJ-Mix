@@ -131,3 +131,6 @@ The same browser pass also triggers the shared `echo_freeze` pad after restoring
 
 
 Each fixture now uses a fresh engine/AudioContext after its Echo Freeze capture. This is deliberate isolation: the delay feedback tail can outlive the send envelope, so reusing the same context for the next fixture could contaminate its flat/filter measurement. The runner disposes the engine, waits briefly for context teardown, and constructs a clean engine before continuing. Browser completion timeout is 120 seconds to accommodate the longer matrix.
+
+
+Fixture isolation now also asserts that each previous engine's AudioContext reaches `closed` within two seconds after `dispose()` before the next engine is created. A failure is a real lifecycle FAIL, not silently tolerated; this both prevents FX-tail contamination and exercises context teardown repeatedly.
