@@ -940,3 +940,35 @@ The current candidate's independent audio CI remains green on the last completed
 - Four-way neutral browser bake-off run `53109554674` is now executing all four captures: live `main`, this ChatGPT branch, frozen Claude candidate, and the repair-branch candidate. The repair candidate now checks out the pinned source commit `055acc49bf151a99df5404722b8bfe2af41197bd` rather than confusing it with the repair branch head. All four jobs have completed checkout, dependency installation and Chromium installation; capture steps were still running at the last poll. No new comparative result is claimed until all captures and the comparator complete.
 - The earlier bake-off attempt with the incorrect repair source SHA is invalid for repair-candidate comparison and must not be used as evidence.
 - Stage 1 remains active. Even after the synthetic bake-off, real-track corpus, true-peak/headroom, mobile-device performance, and listening checks remain external acceptance gates. Detection and DJ-technique stages remain blocked; `main` remains untouched.
+
+
+## Four-candidate browser bake-off completed (2027-01-01, continued)
+
+GitHub Actions run `53109554674` completed successfully. All four candidate captures and both comparison steps passed using the pinned shared harness `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`. Each pairwise comparison contains six scenarios, three repetitions and 90 measurements.
+
+### Numeric comparison: current ChatGPT candidate against the others
+
+| Comparator | Maximum absolute gain difference | Maximum response-curve difference |
+|---|---:|---:|
+| Repair candidate (`055acc49bf151a99df5404722b8bfe2af41197bd`) | 0.0545 dB | 0.0551 dB |
+| Live `main` (`3b2a3175ed2c73969bb083c9700ed04278aa222b`) | 0.0468 dB | 0.0469 dB |
+| Frozen Claude (`7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`) | 2.5199 dB | 3.5134 dB |
+
+For ChatGPT versus repair, the largest difference is in `echo_freeze_t1_8s` (0.0545 dB gain; 0.0551 dB response curve). Flat, high-pass and low-pass differences are at or below 0.00033 dB gain. ChatGPT versus live `main` is similarly close; the largest difference is also in `echo_freeze_t1_8s` (0.0468 dB gain; 0.0469 dB curve). The largest ChatGPT-versus-Claude differences occur in Echo Freeze; flat/high-pass/low-pass differences are effectively zero (maximum 0.000038 dB gain in low-pass).
+
+### Interpretation and limitations
+
+- The current ChatGPT and repair candidate produce very similar measured outputs in this harness. These results do **not** establish that either is better; the comparator explicitly reports `MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD`.
+- The ChatGPT candidate is also very close to live `main` in these tested states. This bake-off is not a general superiority test and cannot establish correctness of all controls or transitions.
+- The frozen Claude candidate differs materially in Echo Freeze response. This is an audible-design difference candidate, not evidence that the differing response is worse. Existing source inspection found different feedback-filter voicing; a preference judgement needs level-matched listening and programme material.
+- The synthetic harness uses steady tones and a limited set of filter/Echo Freeze states. It does not test the full transition catalogue, loop handoff discontinuities, true peak under programme material, gain staging across simultaneous FX, mobile CPU/battery cost, or subjective musical quality.
+- The run's measurement-only judgement is retained: **no overall winner is declared** and no merge recommendation follows from this test alone.
+
+Artifacts from the completed run: `current-chatgpt-vs-repair-comparison` (ID `18389511816`), `current-chatgpt-vs-frozen-claude-comparison` (ID `18389162795`), plus the four raw capture artifacts listed in the run. The full logs are available in Actions run `53109554674`.
+
+### Next Stage 1 work
+
+1. Extend the neutral harness beyond static filter/Echo Freeze states to include transition overlap, cancellation, loop handoff and concurrent FX cases, keeping identical fixtures and repetitions across candidates.
+2. Add programme-material tests for peak/headroom, output level and stereo correlation; do not treat the current 4x diagnostic estimate as certified BS.1770 true peak.
+3. Review the repair candidate's source-level ownership/lifecycle advantages alongside this measured equivalence, then selectively test a hybrid only where a concrete defect or maintainability win is demonstrated.
+4. Keep detection and DJ-technique stages blocked until audio P0 acceptance evidence is complete. Keep `main` untouched.
