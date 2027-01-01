@@ -827,7 +827,13 @@ export class DjAudioEngine {
   public removeTrackCache(trackId: string): void {
     this.bufferCache.delete(trackId);
     // A render for a removed incoming track must not be reused by a later mix.
-    if (this.keyLocked?.trackId === trackId) this.keyLocked = null;
+    if (this.keyLocked?.trackId === trackId) {
+      this.keyLocked = null;
+      // If executeTransition is awaiting this exact render, abort it as well.
+      // Otherwise its post-await identity check can return while leaving
+      // isTransitioning set, blocking every subsequent mix.
+      if (this.isTransitioning) this.abortTransition();
+    }
   }
 
   private startDeckPlayback(
