@@ -39,13 +39,21 @@ const track: Track = {
   createdAt: 1,
 };
 
+const nextTrack: Track = { ...track, id: 'browser-engine-demo-b', title: 'Browser Engine Demo B', demoKey: 'techhouse', musicalKey: '9A' };
+
 let latest: EngineSnapshot | null = null;
+let advancedCount = 0;
+let capturedContext: AudioContext | null = null;
 const engine = new DjAudioEngine({
   onSnapshot: (snapshot) => { latest = snapshot; },
-  onTrackAdvanced: () => {},
+  onTrackAdvanced: () => { advancedCount += 1; },
   onTrackWaveformReady: () => {},
   getNextTransitionPlan: () => null,
   onTrackAnalyzed: () => {},
+}, () => {
+  const AudioCtx = window.AudioContext;
+  capturedContext = new AudioCtx();
+  return capturedContext;
 });
 
 async function run() {
@@ -69,6 +77,33 @@ async function run() {
     const active = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
     assert(Boolean(active && active.positionSec >= 7.5 && active.positionSec < 10),
       'seek restarts the active deck near the requested eight-second position');
+
+    engine.pause();
+    await engine.playTrack(track);
+    const transitionPlan = {
+      fromTrackId: track.id, toTrackId: nextTrack.id, technique: 'phrase_cut' as const,
+      bars: 1 as const, mixOutSec: 1.2, mixInSec: 0, syncRate: 1, punch: false,
+      midCutDb: 0, showcase: false, scratchPattern: 'baby' as const, entryPoint: 'auto' as const,
+      fx: { riserRoll: false, subBoom: false, reverseSwell: false }, reason: 'browser lifecycle fixture',
+      isManualOverride: true, bpmRatio: 1, harmonicLabel: 'compatible',
+      check: { verdict: 'works' as const, items: [], penalty: 0 },
+      cueShift: { applied: 0, canEarlier: false, canLater: false },
+      inShift: { applied: 0, canEarlier: false, canLater: false }, alternatives: [],
+    };
+    await engine.executeTransition(nextTrack, transitionPlan, 1.2);
+    assert(Boolean(engine.getRunningMix()), 'real engine schedules a public-API phrase-cut transition');
+    assert(Boolean(capturedContext), 'test factory captures the engine-owned AudioContext');
+    const ctx = capturedContext!;
+    await ctx.suspend();
+    const handoffsBeforeResume = advancedCount;
+    await wait(2300);
+    assert(advancedCount === handoffsBeforeResume, 'suspended AudioContext does not complete transition on wall-clock time');
+    assert(latest?.isTransitioning === true, 'transition remains active while the audio clock is suspended');
+    await ctx.resume();
+    await wait(6500);
+    assert(advancedCount === 1, 'resumed audio clock completes the transition exactly once');
+    assert(latest?.activeDeck === 'B' && latest?.deckB.trackId === nextTrack.id,
+      'real engine snapshot hands active deck ownership to incoming track');
 
     engine.pause();
     engine.dispose();
