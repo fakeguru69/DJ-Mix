@@ -103,3 +103,15 @@ If the candidate exposes offline rendering, `render({ fixture })` returns an `Au
 The metrics module now exports `measureToneAmplitude(audio, frequencyHz)`, a Hann-windowed single-frequency projection that returns per-channel fundamental amplitude and dBFS, plus `measureResponseErrorDb(measured, reference)` for relative gain error. Tests include non-bin-centred frequencies, independent stereo channel amplitudes, exact 0 dB and -6.02 dB ratios, and invalid inputs.
 
 This is a measurement primitive, not a calibrated or standards-certified frequency-response analyser. It does not yet provide a complete sweep, octave/third-octave aggregation, uncertainty bounds, phase/group-delay analysis or BS.1770 true-peak/loudness. Do not use it alone to declare an engine transparent or compliant.
+
+
+## Lossless browser fixture transport and response metric validation — 1 January 2027
+
+- Added `encodeFloat32Wav()`: writes little-endian IEEE-float WAV (format code 3, 32-bit) from frozen interleaved PCM without sample quantisation.
+- Tests verify RIFF/WAVE/fmt/data headers, channel count, sample rate, 32-bit float format, data length and exact Float32 sample round-trip; malformed/non-finite PCM is rejected.
+- Added a Hann-windowed single-frequency amplitude projection and relative response error in dB. Unit tests cover a non-bin-centred 997.3 Hz signal, distinct stereo channel amplitudes and known gain ratios.
+- Tone metric implementation passed CI [53097998237](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097998237) at exact head `2630b8ab6e4020cf96077780a37ae360836ca094`.
+- WAV encoder and lossless transport tests passed CI [53098124471](https://github.com/fakeguru69/DJ-Mix/actions/runs/53098124471) at exact head `48da619ce95264113d062f83e21671a40a129ac1`.
+- The encoder is now ready as a browser adapter input path: save its ArrayBuffer through the candidate's existing `saveAudioBlob(trackId, arrayBuffer, 'audio/wav')`, then play a local `Track`. The browser adapter still needs implementation and actual decode/capture verification against both frozen engines.
+- Current verified scope: fixture transport bytes and metric math only. This is not yet a candidate audio-render pass, because neither engine has been run through the shared browser adapter.
+- Next: implement a browser runner that checks out the exact candidate and harness SHAs, uses an isolated browser context/IndexedDB, injects the same Float32 WAV fixture, captures the actual final engine output and returns PCM for neutral metrics. No candidate adapter or winner claim yet.
