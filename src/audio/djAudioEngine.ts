@@ -15,7 +15,7 @@ import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
-import { integrateRateSegments, rateAtSegments } from './rateMath.mjs';
+import { integrateRateSegments, rateAtSegments, wrapLoopPosition } from './rateMath.mjs';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -583,8 +583,7 @@ export class DjAudioEngine {
     if (deck.isLooping && deck.track) {
       const barSec = (60 / deck.track.bpm) * 4;
       const loopLen = deck.loopBars * barSec;
-      const loopOffset = ((raw - deck.loopStartSec) % loopLen + loopLen) % loopLen;
-      return deck.loopStartSec + loopOffset;
+      return wrapLoopPosition(raw, deck.loopStartSec, loopLen);
     }
     return Math.min(deck.buffer.duration, Math.max(0, raw));
   }
