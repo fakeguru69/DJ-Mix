@@ -97,3 +97,10 @@ The workflow was cancelled before the required 5/10/5 matrix completed, so these
 **Interpretation:** the results support keeping the readiness gate in the test harness and reject the assumption that a fixed delay alone removes the capture gap. They do not establish that the production engine itself has no browser audio-clock gaps, and they do not close Stage 1.
 
 The two PR #5 workflow runs for this comparison were cancelled before the full matrix and subsequent lifecycle/sample-rate/mobile steps. PR #6's later run was still active at the last poll; its current progress must be checked separately. Keep all PRs draft/unmerged and `main` untouched.
+
+
+## PR #6 CI advancement — 2027-01-02
+
+A later poll of PR #6 workflow run `53216302625` shows the full planned immediate/readiness comparison step has now completed successfully, and the PCM/transition-trace artifact upload is in progress. TypeScript, unit tests, production build, Chromium crossover render, PCM calibration, observer comparison, no-copy topology and stable-readiness Phrase Fade capture also remain successful. The real-engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU mobile-emulation steps are still pending.
+
+The active job log endpoint was unavailable during this poll, so the trial-level 5/10/5 counts and metrics have not yet been independently extracted for PR #6. Do not infer the PR #6 matrix results from PR #5's cancelled-run partial data. The run is not complete and no Stage 1 pass is claimed.
