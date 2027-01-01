@@ -9,6 +9,12 @@ export interface PcmCaptureResult {
   lastFrameExclusive: number | null;
   contiguous: boolean;
   limitExceeded: boolean;
+  callbackTelemetry: Int32Array;
+  callbackCount: number;
+  totalCallbackCount: number;
+  telemetryOverflow: boolean;
+  armCallbackIndex: number;
+  armFrame: number;
 }
 
 const moduleLoads = new WeakMap<AudioContext, Promise<void>>();
@@ -48,7 +54,7 @@ export class PcmCaptureTap {
   static async attach(
     context: AudioContext,
     source: AudioNode,
-    options: { maxFrames?: number; timeoutMs?: number; copySamples?: boolean } = {},
+    options: { maxFrames?: number; timeoutMs?: number; copySamples?: boolean; maxTelemetryCallbacks?: number } = {},
   ): Promise<PcmCaptureTap> {
     if (!context.audioWorklet) throw new Error('AudioWorklet is unavailable in this AudioContext');
     const maxFrames = options.maxFrames ?? context.sampleRate * 10;
@@ -71,7 +77,7 @@ export class PcmCaptureTap {
       channelCount: 2,
       channelCountMode: 'explicit',
       channelInterpretation: 'discrete',
-      processorOptions: { maxFrames, copySamples: options.copySamples ?? true },
+      processorOptions: { maxFrames, copySamples: options.copySamples ?? true, maxTelemetryCallbacks: options.maxTelemetryCallbacks ?? 8192 },
     });
     const tap = new PcmCaptureTap(context, source, node);
     try {
@@ -112,14 +118,19 @@ export class PcmCaptureTap {
     limitExceeded?: boolean;
     firstFrame?: number | null;
     lastFrameExclusive?: number | null;
+    telemetryBuffer?: ArrayBuffer; callbackCount?: number; totalCallbackCount?: number;
+    telemetryOverflow?: boolean; armCallbackIndex?: number; armFrame?: number;
   }): void {
     if (message.type !== 'complete') return;
     if (this.timeoutId !== null) window.clearTimeout(this.timeoutId);
     this.timeoutId = null;
 
     const frames = message.frames ?? 0;
-    const buffer = message.buffer;
-    if (!buffer || !Number.isInteger(frames) || frames < 0 ||
+    const buffer = message.buffer, telemetryBuffer = message.telemetryBuffer;
+    const callbackCount = message.callbackCount ?? 0;
+    if (!buffer || !telemetryBuffer || !Number.isInteger(callbackCount) || callbackCount < 0 ||
+        telemetryBuffer.byteLength < callbackCount * 6 * Int32Array.BYTES_PER_ELEMENT ||
+        !Number.isInteger(frames) || frames < 0 ||
         buffer.byteLength < frames * 2 * Float32Array.BYTES_PER_ELEMENT) {
       this.rejectComplete(new Error('PCM worklet returned a malformed capture buffer'));
       this.dispose();
@@ -141,6 +152,10 @@ export class PcmCaptureTap {
       lastFrameExclusive,
       contiguous,
       limitExceeded: message.limitExceeded ?? false,
+      callbackTelemetry: new Int32Array(telemetryBuffer, 0, callbackCount * 6),
+      callbackCount, totalCallbackCount: message.totalCallbackCount ?? callbackCount,
+      telemetryOverflow: message.telemetryOverflow ?? false,
+      armCallbackIndex: message.armCallbackIndex ?? -1, armFrame: message.armFrame ?? -1,
     });
     this.dispose();
   }

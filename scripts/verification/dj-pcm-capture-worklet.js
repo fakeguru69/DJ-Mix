@@ -20,79 +20,67 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     this.firstFrame = null;
     this.lastFrameExclusive = null;
     this.lastProcessedFrameExclusive = null;
+    // Bounded callback history starts on the first render quantum, including pre-arm.
+    // Six Int32 fields: index, currentFrame, actual quantum, previous end, delta, flags.
+    this.maxTelemetryCallbacks = options.processorOptions?.maxTelemetryCallbacks ?? 8192;
+    this.callbackTelemetry = new Int32Array(this.maxTelemetryCallbacks * 6);
+    this.callbackCount = 0; this.telemetryOverflow = false;
+    this.lastObservedFrameExclusive = null;
+    this.armPending = false; this.armCallbackIndex = -1; this.armFrame = -1;
     this.port.onmessage = (event) => {
       const message = event.data;
-      if (message?.type === 'start') {
-        this.capturing = true;
-        this.stopRequested = false;
-      } else if (message?.type === 'stop') {
-        this.stopRequested = true;
-      }
+      if (message?.type === 'start') { this.armPending = true; this.stopRequested = false; }
+      else if (message?.type === 'stop') this.stopRequested = true;
     };
   }
 
   process(inputs, outputs) {
     const output = outputs[0];
     for (let channel = 0; channel < output.length; channel += 1) output[channel].fill(0);
-
+    const input = inputs[0], left = input?.[0], right = input?.[1] ?? left;
+    const frames = output?.[0]?.length ?? left?.length ?? 0;
+    const index = this.callbackCount++;
+    if (this.armPending) { this.capturing = true; this.armPending = false; this.armCallbackIndex = index; this.armFrame = currentFrame; }
+    const previousEnd = this.lastObservedFrameExclusive;
+    const delta = previousEnd === null ? 0 : currentFrame - previousEnd;
+    const flags = (this.capturing ? 1 : 0) | (index === this.armCallbackIndex ? 2 : 0) | (delta > 0 ? 4 : 0) | (delta < 0 ? 8 : 0);
+    if (index < this.maxTelemetryCallbacks) {
+      const o = index * 6;
+      this.callbackTelemetry[o] = index; this.callbackTelemetry[o+1] = currentFrame;
+      this.callbackTelemetry[o+2] = frames; this.callbackTelemetry[o+3] = previousEnd === null ? -1 : previousEnd;
+      this.callbackTelemetry[o+4] = delta; this.callbackTelemetry[o+5] = flags;
+    } else this.telemetryOverflow = true;
+    this.lastObservedFrameExclusive = currentFrame + frames;
     if (this.stopRequested) {
-      this.capturing = false;
-      this.stopRequested = false;
-      const buffer = this.samples.buffer;
+      this.capturing = false; this.stopRequested = false;
+      const buffer = this.samples.buffer, telemetryBuffer = this.callbackTelemetry.buffer;
       this.samples = null;
       this.port.postMessage({
-        type: 'complete',
-        buffer,
-        sampleRate,
-        frames: this.writeFrame,
-        droppedFrames: this.droppedFrames,
-        gapRanges: this.gapRanges,
-        gapRangesTruncated: this.gapRangesTruncated,
-        limitExceeded: this.limitExceeded,
-        firstFrame: this.firstFrame,
-        lastFrameExclusive: this.lastFrameExclusive,
-      }, [buffer]);
+        type:'complete', buffer, telemetryBuffer, sampleRate, frames:this.writeFrame,
+        droppedFrames:this.droppedFrames, gapRanges:this.gapRanges, gapRangesTruncated:this.gapRangesTruncated,
+        limitExceeded:this.limitExceeded, firstFrame:this.firstFrame, lastFrameExclusive:this.lastFrameExclusive,
+        callbackCount:Math.min(this.callbackCount,this.maxTelemetryCallbacks), totalCallbackCount:this.callbackCount,
+        telemetryOverflow:this.telemetryOverflow, armCallbackIndex:this.armCallbackIndex, armFrame:this.armFrame,
+      },[buffer,telemetryBuffer]);
       return true;
     }
     if (!this.capturing) return true;
-
-    const input = inputs[0];
-    const left = input?.[0];
-    const right = input?.[1] ?? left;
-    // An absent upstream channel represents rendered silence. Preserve it as
-    // zero-valued PCM rather than silently omitting that part of the timeline.
-    const frames = left?.length || output[0]?.length || 128;
+    // Armed-window gate remains independent from startup callback history.
     if (this.lastProcessedFrameExclusive !== null && currentFrame > this.lastProcessedFrameExclusive) {
-      const gapStartFrame = this.lastProcessedFrameExclusive;
-      const gapEndFrame = currentFrame;
-      this.droppedFrames += gapEndFrame - gapStartFrame;
-      if (this.gapRanges.length < 64) this.gapRanges.push({ startFrame: gapStartFrame, endFrame: gapEndFrame });
-      else this.gapRangesTruncated = true;
+      const gapStartFrame=this.lastProcessedFrameExclusive, gapEndFrame=currentFrame;
+      this.droppedFrames += gapEndFrame-gapStartFrame;
+      if(this.gapRanges.length<64)this.gapRanges.push({startFrame:gapStartFrame,endFrame:gapEndFrame});else this.gapRangesTruncated=true;
     }
-
-    const room = Math.max(0, this.maxFrames - this.writeFrame);
-    const keepFrames = Math.min(room, frames);
-    if (keepFrames > 0) {
-      if (this.copySamples) {
-        const start = this.writeFrame * 2;
-        for (let frame = 0; frame < keepFrames; frame += 1) {
-          const leftSample = left ? left[frame] : 0;
-          this.samples[start + frame * 2] = leftSample;
-          this.samples[start + frame * 2 + 1] = right ? right[frame] : leftSample;
-        }
-      }
-      if (this.firstFrame === null) this.firstFrame = currentFrame;
-      this.lastFrameExclusive = currentFrame + keepFrames;
-      this.writeFrame += keepFrames;
+    const room=Math.max(0,this.maxFrames-this.writeFrame), keepFrames=Math.min(room,frames);
+    if(keepFrames>0){
+      if(this.copySamples){const offset=this.writeFrame*2;for(let frame=0;frame<keepFrames;frame+=1){const l=left?left[frame]:0;this.samples[offset+frame*2]=l;this.samples[offset+frame*2+1]=right?right[frame]:l;}}
+      if(this.firstFrame===null)this.firstFrame=currentFrame;
+      this.lastFrameExclusive=currentFrame+keepFrames;this.writeFrame+=keepFrames;
     }
-    if (keepFrames !== frames) {
-      this.limitExceeded = true;
-      this.droppedFrames += frames - keepFrames;
-    }
-    this.lastProcessedFrameExclusive = currentFrame + frames;
+    if(keepFrames!==frames){this.limitExceeded=true;this.droppedFrames+=frames-keepFrames;}
+    this.lastProcessedFrameExclusive=currentFrame+frames;
     return true;
-  }
-}
+  }}
 
 registerProcessor('dj-pcm-capture', DjPcmCaptureProcessor);
 
