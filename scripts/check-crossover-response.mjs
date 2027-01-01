@@ -599,7 +599,7 @@ assert.ok(tightenBlock.includes('this.pendingLoopRollStop = { deck: outDeck, sou
 assert.match(tightenBlock, /outDeck\.source\.stop\(from\)/, 'original deck source must stop at the first scheduled roll segment');
 assert.match(tightenBlock, /loopPlay\(\s*outBuffer,\s*outDeck/, 'roll segments must use the managed loop-source helper');
 
-assert.match(source, /job\.buffer = await job\.promise/, 'transition must await key-lock rendering before using a corrected buffer');
+assert.match(source, /job\.buffer = await awaitKeyLockReady\(job\.promise, KEY_LOCK_READY_TIMEOUT_MS\)/, 'transition must await key-lock rendering with a bounded readiness timeout before using a corrected buffer');
 assert.match(source, /buildKeyLockCacheKey\(\{[\s\S]{0,180}incomingTrackId: track\.id[\s\S]{0,100}outgoingTrackId: sourceTrack\?\.id/, 'prewarm must use the canonical cache identity with both track IDs');
 assert.match(source, /buildKeyLockCacheKey\(\{[\s\S]{0,180}incomingTrackId: toTrack\.id[\s\S]{0,100}outgoingTrackId: fromTrack\.id/, 'transition must use the canonical cache identity with both track IDs');
 assert.match(source, /outgoingBpm: sourceBpm/, 'prewarm key-lock identity must include outgoing tempo');
