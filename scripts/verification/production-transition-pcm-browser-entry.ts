@@ -10,6 +10,7 @@ declare global {
       metrics?: Record<string, number | string | boolean | null>;
       error?: string;
       pcmSamples?: number[];
+      callbackTelemetry?: number[];
     };
     __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
     __DJ_TRANSITION_PCM_COPY_DISABLED__?: boolean;
@@ -17,6 +18,7 @@ declare global {
 }
 const details: string[] = [];
 let retainedPcmSamples: number[] | undefined;
+let retainedCallbackTelemetry: number[] | undefined;
 let retainedFailureMetrics: Record<string, number | string | boolean | null> | undefined;
 const report = (status: 'running' | 'passed' | 'failed', metrics?: Record<string, number | string | boolean | null>, error?: string) => {
   const finalMetrics = metrics ?? retainedFailureMetrics;
@@ -25,6 +27,7 @@ const report = (status: 'running' | 'passed' | 'failed', metrics?: Record<string
     ...(finalMetrics ? { metrics: finalMetrics } : {}),
     ...(error ? { error } : {}),
     ...(retainedPcmSamples ? { pcmSamples: retainedPcmSamples } : {}),
+    ...(retainedCallbackTelemetry ? { callbackTelemetry: retainedCallbackTelemetry } : {}),
   };
   const output = document.querySelector('#result');
   if (output) output.textContent = JSON.stringify({ ...window.__DJ_TRANSITION_PCM_TEST__, pcmSamples: undefined }, null, 2);
@@ -302,11 +305,14 @@ async function run(): Promise<void> {
       droppedFrames: pcm.droppedFrames, gapRanges: JSON.stringify(pcm.gapRanges),
       gapRangesTruncated: pcm.gapRangesTruncated, contiguous: pcm.contiguous, limitExceeded: pcm.limitExceeded,
       peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
+      callbackCount: pcm.callbackCount, totalCallbackCount: pcm.totalCallbackCount,
+      telemetryOverflow: pcm.telemetryOverflow, armCallbackIndex: pcm.armCallbackIndex, armFrame: pcm.armFrame,
       observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,
         ...outputStart, ...outputStop, transitionStartCtx, transitionEndCtx, preRollMs, postRollMs,
     };
     retainedFailureMetrics = metrics;
     retainedPcmSamples = Array.from(pcm.samples);
+    retainedCallbackTelemetry = Array.from(pcm.callbackTelemetry);
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
     check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,

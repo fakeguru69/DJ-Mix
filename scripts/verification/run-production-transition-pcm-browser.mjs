@@ -67,7 +67,7 @@ try {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__DJ_TRANSITION_PCM_TEST__?.status === 'passed' || window.__DJ_TRANSITION_PCM_TEST__?.status === 'failed', null, { timeout: 30000 });
   const result = await page.evaluate(() => window.__DJ_TRANSITION_PCM_TEST__);
-  const { pcmSamples, ...summary } = result ?? {};
+  const { pcmSamples, callbackTelemetry, ...summary } = result ?? {};
   for (const detail of result?.details ?? []) {
     if (detail.startsWith('DIAGNOSTIC:')) console.log(detail);
     else console.log('PASS: ' + detail);
@@ -142,6 +142,13 @@ try {
         contiguous: m.contiguous, droppedFrames: m.droppedFrames,
         gapRanges: gapRangesKnown ? gapRanges : null, gapRangesTruncated: m.gapRangesTruncated,
         limitExceeded: m.limitExceeded, transitionWindowContiguous,
+      },
+      callbackTelemetry: {
+        schema: ['callbackIndex', 'currentFrame', 'quantumFrames', 'previousExclusiveEnd', 'signedFrameDelta', 'flags'],
+        flags: { armed: 1, armBoundary: 2, forwardGap: 4, overlapOrRegression: 8 },
+        callbackCount: m.callbackCount ?? 0, totalCallbackCount: m.totalCallbackCount ?? 0,
+        overflow: m.telemetryOverflow ?? false, armCallbackIndex: m.armCallbackIndex ?? -1,
+        armFrame: m.armFrame ?? -1, records: Array.isArray(callbackTelemetry) ? callbackTelemetry : [],
       },
       transitionWindow,
       events: [
