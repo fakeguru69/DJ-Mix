@@ -476,3 +476,15 @@ test('vinyl-brake completion waits for AudioContext time and the active pad toke
   assert.match(block, /if \(remaining > 0\.02\)/);
   assert.match(block, /active\.source\.playbackRate\.setValueAtTime\(1, t\)/);
 });
+
+test('manual transition requests cannot leave preparing stuck while playback is paused', () => {
+  const start = source.indexOf('public async mixNowWith(');
+  const end = source.indexOf('public async executeTransition(', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(source.slice(start, end), /if \(!this\.isPlaying\) return/);
+  const transitionStart = end;
+  const transitionEnd = source.indexOf('this.preparing = false;', transitionStart);
+  const transition = source.slice(transitionStart, transitionEnd + 40);
+  assert.match(transition, /if \(!this\.isPlaying\) return/);
+  assert.match(transition, /if \(generation === this\.generation\) this\.preparing = false/);
+});
