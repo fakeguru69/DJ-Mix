@@ -582,3 +582,17 @@ test('key-lock cache is matched to the complete transition plan and failed jobs 
   assert.match(source, /if \(this\.keyLocked === job\) job\.buffer = copy/);
   assert.match(source, /if \(this\.keyLocked === job\) this\.keyLocked = null/);
 });
+
+test('loop-build handoff fades the original playhead and remains abortable', () => {
+  const start = source.indexOf('const tightenLoop = (from: number, to: number) => {');
+  const end = source.indexOf('\n    };', start);
+  assert.ok(start >= 0 && end > start, 'tighten-loop helper boundaries exist');
+  const helper = source.slice(start, end);
+  assert.match(helper, /outDeck\.nodes\.sourceGain\.gain\.cancelAndHoldAtTime\(from\)/);
+  assert.match(helper, /outDeck\.nodes\.sourceGain\.gain\.linearRampToValueAtTime\(0\.0001, from \+ 0\.006\)/);
+  assert.doesNotMatch(helper, /outDeck\.(?:source|bassSource)\?\.stop\(/);
+  const abortStart = source.indexOf('private abortTransition()');
+  const abortEnd = source.indexOf('private stopLoopSources()', abortStart);
+  const abort = source.slice(abortStart, abortEnd);
+  assert.match(abort, /active\.nodes\.sourceGain\.gain\.setValueAtTime\(1, now\)/);
+});
