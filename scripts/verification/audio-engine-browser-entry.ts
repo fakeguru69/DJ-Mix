@@ -208,28 +208,41 @@ async function run() {
       return Math.sqrt(power / 10);
     };
     const rmsAtActiveEndpoint = await captureDeckRms();
-    engine.setCrossfader(0);
-    // Allow both the 20ms AudioParam smoothing and the full analyser window to settle.
-    await wait(150);
-    const centreWrite = gainAutomationWrites.filter((write) => write.param === crossfaderParam).slice(-1)[0];
-    assert(centreWrite?.method === 'setTargetAtTime' && Math.abs(centreWrite.value - Math.SQRT1_2) < 0.002,
-      'centre crossfader coefficient is scheduled on the dedicated crossfader GainNode');
-    const rmsAtCentre = await captureDeckRms();
-    const programmeWritesAfterCentre = gainAutomationWrites.filter((write) => write.param === trimParam);
-    assert(programmeWritesAfterCentre.length === trimWrites.length &&
-      Math.abs((programmeWritesAfterCentre[programmeWritesAfterCentre.length - 1]?.value ?? 0) - 0.5) < 0.001,
-      'moving the crossfader leaves the 0.5 programme trim AudioParam untouched');
-    engine.setCrossfader(activeDeckId === 'A' ? -1 : 1);
+    const faderPositions = [-1, -0.5, 0, 0.5, 1];
+    const measuredFaderRms: Array<{ position: number; rms: number }> = [];
+    for (const position of faderPositions) {
+      engine.setCrossfader(position);
+      // Allow both the 20ms AudioParam smoothing and the full analyser window to settle.
+      await wait(150);
+      measuredFaderRms.push({ position, rms: await captureDeckRms() });
+      if (position === 0) {
+        const centreWrite = gainAutomationWrites.filter((write) => write.param === crossfaderParam).slice(-1)[0];
+        assert(centreWrite?.method === 'setTargetAtTime' && Math.abs(centreWrite.value - Math.SQRT1_2) < 0.002,
+          'centre crossfader coefficient is scheduled on the dedicated crossfader GainNode');
+      }
+    }
+    const programmeWritesAfterSweep = gainAutomationWrites.filter((write) => write.param === trimParam);
+    assert(programmeWritesAfterSweep.length === trimWrites.length &&
+      Math.abs((programmeWritesAfterSweep[programmeWritesAfterSweep.length - 1]?.value ?? 0) - 0.5) < 0.001,
+      'moving the crossfader across all positions leaves the 0.5 programme trim AudioParam untouched');
+    const activeEndpoint = activeDeckId === 'A' ? -1 : 1;
+    engine.setCrossfader(activeEndpoint);
     await wait(150);
     const endpointWrite = gainAutomationWrites.filter((write) => write.param === crossfaderParam).slice(-1)[0];
     assert(endpointWrite?.method === 'setTargetAtTime' && Math.abs(endpointWrite.value - 1) < 0.001,
       'active-deck endpoint restores unity on the independent crossfader GainNode');
     const rmsAtEndpointAgain = await captureDeckRms();
-    const centreRatio = rmsAtCentre / Math.max(rmsAtEndpointAgain, 1e-9);
+    const endpointRepeatRatio = rmsAtEndpointAgain / Math.max(rmsAtActiveEndpoint, 1e-9);
+    const sweepErrors = measuredFaderRms.map(({ position, rms }) => {
+      const angle = ((position + 1) / 2) * (Math.PI / 2);
+      const expected = activeDeckId === 'A' ? Math.cos(angle) : Math.sin(angle);
+      const measured = rms / Math.max(rmsAtEndpointAgain, 1e-9);
+      return Math.abs(measured - expected);
+    });
     assert(rmsAtActiveEndpoint > 1e-5 && rmsAtEndpointAgain > 1e-5 &&
-      centreRatio > 0.66 && centreRatio < 0.75 &&
-      Math.abs(rmsAtEndpointAgain / rmsAtActiveEndpoint - 1) < 0.12,
-      `rendered PCM preserves 0.5 trim and equal-power centre coefficient (centre/endpoint=${centreRatio.toFixed(3)}, initial/endpoint=${(rmsAtActiveEndpoint / Math.max(rmsAtEndpointAgain, 1e-9)).toFixed(3)})`);
+      endpointRepeatRatio > 0.88 && endpointRepeatRatio < 1.12 &&
+      sweepErrors.every((error, index) => index === (activeDeckId === 'A' ? 4 : 0) ? error < 0.03 : error < 0.06),
+      `rendered PCM follows equal-power law at -1,-0.5,0,0.5,1 (max coefficient error=${Math.max(...sweepErrors).toFixed(3)}, endpoint repeat=${endpointRepeatRatio.toFixed(3)})`);
 
     // Exercise the full equal-power law at all five canonical fader positions.
     // Check both deck AudioParams, and compare active-deck rendered RMS against
@@ -328,6 +341,66 @@ async function run() {
       'successful B-deck handoff hard-pans the independent crossfader stage to deck B');
     assert((recorder?.samples.length ?? 0) > recorderSamplesAfterSuspend,
       'MixRecorder resumes sampling when AudioContext time advances again');
+
+    // Repeat the complete rendered fader sweep with Deck B as the active deck.
+    await engine.playTrack(trimFixture);
+    engine.pause();
+    const bTrimParam = gainState.deckB.nodes.gain.gain;
+    const bCrossfaderParam = gainState.deckB.nodes.crossfaderGain.gain;
+    const bTrimWrites = gainAutomationWrites.filter((write) => write.param === bTrimParam);
+    assert(Math.abs((bTrimWrites[bTrimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
+      'Deck B receives the same independent 0.5 programme trim');
+    const bTone = capturedContext!.createOscillator();
+    const bToneGain = trackGraphNode(capturedContext!.createGain());
+    bTone.type = 'sine';
+    bTone.frequency.value = 1000;
+    bToneGain.gain.value = 0.1;
+    bTone.connect(bToneGain);
+    gainState.deckB.nodes.low.disconnect(gainState.deckB.nodes.body);
+    gainState.deckB.nodes.bass.gain.value = 0;
+    bToneGain.connect(gainState.deckB.nodes.body);
+    bTone.start();
+    const bOutputTap = trackGraphNode(capturedContext!.createAnalyser());
+    bOutputTap.fftSize = 4096;
+    gainState.deckB.nodes.chopperGate.connect(bOutputTap);
+    await wait(100);
+    const captureBDeckRms = async (): Promise<number> => {
+      const samples = new Float32Array(bOutputTap.fftSize);
+      let power = 0;
+      for (let i = 0; i < 10; i += 1) {
+        await wait(35);
+        bOutputTap.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) sum += sample * sample;
+        power += sum / samples.length;
+      }
+      return Math.sqrt(power / 10);
+    };
+    const bSweep: Array<{ position: number; rms: number }> = [];
+    for (const position of faderPositions) {
+      engine.setCrossfader(position);
+      await wait(150);
+      bSweep.push({ position, rms: await captureBDeckRms() });
+    }
+    engine.setCrossfader(1);
+    await wait(150);
+    const bEndpointRms = await captureBDeckRms();
+    const bSweepErrors = bSweep.map(({ position, rms }) => {
+      const angle = ((position + 1) / 2) * (Math.PI / 2);
+      const expected = Math.sin(angle);
+      return Math.abs(rms / Math.max(bEndpointRms, 1e-9) - expected);
+    });
+    const bProgrammeWritesAfterSweep = gainAutomationWrites.filter((write) => write.param === bTrimParam);
+    assert(bProgrammeWritesAfterSweep.length === bTrimWrites.length &&
+      Math.abs((bProgrammeWritesAfterSweep[bProgrammeWritesAfterSweep.length - 1]?.value ?? 0) - 0.5) < 0.001,
+      'Deck B crossfader sweep leaves programme trim untouched');
+    assert(bEndpointRms > 1e-5 && bSweepErrors.every((error, index) => index === 0 ? error < 0.03 : error < 0.06),
+      `Deck B rendered PCM follows equal-power law at -1,-0.5,0,0.5,1 (max coefficient error=${Math.max(...bSweepErrors).toFixed(3)})`);
+    bOutputTap.disconnect();
+    bTone.stop();
+    bTone.disconnect();
+    bToneGain.disconnect();
+    await engine.playTrack(nextTrack);
 
     // A seek during a second transition must abort the scheduled handoff.
     const reversePlan: typeof transitionPlan = {
