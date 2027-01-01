@@ -228,3 +228,13 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Commit `c7742249f3814a22781ee708eaa3bd3ad60d1091`; CI [53095758467](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095758467) passed all jobs.
 - Observed browser result: 11 samples at suspend completion, 12 after the 2.3-second settling window; strict timestamp monotonicity passed and recorder sampling resumed after context resume.
 - Device validation checklist remains unexecuted; Audio Stage 1 remains open for physical screen-off/call/audio-focus, long soak, cross-browser/device and representative listening evidence.
+
+
+## Audio lifecycle ownership checkpoint — 1 January 2027
+
+- A real Chromium lifecycle failure was reproduced at `6a08b8b83bf50eafce8105bae081c4885c8513d8`: engine disposal left 5 of 9 started oscillator/ConstantSourceNodes active. This was a genuine production lifecycle defect, not a stale test baseline.
+- Sub-boom source/gain ownership and disposal cleanup were added at `5e1d33d418c33bb322b6e3601b34b1e7d3b4aa5e`. CI [53096203812](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096203812) passed all steps and confirmed 81/81 BufferSourceNodes, 9/9 oscillator/ConstantSourceNodes and 166/166 graph nodes disconnected; AudioContext closed.
+- Broader transient FX ownership then added at `a023c8e05f29a08b1ec9ea4e1f9fc0c3957ecd21` and `3b51bd1b1a97a97a389ffb3ed6d586f154a024b1`. The browser test now leaves scheduled Slip Roll one-shots pending when disposing, commit `14442b850928ea740033e8324958d5d31f9831f4`.
+- Latest CI is pending for the broader transient ownership/test commits. The passing 53096203812 result must not be represented as validation of the newer code.
+- Current production branch head at this checkpoint: `14442b850928ea740033e8324958d5d31f9831f4`.
+- Next: verify latest CI; then expand FX interruption/abort and transport soak. Physical-device checks and representative listening remain unexecuted. Audio Stage 1 remains active, detection/DJ techniques queued, and no merge to `main` without explicit approval.
