@@ -1852,3 +1852,12 @@ The test is intentionally a *known-defect reproduction* and still records schedu
 ### Rendered gain-test harness correction — 1 January 2027
 
 The first CI run for the rendered-output tap (run [53124192402](https://github.com/fakeguru69/DJ-Mix/actions/runs/53124192402)) stopped at TypeScript before tests ran: the browser fixture's private-engine test type exposed only `nodes.gain`, while the new analyser tap also references `nodes.chopperGate`. This is a test-fixture typing omission, not a production-engine failure and not a PCM result. The fixture type was corrected in commit `6d5039cb05ef3df0bd310d0e888d1056c8515772`. Re-run CI and inspect the Chromium log; no rendered defect result is claimed until it passes.
+
+
+### Rendered crossfader/programme-gain defect verified — 1 January 2027
+
+The complete PR CI run [53124307384](https://github.com/fakeguru69/DJ-Mix/actions/runs/53124307384) passed: typecheck, unit tests, production build, production crossover Chromium check, and real audio-engine lifecycle/PCM browser checks.
+
+The new live rendered test loads a deterministic demo track with `gainTrim: 0.5`, taps the active deck after its programme gain/chopper and before the master chain, captures ten 4096-frame RMS windows, moves the crossfader to the active deck endpoint, then captures again. Measured RMS changed from `0.031964` to `0.066133`, a `2.069x` rise (approximately +6.31 dB). The same programme-gain AudioParam was also observed receiving unity from the crossfader operation. This verifies the control collision has a material rendered-level consequence in the deterministic Chromium fixture; it is not merely a UI or parameter-trace issue.
+
+Scope remains limited: one deterministic demo signal, one non-unity trim (0.5), and an endpoint move. It does not yet prove the behaviour across both decks, all fader positions, transitions, automation overlap, or real music/device output. Do not claim the defect fully fixed. Next add the separate crossfader GainNode and invert the regression: programme trim must remain 0.5 while the crossfader coefficient is independently applied; verify both decks, positions `-1,-0.5,0,0.5,1`, transitions/handoffs/abort, peak and continuity, and FX tails. Only then progress to detection.
