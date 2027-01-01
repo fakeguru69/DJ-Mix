@@ -106,3 +106,37 @@ Branch names alone do not establish who authored a branch or whether it is a val
 - The failure was specific and reproducible: after activating Chopper and calling the public pause API, the harness still observed 2 active auxiliary modulation sources (oscillator and ConstantSourceNode). Earlier lifecycle, Echo Freeze, Slip Roll and loop assertions in that run passed.
 - This is treated as a production lifecycle defect until disproven, not as a reason to weaken the test. The correction on this branch makes pause immediately stop/disconnect the Chopper modulator instead of relying on its short AudioContext-clock release callback after transport shutdown.
 - Fix commit: `05f962867ebccfb18f989cc489ababefd00142f3`. Re-run CI and retain the same assertion. Status remains **pending re-verification**.
+
+## Explicit parallel-workstream operating model — clarified 1 January 2027
+
+The user's required process is:
+
+1. Develop our production engine and our independent test engine simultaneously with the other AI's corresponding production-engine and test-engine work.
+2. Keep production-engine implementations on separate branches and keep the shared verification implementation on its own branch. Never push into another AI's branch or make one candidate depend on another candidate's private test files.
+3. Make our test engine a reusable repository deliverable: document setup, runtime requirements, fixture format, adapter contract, commands, output schema and how another developer/AI can run it against a different engine. It must not require ChatGPT-only files such as loopRollSchedule.js.
+4. At the end of the stage, freeze exact candidate commits and test-suite versions. Run each candidate against our test engine and the other AI's test engine (and run both suites against the live app/baseline where adapters permit). Record adapter gaps or tests that cannot be fairly run; an un-runnable test is inconclusive, not a failure.
+5. Compare numerical measurements, real-player scenarios, listening and resource/performance evidence. No suite gets exclusive authority: investigate disagreements, align definitions where appropriate, and retain both suites' independently useful checks.
+6. Select the strongest parts by subsystem, not necessarily one whole engine. Build a new integration-candidate branch, combine the best verified parts, then run both test suites against the integrated candidate and compare it with the baseline.
+7. Present the report and recommendation. The user decides whether to adopt the integration candidate. No merge to main without explicit approval.
+
+Repeat this exact lifecycle for audio engine → detection engine → DJ techniques, in that order. For each stage, develop the implementation and its test engine concurrently with the competing AI, isolate branches, freeze candidates, cross-run both suites, integrate the strongest parts, and re-test. Later stages do not begin implementation until the preceding stage's comparison/integration gate is complete, except for non-disruptive planning.
+
+### Branch map and ownership boundaries
+
+- Our current audio production work: repair/audio-engine-stage-1.
+- Our shared test-engine work: verification/shared-audio-bakeoff-20270101.
+- Other AI's production and test work: retain its own branches; refresh exact names and heads before bake-off.
+- Future detection and DJ-technique work: create distinct stage-specific production and verification branches rather than reusing or colliding with another workstream.
+- Integration: create a new branch from the chosen baseline; do not merge candidate branches directly into main.
+
+### Reusable test-engine minimum
+
+The shared harness must provide a stable public adapter contract, deterministic fixture pack and hashes, documented one-command execution, browser/runtime pinning, common scenario definitions, machine-readable results, raw rendered-audio exports, and human-readable scorecards. Candidate adapters may translate public API calls, but cannot change fixture content, measurements, thresholds or scenario intent. Include a capability manifest so genuinely unsupported operations are marked not_supported/inconclusive rather than silently skipped or falsely failed.
+
+### Fairness and cross-suite rules
+
+- Run Suite A (ours) and Suite B (competing AI's) against every candidate, including the live baseline where possible.
+- Preserve each suite's original tests and thresholds for the first pass; do not silently tune either suite to favour a candidate.
+- For disputed results, publish both original outcomes, inspect raw traces/audio, then agree a common interpretation or add a separately versioned neutral test. Never erase the disagreement.
+- Compare test coverage and false-positive/false-negative behaviour of the suites themselves, not just engine pass counts.
+- Freeze candidate commit SHAs, test-suite SHAs, fixture hashes, browser versions and run configuration in every report.
