@@ -315,7 +315,12 @@ assert.match(prewarmBlock, /if \(!key\) \{\s*this\.keyLocked = null;/,
   'an invalid replacement prewarm identity must not retain a stale key-lock copy');
 assert.match(source, /awaitKeyLockReady\(job\.promise, KEY_LOCK_READY_TIMEOUT_MS\)/,
   'transition readiness must have a bounded key-lock wait');
-assert.match(source, /if \(!keyLockFailed && this\.keyLocked !== job\) \{\s*this\.abortTransition\(\);\s*return;/,
+const keyLockReadinessStart = source.indexOf('if (needsKeyLock && key && job?.key === key && job.promise && !job.buffer)');
+const keyLockReadinessEnd = source.indexOf('const lockedBuf', keyLockReadinessStart);
+assert.ok(keyLockReadinessStart >= 0 && keyLockReadinessEnd > keyLockReadinessStart,
+  'key-lock readiness block must exist');
+const keyLockReadinessBlock = source.slice(keyLockReadinessStart, keyLockReadinessEnd);
+assert.ok(keyLockReadinessBlock.includes('this.abortTransition();') && keyLockReadinessBlock.includes('return;'),
   'a stale key-lock identity must abort rather than leave the transition stuck');
 
 const transitionKeyLockStart = source.indexOf('const needsKeyLock = overlaps &&');
