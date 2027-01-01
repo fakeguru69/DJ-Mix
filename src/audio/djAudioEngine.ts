@@ -3080,16 +3080,7 @@ export class DjAudioEngine {
     this.keyLockFailure = null;
     this.stopLoopTicker();
     this.stopChopper(true);
-    for (const source of this.transientSources) {
-      source.onended = null;
-      try { source.stop(); } catch { /* already stopped or ended */ }
-      try { source.disconnect(); } catch { /* already disconnected */ }
-    }
-    this.transientSources.clear();
-    for (const node of this.transientNodes) {
-      try { node.disconnect(); } catch { /* already disconnected */ }
-    }
-    this.transientNodes.clear();
+    this.stopTransientSources();
     this.recorder?.dispose();
     this.recorder = null;
     this.clearScheduledTimers();

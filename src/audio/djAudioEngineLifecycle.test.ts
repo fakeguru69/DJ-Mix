@@ -38,7 +38,7 @@ test('abort restores the outgoing deck level and neutral processing state', () =
   const resetCalls: Array<{ deck: unknown; gain: number }> = [];
   const stopped: unknown[] = [];
   Object.assign(engine, {
-    recorder: null, stopChopper() {}, stopTransientSources() {}, generation: 1,
+    recorder: null, stopChopper() {}, transientCleanupCalls: 0, stopTransientSources() { this.transientCleanupCalls += 1; }, generation: 1,
     preparing: false, transitionTargetTrackId: 'incoming', clearKeyLockJob() {},
     pendingLoopRollStop: null, stopLoopSources() {}, clearScheduledTimers() {},
     deckA: active, deckB: incoming, activeDeckId: 'A', ctx: { currentTime: 4 },
@@ -50,6 +50,7 @@ test('abort restores the outgoing deck level and neutral processing state', () =
   engine.abortTransition();
   assert.deepEqual(resetCalls, [{ deck: active, gain: 0.73 }, { deck: incoming, gain: 0 }]);
   assert.deepEqual(stopped, [incoming]);
+  assert.equal(engine.transientCleanupCalls, 1);
   assert.equal(active.role, 'playing');
   assert.equal(incoming.role, 'idle');
   assert.equal(engine.transitionTargetTrackId, null);
