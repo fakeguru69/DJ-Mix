@@ -986,7 +986,7 @@ export class DjAudioEngine {
         this.emitSnapshot(true);
         return;
       }
-      this.recorder?.sample();
+      if (this.ctx?.state === 'running') this.recorder?.sample();
       this.checkAutoTransition();
       this.emitSnapshot(false);
     }, 60);
