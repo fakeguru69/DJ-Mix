@@ -336,3 +336,7 @@ This is the first real-browser evidence that the production engine graph can sta
 Closed-context recovery now preserves the current master-filter and crossfader positions across the graph rebuild, then reapplies them to the new nodes. Explicit `dispose()` still resets the filter to neutral; recovery from an unexpected browser context closure preserves the user's active settings.
 
 If another pad interrupts a vinyl brake, the current playhead is rebased and playback rate returns smoothly to unity over 80 ms instead of freezing at an intermediate slow speed.
+
+## Mix recorder peak diagnostics
+
+The transition recorder now samples 4096-frame analyser windows (overlapping at the existing 60 ms sampling cadence) and stores per-second all-band and bass-band sampled peak levels in dBFS alongside RMS levels. New fields are optional for backward compatibility with existing localStorage mix logs. These are sampled time-domain peaks, explicitly **not true-peak measurements**; they improve transient/clipping diagnostics but do not replace oversampled true-peak analysis.
