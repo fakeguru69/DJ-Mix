@@ -203,3 +203,15 @@ test('transition brake records its exponential speed curve and manual brake is r
   assert.match(block, /outDeck\.rateSegments = \[\]/);
   assert.match(block, /outDeck\.source\.playbackRate\.setValueAtTime\(rate, t\)/);
 });
+
+test('scratch and manual slip-roll FX respect deck trim', () => {
+  const start = source.indexOf('private fireScratchPattern(');
+  const end = source.indexOf('private fireBackspinBuffer(', start);
+  assert.ok(start >= 0 && end > start, 'scratch method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /volumeScale = 1/);
+  assert.match(method, /const scaledPeak = gainPeak \* volumeScale/);
+  assert.match(source, /plan\.scratchPattern, Math\.max\(0\.25, hitPoint - 0\.04\), lead, inLevel\)/);
+  assert.match(source, /'stab', beat \* 2, 0, level\)/);
+  assert.match(source, /g\.gain\.setValueAtTime\(0\.9 \* level, now \+ cursor\)/);
+});
