@@ -1813,3 +1813,17 @@ Validation state at report update:
 - The previous combined-FX production smoke remains confirmed passing in run **53117605561**; a subsequent report-only CI run **53117690161** also completed successfully.
 - Fresh lifecycle-probe CI is queued as run **53117839421** at the later report/test branch head; a separate bake-off capture run **53117839445** is in progress.
 - No lifecycle soak pass is claimed until the fresh Chromium output reports all three iterations started, contexts closed and engine references cleared.
+
+
+### Fresh neutral bake-off completed — 2027-01-01
+
+Run **53117605549** completed successfully at capture checkout SHA **5740f6ce8fc9af501b578b16f5fce922b7280c04**. The harness used the same pinned 48 kHz, 8-second fixture, five frequencies (80, 250, 1k, 4k, 10k Hz), six scenarios and three repetitions: **90 matched captures per pair**. The comparator labels its output measurement-only and explicitly does not choose a winner or apply a quality threshold.
+
+Computed from its emitted pairwise rows:
+- ChatGPT vs repair: max absolute gain delta **0.04008 dB**, mean absolute gain delta **0.00326 dB**; max response-curve delta **0.04102 dB**, mean absolute response delta **0.00838 dB**.
+- ChatGPT vs live main: max absolute gain delta **0.06318 dB**, mean absolute gain delta **0.00241 dB**; max response-curve delta **0.07426 dB**, mean absolute response delta **0.00773 dB**.
+- ChatGPT vs frozen Claude: max absolute gain delta **2.52311 dB**, mean absolute gain delta **0.41411 dB**; max response-curve delta **3.55183 dB**, mean absolute response delta **0.73647 dB**.
+
+The largest Claude differences remain concentrated in echo-freeze scenarios; the overall means are influenced by those differences. These are deterministic fixture/response comparisons, not perceptual quality, stereo-image, transient, clipping, CPU or real-device rankings. No candidate is selected by this run. The separate four-way captures on the newer lifecycle branch are still running.
+
+Lifecycle soak implementation is committed but its fresh CI run **53117839421** has cleared npm install, all unit tests, lint and build; Chromium dependency installation is still in progress and the browser smoke step has not started. A temporary log retrieval attempt returned BlobNotFound while the job was active; this is not a test failure. No lifecycle result is claimed yet.
