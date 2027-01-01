@@ -1751,3 +1751,8 @@ Static comparison of the exact frozen sources found the likely cause of the meas
 Added candidate-neutral `measureRmsEnvelope()` to the shared PCM metrics. It reports consecutive non-overlapping windows with exact frame/time boundaries, RMS and dBFS, peak and per-channel RMS; a final partial window is retained. This allows a later browser capture to quantify a delay/reverb tail's changing energy rather than relying on one snapshot. Unit tests cover a stepped decay, silence, partial windows, stereo channel values and invalid ranges/non-finite samples.
 
 **Scope boundary:** this is a pure measurement primitive, not yet connected to the browser candidate capture. It does not itself create a tail, determine feedback stability, prove a freeze/hold state, or establish a quality threshold. Browser capture still needs to collect sufficiently long, time-aligned PCM windows from a dedicated long fixture and then publish the envelope. The metric is RMS energy, not LUFS.
+
+
+### CI correction log — 1 January 2027
+
+The first CI run for the new RMS-envelope tests failed in two test-fixture assertions, not in the metric implementation: the stepped-decay test had filled only one 2,000-frame window at each level while asserting two windows at the first level, and the stereo partial-window fixture used an invalid 10 Hz sample rate plus an incorrect right/left expectation. Both test fixtures were corrected (commits `8c60874` and `3655adb`). The corrected test suite and browser candidate capture are now running at `3655adb17631dadf4b6ef457b4a371fa6707a645`; no pass is claimed yet.
