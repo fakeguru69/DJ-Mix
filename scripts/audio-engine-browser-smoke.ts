@@ -134,7 +134,9 @@ async function runAudioSmoke(): Promise<void> {
     const transitionContext = (engine as unknown as { ctx: AudioContext | null }).ctx;
     const contextTimeAtTransition = transitionContext?.currentTime ?? 0;
     const generationAtTransition = (engine as unknown as { generation: number }).generation;
+    const executionStartedAt = performance.now();
     await engine.executeTransition(nextTrack, plan, outgoingPosition + 0.4);
+    const transitionExecutionMs = performance.now() - executionStartedAt;
     if (transitionContext) await transitionContext.resume();
     let transitionCompleted = false;
     for (let i = 0; i < 80; i++) {
@@ -153,6 +155,7 @@ async function runAudioSmoke(): Promise<void> {
         contextState: debugContext?.state,
         contextTimeAtTransition,
         contextTime: debugContext?.currentTime,
+        transitionExecutionMs,
         transitionStartCtx: (engine as unknown as { transitionStartCtx: number }).transitionStartCtx,
         transitionDurSec: (engine as unknown as { transitionDurSec: number }).transitionDurSec,
         generationAtTransition,
