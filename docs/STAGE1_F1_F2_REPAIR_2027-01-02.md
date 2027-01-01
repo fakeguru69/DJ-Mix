@@ -47,3 +47,16 @@ Required before moving this repair onto PR #5:
 4. Inspect any failure and fix the cause; do not weaken the assertions merely to obtain a green run.
 
 Keep PR #5 draft/unmerged and `main` untouched. Live PCM recorder continuity and physical output continuity remain separate evidence categories.
+
+
+## Follow-up review checkpoint — 2027-01-02
+
+A separate concurrent draft, PR #6 (`fix/f1-f2-transition-cancel-effects`), is being validated independently. Its latest observed CI run has passed TypeScript, unit tests, production build, Chromium crossover rendering, PCM calibration, same-context observer comparison and no-copy PCM topology. At the last check, stable-readiness Phrase Fade capture was still running; the complete lifecycle, sample-rate and mobile-emulation steps had not yet run. This is not a completed CI result for this repair branch.
+
+The PR #6 implementation currently restores deck processing and playback-rate automation on abort, but its abort path does not recreate the outgoing source. Review identified two concrete future-stop paths that require explicit cancellation coverage: Phrase Cut schedules the outgoing source to stop at the cut, and Filter Blend schedules it to stop at the old track's exit. Restoring gain/EQ/rate alone cannot guarantee continued playback once an already-scheduled source stop fires. A regression must delete the incoming track after each stop is scheduled and prove the outgoing programme continues beyond the former stop time, with no stale handoff.
+
+The separate `repair/audio-engine-f1-f2` candidate includes outgoing-source recreation and a Drop Swap cancellation fixture, but that candidate has not yet been run through CI. Do not treat it as accepted or verified solely because its assertions are present.
+
+The PR #5 Stage 1 runs have also passed the initial production PCM observer/topology and stable-readiness Phrase Fade steps; the repeated immediate-versus-readiness capture comparison remains in progress. Later PCM trace, engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU mobile-emulation checks remain outstanding.
+
+**Gate unchanged:** no merge, no change to `main`, and no Detection or DJ-technique-intelligence work until the full Stage 1 evidence is complete.
