@@ -194,3 +194,5 @@ A further routing/gain audit found that scratch and live slip-roll one-shots byp
 - It resets engine playback/transition/loading state and drops references to the closed AudioContext and its node graph so a later initialization can build a fresh graph.
 - Context closure is guarded against an already-closed context and its asynchronous rejection is handled.
 - Added a source-level lifecycle regression guard. Browser lifecycle/reinitialization stress tests remain outstanding.
+
+- Disposal also cancels any pending mix-level measurement before dropping the recorder reference, so an interrupted/unmounted engine does not leave an incomplete measurement queued for later persistence.
