@@ -7,6 +7,7 @@ const EVENT = 'cueflow-mixlog';
 /** Seconds measured before the mix starts and after it ends */
 const AROUND = 8;
 const KEEP = 40;
+import { estimatePeak4x } from './peakMath.mjs';
 
 export interface MixLogEntry {
   at: string;
@@ -26,10 +27,13 @@ export interface MixLogEntry {
   /** Highest sampled time-domain amplitude per second, in dBFS (not true peak). */
   peakAllDbfs?: (number | null)[];
   peakBassDbfs?: (number | null)[];
+  /** 4x windowed-sinc inter-sample peak estimate in dBFS; not certified BS.1770 dBTP. */
+  peakAll4xDbfsEstimate?: (number | null)[];
+  peakBass4xDbfsEstimate?: (number | null)[];
 }
 
 type Meta = Omit<MixLogEntry, 'at' | 'start' | 'end' | 'all' | 'bass'>;
-type Sample = { t: number; all: number; bass: number; peakAll: number; peakBass: number };
+type Sample = { t: number; all: number; bass: number; peakAll: number; peakBass: number; peakAll4x: number; peakBass4x: number };
 
 export function readMixLog(): MixLogEntry[] {
   try {
@@ -72,11 +76,11 @@ export class MixRecorder {
     return sum / this.data.length;
   }
 
-  private samplePeak(node: AnalyserNode): number {
+  private samplePeak(node: AnalyserNode): { sampled: number; oversampled4x: number } {
     node.getFloatTimeDomainData(this.data);
-    let peak = 0;
-    for (const value of this.data) peak = Math.max(peak, Math.abs(value));
-    return peak;
+    let sampled = 0;
+    for (const value of this.data) sampled = Math.max(sampled, Math.abs(value));
+    return { sampled, oversampled4x: estimatePeak4x(this.data) };
   }
 
   /** Call often while music plays */
@@ -86,7 +90,15 @@ export class MixRecorder {
     const bass = this.power(this.bass);
     const peakAll = this.samplePeak(this.all);
     const peakBass = this.samplePeak(this.bass);
-    this.samples.push({ t, all, bass, peakAll, peakBass });
+    this.samples.push({
+      t,
+      all,
+      bass,
+      peakAll: peakAll.sampled,
+      peakBass: peakBass.sampled,
+      peakAll4x: peakAll.oversampled4x,
+      peakBass4x: peakBass.oversampled4x,
+    });
     const keepFrom = this.pending ? this.pending.from - AROUND : t - AROUND - 4;
     while (this.samples.length && this.samples[0].t < keepFrom) this.samples.shift();
     if (this.pending && t >= this.pending.to + AROUND) this.save();
@@ -134,6 +146,8 @@ export class MixRecorder {
       bass: level('bass'),
       peakAllDbfs: peakLevel('peakAll'),
       peakBassDbfs: peakLevel('peakBass'),
+      peakAll4xDbfsEstimate: peakLevel('peakAll4x'),
+      peakBass4xDbfsEstimate: peakLevel('peakBass4x'),
     };
     try {
       localStorage.setItem(STORE, JSON.stringify([...readMixLog(), entry].slice(-KEEP)));
