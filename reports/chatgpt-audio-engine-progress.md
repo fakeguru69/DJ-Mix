@@ -1552,3 +1552,16 @@ The updated four-way bake-off **53114443886** is also running against the dedica
 I reviewed the production master graph and browser smoke setup while CI ran. The graph's signal path is deck processing -> live filter parallel paths -> 0.75 headroom gain -> compressor -> master gain -> destination; deck sends also feed shared delay and convolution reverb returns into the live-filter bus. Existing smoke exercises transitions and recorder probes but does not yet render labelled programme fixtures through both decks while measuring the actual post-compressor master output. That remains a gap, and I will add the next probe only after current smoke and comparator runs are verified to avoid stacking unvalidated changes.
 
 No DSP change or merge was made in this step. Detection remains blocked by the Stage 1 exit gates.
+
+
+### Latest CI poll and capture-runtime status — 2027-01-01
+
+A full Audio engine checks run **53114465804** completed successfully, including clean install, Node regressions, TypeScript lint, production build, Chromium install, and the production browser smoke. This is a confirmed green run for its checked-out commit 8d384ec9251d9f04795719f4ec96f23c05f546bc.
+
+A newer full CI run **53114539407** (triggered by the subsequent progress-report commit 05ebd2e771bc83c403a5ecb1b31bff3de5d81696) has again passed npm ci, npm test, lint, build and Chromium dependency install; production Chromium smoke is still running at this poll. Earlier run **53114443875** is still reported in progress, but is superseded by the later run and will not be used as the acceptance run.
+
+The four-way bake-off **53114443886** has successfully completed checkout, dependency installation, Playwright installation and Chromium installation for all four candidates. All four are currently inside the browser-capture step; the compare job has not started. The GitHub job-log endpoint is not yet exposing logs for these running jobs. This means the harness setup is verified, but PCM scorecard tests and comparisons are not yet verified. No benchmark outcome is claimed.
+
+I inspected the production master-bus graph and MixRecorder tap. The next programme test must distinguish two scopes: (a) injection into the production master bus to validate live filter/headroom/compressor/master gain and (b) deck-originating sources through actual deck EQ/crossover/gain/crossfader and FX sends. A master-bus-only probe must not be presented as a full dual-deck integration test. The dual-deck path needs an independent deterministic fixture and capture design. This scope distinction is now explicit in the Stage 1 plan.
+
+No changes to production DSP were made. main remains untouched; Detection is still gated.
