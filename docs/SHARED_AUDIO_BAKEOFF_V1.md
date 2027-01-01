@@ -159,3 +159,15 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - Frozen candidate references for preparation (not yet cross-run): Claude production engine code last changed at `69cfb1d6529a89c34924a0a179d4378aada26171`, with current Claude test/workflow branch head `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`; ChatGPT production engine code last changed at `055acc49bf151a99df5404722b8bfe2af41197bd`, with latest passing lifecycle test head `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`. Live app baseline is main `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
 - Claude native workflow [53092885238](https://github.com/fakeguru69/DJ-Mix/actions/runs/53092885238) passed on the `console-tools` branch. Preserve its original tests and run them unchanged as a separate suite; do not treat them as neutral because they were authored with Claude's engine.
 - The harness is still only a transport smoke layer plus deterministic fixture/metric tests. Do not start the cross-candidate bake-off until real thin adapters and the full shared browser/audio scenario matrix are ready.
+
+
+## Current validated handoff — 1 January 2027
+
+- Current verification branch head: `43aeafdbc62b8fa32bea2f48a1d5cb4fbe746ff2`.
+- CI [53097556807](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097556807) passed on that exact head, including typecheck, all unit tests, production build, Chromium crossover render and real-engine lifecycle.
+- The passing head includes fixture-copy isolation and mandatory candidate/harness SHA validation in report schema 1.1.
+- Frozen refs created for future comparisons:
+  - `benchmark/claude-frozen-20270101` at `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`.
+  - `benchmark/chatgpt-frozen-20270101` at `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`.
+  - `benchmark/live-frozen-20270101` at `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
+- The refs are preserved; no candidate code has been merged or cherry-picked. The shared harness is still not ready for a fair bake-off: no real candidate adapters, full shared browser audio capture/FX scenario matrix, scorecard generator, calibrated loudness/true-peak pipeline or device/soak protocol.
