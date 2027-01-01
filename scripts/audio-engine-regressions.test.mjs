@@ -690,7 +690,7 @@ test('local file imports reject stale contexts and never repopulate a disposed e
   assert.match(method, /if \(!isImportContextCurrent\(\)\)/);
   assert.match(method, /await new Promise\(\(r\) => setTimeout\(r, 30\)\);\s*if \(!isImportContextCurrent\(\)\)/);
   assert.equal((method.match(/isImportContextCurrent\(\)/g) || []).length, 5, 'guard every async import boundary and cache insertion');
-  assert.match(method, /await saveAudioBlob\([\s\S]*?if \(isImportContextCurrent\(\)\) \{\s*this\.cacheBuffer\(trackId, decoded\)/);
+  assert.match(method, /await saveAudioBlob\([\s\S]*?if \(!isImportContextCurrent\(\)\) \{\s*await deleteAudioBlob\(trackId\);\s*failed\.push\(file\.name\);\s*continue;\s*\}\s*this\.cacheBuffer\(trackId, decoded\);\s*created\.push\(track\);/);
   assert.match(method, /if \(importGeneration === this\.contextGeneration && this\.ctx === ctx\) \{\s*this\.loadingLabel = null/);
 });
 
@@ -741,4 +741,18 @@ test('Chromium smoke runs the drop-tease transition and requires it to complete'
   const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
   assert.match(smoke, /runSweepTransition\(teaseTrack, dubTrack\.id, 'drop_tease'\)/);
   assert.match(smoke, /dropTeaseCompleted &&/);
+});
+
+
+test('local import deletes a blob and reports failure if persistence completes after disposal', () => {
+  const start = source.indexOf('public async importLocalFiles(');
+  const end = source.indexOf('/** Makes the pitch-corrected copy', start);
+  const method = source.slice(start, end);
+  const save = method.indexOf('await saveAudioBlob(');
+  const stale = method.indexOf('if (!isImportContextCurrent())', save);
+  const remove = method.indexOf('await deleteAudioBlob(trackId)', stale);
+  const publish = method.indexOf('created.push(track)', remove);
+  assert.ok(save >= 0 && stale > save && remove > stale && publish > remove);
+  assert.ok(method.indexOf('this.cacheBuffer(trackId, decoded)', stale) > remove);
+  assert.ok(method.indexOf('failed.push(file.name)', stale) > stale);
 });
