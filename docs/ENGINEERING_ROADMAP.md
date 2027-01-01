@@ -1491,3 +1491,16 @@ The authoritative workflow is now documented in `docs/PARALLEL_ENGINE_BAKEOFF_PL
 The verification engine is being developed in parallel with our audio engine and the competing AI's engine/test suite, on separate branches. Its goal is portability: other implementations must be able to adopt the documented adapter contract and run the same fixtures and measurements without importing ChatGPT-only source files. At the stage gate, both test suites must be run against every candidate; results, raw traces, audio and adapter limitations must be published. Integrate the strongest verified parts on a new branch and rerun both suites. Repeat for detection and DJ techniques after the preceding stage is complete. No merge to main without explicit user approval.
 
 Current status: this branch contains an initial adapter/measurement foundation only. Full fixture pack, browser scenario runner, adapters for all candidates, dual-suite execution and cross-candidate scorecard remain incomplete. No bake-off has run and no engine winner has been selected.
+
+## Test-engine comparison is a separate deliverable — 1 January 2027
+
+At the end of each stage, compare both the production engines and the test engines. The test-engine bake-off must assess coverage, measurement validity, determinism/repeatability, portability, setup and adapter burden, runtime, diagnostics, false positives/negatives, raw evidence and ability to run against competing implementations without private-source dependencies. Use known-answer reference signals and seeded defects/fault injection where feasible. More reported failures do not automatically mean a better test suite.
+
+Required audio cross-matrix: our engine × our suite; our engine × competing suite; competing engine × our suite; competing engine × competing suite; and live baseline × both suites where adapters permit. Publish separate production-engine and test-engine scorecards. Then combine the strongest tests from both suites into a versioned neutral suite and use it to retest the integration candidate, retaining test provenance.
+
+### Progress correction — 1 January 2027
+
+- Our verification branch currently contains an initial reusable adapter/measurement foundation, not a finished portable test engine.
+- The other AI's test suite has not yet been cross-run against our engine, nor has our suite been cross-run against the competing engine. No test-engine winner has been determined.
+- Latest known audio PR CI run 53092458117 failed the Chopper pause lifecycle assertion with two active auxiliary sources. The prior fix is not verified; audio work remains active.
+- No engine winner or integration candidate exists. Detection and DJ techniques remain queued until the audio stage is completed and compared.
