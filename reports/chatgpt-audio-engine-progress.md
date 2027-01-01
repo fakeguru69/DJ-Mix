@@ -614,3 +614,8 @@ Commits: `808cb0d` (transition guard), `207ddc0` (regression).
 ### Natural-end smoke regression assertion synchronised
 
 The test-harness context correction was made in the browser smoke source, but its source-level regression still asserted the old `ctx` allocation expression. CI correctly caught that stale assertion (75 passed, 1 failed). Updated the regression to require `recoveredContext.createBuffer(...)` and its sample rate. Corrected in `b0074f2`; full validation is pending. The runtime natural-end assertion remains mandatory; it has not yet passed in Chromium.
+
+
+### Latest CI checkpoint
+
+On `b0074f2` (updated natural-end smoke regression), GitHub Actions has passed `npm ci`, all Node regression tests, TypeScript lint, and the production build. Chromium dependency installation is in progress; the production browser smoke has not yet run on this exact commit. Earlier failures on `230d7f1` and `b1d91e8` were stale regression assertions from before the recovered-context fixture correction was included; `b0074f2` contains the synchronized assertion.
