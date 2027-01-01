@@ -213,6 +213,18 @@ async function run() {
     await wait(2500);
     assert(advancedCount === 1, 'aborted transition emits no delayed handoff after its original schedule');
 
+    // Pause during a scheduled transition must abort its handoff and leave the
+    // recorder with no incomplete mix entry.
+    await engine.executeTransition(nextTrack, transitionPlan, 1.2);
+    assert(latest?.isTransitioning === true, 'pause-abort fixture starts a real transition');
+    engine.pause();
+    await wait(50);
+    assert(latest?.isTransitioning === false && latest?.isPlaying === false,
+      'pause immediately aborts the active transition and stops playback');
+    assert(advancedCount === 1, 'pause-aborted transition does not advance the track');
+    await wait(2500);
+    assert(advancedCount === 1, 'pause-aborted transition emits no delayed handoff');
+
     // Re-enter playback and prove that a replacement play request invalidates a transition.
     await engine.playTrack(track);
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
