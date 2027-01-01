@@ -655,6 +655,8 @@ async function run() {
     const handoffsBeforePauseAbort = advancedCount;
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'pause-abort fixture starts a real transition');
+    assert(advancedCount === handoffsBeforePauseAbort,
+      'scheduled pause-abort transition has not emitted a handoff before it is aborted');
     engine.pause();
     await wait(50);
     assert(latest?.isTransitioning === false && latest?.isPlaying === false,
@@ -668,6 +670,8 @@ async function run() {
     await engine.playTrack(track);
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'replacement-race fixture starts a real transition');
+    assert(advancedCount === handoffsBeforeReplacement,
+      'scheduled replacement-race transition has not emitted a handoff before track replacement');
     await engine.playTrack(track);
     await wait(100);
     assert(latest?.isTransitioning === false, 'playTrack restart cancels the previous transition');
