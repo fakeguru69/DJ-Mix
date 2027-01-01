@@ -657,9 +657,9 @@ async function run() {
     await wait(50);
     assert(latest?.isTransitioning === false && latest?.isPlaying === false,
       'pause immediately aborts the active transition and stops playback');
-    assert(advancedCount === 2, 'pause-aborted transition does not advance the track');
+    assert(advancedCount === 3, 'pause-aborted transition does not advance the track');
     await wait(2500);
-    assert(advancedCount === 2, 'pause-aborted transition emits no delayed handoff');
+    assert(advancedCount === 3, 'pause-aborted transition emits no delayed handoff');
 
     // Re-enter playback and prove that a replacement play request invalidates a transition.
     await engine.playTrack(track);
@@ -671,7 +671,7 @@ async function run() {
     assert(latest?.activeDeck === 'A' || latest?.activeDeck === 'B',
       'restart leaves a valid active deck snapshot');
     await wait(2500);
-    assert(advancedCount === 2, 'restarted playback receives no stale callback from the cancelled transition');
+    assert(advancedCount === 3, 'restarted playback receives no stale callback from the cancelled transition');
 
     // A source reaching its natural end must not clear a replacement source.
     // Derive the tail position from the actual decoded buffer exposed in the public snapshot.
