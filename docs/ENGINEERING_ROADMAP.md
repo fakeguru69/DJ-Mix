@@ -1616,3 +1616,14 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - Lifecycle log confirms all 25 seeks passed. At cycle 25: active sources=1, started=56, disconnected=55; periodic pause reduced active sources to zero; final stress pause left zero. Chopper, deferred wake-lock resolution, transition cancellation and disposal all passed. Disposal disconnected 81/81 started BufferSourceNodes and 156/156 created graph nodes; AudioContext closed.
 - **Still open:** physical-device checklist is written but not run; representative listening, actual screen-off/call/audio-focus tests, 60-minute physical-device soak and cross-browser/device matrix remain unverified. Do not sign off Audio Stage 1 on Chromium evidence alone.
 - Current production branch head at this checkpoint: `00eb832a036812e4bc60a01ac8dd9e4714449db8`.
+
+
+## Browser-level recorder suspend/resume regression — CI passed (1 January 2027)
+
+- Added a real-engine Chromium assertion around the existing AudioContext suspend/resume transition: it records the MixRecorder sample count after suspend, waits 2.3 seconds, permits at most one final settling sample, verifies sample timestamps remain strictly increasing, then verifies sampling resumes after the context resumes.
+- The first version asserted zero new samples and failed with 11 → 12 samples. Inspection showed one final advancing audio-clock sample after the suspend promise resolved; this was not repeated-timestamp growth. The assertion was corrected to permit one settling sample while still rejecting sustained growth and duplicate timestamps. This is a test timing/settling correction, not a production-code change.
+- Test commit: `c7742249f3814a22781ee708eaa3bd3ad60d1091`.
+- CI [run 53095758467](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095758467) passed all steps including typecheck, unit tests, build, crossover render and real-engine lifecycle.
+- Browser evidence: one settling sample (11 → 12) over the 2.3-second suspend window; timestamps remained strictly increasing; sampling resumed after context resume. The same run also passed the 25-seek stress, wake-lock race, Chopper cleanup and disposal accounting (81/81 BufferSourceNodes; 156/156 graph nodes).
+- Remaining Stage 1 work is device/listening and cross-browser validation; the checklist is `docs/AUDIO_STAGE_1_DEVICE_VALIDATION.md` and remains unexecuted.
+- Current production branch head at this checkpoint: `c7742249f3814a22781ee708eaa3bd3ad60d1091`.
