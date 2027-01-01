@@ -411,3 +411,11 @@ Two additional CI runs both failed strict full-capture phrase-fade continuity wh
 Both transition-only windows are contiguous, 170,710 frames / 3.870975 s, with matching peak 0.7058392 and RMS 0.0792671. The gaps again straddle the main-thread arm estimate. This makes exact processor-side arm-boundary telemetry the next priority, but does not prove a causal startup fault or audible output dropout. The transition-only window cannot override full-capture failure.
 
 Please assess the implementation design for bounded preallocated callback telemetry from the first `process()` call: callback index, `currentFrame`, actual quantum length, previous exclusive end, signed frame delta, armed flag, and exact callback/frame where the start message is applied. No per-quantum allocations or MessagePort posts; transfer compact records once at completion. Preserve history across arm. Then compare immediate arm with a 250 ms warm-up and readiness after 32 consecutive contiguous callbacks, at least five fresh-context repetitions per condition, balanced order and identical 44.1 kHz fixture/schedule. Report startup and armed-window gaps separately. Do not relax the strict gate or change production DSP/routing.
+
+
+## Additional rerun evidence — CI 53169878783 / 53169872932
+
+Both runs triggered by documentation commit `7f8b3c82aec15440c9d2869adebc91d2c8ad5e71` completed with strict full-capture failure; ordinary, 44.1 kHz, 48 kHz and 4× CPU-emulated lifecycle checks all passed.
+- Push [53169878783](https://github.com/fakeguru69/DJ-Mix/actions/runs/53169878783), artifact 18413218473: 512 missing frames [46,464, 46,976), arm estimate 46,848.
+- PR [53169872932](https://github.com/fakeguru69/DJ-Mix/actions/runs/53169872932), artifact 18414376068: 1,664 missing frames [35,968, 37,632), arm estimate 37,504.
+Both transition-only windows were contiguous and 170,710 frames / 3.870975 s, with peak about 0.705839 and RMS 0.0792671. The larger gap argues against assuming a fixed startup quantum. Preserve the strict gate. Require callback telemetry from first processor invocation and exact arm callback/frame before readiness A/B; no causal or audible-dropout claim is established.
