@@ -693,3 +693,25 @@ test('local file imports reject stale contexts and never repopulate a disposed e
   assert.match(method, /await saveAudioBlob\([\s\S]*?if \(isImportContextCurrent\(\)\) \{\s*this\.cacheBuffer\(trackId, decoded\)/);
   assert.match(method, /if \(importGeneration === this\.contextGeneration && this\.ctx === ctx\) \{\s*this\.loadingLabel = null/);
 });
+
+
+test('IndexedDB storage helpers close connections after both success and failure', () => {
+  const storage = readFileSync(new URL('../src/audio/audioStorage.ts', import.meta.url), 'utf8');
+  for (const signature of [
+    'async function idbGet',
+    'async function idbPut',
+    'export async function saveAudioBlob',
+    'export async function loadAudioBlob',
+    'export async function deleteAudioBlob',
+    'export async function findMissingLocalTracks',
+  ]) {
+    const start = storage.indexOf(signature);
+    assert.ok(start >= 0, `storage helper exists: ${signature}`);
+    const next = storage.indexOf('\n}\n', start);
+    assert.ok(next > start, `storage helper ends: ${signature}`);
+    const helper = storage.slice(start, next);
+    assert.match(helper, /let db: IDBDatabase \| null = null/);
+    assert.match(helper, /finally \{\s*db\?\.close\(\);\s*\}/);
+  }
+  assert.match(storage, /tx\.onabort = \(\) => reject\(tx\.error \?\? new Error\('IndexedDB transaction aborted'\)\)/);
+});
