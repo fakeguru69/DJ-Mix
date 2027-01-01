@@ -119,10 +119,61 @@ jobs:
           path: results/claude-frozen/
           if-no-files-found: ignore
 
+  main-live:
+    name: Capture live main baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout pinned shared harness
+        uses: actions/checkout@v4
+        with:
+          ref: e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd
+          path: harness
+      - name: Checkout live main baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 3b2a3175ed2c73969bb083c9700ed04278aa222b
+          path: candidate
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Install candidate dependencies
+        run: npm ci --prefix candidate
+      - name: Install Playwright
+        run: npm install --prefix candidate --no-save --package-lock=false playwright@1.57.0
+      - name: Install Chromium
+        working-directory: candidate
+        run: npx playwright install chromium
+      - name: Capture live main baseline
+        working-directory: harness
+        run: |
+          SOURCE_SHA="$(git -C "$GITHUB_WORKSPACE/candidate" log -1 --format=%H -- src/audio/djAudioEngine.ts)"
+          node scripts/shared-audio-bakeoff/run-browser-candidate.mjs \
+            --candidate-root "$GITHUB_WORKSPACE/candidate" \
+            --candidate-name "main-live" \
+            --candidate-branch "main" \
+            --candidate-source-sha "$SOURCE_SHA" \
+            --candidate-checkout-sha "3b2a3175ed2c73969bb083c9700ed04278aa222b" \
+            --harness-sha "e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd" \
+            --output-dir "$GITHUB_WORKSPACE/results/main-live"
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
+      - name: Upload live main capture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-audio-capture-main-live
+          path: results/main-live/
+          if-no-files-found: ignore
+
   compare:
-    name: Compare current ChatGPT with frozen Claude
-    needs: [chatgpt-current, claude-frozen]
-    if: needs.chatgpt-current.result == 'success' && needs.claude-frozen.result == 'success'
+    name: Compare current ChatGPT with frozen Claude and live main
+    needs: [chatgpt-current, claude-frozen, main-live]
+    if: needs.chatgpt-current.result == 'success' && needs.claude-frozen.result == 'success' && needs.main-live.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout pinned shared comparator
@@ -140,6 +191,11 @@ jobs:
         with:
           name: shared-audio-capture-claude-frozen
           path: results/claude-frozen
+      - name: Download live main capture
+        uses: actions/download-artifact@v4
+        with:
+          name: shared-audio-capture-main-live
+          path: results/main-live
       - name: Compare identical scenario matrices
         working-directory: harness
         run: |
@@ -147,9 +203,14 @@ jobs:
             "$GITHUB_WORKSPACE/results/chatgpt-current/chatgpt-current-browser-capture.json" \
             "$GITHUB_WORKSPACE/results/claude-frozen/claude-frozen-browser-capture.json" \
             "$GITHUB_WORKSPACE/results/current-vs-claude-comparison.json"
+          node scripts/shared-audio-bakeoff/compare-browser-captures.mjs \
+            "$GITHUB_WORKSPACE/results/chatgpt-current/chatgpt-current-browser-capture.json" \
+            "$GITHUB_WORKSPACE/results/main-live/main-live-browser-capture.json" \
+            "$GITHUB_WORKSPACE/results/current-vs-main-comparison.json"
           cat "$GITHUB_WORKSPACE/results/current-vs-claude-comparison.json"
+          cat "$GITHUB_WORKSPACE/results/current-vs-main-comparison.json"
       - name: Upload measurement-only comparison
         uses: actions/upload-artifact@v4
         with:
           name: current-chatgpt-vs-frozen-claude-comparison
-          path: results/current-vs-claude-comparison.json
+          path: results/current-vs-*-comparison.json
