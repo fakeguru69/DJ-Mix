@@ -1317,3 +1317,17 @@ The latest neutral comparison will pin the stereo recorder implementation at `d8
 GitHub Actions run [53112788512](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788512) completed successfully across clean install, Node regressions, lint, production build and Chromium smoke. Its checkout included the stereo-separated **peak** path and anti-phase peak assertion, but it predates the later refactor that moved RMS/power onto the same independent stereo channels. It therefore validates the peak-only version, not the final RMS+peak implementation.
 
 Run [53112838396](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112838396) has passed install, tests, lint and build and is still in its Chromium smoke step; it also predates the final RMS refactor. The correct final implementation is queued for full CI [53112974075](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112974075). Keep these validation boundaries separate.
+
+
+### Latest CI failure diagnosis and correction (2027-01-01)
+
+Full CI [53112974075](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112974075) failed in Node tests at regression 90/91. The failing assertion still expected the intermediate peak-only helper's inline expression and `samplePeak(left,right)` calls. The final stereo RMS+peak refactor had correctly consolidated this into `measureStereo(left,right)`, using local `leftSample` / `rightSample` variables and computing mean channel power plus max-channel peaks. This was a stale source matcher, not a runtime or audio-output failure, but it correctly prevented the rest of CI from running.
+
+Updated the test to assert the final helper and call sites in commit `acf1027b25a518007956d70cf65f558da5724782`. No production source changed in this correction. This head still needs a fresh full CI run; the previous failed run does not validate the current tests or final browser probe.
+
+The final stereo recorder implementation now computes:
+- Per-channel sampled and 4x full-mix peak, then takes the maximum.
+- Per-channel low-passed bass sampled and 4x peak, then takes the maximum.
+- Full-mix and bass mean-square power as the arithmetic mean of L/R channel powers, then converts to dB. This avoids anti-phase cancellation while retaining dual-mono calibration.
+
+The Chromium fixture checks anti-phase stereo at 100 Hz and requires RMS > 0.2 plus sampled and 4x peaks > 0.3 from 0.4-amplitude opposite-polarity channels. The final code and this browser assertion remain unvalidated until the fresh Chromium run passes.
