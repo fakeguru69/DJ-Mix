@@ -1744,3 +1744,10 @@ Static comparison of the exact frozen sources found the likely cause of the meas
 - The earlier common capture only samples a single analyser window 900 ms after the pad is triggered. It cannot establish tail decay, repeat count, feedback stability, freeze hold, tail cutoff/clicks or musical usability. The 2.513 dB / 2.701 dB spectral deltas are explained plausibly by the distinct shared delay-bus filters (ChatGPT 1.1 kHz band-pass Q 0.4; Claude 250 Hz high-pass), but still do not establish which is preferable.
 - Next acceptance increment: define two separate behaviours if needed—(a) echo throw/tail with input send closing and sub-unity feedback, (b) true freeze/hold with input isolated and loop held safely. Capture impulse and seeded broadband response at multiple time offsets, plus tail RMS envelope, spectral response, peak/clipping and discontinuity metrics. Test repeated activation, release/unfreeze and deck stop/pause. Freeze candidates remain immutable; production code is not changed in this increment.
 - Continue to hold Stage 1. No detection-engine work until the audio engine meets its gates; no technique expansion before core tools pass.
+
+
+## Time-domain FX measurement primitive — 1 January 2027
+
+Added candidate-neutral `measureRmsEnvelope()` to the shared PCM metrics. It reports consecutive non-overlapping windows with exact frame/time boundaries, RMS and dBFS, peak and per-channel RMS; a final partial window is retained. This allows a later browser capture to quantify a delay/reverb tail's changing energy rather than relying on one snapshot. Unit tests cover a stepped decay, silence, partial windows, stereo channel values and invalid ranges/non-finite samples.
+
+**Scope boundary:** this is a pure measurement primitive, not yet connected to the browser candidate capture. It does not itself create a tail, determine feedback stability, prove a freeze/hold state, or establish a quality threshold. Browser capture still needs to collect sufficiently long, time-aligned PCM windows from a dedicated long fixture and then publish the envelope. The metric is RMS energy, not LUFS.
