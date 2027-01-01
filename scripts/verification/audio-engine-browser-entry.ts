@@ -169,9 +169,14 @@ async function run() {
     assert(Boolean(capturedContext), 'test factory captures the engine-owned AudioContext');
     const ctx = capturedContext!;
     await ctx.suspend();
+    const recorder = (engine as unknown as { recorder: { samples: unknown[] } | null }).recorder;
+    assert(Boolean(recorder), 'real engine owns its mix-level recorder during playback');
+    const recorderSamplesAtSuspend = recorder?.samples.length ?? 0;
     const handoffsBeforeResume = advancedCount;
     await wait(2300);
     assert(advancedCount === handoffsBeforeResume, 'suspended AudioContext does not complete transition on wall-clock time');
+    assert(recorder?.samples.length === recorderSamplesAtSuspend,
+      `MixRecorder does not append duplicate samples while AudioContext time is suspended (before=${recorderSamplesAtSuspend}, after=${recorder?.samples.length})`);
     assert(latest?.isTransitioning === true, 'transition remains active while the audio clock is suspended');
     await ctx.resume();
     // Browser CI scheduling can delay the wall-clock polling task even after
@@ -183,6 +188,8 @@ async function run() {
       `resumed audio clock completes the transition exactly once (handoffs=${advancedCount}, transitioning=${latest?.isTransitioning}, context=${ctx.state}, audioTime=${ctx.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
     assert(latest?.activeDeck === 'B' && latest?.deckB.trackId === nextTrack.id,
       'real engine snapshot hands active deck ownership to incoming track');
+    assert((recorder?.samples.length ?? 0) > recorderSamplesAtSuspend,
+      'MixRecorder resumes sampling when AudioContext time advances again');
 
     // A seek during a second transition must abort the scheduled handoff.
     const reversePlan: typeof transitionPlan = {
