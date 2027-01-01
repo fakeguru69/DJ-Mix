@@ -939,3 +939,45 @@ test('Chromium smoke exercises spiral-riser, backspin, vinyl-brake and echo-out 
   assert.match(smoke, /spiralRiserCompleted && backspinCompleted && vinylBrakeCompleted && echoOutCompleted/);
   assert.match(smoke, /dropTeaseCompleted,[\s\S]*?fakeoutDropCompleted,[\s\S]*?slipRollCompleted,[\s\S]*?spiralRiserCompleted,[\s\S]*?backspinCompleted,[\s\S]*?vinylBrakeCompleted,[\s\S]*?echoOutCompleted,/);
 });
+
+
+test('4x peak estimator tracks a deterministic three-tone programme fixture against a dense reference', () => {
+  const sampleRate = 48000;
+  const samples = new Float32Array(4096);
+  const original = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const time = i / sampleRate;
+    samples[i] = 0.35 * Math.sin(2 * Math.PI * 997 * time + 0.17) +
+      0.25 * Math.sin(2 * Math.PI * 3011 * time + 0.83) +
+      0.15 * Math.sin(2 * Math.PI * 7801 * time + 1.41);
+  }
+  original.set(samples);
+  let denseReference = 0;
+  // Evaluate the same band-limited analytic fixture at 16x sample density,
+  // away from frame edges where the estimator deliberately lacks context.
+  for (let step = 6 * 16; step < (samples.length - 8) * 16; step++) {
+    const time = step / (16 * sampleRate);
+    const value = 0.35 * Math.sin(2 * Math.PI * 997 * time + 0.17) +
+      0.25 * Math.sin(2 * Math.PI * 3011 * time + 0.83) +
+      0.15 * Math.sin(2 * Math.PI * 7801 * time + 1.41);
+    denseReference = Math.max(denseReference, Math.abs(value));
+  }
+  const estimate = estimatePeak4x(samples);
+  assert.ok(estimate >= Math.max(...samples.map(Math.abs)) - 1e-7,
+    'inter-sample estimate must not discard the sampled peak');
+  assert.ok(Math.abs(estimate - denseReference) < 0.006,
+    'multi-tone peak error ' + (estimate - denseReference));
+  assert.deepEqual(samples, original, 'peak estimation must not mutate analyser samples');
+});
+
+test('4x peak estimator catches a high-crest transient without smoothing it away', () => {
+  const samples = new Float32Array(1024);
+  for (let i = 0; i < samples.length; i++) samples[i] = 0.18 * Math.sin(2 * Math.PI * 997 * i / 48000);
+  samples[503] = 0.92;
+  let energy = 0;
+  for (const sample of samples) energy += sample * sample;
+  const rms = Math.sqrt(energy / samples.length);
+  const peak = estimatePeak4x(samples);
+  assert.ok(peak >= 0.92, 'isolated transient sample must be retained');
+  assert.ok(peak / rms > 5, 'fixture must remain a high-crest transient');
+});
