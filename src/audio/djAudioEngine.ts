@@ -911,7 +911,7 @@ export class DjAudioEngine {
     // setInterval keeps firing (more slowly) when the app is in the background
     this.rafId = window.setInterval(() => {
       if (this.ctx?.state === 'closed') {
-        this.dispose();
+        this.ensureContext();
         this.emitSnapshot(true);
         return;
       }
