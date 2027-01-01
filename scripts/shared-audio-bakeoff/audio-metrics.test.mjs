@@ -81,9 +81,9 @@ test('retains partial final windows and reports independent channel RMS', () => 
   const audio = { samples: new Float32Array([1, 0, 0, 1, 1, 1]), sampleRate: 8000, channels: 2 };
   const windows = measureRmsEnvelope(audio, { windowFrames: 2 });
   assert.equal(windows.length, 2);
-  assert.equal(windows[1].durationSec, 2 / 8000);
+  assert.equal(windows[1].durationSec, 1 / 8000);
   assert.deepEqual(windows[0].channelRms, [Math.SQRT1_2, Math.SQRT1_2]);
-  assert.deepEqual(windows[1].channelRms, [Math.SQRT1_2, 1]);
+  assert.deepEqual(windows[1].channelRms, [1, 1]);
 });
 
 test('rejects invalid RMS envelope ranges and non-finite samples', () => {
