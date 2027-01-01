@@ -1234,3 +1234,14 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
   - `src/audio/djAudioEngine.ts`: implicit-any callback, delay and timer-id parameters in the injected browser timer adapters.
 - Corrective changes on the working branch: renamed the first assertion's local variables; added explicit TypeScript parameter types; updated the lifecycle assertion to expect the new cancellable task's `.cancel()` method rather than direct `clearTimeout` on the old numeric handle.
 - This is a genuine CI failure, not a Vercel quota issue. The fix is not validated until a subsequent PR run passes TypeScript, unit tests, production build and Chromium render.
+
+
+### Stage 1 scheduler validation — CI green — 1 January 2027
+
+- Verified PR head: `e4d2e6e519f16bd02456a09c765b481125970e08`.
+- GitHub Actions run `53086437148` completed with conclusion **success**.
+- All workflow steps passed: locked dependency install, TypeScript typecheck, unit tests, production build, Playwright installation, Chromium installation, and the production crossover render in Chromium.
+- This closes the earlier uncertainty recorded above for the scheduler change. It also confirms the TypeScript/test corrections after failed run `53086366979`.
+- Scope boundary: the Chromium harness is still a crossover / synthetic-audio verification. It does **not** exercise a live `DjAudioEngine` transition through suspend/resume, abort, natural end and restart. A green workflow is therefore not full Stage 1 acceptance.
+- Next engineering task: build a browser-level engine lifecycle harness that instantiates the real `DjAudioEngine` and verifies transition ownership and source cleanup against a controllable AudioContext clock. Keep the test separate from the existing crossover harness if that makes failure diagnosis clearer.
+- Continue to hold Stage 2 detection and Stage 3 DJ technique until the real-engine lifecycle, production graph, interruption, output safety and resource gates are evidenced. Do not merge to `main`; compare candidate branches before requesting merge approval.
