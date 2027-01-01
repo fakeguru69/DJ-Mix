@@ -253,6 +253,45 @@ async function run() {
         `resume creates only the expected bounded playback sources after cycle ${cycle + 1} (active=${activeSourceNodes.size})`);
     }
 
+    // Exercise production FX, loop and echo controls through the public API.
+    await engine.playTrack(track, 2);
+    engine.setEchoDivision('1/8D');
+    engine.setEchoFeedback(0.68);
+    engine.setLoopRollRate('1/16');
+    assert(latest?.echoDivision === '1/8D' && Math.abs((latest?.echoFeedback ?? 0) - 0.68) < 0.001,
+      'echo division and feedback controls update the live engine snapshot');
+    assert(latest?.loopRollRate === '1/16',
+      'loop-roll rate control updates the live engine snapshot');
+
+    await engine.triggerLiveFxPad('echo_freeze');
+    assert(latest?.activePad === 'echo_freeze',
+      'Echo Freeze activates on the production delay/send graph');
+    await wait(250);
+    await engine.triggerLiveFxPad('slip_roll');
+    assert(latest?.activePad === 'slip_roll',
+      'Slip Roll schedules production one-shot sources at the selected subdivision');
+    await wait(1500);
+    assert(activeSourceNodes.size <= 2,
+      `completed Slip Roll leaves only the expected deck playback sources (active=${activeSourceNodes.size})`);
+
+    engine.toggleLoop(1);
+    assert(latest?.deckA.isLooping === true || latest?.deckB.isLooping === true,
+      'one-bar loop activates on the production deck source');
+    engine.toggleLoop(1);
+    assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
+      'toggling the same loop length releases the production loop');
+
+    await engine.triggerLiveFxPad('chopper');
+    assert(auxSourcesStarted > auxSourcesDisconnected,
+      `Chopper starts its production oscillator/constant-source modulation (started=${auxSourcesStarted}, disconnected=${auxSourcesDisconnected})`);
+    engine.pause();
+    await wait(80);
+    assert(activeAuxSources.size === 0,
+      `pause releases Chopper oscillator and constant-source modulation (active=${activeAuxSources.size})`);
+    await engine.togglePlay(null);
+    await wait(80);
+    assert(Boolean(latest?.isPlaying), 'playback resumes cleanly after FX and loop stress');
+
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
