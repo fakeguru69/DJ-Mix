@@ -1944,6 +1944,7 @@ export class DjAudioEngine {
     this.clearScheduledTimers();
     this.stopLoopSources();
     this.stopChopper();
+    const ctxNow = ctx.currentTime;
     this.isTransitioning = true;
     this.neutralizeCrossfaderForTransition(ctxNow);
     this.activeTransition = plan.technique;
@@ -1957,7 +1958,6 @@ export class DjAudioEngine {
     // one level per song, so it never jumps between mixes
     let inLevel = toTrack.gainTrim ?? 1;
     const outLevel = this.levelOf(fromTrack);
-    const ctxNow = ctx.currentTime;
     const outPos = this.getDeckPosition(outDeck);
     const outRate = this.rateAt(outDeck, ctxNow);
 
