@@ -1023,3 +1023,18 @@ test('4x peak estimator remains conservative at both frame edges', () => {
   const estimate = estimatePeak4x(samples);
   assert.ok(Math.abs(estimate - 0.97) < 1e-7, 'left-edge Float32 impulse must be preserved');
 });
+
+
+test('MixRecorder measures full-mix and bass peaks per stereo channel before taking the maximum', () => {
+  const recorder = readFileSync(new URL('../src/audio/mixRecorder.ts', import.meta.url), 'utf8');
+  assert.match(recorder, /private allSplitter: ChannelSplitterNode/);
+  assert.match(recorder, /private bassSplitter: ChannelSplitterNode/);
+  assert.match(recorder, /this\.allSplitter\.connect\(this\.allLeftPeak, 0\)/);
+  assert.match(recorder, /this\.allSplitter\.connect\(this\.allRightPeak, 1\)/);
+  assert.match(recorder, /this\.bassSplitter\.connect\(this\.bassLeftPeak, 0\)/);
+  assert.match(recorder, /this\.bassSplitter\.connect\(this\.bassRightPeak, 1\)/);
+  assert.match(recorder, /Math\.max\(this\.peakLeftData\[i\], Math\.abs\(this\.peakRightData\[i\]\)\)/);
+  assert.match(recorder, /Math\.max\(\s*estimatePeak4x\(this\.peakLeftData\),\s*estimatePeak4x\(this\.peakRightData\)/);
+  assert.match(recorder, /samplePeak\(this\.allLeftPeak, this\.allRightPeak\)/);
+  assert.match(recorder, /samplePeak\(this\.bassLeftPeak, this\.bassRightPeak\)/);
+});
