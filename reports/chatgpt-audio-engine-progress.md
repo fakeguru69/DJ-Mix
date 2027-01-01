@@ -1842,3 +1842,13 @@ All three lifecycle iterations reported the same successful outcome:
 The same browser run retained existing transition, loop, FX-family, cancellation/recovery, stereo recorder, deck-programme and transient-programme assertions. Combined-FX measurements also remained true: dry tail RMS **0**, delay **0.001636**, reverb **0.001148**, combined **0.002027**; measured peaks ranged from **0.19323 to 0.19485**, below the probe's 0.98 ceiling. These are fixture-specific Chromium measurements, not proof of no heap leaks, perceptual effect quality, arbitrary-input clipping safety or phone-device performance.
 
 This closes the pending CI gate for the three-cycle lifecycle probe. Next, Stage 1 should move beyond isolated function checks to repeated real-world operation sequences: overlapping two-deck playback, transition plus EQ/filter/FX, abort/restart, seek/scrub and dispose/recreate, with programme-output and cleanup assertions. Then run the final candidate-neutral comparison on the exact final SHAs and review the evidence before any merge. Detection remains blocked until Stage 1 exit criteria are met and the candidate decision is reviewed.
+
+
+### Follow-up CI and candidate comparison status — 2027-01-01
+
+The lifecycle implementation is now confirmed by completed run **53117850588** (success, SHA **c9948005d484846685353a7179281e9979db099b**), as recorded above. Follow-up checks:
+
+- Run **53117839445** has completed all four pinned-candidate capture jobs successfully (ChatGPT, frozen Claude, live main and repair) at the lifecycle-test branch SHA **1d7971233e6b9aa0c88bbc6b69e90dfacb6b1328**. Its shared comparison job is still running; no new comparison metrics or winner are claimed until the comparator and artifact upload finish.
+- Run **53118103418** is the CI triggered by the lifecycle-pass report update at SHA **f7c195a13e4a5361fa4698a08641f86162f6b116**. Its audio-engine job is in progress. This is documentation-triggered validation; it does not supersede the already completed lifecycle test evidence.
+
+The next test-development target remains a combined operational sequence rather than another isolated DSP assertion: overlapping deck programme output, a live transition with filter and FX state, cancellation/restart, seek/scrub and cleanup. Before adding a new test, inspect the current engine's public operations and existing browser harness to avoid duplicating existing coverage or testing private implementation details unnecessarily. No merge to `main` and no move to detection phase is authorized by these intermediate results.
