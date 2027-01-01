@@ -1310,3 +1310,10 @@ The latest implementation and workflow pin triggered:
 Both were queued at the time of this update. Older full CI [53112788512](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788512) and [53112838396](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112838396) had reached their Chromium smoke steps but predate the final RMS+peak refactor and its expanded anti-phase assertion. Do not substitute those older browser runs for the latest run.
 
 The latest neutral comparison will pin the stereo recorder implementation at `d86da96a7f8eaf3aef1e81846fb486c51b25d82b`, while checking out the current branch at the workflow-triggering SHA. The comparator output must confirm these pins and complete all four captures before results are recorded.
+
+
+### Earlier stereo peak-only smoke passed; final RMS+peak smoke still pending
+
+GitHub Actions run [53112788512](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788512) completed successfully across clean install, Node regressions, lint, production build and Chromium smoke. Its checkout included the stereo-separated **peak** path and anti-phase peak assertion, but it predates the later refactor that moved RMS/power onto the same independent stereo channels. It therefore validates the peak-only version, not the final RMS+peak implementation.
+
+Run [53112838396](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112838396) has passed install, tests, lint and build and is still in its Chromium smoke step; it also predates the final RMS refactor. The correct final implementation is queued for full CI [53112974075](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112974075). Keep these validation boundaries separate.
