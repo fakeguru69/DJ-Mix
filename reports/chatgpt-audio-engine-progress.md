@@ -1748,3 +1748,22 @@ Both runs also passed:
 The peak values above are sampled/4x-interpolated fixture measurements, not standards-certified true peak or a general limiter guarantee. The crossover probe remains within **0.113 dB** maximum deviation at its three sampled test frequencies.
 
 The four-way candidate bake-off run **53117173014** was still capturing all four pinned candidates at this report update; no fresh comparator result is claimed. Next work remains focused on obtaining that comparison, then extending production-graph measurements to combined delay/reverb, FX tail/headroom and lifecycle soak. Stage 1 remains open; no candidate is selected and nothing is merged to `main`.
+
+
+### Fourth four-candidate bake-off completed — 2027-01-01
+
+The candidate-neutral bake-off **53117173014** completed all four captures and its comparator successfully. It used the same six scenarios, five frequencies, three repetitions and 90 captures per pair as the earlier runs. The comparison outputs report PCM metrics as available.
+
+- ChatGPT vs live `main`: maximum absolute gain difference **0.01959 dB**; maximum response-curve difference **0.01959 dB**.
+- ChatGPT vs repair: maximum absolute gain difference **0.02406 dB**; maximum response-curve difference **0.03384 dB**.
+- ChatGPT vs frozen Claude: maximum absolute gain difference **2.51320 dB**; maximum response-curve difference **3.59248 dB**.
+
+The larger Claude differences remain concentrated in echo-freeze scenarios. The flat/low-pass/high-pass results are very close across the compared implementations. These are response/level comparisons, not a perceptual score or a safety verdict; they do not establish a preferred engine. The earlier intermittent ChatGPT echo-freeze stereo-correlation outlier remains recorded as a low-frequency observation requiring repeat/real-programme investigation.
+
+### Combined delay/reverb production-graph probe added — 2027-01-01
+
+Added a new Chromium production-smoke measurement to exercise four states through the actual deck sends, shared delay/reverb buses, master compressor and master output: dry baseline, delay only, reverb only and both effects together. The fixture injects a short asymmetric stereo tone burst, records peak, early RMS and tail RMS, and gates on measurable tails for each effect and the combined state, finite measurements and sampled peak below 0.98. The send and shared-effect controls are reset after the probe.
+
+This is an integration test addition, not a production DSP change. Its thresholds are fixture-specific smoke guards, not universal loudness/true-peak specifications. The probe still needs a complete fresh CI run; no result is claimed yet. If a gate fails, inspect the emitted per-mode metrics and timing before changing DSP or weakening assertions.
+
+Implementation commits: **16b8c38d89b66372253667c395df31813f5d41d1** (initial probe) and **b680b5f16d46714e540994d8aa890a5fe4998079** (send reset correction). Stage 1 remains open. No engine candidate is selected and no merge to `main`.
