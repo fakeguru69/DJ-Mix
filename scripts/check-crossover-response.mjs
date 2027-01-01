@@ -824,6 +824,11 @@ assert.match(deckPlaybackBlock, /src\.onended = \(\) => \{[\s\S]{0,220}src\.disc
   'naturally ended deck sources must disconnect and clear only their own current reference');
 assert.match(deckPlaybackBlock, /if \(!this\.isTransitioning\) deck\.isPlaying = false/,
   'natural track completion must update deck playback state without interrupting scheduled transitions');
+const stopTickerStart = wakeLockEngineSource.indexOf('private stopLoopTicker(): void');
+const stopTickerEnd = wakeLockEngineSource.indexOf('\n  private ', stopTickerStart + 1);
+assert.ok(stopTickerStart >= 0 && stopTickerEnd > stopTickerStart, 'wake-lock stop method must exist');
+assert.match(wakeLockEngineSource.slice(stopTickerStart, stopTickerEnd), /lock\.release\(\)\.catch\(\(\) => \{\}\)/,
+  'a browser-revoked wake lock must not cause an unhandled release rejection on stop');
 
 const fxCleanupMethods = [
   { method: "private triggerSubBoom", callback: "osc.onended = () =>", label: "sub-boom oscillator" },
