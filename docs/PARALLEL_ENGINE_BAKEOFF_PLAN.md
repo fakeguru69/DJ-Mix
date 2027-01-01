@@ -200,3 +200,61 @@ Prioritize Claude review for high-risk changes: scheduling and clock semantics, 
 - Then ask Claude to run its existing tests against our candidate using a thin adapter, preserving its original expectations. If that is not practical, record the precise incompatibility and compare the parts that can be exercised.
 - Use Claude's time on the unresolved recorder/dispose and wake-lock races, transport/FX interruption behaviour, and disputed test findings—not routine code generation.
 - The audio stage remains open. The latest CI run referenced in this plan must be checked against its actual job logs before its failure is diagnosed or closed.
+
+
+## Handoff checkpoint — 1 January 2027 (latest verified state)
+
+This section supersedes earlier progress statements above where they conflict. It is the pickup point for the next session.
+
+### Branch and commit
+- Verification branch: `verification/shared-audio-bakeoff-20270101`.
+- Head inspected before this update: `80106e9e4bd00b12492c57e1080181ea36c6e626`.
+- This update is being committed to the same verification branch.
+- Do not assume the verification branch contains the latest production fixes from `repair/audio-engine-stage-1`; compare exact source/test revisions before interpreting browser failures.
+
+### Shared harness completed so far
+- Candidate-neutral PCM metric foundation and deterministic fixture generators exist.
+- Dynamic adapter contract and runner exist, with JSON reporting.
+- Runner tests exercise output/schema using a temporary adapter.
+- `npm run test:shared-audio` includes metric, fixture and runner tests.
+- This remains an initial portable harness, not a complete bake-off product: no confirmed production adapters/cross-candidate matrix, no full browser scenario registry, no committed frozen fixture corpus with published hashes, no calibrated standards-compliant true-peak/loudness pipeline, and no scorecard generator.
+
+### CI evidence and interpretation
+- Shared-branch CI run [53093916532](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093916532) completed with TypeScript, unit tests, production build, Chromium setup and production crossover render passing.
+- The real-engine Chromium lifecycle job failed at the Chopper-pause assertion, reporting 2 active auxiliary sources.
+- Do **not** treat this as proof that the current audio implementation still has the defect. The shared verification branch's checked-out production/test revision may predate the later correction on `repair/audio-engine-stage-1`.
+- On the audio branch, the investigation established that the test had counted two persistent deck low-cut ConstantSourceNodes as leaks. The corrected test snapshots the pre-existing auxiliary-source baseline, verifies exactly two Chopper sources are added, and verifies pause disconnects those two while preserving persistent deck controls.
+- Correction commit on the audio branch: `7d3470e2836fd89a38fa71a4e3c2a4fde57bb5a3`.
+- Audio-branch CI runs [53093694552](https://github.com/github/actions/runs/53093694552) and [53093700684](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093700684) passed; the latter included typecheck, unit tests, production build, crossover render and real-engine Chromium lifecycle checks.
+- Therefore classify the shared-branch Chopper failure as **stale-revision / test-baseline mismatch pending exact cross-branch confirmation**, not as a newly reproduced production defect and not as a passing shared-harness test.
+
+### Audio-stage evidence still valid, with scope limits
+The successful audio-branch lifecycle run reported:
+- 5 repeated play/pause/resume cycles.
+- 28/28 started BufferSourceNodes disconnected once.
+- 2/2 started auxiliary sources disconnected once.
+- 84/84 created Web Audio graph nodes disconnected on disposal.
+- AudioContext closed.
+- Suspend/resume handoff, seek abort, replacement cancellation, natural-end auto-restart and stale-source protection passed.
+
+These results cover the exercised scenarios only. They do not close recorder/dispose races, deferred wake-lock resolution races, long-duration transport/seek/FX stress, device interruptions, cross-browser/device behaviour or representative listening.
+
+### Revised work allocation
+- ChatGPT remains primary audio implementation and neutral-harness owner.
+- Claude is an independent adversarial reviewer and frozen benchmark source, not a second full-time parallel implementation owner.
+- Preserve Claude's engine and original suite at exact SHAs; do not modify its tests or thresholds before the first cross-run.
+- Use bounded Claude review packets on high-risk changes and disputed failures. Do not claim Claude has reviewed or run anything unless its report/results are actually available.
+- Keep the three stages sequential: audio gate first, then detection, then DJ techniques.
+
+### Next actions (in order)
+1. Refresh exact heads of `repair/audio-engine-stage-1` and this verification branch; compare the Chopper test and production source revisions to document precisely why run 53093916532 is stale.
+2. Update the verification branch's CI/test setup so the real-engine lifecycle test runs against the intended pinned production candidate, without changing the assertion to hide a defect.
+3. Add/verify recorder start-stop-dispose and deferred wake-lock race tests on the production audio branch; add regression coverage for each confirmed issue.
+4. Extend repeated transport/seek/FX stress and interruption tests; keep physical-device and listening checks explicitly separate from CI.
+5. Finish the portable adapter and shared fixture/hash contract; then obtain exact Claude candidate/suite SHAs and test setup.
+6. Run the cross-matrix only after adapters are genuinely runnable; mark unsupported combinations inconclusive.
+7. Publish dimension-level engine and test-suite scorecards, triage Claude findings, and make the audio stage-gate recommendation.
+8. Do not start detection until audio passes its gate. Do not merge to `main` without the user's explicit approval.
+
+### Session discipline
+After each meaningful work unit, update this document with the exact branch/head, files/commits changed, commands/CI run IDs, observed outcomes, unresolved risks and the single next action. Never describe queued, started or partially run tests as passed.
