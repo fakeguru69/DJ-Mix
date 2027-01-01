@@ -1712,7 +1712,7 @@ export class DjAudioEngine {
     this.clearScheduledTimers();
     // If a manual brake is still running, rebase the playhead at its current
     // audio-clock position and cancel the old rate curve before planning a mix.
-    if (outDeck.rateSegments.length) {
+    if (outDeck.rateSegments.length || outDeck.rampEndCtx > outDeck.rampStartCtx) {
       const t = ctx.currentTime;
       const position = this.getDeckPosition(outDeck);
       const rate = this.rateAt(outDeck, t);
@@ -2167,8 +2167,11 @@ export class DjAudioEngine {
         outDeck.nodes.delaySend.gain.exponentialRampToValueAtTime(0.0001, hitCtx);
       }
       if (outDeck.source) {
-        const brakeRate = this.rateAt(outDeck, now);
+        const brakeRate = outRate;
         outDeck.rateSegments = [{ startCtx: now, endCtx: hitCtx, from: brakeRate, to: 0.05, curve: 'exponential' }];
+        outDeck.rampStartCtx = 0;
+        outDeck.rampEndCtx = 0;
+        outDeck.rampRate = brakeRate;
         outDeck.source.playbackRate.cancelScheduledValues(ctxNow);
         outDeck.source.playbackRate.setValueAtTime(brakeRate, now);
         outDeck.source.playbackRate.exponentialRampToValueAtTime(0.05, hitCtx);
