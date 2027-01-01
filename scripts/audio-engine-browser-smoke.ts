@@ -243,6 +243,90 @@ async function runAudioSmoke(): Promise<void> {
     analyser.connect(silentTap);
     silentTap.connect(ctx.destination);
 
+    // Exercise actual deck-source -> EQ/crossover -> deck gain/crossfader ->
+    // master filter/compressor/master gain output. This is intentionally
+    // separate from the low-level crossover-node probe below.
+    const graph = engine as unknown as {
+      deckA: { nodes: { sourceGain: GainNode } };
+      deckB: { nodes: { sourceGain: GainNode } };
+    };
+    const channelSplitter = ctx.createChannelSplitter(2);
+    const leftAnalyser = ctx.createAnalyser();
+    const rightAnalyser = ctx.createAnalyser();
+    leftAnalyser.fftSize = 4096;
+    rightAnalyser.fftSize = 4096;
+    const leftSilent = ctx.createGain();
+    const rightSilent = ctx.createGain();
+    leftSilent.gain.value = 0;
+    rightSilent.gain.value = 0;
+    masterGain.connect(channelSplitter);
+    channelSplitter.connect(leftAnalyser, 0);
+    channelSplitter.connect(rightAnalyser, 1);
+    leftAnalyser.connect(leftSilent);
+    rightAnalyser.connect(rightSilent);
+    leftSilent.connect(ctx.destination);
+    rightSilent.connect(ctx.destination);
+
+    const measureDeckProgramme = async (crossfader: number, polarityB: 1 | -1, useDeckA: boolean, useDeckB: boolean) => {
+      engine.pause();
+      engine.setLiveFilter(0);
+      engine.setCrossfader(crossfader);
+      await wait(100);
+      const makeSource = (gain: GainNode, polarity: number) => {
+        const buffer = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 0.8), ctx.sampleRate);
+        const left = buffer.getChannelData(0);
+        const right = buffer.getChannelData(1);
+        for (let i = 0; i < left.length; i++) {
+          const phase = (2 * Math.PI * 220 * i) / ctx.sampleRate;
+          left[i] = 0.25 * Math.sin(phase) * polarity;
+          right[i] = 0.20 * Math.sin(phase + Math.PI / 2) * polarity;
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(gain);
+        source.start(ctx.currentTime + 0.04);
+        source.stop(ctx.currentTime + 0.44);
+        return source;
+      };
+      const sources: AudioBufferSourceNode[] = [];
+      if (useDeckA) sources.push(makeSource(graph.deckA.nodes.sourceGain, 1));
+      if (useDeckB) sources.push(makeSource(graph.deckB.nodes.sourceGain, polarityB));
+      await wait(260);
+      const leftData = new Float32Array(leftAnalyser.fftSize);
+      const rightData = new Float32Array(rightAnalyser.fftSize);
+      leftAnalyser.getFloatTimeDomainData(leftData);
+      rightAnalyser.getFloatTimeDomainData(rightData);
+      const stats = (data: Float32Array) => {
+        let sum = 0;
+        let peak = 0;
+        for (const value of data) {
+          sum += value * value;
+          peak = Math.max(peak, Math.abs(value));
+        }
+        return { rms: Math.sqrt(sum / data.length), peak };
+      };
+      const left = stats(leftData);
+      const right = stats(rightData);
+      for (const source of sources) { try { source.stop(); } catch { /* already stopped */ } source.disconnect(); }
+      return { left, right, crossfader, useDeckA, useDeckB, polarityB };
+    };
+    const deckAEndpoint = await measureDeckProgramme(-1, 1, true, false);
+    const deckBEndpoint = await measureDeckProgramme(1, 1, false, true);
+    const dualDeckCentre = await measureDeckProgramme(0, 1, true, true);
+    const antiCorrelatedCentre = await measureDeckProgramme(0, -1, true, true);
+    const deckProgrammeOutputPreserved =
+      deckAEndpoint.left.rms > 0.02 && deckAEndpoint.right.rms > 0.02 &&
+      deckBEndpoint.left.rms > 0.02 && deckBEndpoint.right.rms > 0.02 &&
+      dualDeckCentre.left.rms > 0.02 && dualDeckCentre.right.rms > 0.02 &&
+      antiCorrelatedCentre.left.peak < 0.98 && antiCorrelatedCentre.right.peak < 0.98 &&
+      [deckAEndpoint, deckBEndpoint, dualDeckCentre, antiCorrelatedCentre].every(result =>
+        result.left.rms < 0.8 && result.right.rms < 0.8 && result.left.peak < 0.98 && result.right.peak < 0.98);
+    if (!deckProgrammeOutputPreserved) {
+      throw new Error(`Full deck-to-master programme probe failed: ${JSON.stringify({ deckAEndpoint, deckBEndpoint, dualDeckCentre, antiCorrelatedCentre })}`);
+    }
+    await engine.togglePlay(null);
+    await wait(120);
+
     engine.setLiveFilter(-0.65);
     await wait(80);
     engine.setLiveFilter(0.65);
