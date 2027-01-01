@@ -341,3 +341,10 @@ test('scheduled timer reset clears stale live FX pad state', () => {
   assert.ok(start >= 0 && end > start, 'timer cleanup method boundaries exist');
   assert.match(source.slice(start, end), /this\.activePad = null/);
 });
+
+test('wake-lock release rejection is handled during ticker teardown', () => {
+  const start = source.indexOf('private stopLoopTicker()');
+  const end = source.indexOf('private async requestWakeLock()', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(source.slice(start, end), /this\.wakeLock\.release\(\)\.catch\(\(\) => undefined\)/);
+});
