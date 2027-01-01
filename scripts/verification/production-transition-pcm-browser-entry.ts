@@ -275,6 +275,9 @@ async function run(): Promise<void> {
     await engine.playTrack(outgoing);
     const internal = engine as unknown as {
       ctx: AudioContext | null; masterGain: GainNode | null;
+      deckA: { nodes: { chopperGate: AudioNode } };
+      deckB: { nodes: { chopperGate: AudioNode } };
+      activeDeckId: 'A' | 'B';
       transitionStartCtx: number; transitionDurSec: number; isTransitioning: boolean;
     };
     const ctx = internal.ctx;
@@ -537,6 +540,90 @@ async function run(): Promise<void> {
     await repeatObserverPass(false);
     await repeatObserverPass(true);
 
+    // Diagnostic only: capture the two deck outputs independently in stereo-mono
+    // channels (ChannelMerger downmixes each deck to one channel). This verifies
+    // the actual production deck gain envelopes without adding a second worklet
+    // to the strict master-output acceptance capture above.
+    const captureDeckPairPass = async (): Promise<Record<string, number | string | boolean | null>> => {
+      await engine.playTrack(outgoing);
+      const outgoingDeckId = internal.activeDeckId;
+      const outgoingDeck = outgoingDeckId === 'A' ? internal.deckA : internal.deckB;
+      const incomingDeck = outgoingDeckId === 'A' ? internal.deckB : internal.deckA;
+      const merger = ctx!.createChannelMerger(2);
+      merger.channelInterpretation = 'speakers';
+      let pairTap: PcmCaptureTap | null = null;
+      try {
+        outgoingDeck.nodes.chopperGate.connect(merger, 0, 0);
+        incomingDeck.nodes.chopperGate.connect(merger, 0, 1);
+        pairTap = await PcmCaptureTap.attach(ctx!, merger, {
+          maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: true,
+          readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
+        });
+        const ready = await pairTap.waitUntilReady();
+        pairTap.start();
+        await wait(100);
+        const commandCtx = ctx!.currentTime;
+        await engine.executeTransition(incoming, plan, 8.0);
+        const startCtx = internal.transitionStartCtx;
+        const durationSec = internal.transitionDurSec;
+        const endCtx = startCtx + durationSec;
+        const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
+        while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
+        if (engine.getRunningMix() !== null || internal.isTransitioning) {
+          throw new Error('deck-pair diagnostic transition did not complete');
+        }
+        await wait(700);
+        const captured = await pairTap.stop();
+        pairTap = null;
+        const rmsWindow = (channel: number, offsetSec: number, duration: number): number => {
+          if (captured.firstFrame === null) return 0;
+          const start = Math.max(0, Math.round((startCtx + offsetSec) * captured.sampleRate) - captured.firstFrame);
+          const end = Math.min(captured.frames, start + Math.max(1, Math.round(duration * captured.sampleRate)));
+          let squares = 0, count = 0;
+          for (let frame = start; frame < end; frame += 1) {
+            const value = captured.samples[frame * 2 + channel];
+            if (Number.isFinite(value)) { squares += value * value; count += 1; }
+          }
+          return count ? Math.sqrt(squares / count) : 0;
+        };
+        const beatSec = 60 / outgoing.bpm;
+        const rawFadeSec = Math.max(0, durationSec - beatSec * 4);
+        const outgoingBaselineRms = rmsWindow(0, -0.75, 0.5);
+        const outgoingNearEndRms = rmsWindow(0, durationSec - 0.65, 0.35);
+        const outgoingAfterRms = rmsWindow(0, durationSec + 0.05, 0.2);
+        const incomingEarlyRms = rmsWindow(1, rawFadeSec * 0.15, 0.5);
+        const incomingLateRms = rmsWindow(1, Math.max(0, rawFadeSec - 0.65), 0.5);
+        const incomingAfterRms = rmsWindow(1, rawFadeSec + 0.15, 0.35);
+        const summary = summarizeCaptureProbe(captured);
+        const result: Record<string, number | string | boolean | null> = {
+          direction: outgoingDeckId + '-to-' + (outgoingDeckId === 'A' ? 'B' : 'A'),
+          outgoingDeckId, commandCtx, transitionStartCtx: startCtx, transitionDurationSec: durationSec,
+          rawFadeSec, readinessCallbackIndex: ready.callbackIndex, readinessFrame: ready.frame,
+          captureFrames: captured.frames, captureDroppedFrames: captured.droppedFrames,
+          captureContiguous: captured.contiguous, captureTelemetryOverflow: captured.telemetryOverflow,
+          preArmGapFrames: summary.preArmGapFrames, armedGapFrames: summary.armedGapFrames,
+          outgoingBaselineRms, outgoingNearEndRms, outgoingAfterRms,
+          outgoingFadeRatio: outgoingAfterRms / Math.max(1e-9, outgoingBaselineRms),
+          incomingEarlyRms, incomingLateRms, incomingAfterRms,
+          incomingRiseRatio: incomingLateRms / Math.max(1e-9, incomingEarlyRms),
+        };
+        details.push('DIAGNOSTIC: independent deck PCM envelope capture ' + JSON.stringify(result) +
+          '. Channel 0 is outgoing deck mono, channel 1 incoming deck mono; no audible-quality verdict.');
+        return result;
+      } finally {
+        pairTap?.dispose();
+        try { outgoingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
+        try { incomingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
+        try { merger.disconnect(); } catch { /* already detached */ }
+      }
+    };
+    const deckPairFirst = await captureDeckPairPass();
+    const deckPairSecond = await captureDeckPairPass();
+    const deckPairMetrics: Record<string, number | string | boolean | null> = {
+      deckPairFirst: JSON.stringify(deckPairFirst), deckPairSecond: JSON.stringify(deckPairSecond),
+    };
+    retainedFailureMetrics = { ...metrics, ...deckPairMetrics };
+
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
     check(!pcm.telemetryOverflow, `PCM callback telemetry is complete (callbacks=${pcm.callbackCount}, telemetryCapacity=${pcm.callbackTelemetry.length / 6})`);
@@ -552,7 +639,7 @@ async function run(): Promise<void> {
     check(Math.abs(leftRms - rightRms) < Math.max(leftRms, rightRms) * 0.2,
       `both stereo channels contain programme audio (L=${leftRms.toFixed(4)}, R=${rightRms.toFixed(4)})`);
     details.push('Evidence scope: production phrase_fade PCM captured by a single bounded PCM worklet; its own currentFrame gap detector is authoritative. No audible-quality verdict.');
-    report('passed', metrics);
+    report('passed', { ...metrics, ...deckPairMetrics });
   } catch (error) {
     report('failed', retainedFailureMetrics, error instanceof Error ? error.stack || error.message : String(error));
   } finally {
