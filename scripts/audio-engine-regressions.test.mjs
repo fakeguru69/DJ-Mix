@@ -20,7 +20,7 @@ test('bass crossover preserves stereo channels', () => {
 });
 
 test('transition-created loop and teaser sources feed both crossover branches', () => {
-  assert.match(source, /if \(bassInto\) src\.connect\(bassInto\);/);
+  assert.match(source, /if \(bassInto\) envelope\.connect\(bassInto\);/);
   assert.match(source, /loopPlay\(outBuffer, outDeck\.nodes\.low,[^\n]+outDeck\.nodes\.crossover\)/);
   assert.match(source, /loopPlay\(inBuf, inDeck\.nodes\.low,[^\n]+inDeck\.nodes\.crossover\)/);
   assert.match(source, /tease\.connect\(inDeck\.nodes\.low\);\s*tease\.connect\(inDeck\.nodes\.crossover\);/);
