@@ -1182,3 +1182,6 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Regression coverage: pure scheduling tests cover remaining wait, due/late callbacks, minimum polling and invalid intervals. Production source assertions verify the transition callback re-checks the AudioContext clock and defers cleanup.
 - Verification: source and regression updates are committed to `repair/audio-engine-stage-1`. No CI result has yet been observed for the latest commits; do not mark this correction validated until the full CI and Chromium workflow pass.
 - Residual risk: this protects against early cleanup, but does not prove uninterrupted audible playback through OS audio-session interruptions, background throttling, or device route changes. Those still require browser/device tests.
+
+
+- Follow-up hardening (commits `139aa12`, `26e7c5c`): invalid/non-finite audio-clock readings now fail closed and defer cleanup using a safe polling interval; invalid poll configuration falls back to the default rather than allowing early deck cleanup. Added regression assertions for both cases.
