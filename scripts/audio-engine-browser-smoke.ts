@@ -212,6 +212,9 @@ async function runAudioSmoke(): Promise<void> {
       transitionCompleted,
       transitionExecutionMs,
       fitLocalBeatMs,
+      outgoingPosition,
+      snapshotPosition,
+      outgoingRateAtTransition,
     };
     if (output) output.textContent = JSON.stringify(window.__audioSmokeResult, null, 2);
   } catch (error) {
