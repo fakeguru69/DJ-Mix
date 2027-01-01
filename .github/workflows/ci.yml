@@ -53,6 +53,12 @@ jobs:
         run: node scripts/verification/run-pcm-capture-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Capture a complete production phrase fade in Chromium
+        if: hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != ''
+        run: node scripts/verification/run-production-transition-pcm-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          DJ_TRANSITION_PCM_TEST_PORT: '4184'
       - name: Exercise real audio engine lifecycle in Chromium
         if: hashFiles('scripts/verification/run-audio-engine-browser.mjs') != ''
         run: node scripts/verification/run-audio-engine-browser.mjs

@@ -1,0 +1,135 @@
+import { DjAudioEngine } from '../../src/audio/djAudioEngine';
+import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
+import { PcmCaptureTap } from './pcmCaptureTap';
+
+declare global {
+  interface Window {
+    __DJ_TRANSITION_PCM_TEST__?: {
+      status: 'running' | 'passed' | 'failed';
+      details: string[];
+      metrics?: Record<string, number | string | boolean | null>;
+      error?: string;
+    };
+  }
+}
+const details: string[] = [];
+const report = (status: 'running' | 'passed' | 'failed', metrics?: Record<string, number | string | boolean | null>, error?: string) => {
+  window.__DJ_TRANSITION_PCM_TEST__ = { status, details: [...details], ...(metrics ? { metrics } : {}), ...(error ? { error } : {}) };
+  const output = document.querySelector('#result');
+  if (output) output.textContent = JSON.stringify(window.__DJ_TRANSITION_PCM_TEST__, null, 2);
+};
+const check = (condition: unknown, message: string) => {
+  if (!condition) throw new Error(message);
+  details.push(message);
+  report('running');
+};
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+const outgoing: Track = {
+  id: 'pcm-transition-outgoing', title: 'PCM Transition Outgoing', artist: 'Verification Fixture',
+  genre: 'House', source: 'demo', demoKey: 'deephouse', duration: 61.94, bpm: 124,
+  musicalKey: '8A', energyScore: 0.65, cueInSec: 0, dropSec: 15.48, breakdownSec: 30.97,
+  outroStartSec: 46.45, waveformPeaks: [], createdAt: 1,
+};
+const incoming: Track = { ...outgoing, id: 'pcm-transition-incoming', title: 'PCM Transition Incoming', demoKey: 'techhouse' };
+const plan: TransitionPlan = {
+  fromTrackId: outgoing.id, toTrackId: incoming.id, technique: 'phrase_fade', bars: 1,
+  mixOutSec: 1.2, mixInSec: 0, syncRate: 1, punch: false, midCutDb: 0, showcase: false,
+  scratchPattern: 'baby', entryPoint: 'auto',
+  fx: { riserRoll: false, subBoom: false, reverseSwell: false },
+  reason: 'first complete production PCM transition capture', isManualOverride: true,
+  bpmRatio: 1, harmonicLabel: 'same key', check: { verdict: 'works', items: [], penalty: 0 },
+  cueShift: { applied: 0, canEarlier: false, canLater: false },
+  inShift: { applied: 0, canEarlier: false, canLater: false }, alternatives: [],
+};
+
+let snapshot: EngineSnapshot | null = null;
+let advanced = 0;
+const engine = new DjAudioEngine({
+  onSnapshot: (value) => { snapshot = value; },
+  onTrackAdvanced: () => { advanced += 1; },
+  onTrackWaveformReady: () => {},
+  getNextTransitionPlan: () => null,
+  onTrackAnalyzed: () => {},
+  onTrackUnavailable: () => {},
+}, () => new AudioContext());
+
+async function run(): Promise<void> {
+  let tap: PcmCaptureTap | null = null;
+  try {
+    await engine.playTrack(outgoing);
+    const internal = engine as unknown as {
+      ctx: AudioContext | null; masterGain: GainNode | null;
+      transitionStartCtx: number; transitionDurSec: number; isTransitioning: boolean;
+    };
+    const ctx = internal.ctx;
+    const master = internal.masterGain;
+    check(Boolean(ctx && master), 'production engine exposes its live AudioContext and master GainNode to the test harness');
+    check(ctx!.state === 'running', `production AudioContext is running (state=${ctx!.state})`);
+    check(snapshot?.isPlaying === true, 'production engine is playing the outgoing demo track');
+
+    tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 12, timeoutMs: 20000 });
+    tap.start();
+    await wait(100);
+    const captureStartCtx = ctx!.currentTime;
+    await engine.executeTransition(incoming, plan, 1.2);
+    check(engine.getRunningMix() !== null && internal.isTransitioning,
+      'phrase_fade schedules through production DjAudioEngine.executeTransition()');
+    const transitionStartCtx = internal.transitionStartCtx;
+    const transitionEndCtx = transitionStartCtx + internal.transitionDurSec;
+    check(transitionStartCtx > captureStartCtx && transitionEndCtx > transitionStartCtx,
+      'production transition has a future start and a finite scheduled end');
+
+    const deadline = performance.now() + 15000;
+    while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
+    check(engine.getRunningMix() === null && !internal.isTransitioning,
+      'production transition reaches scheduled completion without aborting');
+    const activeId = snapshot?.activeDeck === 'A' ? snapshot.deckA.trackId : snapshot?.deckB.trackId;
+    check(activeId === incoming.id && advanced === 1,
+      `production engine completes exactly one handoff to incoming track (active=${activeId}, callbacks=${advanced})`);
+
+    await wait(300);
+    const captureStopCtx = ctx!.currentTime;
+    const pcm = await tap.stop();
+    tap = null;
+    let peak = 0, sumSquares = 0, leftSquares = 0, rightSquares = 0, finite = true;
+    for (let i = 0; i < pcm.samples.length; i += 2) {
+      const left = pcm.samples[i], right = pcm.samples[i + 1];
+      if (!Number.isFinite(left) || !Number.isFinite(right)) finite = false;
+      peak = Math.max(peak, Math.abs(left), Math.abs(right));
+      sumSquares += left * left + right * right;
+      leftSquares += left * left;
+      rightSquares += right * right;
+    }
+    const rms = Math.sqrt(sumSquares / Math.max(1, pcm.samples.length));
+    const leftRms = Math.sqrt(leftSquares / Math.max(1, pcm.frames));
+    const rightRms = Math.sqrt(rightSquares / Math.max(1, pcm.frames));
+    const preRollMs = ((transitionStartCtx * pcm.sampleRate) - (pcm.firstFrame ?? 0)) * 1000 / pcm.sampleRate;
+    const postRollMs = ((pcm.lastFrameExclusive ?? 0) - transitionEndCtx * pcm.sampleRate) * 1000 / pcm.sampleRate;
+    const metrics = {
+      sampleRate: pcm.sampleRate, frames: pcm.frames, durationSec: pcm.frames / pcm.sampleRate,
+      droppedFrames: pcm.droppedFrames, contiguous: pcm.contiguous, limitExceeded: pcm.limitExceeded,
+      peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
+      captureStartCtx, captureStopCtx, transitionStartCtx, transitionEndCtx, preRollMs, postRollMs,
+    };
+    check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
+    check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
+    check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
+      `production PCM capture has no gaps or overflow (dropped=${pcm.droppedFrames})`);
+    check(finite, 'all captured production PCM samples are finite');
+    check(peak > 0.01 && peak < 1.2 && rms > 0.001,
+      `production master output is non-silent and bounded (peak=${peak.toFixed(4)}, rms=${rms.toFixed(4)})`);
+    check(preRollMs > 0 && postRollMs > 0,
+      `capture includes pre-roll and post-roll (pre=${preRollMs.toFixed(1)}ms, post=${postRollMs.toFixed(1)}ms)`);
+    check(Math.abs(leftRms - rightRms) < Math.max(leftRms, rightRms) * 0.2,
+      `both stereo channels contain programme audio (L=${leftRms.toFixed(4)}, R=${rightRms.toFixed(4)})`);
+    details.push('Evidence scope: complete production phrase_fade PCM only; no audible-quality or instrumentation-transparency verdict.');
+    report('passed', metrics);
+  } catch (error) {
+    report('failed', undefined, error instanceof Error ? error.stack || error.message : String(error));
+  } finally {
+    tap?.dispose();
+    engine.dispose();
+  }
+}
+void run();
