@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { integrateRateSegments, rateAtSegments } from '../src/audio/rateMath.mjs';
+import { integrateRateSegments, rateAtSegments, wrapLoopPosition } from '../src/audio/rateMath.mjs';
 
 const source = readFileSync(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 
@@ -375,7 +375,7 @@ test('transition cleanup waits for AudioContext time rather than a wall-clock de
 test('paused loop resume preserves the original loop boundaries', () => {
   assert.match(source, /loopStartSec: number/);
   assert.match(source, /loopEndSec: number/);
-  assert.match(source, /const loopOffset = \(\(raw - deck\.loopStartSec\)/);
+  assert.match(source, /wrapLoopPosition\(raw, deck\.loopStartSec, loopLen\)/);
   assert.match(source, /actualLoopStart = Math\.max\(0, Math\.min\(buffer\.duration - 0\.1, loopStartSec \?\? safeOffset\)\)/);
   assert.match(source, /resumeLoop, resumeLoopBars, undefined, active\.loopStartSec/);
 });
@@ -432,4 +432,12 @@ test('live pad gain/send effects cancel prior automation and avoid hard cut star
   assert.match(method, /if \(pad !== 'vinyl_brake_hold' && active\.source && \(active\.rateSegments\.length \|\| active\.rampEndCtx > active\.rampStartCtx\)\)/);
   assert.match(method, /source\.playbackRate\.cancelScheduledValues\(now\)/);
   assert.match(method, /linearRampToValueAtTime\(0\.001, now \+ 0\.005\)/);
+});
+
+test('loop phase wrapping is stable across positive and negative offsets', () => {
+  assert.equal(wrapLoopPosition(13, 10, 4), 13);
+  assert.equal(wrapLoopPosition(14, 10, 4), 10);
+  assert.equal(wrapLoopPosition(18, 10, 4), 10);
+  assert.equal(wrapLoopPosition(9, 10, 4), 13);
+  assert.equal(wrapLoopPosition(9, 10, 0), 9);
 });
