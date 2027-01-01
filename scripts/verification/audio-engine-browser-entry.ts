@@ -168,11 +168,37 @@ async function run() {
     const trimWrites = gainAutomationWrites.filter((write) => write.param === trimParam);
     assert(Math.abs((trimWrites[trimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
       'non-unity track trim is scheduled on the production deck programme GainNode');
+
+    // Measure the real deck signal after its gain and chopper stages but before
+    // the shared master chain. This avoids compressor/peak-guard nonlinearity.
+    const outputTap = trackGraphNode(capturedContext!.createAnalyser());
+    outputTap.fftSize = 4096;
+    trimDeck.nodes.chopperGate.connect(outputTap);
+    const captureDeckRms = async (): Promise<number> => {
+      const samples = new Float32Array(outputTap.fftSize);
+      let power = 0;
+      let windows = 0;
+      for (let i = 0; i < 10; i += 1) {
+        await wait(35);
+        outputTap.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) sum += sample * sample;
+        power += sum / samples.length;
+        windows += 1;
+      }
+      return Math.sqrt(power / windows);
+    };
+    const rmsBeforeFader = await captureDeckRms();
     engine.setCrossfader(latest?.activeDeck === 'A' ? -1 : 1);
     const writesAfterFader = gainAutomationWrites.filter((write) => write.param === trimParam);
     const lastFaderWrite = writesAfterFader[writesAfterFader.length - 1];
     assert(lastFaderWrite?.method === 'setTargetAtTime' && Math.abs(lastFaderWrite.value - 1) < 0.001,
       'KNOWN DEFECT reproduced: crossfader endpoint schedules unity on the same programme-gain AudioParam');
+    const rmsAfterFader = await captureDeckRms();
+    const renderedGainRatio = rmsAfterFader / Math.max(rmsBeforeFader, 1e-9);
+    assert(rmsBeforeFader > 1e-5 && renderedGainRatio > 1.65 && renderedGainRatio < 2.35,
+      `KNOWN DEFECT rendered: crossfader movement changes the 0.5-trim deck RMS by ${renderedGainRatio.toFixed(3)}x (before=${rmsBeforeFader.toFixed(6)}, after=${rmsAfterFader.toFixed(6)})`);
+    outputTap.disconnect();
     await engine.playTrack(track);
 
     engine.pause();
