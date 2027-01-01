@@ -635,6 +635,17 @@ async function run() {
 
     // Exercise production FX, loop and echo controls through the public API.
     await engine.playTrack(track, 2);
+    // Probe the real post-filter FX bus. Mute the dry programme path and park
+    // the crossfader away from the active deck; post-filter sends should still
+    // feed the shared delay bus and remain audible after transport pause.
+    const fxGraph = engine as unknown as { liveFilter: BiquadFilterNode };
+    const fxDeckId = latest?.activeDeck;
+    const fxDeck = fxDeckId === 'A' ? gainState.deckA : gainState.deckB;
+    const fxTap = trackGraphNode(capturedContext!.createAnalyser());
+    fxTap.fftSize = 4096;
+    fxGraph.liveFilter.connect(fxTap);
+    fxDeck.nodes.gain.gain.setValueAtTime(0, capturedContext!.currentTime);
+    engine.setCrossfader(fxDeckId === 'A' ? 1 : -1);
     engine.setEchoDivision('1/8D');
     engine.setEchoFeedback(0.68);
     engine.setLoopRollRate('1/16');
@@ -660,6 +671,30 @@ async function run() {
     engine.toggleLoop(1);
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
+
+    engine.pause();
+    await wait(180);
+    const captureFxBusRms = async (): Promise<number> => {
+      const samples = new Float32Array(fxTap.fftSize);
+      let power = 0;
+      for (let i = 0; i < 8; i += 1) {
+        await wait(35);
+        fxTap.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) sum += sample * sample;
+        power += sum / samples.length;
+      }
+      return Math.sqrt(power / 8);
+    };
+    const fxTailWithDryMuted = await captureFxBusRms();
+    engine.setCrossfader(fxDeckId === 'A' ? -1 : 1);
+    await wait(100);
+    const fxTailAfterCrossfaderMove = await captureFxBusRms();
+    assert(fxTailWithDryMuted > 1e-7 && fxTailAfterCrossfaderMove > 1e-7,
+      `post-filter Echo tail survives dry-gain mute, pause and crossfader movement (before=${fxTailWithDryMuted.toExponential(2)}, after=${fxTailAfterCrossfaderMove.toExponential(2)})`);
+    fxTap.disconnect();
+    await engine.togglePlay(null);
+    await wait(80);
 
     // The two deck low-cut ConstantSourceNodes are intentionally long-lived
     // graph controls. Capture that baseline so this assertion measures only
