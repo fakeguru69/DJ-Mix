@@ -1459,3 +1459,18 @@ These ranges are planning estimates only. Stage 2 and Stage 3 have not yet had a
 - Verification status at this entry: **pending CI**. No FX/loop/echo result is being claimed until the real Chromium job completes. If the test fails, classify whether the failure is a production defect, an invalid assumption in the harness, or a timing-sensitive test before changing the acceptance criteria.
 - Recorder and wake-lock lifecycle remain separate audit items. Longer-duration stress, representative listening, and supported-browser/device checks also remain open.
 - Stage 1 remains active; Stage 2 detection and Stage 3 DJ technique remain blocked. PR #5 remains draft/unmerged; `main` is untouched.
+
+
+## Parallel AI development and common bake-off plan — 1 January 2027
+
+The authoritative workflow is now documented in `docs/PARALLEL_ENGINE_BAKEOFF_PLAN.md`.
+
+- Develop our audio engine and its verification engine on the isolated branch `repair/audio-engine-stage-1`; competing AI implementations remain on separate branches. Do not push into or overwrite another workstream's branch.
+- Build a common verification suite and use the same fixtures, runtime, measurements and acceptance criteria to test each candidate. Compare raw results and capability-level scorecards rather than selecting by author, code size or a single overall score.
+- At the end of the audio stage, compare all viable candidates, identify the best parts of each, and assemble a separate integration candidate. Re-run the common suite against the combined result before recommending adoption.
+- Repeat the same parallel development, test-engine and bake-off process for detection, then DJ techniques.
+- No merge to `main` without the user's explicit approval.
+
+**Current progress:** Audio is the only active stage. This branch has real production-engine Chromium lifecycle/resource tests and the new FX/loop/echo sequence is awaiting CI. Recorder/wake-lock runtime stress, longer-duration tests, representative listening and cross-browser/device checks remain open. The common cross-candidate bake-off has not yet run and no winner has been selected. Detection and DJ technique are queued behind the audio decision.
+
+**Branch isolation observed:** `repair/audio-engine-stage-1`, `chatgpt/audio-engine-stage-1-20270101`, `fix/audio-engine-detection-technique-staged`, `fix/audio-engine-stage-1-crossover`, `fix/audio-engine-staged-repair`, and `fix/audio-engine-stage-2-verification` exist as separate refs at the time of this update. Refresh exact heads and inspect ownership/diffs before treating any as a candidate. `main` remains the protected baseline.
