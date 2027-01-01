@@ -134,3 +134,22 @@ test('loop roll and loop bridge use scheduled loop sources, not wall-clock loop 
 test('scheduled loop sources disconnect and remove themselves when ended', () => {
   assert.match(source, /src\.onended = \(\) => \{\s*src\.disconnect\(\);\s*this\.loopSources = this\.loopSources\.filter\(\(item\) => item !== src\);/);
 });
+
+test('cancelling a loop transition restores the original deck source gain', () => {
+  const start = source.indexOf('private abortTransition()');
+  const end = source.indexOf('private stopLoopSources()', start);
+  assert.ok(start >= 0 && end > start, 'abort transition method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /active\.nodes\.sourceGain\.gain\.cancelScheduledValues\(now\)/);
+  assert.match(method, /active\.nodes\.sourceGain\.gain\.setValueAtTime\(1, now\)/);
+});
+
+test('loop handoff does not irreversibly stop the outgoing source before transition completion', () => {
+  const rollStart = source.indexOf("} else if (tech === 'loop_roll') {");
+  const rollEnd = source.indexOf("} else {\n      // harmonic_fade / loop_bridge", rollStart);
+  const bridgeStart = source.indexOf("if (tech === 'loop_bridge' && outDeck.source)");
+  const bridgeEnd = source.indexOf('takeOver(swap);', bridgeStart);
+  assert.ok(rollStart >= 0 && rollEnd > rollStart && bridgeStart >= 0 && bridgeEnd > bridgeStart);
+  assert.doesNotMatch(source.slice(rollStart, rollEnd), /outDeck\.source\.stop\(/);
+  assert.doesNotMatch(source.slice(bridgeStart, bridgeEnd), /outDeck\.source\.stop\(/);
+});
