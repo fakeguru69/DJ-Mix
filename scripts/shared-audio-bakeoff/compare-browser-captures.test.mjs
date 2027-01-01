@@ -2,25 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compareCaptureReports } from './compare-browser-captures.mjs';
 
-function report(name, commit, scale = 1, repetitions = 1) {
+function report(name, commit, scale = 1, repetitions = 1, scenarios = ['flat']) {
   const amplitude = 0.08;
   const frequencies = [80, 1000, 4000];
   return {
     schemaVersion: '1.4',
     candidate: { name, branch: 'frozen/' + name, commit },
     harness: { commit: 'a'.repeat(40) },
-    fixture: { sampleRate: 48000, durationSec: 2, amplitude, frequencies, repetitionCount: repetitions },
+    fixture: { sampleRate: 48000, durationSec: 2, amplitude, frequencies, scenarios, repetitionCount: repetitions },
     results: Array.from({ length: repetitions }, (_, index) => {
       const repetition = index + 1;
-      return frequencies.map(frequencyHz => ({
+      return scenarios.flatMap(scenario => frequencies.map(frequencyHz => ({
+        scenario,
         frequencyHz,
         repetition,
         inputSha256: 'f'.repeat(64),
         sampleRate: 44100,
         channels: 2,
         capturePositionSec: 1.26,
-        tone: { meanAmplitude: amplitude * scale * (frequencyHz === 4000 ? 0.99 : 1) * (repetition === 2 ? 1.001 : 1) },
-      }));
+        tone: { meanAmplitude: amplitude * scale * (frequencyHz === 4000 ? 0.99 : 1)
+          * (scenario === 'lowpass' && frequencyHz === 4000 ? 0.5 : 1)
+          * (scenario === 'highpass' && frequencyHz === 80 ? 0.5 : 1)
+          * (repetition === 2 ? 1.001 : 1) },
+      })));
     }).flat(),
   };
 }
@@ -86,4 +90,25 @@ test('rejects different repetition counts', () => {
     () => compareCaptureReports(report('a', '1'.repeat(40), 1, 2), report('b', '2'.repeat(40), 1, 3)),
     /repetition count mismatch/,
   );
+});
+
+
+test('requires the complete frequency by scenario by repetition matrix', () => {
+  const a = report('a', '1'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass']);
+  const b = report('b', '2'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass']);
+  const result = compareCaptureReports(a, b);
+  assert.equal(result.rows.length, 27);
+  assert.equal(result.summary.scenarioCount, 3);
+  assert.equal(result.summary.repetitionCount, 3);
+  assert.equal(result.summary.firstResponseSpanDbByScenario.lowpass.byRepetition.length, 3);
+  a.results = a.results.filter(row => !(row.scenario === 'lowpass' && row.frequencyHz === 250 && row.repetition === 2));
+  b.results = b.results.filter(row => !(row.scenario === 'lowpass' && row.frequencyHz === 250 && row.repetition === 2));
+  assert.throws(() => compareCaptureReports(a, b), /result matrix is incomplete/);
+});
+
+test('rejects duplicate scenario-frequency-repetition rows', () => {
+  const a = report('a', '1'.repeat(40), 1, 2, ['flat', 'lowpass']);
+  const b = report('b', '2'.repeat(40), 1, 2, ['flat', 'lowpass']);
+  a.results.push({ ...a.results[0] });
+  assert.throws(() => compareCaptureReports(a, b), /duplicate result/);
 });
