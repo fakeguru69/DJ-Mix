@@ -929,3 +929,10 @@ A browser-test instrumentation correction was made before accepting the Pause/se
 ## F1 follow-up — restore source playback rate on abort
 
 A further code-path review found that `vinyl_brake` and `dub_brake` schedule exponential automation directly on the outgoing `AudioBufferSourceNode.playbackRate`. Resetting deck gain/EQ alone would leave that source slowing towards 0.05 after cancellation. `abortTransition` now captures the outgoing deck's pre-transition rate with `rateAt`, cancels the source-rate automation, restores that rate at the current AudioContext time (including a bass source if present), and resets the deck's rate-ramp bookkeeping. A unit regression checks the AudioParam cancellation/restoration; a Chromium regression deletes the incoming track during a real Vinyl Brake and checks the outgoing source remains at its original speed. CI has not yet validated this latest addition.
+
+
+## CI finding and correction — 2027-01-02
+
+Run `53215787018` (commit `4114a451`) exposed a TypeScript error in the new seek browser fixture: its local `restartedDeck` name collided with an earlier fixture variable, so TypeScript resolved it as a public `DeckSnapshot` and rejected access to the private source field. The seek fixture variable has been renamed to `restartedDeckAfterSeek`. This is a test-only correction; the next CI run must confirm typecheck passes.
+
+Before the run was cancelled during the 20-context readiness A/B step, the corrected PCM capture itself reported a contiguous 170,710-frame Phrase Fade transition window, zero dropped frames, full stereo output, complete 500 ms baseline window coverage, and both A→B and B→A deck-pair directions. These remain capture/diagnostic results, not fade acceptance or physical speaker continuity. The run was cancelled before all A/B trials and before the new F1/F2 Chromium lifecycle tests; no full CI pass is claimed.

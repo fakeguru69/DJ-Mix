@@ -614,3 +614,6 @@ The F2 browser test distinguishes persistent per-deck ConstantSourceNode crossov
 
 
 Additional F1 check: Vinyl Brake/Dub Brake automate the outgoing AudioBufferSourceNode.playbackRate directly. Verify abort captures the pre-transition rate before `resetDeckProcessing`, cancels source playbackRate events, restores the rate on the source (and bass source if present), and clears rate-ramp bookkeeping. The Chromium regression now deletes the incoming track during Vinyl Brake and checks the outgoing source rate remains at its pre-transition value.
+
+
+CI run 53215787018 found a test-only TypeScript name collision: rename the new seek fixture variable to `restartedDeckAfterSeek`; verify no duplicate declaration remains. That run's Phrase Fade PCM capture passed continuity and full-window coverage checks, but the workflow was cancelled during readiness A/B before all trials and before F1/F2 browser tests. Treat it as partial diagnostic evidence only.

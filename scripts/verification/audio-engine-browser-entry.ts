@@ -1263,9 +1263,9 @@ async function run() {
       deckA: { source: AudioBufferSourceNode | null };
       deckB: { source: AudioBufferSourceNode | null };
     };
-    const restartedDeck = seekState.activeDeckId === 'A' ? seekState.deckA : seekState.deckB;
-    assert(activeSourceNodes.size === 1 && restartedDeck.source !== null &&
-      activeSourceNodes.has(restartedDeck.source) && transientRegistry.transientSources.size === 0 &&
+    const restartedDeckAfterSeek = seekState.activeDeckId === 'A' ? seekState.deckA : seekState.deckB;
+    assert(activeSourceNodes.size === 1 && restartedDeckAfterSeek.source !== null &&
+      activeSourceNodes.has(restartedDeckAfterSeek.source) && transientRegistry.transientSources.size === 0 &&
       persistentAuxSourcesPreserved(),
       `seek cancels prior one-shot FX while retaining only the restarted deck source (bufferSources=${activeSourceNodes.size}, transientRegistry=${transientRegistry.transientSources.size}, auxiliaryGraphSources=${activeAuxSources.size})`);
 
