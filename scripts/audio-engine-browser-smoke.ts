@@ -273,11 +273,23 @@ async function runAudioSmoke(): Promise<void> {
     leftSilent.connect(ctx.destination);
     rightSilent.connect(ctx.destination);
 
+    const waitForProgrammeAudioTime = async (targetTime: number, label: string) => {
+      const deadline = performance.now() + 5000;
+      while (ctx.currentTime < targetTime && performance.now() < deadline) {
+        await wait(20);
+      }
+      if (ctx.currentTime < targetTime) {
+        throw new Error(`Audio context did not reach scheduled programme probe time for ${label}: current=${ctx.currentTime}, target=${targetTime}, state=${ctx.state}`);
+      }
+    };
     const measureDeckProgramme = async (crossfader: number, polarityB: 1 | -1, useDeckA: boolean, useDeckB: boolean) => {
       audioEngineForProgramme.pause();
       audioEngineForProgramme.setLiveFilter(0);
       audioEngineForProgramme.setCrossfader(crossfader);
       await wait(100);
+      const probeScheduledAt = ctx.currentTime;
+      const probeStartAt = probeScheduledAt + 0.04;
+      const probeMeasureAt = probeScheduledAt + 0.28;
       const makeSource = (gain: GainNode, polarity: number) => {
         const buffer = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 0.8), ctx.sampleRate);
         const left = buffer.getChannelData(0);
@@ -290,14 +302,14 @@ async function runAudioSmoke(): Promise<void> {
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.connect(gain);
-        source.start(ctx.currentTime + 0.04);
-        source.stop(ctx.currentTime + 0.44);
+        source.start(probeStartAt);
+        source.stop(probeScheduledAt + 0.44);
         return source;
       };
       const sources: AudioBufferSourceNode[] = [];
       if (useDeckA) sources.push(makeSource(graph.deckA.nodes.sourceGain, 1));
       if (useDeckB) sources.push(makeSource(graph.deckB.nodes.sourceGain, polarityB));
-      await wait(260);
+      await waitForProgrammeAudioTime(probeMeasureAt, `crossfader=${crossfader}, polarityB=${polarityB}`);
       const leftData = new Float32Array(deckLeftAnalyser.fftSize);
       const rightData = new Float32Array(deckRightAnalyser.fftSize);
       deckLeftAnalyser.getFloatTimeDomainData(leftData);
@@ -314,7 +326,10 @@ async function runAudioSmoke(): Promise<void> {
       const left = stats(leftData);
       const right = stats(rightData);
       for (const source of sources) { try { source.stop(); } catch { /* already stopped */ } source.disconnect(); }
-      return { left, right, crossfader, useDeckA, useDeckB, polarityB };
+      return {
+        left, right, crossfader, useDeckA, useDeckB, polarityB,
+        probeScheduledAt, probeStartAt, probeMeasureAt, contextTimeAtCapture: ctx.currentTime,
+      };
     };
     const deckAEndpoint = await measureDeckProgramme(-1, 1, true, true);
     const deckBEndpoint = await measureDeckProgramme(1, 1, true, true);
