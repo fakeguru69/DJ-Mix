@@ -1045,3 +1045,24 @@ console.log('PASS: loop-roll abort preserves a live original source before manag
 
 
 
+
+
+const transitionTimerCleanupStart = echoSource.indexOf('private clearScheduledTimers(): void');
+const transitionTimerCleanupEnd = echoSource.indexOf('private setBanner(', transitionTimerCleanupStart);
+assert.ok(transitionTimerCleanupStart >= 0 && transitionTimerCleanupEnd > transitionTimerCleanupStart,
+  'production transition timer cleanup helper must exist');
+const transitionTimerCleanup = echoSource.slice(transitionTimerCleanupStart, transitionTimerCleanupEnd);
+assert.match(transitionTimerCleanup, /clearTimeout\(this\.transitionTimer\)/,
+  'transition timer cleanup must cancel a pending audio-clock recheck');
+assert.match(transitionTimerCleanup, /this\.transitionTimer = null/,
+  'transition timer cleanup must clear the stored timer handle');
+const transitionAbortStart = echoSource.indexOf('private abortTransition(): void');
+const transitionAbortEnd = echoSource.indexOf('private restartActive(', transitionAbortStart);
+assert.ok(transitionAbortStart >= 0 && transitionAbortEnd > transitionAbortStart,
+  'production transition abort method must exist');
+assert.ok(echoSource.slice(transitionAbortStart, transitionAbortEnd).includes('this.clearScheduledTimers()'),
+  'aborting a transition must cancel any pending audio-clock completion recheck');
+const disposeStart = echoSource.indexOf('public dispose(): void');
+assert.ok(disposeStart >= 0 && echoSource.slice(disposeStart).includes('this.clearScheduledTimers()'),
+  'disposing the engine must cancel any pending audio-clock completion recheck');
+console.log('PASS: transition completion rechecks are cancelled safely on abort and disposal.');
