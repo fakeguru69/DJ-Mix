@@ -171,6 +171,20 @@ async function run() {
     assert(Math.abs((trimWrites[trimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
       'non-unity track trim is scheduled on the independent programme GainNode');
 
+    // Replace the time-varying demo track with a stable, known-amplitude test
+    // tone routed through the actual production deck processing/gain graph.
+    // This isolates the fader coefficient from musical phrase dynamics.
+    engine.pause();
+    const testTone = trackAuxSource(capturedContext!.createOscillator());
+    const testToneGain = trackGraphNode(capturedContext!.createGain());
+    testTone.type = 'sine';
+    testTone.frequency.value = 1000;
+    testToneGain.gain.value = 0.1;
+    testTone.connect(testToneGain);
+    testToneGain.connect(trimDeck.nodes.low);
+    testTone.start();
+    await wait(100);
+
     // Measure the rendered deck signal after both independent gain stages and
     // the chopper gate, but before the shared master chain.
     const outputTap = trackGraphNode(capturedContext!.createAnalyser());
@@ -209,6 +223,9 @@ async function run() {
       Math.abs(rmsAtEndpointAgain / rmsAtActiveEndpoint - 1) < 0.12,
       `rendered PCM preserves 0.5 trim and equal-power centre coefficient (centre/endpoint=${centreRatio.toFixed(3)}, initial/endpoint=${(rmsAtActiveEndpoint / Math.max(rmsAtEndpointAgain, 1e-9)).toFixed(3)})`);
     outputTap.disconnect();
+    testTone.stop();
+    testTone.disconnect();
+    testToneGain.disconnect();
     await engine.playTrack(track);
 
     engine.pause();
