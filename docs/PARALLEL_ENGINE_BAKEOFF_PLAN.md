@@ -324,3 +324,5 @@ To protect both candidates from subsequent work, created immutable-by-convention
 - `benchmark/chatgpt-frozen-20270101` → `35c421bb63bbf0718db69f2d1f9e318e6fb993bd` (ChatGPT engine candidate plus passing browser lifecycle tests).
 - Production engine source SHAs remain Claude `69cfb1d6529a89c34924a0a179d4378aada26171` and ChatGPT `055acc49bf151a99df5404722b8bfe2af41197bd`; later commits on each frozen ref are tests/workflows/docs only, as confirmed by compare results.
 - These refs are preserved for controlled testing only. No merge, cherry-pick or main update has been performed.
+
+- `benchmark/live-frozen-20270101` → `3b2a3175ed2c73969bb083c9700ed04278aa222b` preserves the current live/main engine baseline for comparison.
