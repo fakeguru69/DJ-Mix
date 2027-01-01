@@ -363,8 +363,9 @@ async function run() {
         `${envelopeCase.technique} does not emit a handoff before its scheduled start`);
       envelopeState.abortTransition();
       await wait(25);
-      assert(latest?.isTransitioning === false && advancedCount === handoffsBeforeCase,
-        `${envelopeCase.technique} abort cancels the scheduled handoff without a stale callback`);
+      assert((engine as unknown as { isTransitioning: boolean }).isTransitioning === false &&
+        advancedCount === handoffsBeforeCase,
+        `${envelopeCase.technique} abort clears transition ownership and cancels the scheduled handoff without a stale callback`);
     }
     report('running');
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
