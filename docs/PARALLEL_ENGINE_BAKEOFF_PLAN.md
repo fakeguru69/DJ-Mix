@@ -305,3 +305,13 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Live app baseline remains `main` at `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
 - ChatGPT audio production code last changed at `055acc49bf151a99df5404722b8bfe2af41197bd`; comparison to `35c421bb63bbf0718db69f2d1f9e318e6fb993bd` shows only documentation and the browser lifecycle test changed after that production SHA. The candidate branch is `repair/audio-engine-stage-1`, latest code/test head `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`, and latest documentation head at this record is `5731d671fff412cfc998c633d360e0b6557ce388`. CI [53097116215](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097116215) passed on the exact code/test head, including the new pause-during-transition abort case.
 - Do not change Claude's branch or test assertions before the initial cross-run. At 6pm, request a bounded adversarial review of the frozen ChatGPT code and ask Claude to report findings with exact file/line, reproduction and severity. Keep candidate implementations separate until the shared matrix is ready.
+
+
+## Shared harness pinning checkpoint — 1 January 2027
+
+- Shared verification branch head: `verification/shared-audio-bakeoff-20270101` at `43aeafdbc62b8fa32bea2f48a1d5cb4fbe746ff2`.
+- Runner schema 1.1 now requires and reports both a full 40-character candidate engine SHA and a full 40-character harness SHA. Missing/invalid harness pins and malformed candidate SHAs are rejected before engine creation.
+- CI [53097397598](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097397598) passed on exact code/test head `9c11e74d07f9ab0f8949ac0b1b7bab9120e75a46`. The first pinning attempt failed because the CLI SHA was not parsed into a variable; that was corrected and the successful run validates the corrected implementation.
+- The subsequent commit `43aeafdbc62b8fa32bea2f48a1d5cb4fbe746ff2` updates the README, adapter contract and shared bake-off record with the mandatory pin format and candidate baseline references. Its docs-only CI run is in progress; no new result claimed yet.
+- Candidate pins for the first controlled review are recorded above: Claude engine `69cfb1d6529a89c34924a0a179d4378aada26171` (tests/workflow branch head `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b)); ChatGPT engine `055acc49bf151a99df5404722b8bfe2af41197bd` (passing lifecycle test head `35c421bb63bbf0718db69f2d1f9e318e6fb993bd)); live app `main` at `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
+- Do not merge candidate branches or alter Claude's original test suite before the first cross-run. The neutral harness is still incomplete; candidate adapters, complete browser/audio capture scenarios and scorecards remain before a fair bake-off.
