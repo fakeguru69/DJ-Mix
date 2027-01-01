@@ -113,3 +113,10 @@ The browser lifecycle fixture now contains an explicit, type-checked inventory o
 Commit `3af54d616683d87793c729443872937c2e6b23ed` extends the production-engine envelope schedule matrix to `phrase_cut`. In addition to the common matched outgoing programme-gain anchor, it asserts that the outgoing programme gain has a scheduled cut ramp and that the incoming programme gain has a linear ramp ending at its matched level at the exact scheduled cut point. The test aborts before handoff and verifies transition ownership clears without a stale callback.
 
 Full CI [53132614694](https://github.com/fakeguru69/DJ-Mix/actions/runs/53132614694) passed on code/test commit `e85e42fd2ea66485a27f7a47ce9ce1a4f3f0322c`, including typecheck, unit tests, production build, Chromium crossover render, real-engine desktop lifecycle and 4× CPU mobile-emulated lifecycle. Phrase Cut is now schedule-level covered alongside the six existing families. This does not replace rendered PCM capture or listening; it strengthens the scheduled control assertions only.
+
+
+## Continuation checkpoint — 1 January 2027
+
+The current direct schedule-level coverage remains **7 of 24 techniques**, not 24. The seven passing rows are Phrase Cut, Phrase Fade, Bass Swap, Filter Blend, Long EQ Blend, Breakdown Swap and Harmonic Fade. The browser fixture has an explicit 24-technique inventory guard, but the other 17 techniques still require individual production-engine schedule assertions with technique-specific expected events and abort/handoff checks.
+
+Next increment: add direct schedule tests in coherent groups (drop/cut; loop; FX/brake/scratch), then add rendered PCM capture for the first seven techniques. A schedule passing means only that expected AudioParam automation was issued; it does not establish audible continuity, bass handoff, true peak, FX tail quality or musical suitability. No Stage 1 acceptance is claimed.
