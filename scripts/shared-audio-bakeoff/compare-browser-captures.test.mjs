@@ -112,3 +112,39 @@ test('rejects duplicate scenario-frequency-repetition rows', () => {
   a.results.push({ ...a.results[0] });
   assert.throws(() => compareCaptureReports(a, b), /duplicate result/);
 });
+
+test('exposes per-scenario PCM metric distributions and pairwise deltas', () => {
+  const makeMetricReport = (name, commit, offset = 0) => {
+    const base = report(name, commit, 1, 3, ['flat', 'lowpass']);
+    for (const row of base.results) {
+      const n = offset + row.frequencyHz / 100000 + row.repetition / 10000;
+      row.metrics = {
+        rms: 0.1 + n, rmsDbfs: -20 + n,
+        peak: 0.2 + n, peakDbfs: -14 + n,
+        truePeak4x: 0.21 + n, truePeak4xDbfs: -13.5 + n,
+        dc: 0.001 + n / 100, dcDbfs: -60 + n,
+        stereoCorrelation: 0.9 + n / 10,
+        maxAdjacentStep: 0.01 + n, meanAdjacentStep: 0.001 + n / 10,
+      };
+    }
+    return base;
+  };
+  const result = compareCaptureReports(
+    makeMetricReport('a', '1'.repeat(40)),
+    makeMetricReport('b', '2'.repeat(40), 0.01),
+  );
+  assert.equal(result.summary.pcmMetricsAvailable, true);
+  assert.equal(result.summary.pcmMetrics.flat.peak.first.count, 9);
+  assert.ok(result.summary.pcmMetrics.flat.peak.second.mean > result.summary.pcmMetrics.flat.peak.first.mean);
+  assert.ok(result.summary.pcmMetrics.flat.peak.absoluteDelta.max > 0);
+  assert.ok(Number.isFinite(result.summary.pcmMetrics.flat.stereoCorrelation.signedDelta.mean));
+  assert.equal(result.judgement, 'MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD');
+});
+
+test('keeps old capture reports comparable when PCM metrics are absent', () => {
+  const a = report('a', '1'.repeat(40));
+  const b = report('b', '2'.repeat(40));
+  const result = compareCaptureReports(a, b);
+  assert.equal(result.summary.pcmMetricsAvailable, false);
+  assert.equal(result.summary.pcmMetrics, null);
+});
