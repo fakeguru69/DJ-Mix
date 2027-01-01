@@ -88,7 +88,7 @@ test('compares repeated captures by frequency and repetition with per-run 1 kHz 
 test('rejects different repetition counts', () => {
   assert.throws(
     () => compareCaptureReports(report('a', '1'.repeat(40), 1, 2), report('b', '2'.repeat(40), 1, 3)),
-    /repetition count mismatch/,
+    /fixture repetitionCount mismatch/,
   );
 });
 
