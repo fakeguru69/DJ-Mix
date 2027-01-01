@@ -828,6 +828,7 @@ export class DjAudioEngine {
   /** Measures one song in the background without keeping it in memory */
   public async analyzeTrack(track: Track): Promise<string | null> {
     if (track.analysisVersion === ANALYSIS_VERSION) return null;
+    const analysisGeneration = this.contextGeneration;
     try {
       // an offline context decodes without starting the phone's audio
       const offline = new OfflineAudioContext(2, 1, 44100) as unknown as AudioContext;
@@ -835,6 +836,7 @@ export class DjAudioEngine {
       if (!buffer && track.source === 'demo' && track.demoKey) {
         const rendered = renderDemoTrack(offline, track.demoKey);
         buffer = rendered.buffer;
+        if (analysisGeneration !== this.contextGeneration) return null;
         this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
       }
       if (!buffer) {
@@ -842,7 +844,8 @@ export class DjAudioEngine {
         if (!stored) return 'the saved file is missing, so add it again';
         buffer = await decodeSong(offline, stored);
       }
-      await this.analyzeIfNeeded(track, buffer);
+      if (analysisGeneration !== this.contextGeneration) return null;
+      await this.analyzeIfNeeded(track, buffer, analysisGeneration);
       return null;
     } catch (error) {
       return error instanceof Error && error.message ? error.message : 'the file could not be read';
