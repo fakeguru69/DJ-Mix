@@ -945,6 +945,8 @@ export class DjAudioEngine {
     this.stopDeckSource(other);
     this.resetDeckProcessing(other, 0);
     other.role = 'idle';
+    const active = this.getActiveDeck();
+    this.resetDeckProcessing(active, active.track ? this.levelOf(active.track) : active.gainValue);
     this.isTransitioning = false;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
