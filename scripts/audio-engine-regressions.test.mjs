@@ -772,3 +772,14 @@ test('async buffer analysis checks context generation before publishing track me
   assert.match(loader, /analyzeIfNeeded\(track, rendered\.buffer, contextGeneration\)/);
   assert.match(loader, /analyzeIfNeeded\(track, decoded, contextGeneration\)/);
 });
+
+
+test('offline track analysis suppresses waveform and metadata callbacks after disposal', () => {
+  const start = source.indexOf('public async analyzeTrack(');
+  const end = source.indexOf('public async importLocalFiles(', start);
+  assert.ok(start >= 0 && end > start, 'offline analysis method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /const analysisGeneration = this\.contextGeneration/);
+  assert.match(method, /if \(analysisGeneration !== this\.contextGeneration\) return null;\s*this\.callbacks\.onTrackWaveformReady/);
+  assert.match(method, /analyzeIfNeeded\(track, buffer, analysisGeneration\)/);
+});
