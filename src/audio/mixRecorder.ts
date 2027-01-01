@@ -25,6 +25,8 @@ export interface MixLogEntry {
   bass: (number | null)[];
 }
 
+import { shouldAppendMixSample } from './mixRecorderSchedule.js';
+
 type Meta = Omit<MixLogEntry, 'at' | 'start' | 'end' | 'all' | 'bass'>;
 type Sample = { t: number; all: number; bass: number };
 
@@ -84,7 +86,10 @@ export class MixRecorder {
 
   /** Call often while music plays */
   sample(): void {
+    if (this.disposed) return;
     const t = this.ctx.currentTime;
+    const lastSampleTime = this.samples.length ? this.samples[this.samples.length - 1].t : null;
+    if (!shouldAppendMixSample(lastSampleTime, t)) return;
     this.samples.push({ t, all: this.power(this.all), bass: this.power(this.bass) });
     const keepFrom = this.pending ? this.pending.from - AROUND : t - AROUND - 4;
     while (this.samples.length && this.samples[0].t < keepFrom) this.samples.shift();
@@ -93,6 +98,7 @@ export class MixRecorder {
 
   /** A mix has been scheduled: it starts at `from` and ends at `to` on the audio clock */
   start(meta: Meta, from: number, to: number): void {
+    if (this.disposed) return;
     if (this.pending) this.save();
     this.pending = { meta, from, to };
   }
