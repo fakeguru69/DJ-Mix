@@ -1509,3 +1509,15 @@ Apply this lifecycle in order: audio engine, then detection engine, then DJ tech
 - Recorder/wake-lock tests, long-session/phone tests, real-song listening and cross-browser validation remain open.
 - Detection and DJ techniques remain queued; do not start their implementation before the audio gate.
 - No integration candidate has been created and no merge is authorised. Keep main untouched.
+## Test-engine comparison is a separate deliverable — 1 January 2027
+
+At the end of each stage, compare both the production engines and the test engines. The test-engine bake-off must assess coverage, measurement validity, determinism/repeatability, portability, setup and adapter burden, runtime, diagnostics, false positives/negatives, raw evidence and ability to run against competing implementations without private-source dependencies. Use known-answer reference signals and seeded defects/fault injection where feasible. More reported failures do not automatically mean a better test suite.
+
+Required audio cross-matrix: our engine × our suite; our engine × competing suite; competing engine × our suite; competing engine × competing suite; and live baseline × both suites where adapters permit. Publish separate production-engine and test-engine scorecards. Then combine the strongest tests from both suites into a versioned neutral suite and use it to retest the integration candidate, retaining test provenance.
+
+### Progress correction — 1 January 2027
+
+- Our verification branch currently contains an initial reusable adapter/measurement foundation, not a finished portable test engine.
+- The other AI's test suite has not yet been cross-run against our engine, nor has our suite been cross-run against the competing engine. No test-engine winner has been determined.
+- Latest known audio PR CI run 53092458117 failed the Chopper pause lifecycle assertion with two active auxiliary sources. The prior fix is not verified; audio work remains active.
+- No engine winner or integration candidate exists. Detection and DJ techniques remain queued until the audio stage is completed and compared.
