@@ -333,6 +333,7 @@ async function run(): Promise<void> {
     retainedCallbackTelemetry = Array.from(pcm.callbackTelemetry);
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
+    check(!pcm.telemetryOverflow, `PCM callback telemetry is complete (callbacks=${pcm.callbackCount}, telemetryCapacity=${pcm.callbackTelemetry.length / 6})`);
     check(armedOverlapCallbacks === 0,
       `armed PCM callback timeline has no backwards frame overlaps (overlaps=${armedOverlapCallbacks}, preArmOverlaps=${preArmOverlapCallbacks})`);
     check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
