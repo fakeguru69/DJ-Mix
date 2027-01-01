@@ -59,7 +59,7 @@ let auxSourcesStarted = 0;
 let auxSourcesDisconnected = 0;
 const createdGraphNodes = new Set<AudioNode>();
 const disconnectedGraphNodes = new Set<AudioNode>();
-const gainAutomationWrites: Array<{ param: AudioParam; method: 'setValueAtTime' | 'setTargetAtTime'; value: number; time: number }> = [];
+const gainAutomationWrites: Array<{ param: AudioParam; method: 'setValueAtTime' | 'setTargetAtTime' | 'linearRampToValueAtTime' | 'exponentialRampToValueAtTime'; value: number; time: number }> = [];
 const trackGraphNode = <T extends AudioNode>(node: T): T => {
   createdGraphNodes.add(node);
   const originalDisconnect = node.disconnect.bind(node);
@@ -120,12 +120,11 @@ const engine = new DjAudioEngine({
   capturedContext.createOscillator = (() => trackAuxSource(originalCreateOscillator())) as AudioContext['createOscillator'];
   const originalCreateConstantSource = capturedContext.createConstantSource.bind(capturedContext);
   capturedContext.createConstantSource = (() => trackAuxSource(originalCreateConstantSource())) as AudioContext['createConstantSource'];
-  const originalCreateGain = capturedContext.createGain.bind(capturedContext);
-  capturedContext.createGain = (() => {
-    const gainNode = trackGraphNode(originalCreateGain());
-    const param = gainNode.gain;
+  const instrumentGainParam = (param: AudioParam) => {
     const originalSetValueAtTime = param.setValueAtTime.bind(param);
     const originalSetTargetAtTime = param.setTargetAtTime.bind(param);
+    const originalLinearRamp = param.linearRampToValueAtTime.bind(param);
+    const originalExponentialRamp = param.exponentialRampToValueAtTime.bind(param);
     param.setValueAtTime = ((value: number, time: number) => {
       gainAutomationWrites.push({ param, method: 'setValueAtTime', value, time });
       return originalSetValueAtTime(value, time);
@@ -134,10 +133,27 @@ const engine = new DjAudioEngine({
       gainAutomationWrites.push({ param, method: 'setTargetAtTime', value, time });
       return originalSetTargetAtTime(value, time, constant);
     }) as AudioParam['setTargetAtTime'];
+    param.linearRampToValueAtTime = ((value: number, time: number) => {
+      gainAutomationWrites.push({ param, method: 'linearRampToValueAtTime', value, time });
+      return originalLinearRamp(value, time);
+    }) as AudioParam['linearRampToValueAtTime'];
+    param.exponentialRampToValueAtTime = ((value: number, time: number) => {
+      gainAutomationWrites.push({ param, method: 'exponentialRampToValueAtTime', value, time });
+      return originalExponentialRamp(value, time);
+    }) as AudioParam['exponentialRampToValueAtTime'];
+  };
+  const originalCreateGain = capturedContext.createGain.bind(capturedContext);
+  capturedContext.createGain = (() => {
+    const gainNode = trackGraphNode(originalCreateGain());
+    instrumentGainParam(gainNode.gain);
     return gainNode;
   }) as AudioContext['createGain'];
   const originalCreateBiquad = capturedContext.createBiquadFilter.bind(capturedContext);
-  capturedContext.createBiquadFilter = (() => trackGraphNode(originalCreateBiquad())) as AudioContext['createBiquadFilter'];
+  capturedContext.createBiquadFilter = (() => {
+    const filter = trackGraphNode(originalCreateBiquad());
+    instrumentGainParam(filter.gain);
+    return filter;
+  }) as AudioContext['createBiquadFilter'];
   const originalCreateCompressor = capturedContext.createDynamicsCompressor.bind(capturedContext);
   capturedContext.createDynamicsCompressor = (() => trackGraphNode(originalCreateCompressor())) as AudioContext['createDynamicsCompressor'];
   const originalCreateWaveShaper = capturedContext.createWaveShaper.bind(capturedContext);
@@ -294,6 +310,63 @@ async function run() {
       cueShift: { applied: 0, canEarlier: false, canLater: false },
       inShift: { applied: 0, canEarlier: false, canLater: false }, alternatives: [],
     };
+    // First production-engine schedule slice for fade/EQ/bass transition families.
+    // Capture actual AudioParam automation, then abort each future transition
+    // before its scheduled start so the matrix remains deterministic.
+    const envelopeState = engine as unknown as {
+      deckA: { nodes: { gain: GainNode; bass: GainNode; mid: BiquadFilterNode } };
+      deckB: { nodes: { gain: GainNode; bass: GainNode; mid: BiquadFilterNode } };
+      transitionStartCtx: number;
+      abortTransition: () => void;
+      levels: Map<string, number>;
+    };
+    const envelopeCases: Array<{
+      technique: TransitionPlan['technique'];
+      requiredRamps: Array<'outGain' | 'inGain' | 'outBass' | 'inBass' | 'outMid' | 'inMid'>;
+    }> = [
+      { technique: 'phrase_fade', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass'] },
+      { technique: 'bass_swap', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
+      { technique: 'filter_blend', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
+      { technique: 'long_eq_blend', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
+      { technique: 'breakdown_swap', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass'] },
+      { technique: 'harmonic_fade', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
+    ];
+    for (const envelopeCase of envelopeCases) {
+      const outgoing = latest?.activeDeck === 'A' ? envelopeState.deckA : envelopeState.deckB;
+      const incoming = latest?.activeDeck === 'A' ? envelopeState.deckB : envelopeState.deckA;
+      const writeStart = gainAutomationWrites.length;
+      const handoffsBeforeCase = advancedCount;
+      await engine.executeTransition(nextTrack, { ...transitionPlan, technique: envelopeCase.technique }, 1.2);
+      assert(Boolean(engine.getRunningMix()) && latest?.isTransitioning === true,
+        `${envelopeCase.technique} schedules through the production DjAudioEngine`);
+      const startCtx = envelopeState.transitionStartCtx;
+      const caseWrites = gainAutomationWrites.slice(writeStart);
+      const expectedOutLevel = envelopeState.levels.get(track.id) ?? track.gainTrim ?? 1;
+      assert(caseWrites.some((write) => write.param === outgoing.nodes.gain.gain &&
+        write.method === 'setValueAtTime' && Math.abs(write.time - startCtx) < 0.001 &&
+        Math.abs(write.value - expectedOutLevel) < 0.001),
+        `${envelopeCase.technique} anchors outgoing programme gain at the matched level at transition start`);
+      const params = {
+        outGain: outgoing.nodes.gain.gain,
+        inGain: incoming.nodes.gain.gain,
+        outBass: outgoing.nodes.bass.gain,
+        inBass: incoming.nodes.bass.gain,
+        outMid: outgoing.nodes.mid.gain,
+        inMid: incoming.nodes.mid.gain,
+      };
+      for (const key of envelopeCase.requiredRamps) {
+        assert(caseWrites.some((write) => write.param === params[key] &&
+          write.method === 'linearRampToValueAtTime'),
+          `${envelopeCase.technique} schedules its expected ${key} ramp on the production AudioParam`);
+      }
+      assert(advancedCount === handoffsBeforeCase,
+        `${envelopeCase.technique} does not emit a handoff before its scheduled start`);
+      envelopeState.abortTransition();
+      await wait(25);
+      assert(latest?.isTransitioning === false && advancedCount === handoffsBeforeCase,
+        `${envelopeCase.technique} abort cancels the scheduled handoff without a stale callback`);
+    }
+    report('running');
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(Boolean(engine.getRunningMix()), 'real engine schedules a public-API phrase-cut transition');
     const lastGainWrite = (param: AudioParam) => gainAutomationWrites.filter((write) => write.param === param).slice(-1)[0]?.value;
