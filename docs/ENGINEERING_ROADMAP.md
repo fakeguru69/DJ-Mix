@@ -1530,3 +1530,12 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - Test correction commit: `7d3470e2836fd89a38fa71a4e3c2a4fde57bb5a3`. The test now snapshots the two persistent deck controls, asserts that Chopper adds exactly two sources, and verifies pause disconnects both new sources while preserving the baseline. This is a measurement-scope correction, not a weaker lifecycle requirement.
 - CI run [53093607802](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093607802) is the first validation of this corrected assertion; status must remain pending until the real-engine browser job completes.
 - Stage 1 remains open. Recorder/wake-lock stress, long-session/device checks and representative listening remain outstanding. No Stage 2 implementation or merge is authorized.
+
+
+## Chopper lifecycle correction — CI result
+
+- Corrected the test to measure Chopper-owned auxiliary sources separately from the two persistent deck low-cut controls.
+- Commit: `7d3470e2836fd89a38fa71a4e3c2a4fde57bb5a3`; roadmap record: `6e923ffcff1bfc79498b5cbd5caeeddee3903675`.
+- Push CI run [53093694552](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093694552) and PR CI run [53093700684](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093700684) both completed successfully. The PR run confirms typecheck, unit tests, production build, crossover rendering and real-engine Chromium lifecycle all passed.
+- This resolves the Chopper pause assertion. It does not close Stage 1. Remaining explicit work includes recorder start/stop/dispose races, wake-lock request resolution during pause/dispose, repeated long-duration transport/seek/FX stress, interruption/device testing and representative listening.
+- Do not begin Stage 2 production work until remaining Stage 1 gates are either passed or explicitly classified as device-only limitations with evidence.
