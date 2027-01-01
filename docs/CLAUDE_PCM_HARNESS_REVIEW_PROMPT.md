@@ -155,3 +155,41 @@ Compare this against a shared production graph factory/offline adapter and any n
 - Keep the first implementation small and prove tap transparency before testing transition techniques.
 - Do not implement, edit, commit, or create a competing engine.
 - Raw-PCM technique acceptance remains 0/7 for the first tranche and 0/24 overall. Stage 1 remains open; detection remains blocked.
+
+
+---
+
+## Mandatory latest failure addendum — 1 January 2027, 22:xx Singapore
+
+Use this evidence in preference to older statements that the 30-second buffer rerun was pending.
+
+### Latest CI result
+
+Commit under review: `0e5b4e836ed0c0bf47171ee9265eb71d69ef3455`.
+
+- Push CI run [53154396510](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53154396510): **failure**.
+- PR CI run [53154401083](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53154401083): **failure** on the same commit.
+- Typecheck, unit tests, production build, Chromium crossover render, generic PCM calibration and the separate production timeline-only diagnostic passed in the push run.
+- The production PCM capture failed with exactly **512 dropped frames** in one range **[34,560, 35,072)**. The capture was over five seconds, transition lifecycle completed, and exactly one handoff occurred. The capture buffer was 30 seconds; no overflow was reported. At 44.1 kHz the gap is approximately 11.61 ms.
+- The separate no-copy production timeline run reported 6,367 callbacks, 814,976 frames, zero gaps, fixed 128-frame quanta. This was a separate invocation, not a simultaneous control.
+
+### Current source details to challenge
+
+- `scripts/verification/production-transition-pcm-browser-entry.ts` attaches `PcmCaptureTap` to the production post-master node and lets the real phrase-fade transition complete.
+- `scripts/verification/pcmCaptureTap.ts` creates the AudioWorklet, connects the source to it in parallel, and connects the worklet's silent output to destination.
+- `scripts/verification/dj-pcm-capture-worklet.js` preallocates a stereo Float32Array and copies samples using a per-frame JavaScript loop inside `process()`. Its gap detector compares `currentFrame` with `lastProcessedFrameExclusive`.
+- The 30-second capture allocation removes the known earlier capacity mismatch, but it has not removed the one-gap failure.
+
+### Questions to add to your audit
+
+1. Does the per-frame copy loop, large allocation, or silent-output branch add enough render-thread load to cause a branch-specific discontinuity?
+2. Is comparing `currentFrame` with `lastProcessedFrameExclusive` a valid way to infer missing rendered samples for this AudioWorklet topology? Could the gap be an artefact of processor callback scheduling or a worklet-specific discontinuity rather than an actual gap at the destination?
+3. Design a controlled, one-observer-at-a-time comparison among no tap, timeline-only tap, identical-topology copy-disabled tap, and copy-enabled tap. State what each outcome would establish.
+4. Would fixed-size transferable chunks, a SharedArrayBuffer ring buffer, or typed-array bulk copies materially improve determinism? State browser/COOP/COEP constraints and how to prove overflow rather than silently losing samples.
+5. How should we independently establish whether the direct `masterGain → destination` signal is affected? A tap's own timeline cannot by itself prove what the user hears.
+
+Do not conclude that the production engine has audible dropouts based solely on this worklet's frame-gap counter. Equally, do not waive the gap or call the capture valid.
+
+The immediate goal is to determine whether this is a capture instrumentation defect, a real AudioContext/render-thread issue, or an observation-method limitation. No production DSP/routing edits until the evidence identifies a production defect.
+
+Keep the existing requirements: exact current source line references, confirmed facts separated from hypotheses, no edits/commits, and Stage 1 remains the priority.
