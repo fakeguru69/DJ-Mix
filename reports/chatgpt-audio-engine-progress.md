@@ -197,7 +197,6 @@ Transition cleanup now also completes if the AudioContext was suspended only aft
 GitHub Actions run `53076805581` at commit `6d2808274b531acd84f6ebd41f22f5422a33f1aa` passed `npm ci`, **36/36 tests**, lint and build. This run includes the AudioContext-time transition cleanup/retry logic and its regression test. The current branch has only had progress-document edits since that code commit.
 
 ## Loop phase preservation on pause/resume
-
 The deck now stores the actual loop start/end independently of the current playhead. Pausing and resuming a loop restarts the source at the saved playhead while retaining the original loop boundary, rather than silently moving the loop start to the pause position. Transition-start normalization also preserves the loop phase when it resets outgoing deck processing. Added regression guards.
 
 ## Closed-context recovery preserves the active track
@@ -397,7 +396,6 @@ The Chromium diagnostics confirmed all four production filter Q values were 0.70
 The direct-frequency refactor did not change the measured time-domain result in Chromium: the 150 Hz peak remained +7.22 dB. Runtime diagnostics also confirmed the filter nodes hold 150 Hz and Q=0.7071, so the issue is not explained by an unset cutoff or incorrect Q property. Added direct `BiquadFilterNode.getFrequencyResponse()` measurements for each production filter at the crossover frequency. Comparing these transfer-function magnitudes with the rendered time-domain measurements should isolate whether the discrepancy lies in the filters themselves or in the live graph/test signal path.
 
 The attempt to await each probe's `ended` event caused the browser smoke page to time out, so the probe harness now uses a single bounded 250 ms source, samples during its steady section, and waits 120 ms after sampling before creating the next source. This avoids both overlapping probes and an event-wait dependency in the smoke harness. The next run includes the new direct filter-transfer diagnostics; no conclusions about the crossover have been drawn from the timed-out run.
-
 ## Browser smoke regression matcher correction (2027-01-01)
 
 A 57-test run reached 56 passing tests and one failing source matcher because the browser smoke handler includes a trailing semicolon (`source.onended = () => source.disconnect();`). The production code was correct; the matcher omitted the semicolon. Corrected the matcher in `3798d257`. The current browser smoke still has an independent substantive failure: measured deck crossover response is +7.22 dB at 150 Hz, so audio-engine Stage 1 is not complete. The test harness also currently reports identical filter magnitudes (1.0848) for all four crossover filters, which is inconsistent with their intended high-pass/low-pass transfer functions and needs investigation rather than a relaxed threshold.
@@ -596,7 +594,6 @@ The first TypeScript correction fixed the source, but the accompanying source-te
 A further asynchronous lifecycle pass found that `playTrack()` schedules a 600 ms next-track buffer pre-warm. Unlike the main load path, this timer was not generation-scoped. If the engine was disposed/reinitialized before it fired, the callback could run in the new engine generation and initiate unnecessary stale pre-warm work (in particular if the same track remained active). Added a generation check and deck-presence guard before consulting the active deck or calling `ensureBuffer()`. Added a regression assertion for both guards.
 
 Commits: `b4fb135` (guard), `b13a336` (regression). Full CI pending.
-
 
 ### Natural-end Chromium smoke: runtime fixture correction
 
@@ -797,8 +794,7 @@ The shared harness's frozen ChatGPT snapshot is not substituted for the current 
 
 The direct run completed successfully:
 - Workflow [53107880949](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107880949): current ChatGPT capture, frozen Claude capture and comparator all passed.
-- Matching CI [53107880945](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107880945): npm ci, 77 Node regressions, lint, production build and Chromium production smoke all passed.
-- Exact current candidate engine source: `2accb38c5303a20c0675fa613283fd663c4358a2`; checkout `2465dcc16114969fe2443a6b5575af48a01bbe34`.
+- Matching CI [53107880945](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107880945): npm ci, 77 Node regressions, lint, production build and Chromium production smoke all passed.- Exact current candidate engine source: `2accb38c5303a20c0675fa613283fd663c4358a2`; checkout `2465dcc16114969fe2443a6b5575af48a01bbe34`.
 - Exact Claude frozen engine source: `69cfb1d6529a89c34924a0a179d4378aada26171`; checkout `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`.
 - Harness: `e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd`.
 
@@ -936,3 +932,11 @@ The first corrected four-candidate rerun exposed a second pinning error. The rep
 Fixed in workflow commit `6e1daacfa4b6c067d605c5748e62c12da5b33a52`: repair checkout remains pinned to the branch head, while `--candidate-source-sha` now uses the actual source commit `055acc49bf151a99df5404722b8bfe2af41197bd`. The distinction is intentional and preserves provenance checking. A fresh workflow run is expected from this workflow change. Prior failed/in-progress runs are not comparison evidence.
 
 The current candidate's independent audio CI remains green on the last completed run. Continue to treat repair-vs-current as unmeasured until the corrected capture, all other candidate captures and comparator complete successfully.
+
+## Latest independent CI and four-candidate bake-off status (2027-01-01, continued)
+
+- The corrected branch head `6e1daacfa4b6c067d605c5748e62c12da5b33a52` passed the complete Audio engine checks in GitHub Actions run `53109554713`: clean dependency install, Node regression suite, lint/TypeScript, production build, and production Chromium smoke.
+- The subsequent report-only commit `7d7fd05905e8cd46ba167b0f885090ec4c6a0fec` also passed the same complete checks in run `53109562159`.
+- Four-way neutral browser bake-off run `53109554674` is now executing all four captures: live `main`, this ChatGPT branch, frozen Claude candidate, and the repair-branch candidate. The repair candidate now checks out the pinned source commit `055acc49bf151a99df5404722b8bfe2af41197bd` rather than confusing it with the repair branch head. All four jobs have completed checkout, dependency installation and Chromium installation; capture steps were still running at the last poll. No new comparative result is claimed until all captures and the comparator complete.
+- The earlier bake-off attempt with the incorrect repair source SHA is invalid for repair-candidate comparison and must not be used as evidence.
+- Stage 1 remains active. Even after the synthetic bake-off, real-track corpus, true-peak/headroom, mobile-device performance, and listening checks remain external acceptance gates. Detection and DJ-technique stages remain blocked; `main` remains untouched.
