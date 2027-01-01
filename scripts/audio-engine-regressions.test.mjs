@@ -496,4 +496,11 @@ test('buffer loading errors resolve as null and clear the loading label', () => 
   const method = source.slice(start, end);
   assert.match(method, /try \{/);
   assert.match(method, /catch \{\s*this\.loadingLabel = null;\s*return null;/);
+  const publicStart = source.indexOf('public ensureBuffer(track: Track)');
+  const publicEnd = source.indexOf('private async loadBuffer(', publicStart);
+  assert.ok(publicStart >= 0 && publicEnd > publicStart);
+  const publicMethod = source.slice(publicStart, publicEnd);
+  assert.match(publicMethod, /this\.bufferLoads\.get\(track\.id\)/);
+  assert.match(publicMethod, /if \(pending\) return pending/);
+  assert.match(publicMethod, /this\.bufferLoads\.set\(track\.id, task\)/);
 });
