@@ -316,3 +316,7 @@ Manual transition requests now require active playback once an outgoing track ex
 Buffer acquisition/decoding now catches failures across context creation, IndexedDB load, demo synthesis and decode, clears the loading label and returns `null`. This keeps `playTrack`/transition preparation from leaving stale loading/preparing UI state or propagating an unhandled rejection from a missing/corrupt audio blob.
 
 Concurrent requests for the same track now share one in-flight decode/synthesis promise. This avoids duplicate IndexedDB reads, audio decodes and demo renders when prewarming overlaps manual play or transition preparation. Disposal clears the in-flight registry; completion handlers only remove the promise they own.
+
+## Real-browser smoke validation added
+
+Added a Chromium smoke page/runner that instantiates the production `DjAudioEngine`, synthesizes a demo track through its real buffer path, exercises the master filter, crossfader, slip-roll, vinyl brake, loop toggle and pause/resume, then samples the actual master output through an analyser tap. The GitHub Actions workflow installs Playwright/Chromium ephemerally and runs this smoke test after lint/build. This is a runtime smoke test, not a replacement for offline rendered DSP measurements or listening.
