@@ -1218,3 +1218,10 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - GitHub Actions lookup for a push run on this exact SHA returned no workflow runs; the commit-status lookup returned no checks. The only status previously observed on the preceding scheduler commit was a Vercel build-rate-limit failure, which is infrastructure feedback and not a test result.
 - The scheduler regression has been added but has **not yet been executed in CI**. No TypeScript, unit-test, production-build or Chromium pass is claimed for this head.
 - Next action remains obtaining a reproducible test run and building a real-engine browser lifecycle harness. Do not advance to Stage 2 or merge on the strength of source inspection alone.
+
+
+### Pull-request CI picked up the scheduler changes — 1 January 2027
+
+- Clarification to the preceding push-trigger note: the default-branch workflow on `main` still does not include this working branch in its push filter, so a push-triggered run is not expected from the default-branch workflow definition. The branch-local workflow edit alone does not alter `main`, and `main` remains untouched.
+- The open draft PR #5 targets `main`; its `pull_request` trigger has picked up the latest head `61aab798c2b14f7cab7e841fa1c20e7edfc73e25`. GitHub Actions run `53086366979` was observed in progress. At the last inspection, checkout had passed and Node setup was running; dependency installation, TypeScript, unit tests, production build and Chromium render were still pending.
+- This is the appropriate validation path without changing `main`. Await the PR run's final conclusion before treating the new scheduler tests or production integration as validated.
