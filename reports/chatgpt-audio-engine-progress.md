@@ -1060,3 +1060,20 @@ Fresh full CI [53110602323](https://github.com/fakeguru69/DJ-Mix/actions/runs/53
 ### CI checkout race clarified — 2027-01-01
 
 The run [53110602323](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110602323) did **not** test the final corrected assertion. Its checked-out head was `8d101f21d5f80d6c40820708c8bf5ea2fea82dc8`, whose regression test still expected the pre-change `cancellationRecovered = engineInternals.activeDeckId === cancelOutDeckId` expression. The corrected assertion is in subsequent commit `7afa7ed48a48543456805112e9dfc9bafcfcae27`; the run started before that commit was available to its checkout. The 80/81 result therefore remains a stale-test failure, and the corrected test has not yet passed full CI. Added a comment-only clarification to the browser smoke scenario (commit `9cf0683a6c04438a637d19382c84b89fb10d5a5b`) to trigger a fresh full run on the corrected branch head. Await that run before marking the transient cancellation change validated.
+
+
+### Corrected CI and refreshed four-way browser bake-off — 2027-01-01
+
+**CI:** The corrected branch passed two complete `audio-engine` workflow runs, `53110866224` and `53110875450`. Each completed `npm ci`, `npm test`, `npm run lint`, `npm run build`, Chromium smoke dependency installation, and the production browser smoke test. This closes the earlier stale-checkout validation gap. The browser smoke includes the future-scheduled `drop_swap` riser-FX abort path and verifies transient FX tracking is empty after abort.
+
+**Four-way bake-off:** Run [`53110602346`](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110602346) completed successfully. Four captures and three comparisons completed, each with six scenarios × three repetitions × five frequencies = 90 measurements. The shared harness is `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`. The compared ChatGPT engine source is pinned to `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`; live main source `34c4215ea81e552e700dd298a86f335e74d1e578`; repair candidate `055acc49bf151a99df5404722b8bfe2af41197bd`; frozen Claude source `69cfb1d6529a89c34924a0a179d4378aada26171`.
+
+| Pair (ChatGPT candidate vs) | Max absolute gain difference | Max response-curve difference |
+|---|---:|---:|
+| Live main | 0.03080 dB | 0.03612 dB |
+| Repair candidate | 0.05428 dB | 0.05405 dB |
+| Frozen Claude | 2.51970 dB | 3.58622 dB |
+
+Interpretation limits: these are measurements of synthetic 48 kHz, 8-second, 0.08-amplitude fixtures (flat, low-pass, high-pass, and three Echo Freeze capture points). Flat/LP/HP are very close across candidates. The larger Claude deltas are concentrated in Echo Freeze and represent a materially different effect response, not a proven quality deficit. The comparator explicitly returns `MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD`; no winner is declared. The bake-off does not test real music, full transition families, loudness/true-peak compliance, listening preference, long-session stability, or Android/iOS performance. It is not sufficient to select an engine for production.
+
+**Current stage decision:** the transient FX abort fix now passes automated CI and browser smoke. Continue Stage 1 with broader transition-family and lifecycle tests plus programme-material/headroom checks. Do not merge to main yet. The current source remains close to main/repair on the tested static response fixtures; the frozen Claude candidate is audibly/quantitatively different on Echo Freeze and requires listening tests before any ranking.
