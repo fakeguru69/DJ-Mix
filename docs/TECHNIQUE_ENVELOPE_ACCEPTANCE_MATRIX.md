@@ -1,6 +1,6 @@
 # Transition Technique Envelope Acceptance Matrix
 
-Status: partial automated schedule-level coverage is now implemented for six techniques; no technique is accepted by this document until rendered PCM and the full acceptance assertions pass.
+Status: partial automated schedule-level coverage is now implemented for seven techniques; no technique is accepted by this document until rendered PCM and the full acceptance assertions pass.
 
 ## Purpose
 
@@ -130,3 +130,8 @@ Before expanding the matrix, keep the evidence categories separate:
 - 0/24 should be treated as full per-technique rendered-PCM acceptance until the shared production graph is captured and metrics are evaluated.
 
 Add the remaining 17 direct schedule cases in families. For each, define technique-specific AudioParam targets and timing, assert no early handoff, then abort and prove ownership and callbacks are cleared. Only after these schedule tests pass, capture PCM through the same production graph for both deck directions and the supported sample rates. Measure loudness, bass transfer, first audible sample, discontinuity, peak and FX tail. No stage sign-off from schedule tests alone.
+
+
+## CI checkpoint — 1 January 2027
+
+The corrected lifecycle fixture passed full CI on commit `bc82e3b9648f7f61c918b8b4061dcd0e92d4d10b`, run [53135061932](https://github.com/fakeguru69/DJ-Mix/actions/runs/53135061932), including Chromium real-engine lifecycle and 4× CPU mobile-emulated lifecycle. This verifies the fixture and regression checks, not the technique-envelope acceptance matrix. Direct schedule-level technique coverage remains 7/24; rendered-PCM acceptance remains 0/24. Physical-device, real-track listening and complete production-graph measurements remain outstanding.
