@@ -721,3 +721,29 @@ Inspected package.json and CI workflow at both pinned candidates. The ChatGPT br
 
 Latest ChatGPT branch report-only revision 198817fb9d0654f4b3ad85056777fdb10a278b6a has npm ci, 77 regression tests, lint and build passed; its Chromium smoke step is still running at the time of this update. Earlier exact code revision cf2a1cdd262f04a6cdf2a17476fb44caa6f8ee1b completed all stages successfully.
 CI status correction (2027-01-01): run 53106393081 on 198817fb9d0654f4b3ad85056777fdb10a278b6a has now completed successfully, including the production Chromium audio-engine smoke step. Thus the comparison inventory and semantic comparison report revisions have green npm ci / 77-case npm test / lint / build / Chromium evidence. The latest subsequent report-only commit 2107735b1671a355623d9cd146fd20eca2a93e6a is queued for CI and has not yet been revalidated.
+
+## Comparative ownership audit — 2027-01-01 follow-up
+
+### Current ChatGPT branch CI status
+
+The latest branch head inspected for this pass is `4ae4fd3e58d05d0395a198e2a0eaf887725e152b`. GitHub Actions run [53106542655](https://github.com/fakeguru69/DJ-Mix/actions/runs/53106542655) completed successfully on that exact SHA. Its single audio-engine job passed `npm ci`, `npm test`, lint, production build, Chromium dependency installation, and the production audio-engine browser smoke test. This confirms the deterministic callback-cleanup probe and the other current CI checks; it does not establish native browser delivery of a deck source's natural-end event or physical-device behaviour.
+
+### Repair-branch transient and output graph audit
+
+Inspected the exact `repair/audio-engine-stage-1` source, not just compare metadata.
+
+- It introduces `transientSources` and `transientNodes` registries. `trackTransient()` registers one-shot FX sources and their dedicated gain/filter nodes, then removes/disconnects them from `onended`.
+- The inspected call sites register the procedural sub-boom, riser, impact, stutter/chop-style one-shots, reverse/backspin-style one-shots, slice stutters, and drop-tease source. The primary deck source, persistent deck graph, scrub source, loop sources, and chopper are separately owned/cleaned rather than all being put into this registry. That division is reasonable and avoids treating long-lived sources as disposable one-shots.
+- `dispose()` first invalidates key-lock work, stops the chopper and registered transient sources, disconnects transient nodes, disposes the recorder, clears timers/loop sources, stops and disconnects scrub resources, stops each deck source and its persistent `lowCut` ConstantSourceNode, disconnects every deck node, then disconnects the enumerated shared output graph and clears references/cache. This is materially more explicit than relying on AudioContext closure alone.
+- `trackTransient()` assigns `source.onended`; the reviewed one-shot call sites use newly created sources and do not appear to need a prior handler. No confirmed handler-overwrite defect was found in this pass.
+- This is still a source-level ownership audit. It is not a runtime proof that every teardown path behaves correctly under interruption, suspended contexts, or device route changes.
+
+### Key-lock cancellation comparison
+
+The repair branch has an explicit AbortController on the key-lock job. `clearKeyLockJob()` aborts the controller and drops the active job reference; the render helpers also expose abort-state checks. Its `awaitKeyLockReady()` bounds the wait with a timeout but explicitly does not cancel the underlying render on timeout. Therefore the timeout protects transition liveness, not CPU cancellation. The current ChatGPT branch instead has stronger context-generation guards around asynchronous loading/analysis and deduplicated buffer loads; these are different protections, not interchangeable equivalents. A future hybrid must preserve both stale-result suppression and explicit cancellation where the underlying renderer supports it.
+
+### Comparative correction / unresolved
+
+At the inspected repair branch head, `src/audio/djAudioEngine.ts` still defines `FLAT_Q = 20 * Math.log10(Math.SQRT1_2)` and describes Web Audio filter Q as decibels. This remains a negative Q value and conflicts with the dimensionless Web Audio `BiquadFilterNode.Q` contract. Do not assume the repair branch has the corrected crossover-Q fix merely from PR descriptions; verify the exact PR head before selecting or porting it.
+
+**Interim decision:** retain the current ChatGPT branch as the working audio-engine candidate while continuing the comparison. The repair branch's transient/output graph teardown is a valuable design to port only after targeted tests and compatibility review. Do not merge either branch yet. Native browser/device acceptance and a normalized test run across candidates remain outstanding.
