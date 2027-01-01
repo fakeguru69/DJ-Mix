@@ -957,3 +957,17 @@ The artifact reports that Chromium did not expose playback-stats/underrun teleme
 The artifact is available for independent inspection in GitHub Actions. Keep the readiness gate in the test harness, but do not reinterpret its successful armed-window checks as eliminating earlier browser audio-clock gaps.
 
 At the latest poll after artifact upload, run `53217553080` had moved to **Exercise real audio engine lifecycle in Chromium**; 44.1 kHz, 48 kHz and 4× CPU mobile-emulation checks were still pending. The overall job had not completed. F1 scheduled-stop/source-recreation and F2 delayed one-shot cancellation remain open acceptance concerns; no Stage 1 pass is claimed.
+
+
+## 2027-01-02 — PR #6 Chromium lifecycle failure (run 53217553080)
+
+The run completed with a failed lifecycle step; later sample-rate/mobile checks were cancelled or skipped. Typecheck, unit tests, production build, the production crossover check, PCM capture calibration, same-context observer comparison, no-copy topology measurement, readiness-gated Phrase Fade capture, the 20-context readiness A/B comparison and artifact upload all completed successfully. These successes do not override the lifecycle failure.
+
+The failing browser assertion is the F2 Pause check after a live Slip Roll. At the assertion, the harness reported:
+- active BufferSource count: 0;
+- production transient-source registry size: 0;
+- active auxiliary scheduled-source count: 2.
+
+The assertion also snapshots auxiliary sources before starting Slip Roll and requires those same sources to remain. Therefore the result is not yet enough to classify the two remaining auxiliary sources as leaked FX or as the two persistent per-deck crossover-frequency ConstantSourceNodes. The source instrumentation tracks both oscillator and ConstantSource nodes, while the engine intentionally keeps one low-cut ConstantSource per deck running as part of the persistent graph. The test must identify those persistent nodes by ownership/identity and separately account for every transient auxiliary source created by the effect. Do not weaken the assertion to a blanket count of two without proving the identities.
+
+This is a browser-harness/ownership-accounting ambiguity until resolved, not evidence that F2 passes. The production stopTransientSources implementation clears the transient registry and stops/disconnects every registered source; however, the failed browser assertion means actual cancellation remains unaccepted. Add explicit source-identity diagnostics (created, started, registered transient, disconnected, still active) for the two auxiliary nodes, then rerun desktop, 44.1 kHz, 48 kHz and 4× mobile profiles. Do not proceed to Stage 1 technique PCM acceptance or detection/technique intelligence until this lifecycle check and F1 source-restoration tests pass.
