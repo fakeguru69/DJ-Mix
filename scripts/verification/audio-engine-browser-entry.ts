@@ -213,6 +213,11 @@ async function run() {
     await wait(2500);
     assert(advancedCount === 1, 'aborted transition emits no delayed handoff after its original schedule');
 
+    // Restore the original source track after the preceding seek-abort case;
+    // the next transition must target a genuinely different active track.
+    await engine.playTrack(track);
+    await wait(50);
+
     // Pause during a scheduled transition must abort its handoff and leave the
     // recorder with no incomplete mix entry.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
