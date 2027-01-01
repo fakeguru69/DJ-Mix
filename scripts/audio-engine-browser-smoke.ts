@@ -42,6 +42,7 @@ declare global {
       stereoBassRmsLeft?: number;
       stereoBassRmsRight?: number;
       stereoBassCorrelation?: number;
+      stereoRecorderRms?: number;
       stereoRecorderPeak?: number;
       stereoRecorderPeak4x?: number;
       stereoRecorderAntiPhasePreserved?: boolean;
@@ -170,11 +171,12 @@ async function runAudioSmoke(): Promise<void> {
     await wait(220);
     recorderProbe.sample();
     const recorderProbeSample = (recorderProbe as unknown as {
-      samples: Array<{ peakAll: number; peakAll4x: number }>;
+      samples: Array<{ all: number; peakAll: number; peakAll4x: number }>;
     }).samples.slice(-1)[0];
+    const stereoRecorderRms = Math.sqrt(recorderProbeSample?.all ?? 0);
     const stereoRecorderPeak = recorderProbeSample?.peakAll ?? 0;
     const stereoRecorderPeak4x = recorderProbeSample?.peakAll4x ?? 0;
-    const stereoRecorderAntiPhasePreserved = stereoRecorderPeak > 0.3 && stereoRecorderPeak4x > 0.3;
+    const stereoRecorderAntiPhasePreserved = stereoRecorderRms > 0.2 && stereoRecorderPeak > 0.3 && stereoRecorderPeak4x > 0.3;
     recorderProbeSource.stop();
     recorderProbeSource.disconnect();
     recorderProbeKeepAlive.disconnect();
@@ -834,6 +836,7 @@ async function runAudioSmoke(): Promise<void> {
       stereoBassRmsLeft,
       stereoBassRmsRight,
       stereoBassCorrelation,
+      stereoRecorderRms,
       stereoRecorderPeak,
       stereoRecorderPeak4x,
       stereoRecorderAntiPhasePreserved,
