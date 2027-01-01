@@ -171,3 +171,35 @@ test('chopper automation is restored on cancellation and when another pad takes 
   assert.match(source, /chopperDeck\.nodes\.gain\.gain\.cancelScheduledValues\(now\);\s*chopperDeck\.nodes\.gain\.gain\.setValueAtTime\(this\.chopperLevel, now\)/);
   assert.match(source, /if \(chopperWasActive\) this\.activePad = null/);
 });
+
+test('deck position integrates exponential playback-rate segments', () => {
+  const start = source.indexOf('private playedSeconds(');
+  const end = source.indexOf('private rateAt(', start);
+  assert.ok(start >= 0 && end > start, 'playedSeconds method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /deck\.rateSegments\.length/);
+  assert.match(method, /Math\.log\(segment\.to \/ segment\.from\)/);
+  assert.match(method, /Math\.exp\(k \* u1\) - Math\.exp\(k \* u0\)/);
+  assert.match(method, /if \(now < segment\.startCtx\)/);
+});
+
+test('vinyl brake pad records its two exponential speed phases', () => {
+  const start = source.indexOf("} else if (pad === 'vinyl_brake_hold') {");
+  const end = source.indexOf("this.setBanner('Turntable brake dip')", start);
+  assert.ok(start >= 0 && end > start, 'vinyl brake branch boundaries exist');
+  const branch = source.slice(start, end);
+  assert.match(branch, /active\.rateSegments = \[/);
+  assert.match(branch, /endCtx: now \+ 0\.65, from: currentRate, to: 0\.08, curve: 'exponential'/);
+  assert.match(branch, /endCtx: now \+ 1\.1, from: 0\.08, to: 1, curve: 'exponential'/);
+});
+
+test('transition brake records its exponential speed curve and manual brake is rebased before transition', () => {
+  assert.match(source, /outDeck\.rateSegments = \[\{ startCtx: now, endCtx: hitCtx, from: brakeRate, to: 0\.05, curve: 'exponential' \}\]/);
+  const start = source.indexOf('// If a manual brake is still running');
+  const end = source.indexOf('this.stopLoopSources();', start);
+  assert.ok(start >= 0 && end > start, 'transition rebase boundaries exist');
+  const block = source.slice(start, end);
+  assert.match(block, /const position = this\.getDeckPosition\(outDeck\)/);
+  assert.match(block, /outDeck\.rateSegments = \[\]/);
+  assert.match(block, /outDeck\.source\.playbackRate\.setValueAtTime\(rate, t\)/);
+});
