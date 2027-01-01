@@ -1987,3 +1987,24 @@ The automatically triggered four-candidate rerun **53119445402** is not a valid 
 Source inspection confirms that the deck graph contains low-shelf, peaking-mid and high-shelf EQ nodes, but the current public engine API and player UI expose no manual three-band EQ control. The nodes are used by transition automation and internal processing; they are not a user-adjustable three-band mixer EQ. This is a product/API coverage gap to schedule after the present robustness work, not a confirmed failure of existing automated EQ transitions.
 
 Stage 1 remains open. Do not merge to main or start detection until remaining audio-engine robustness, independent review and device/performance evidence are addressed.
+
+
+
+### Combined live filter + Echo Freeze + loop regression passed — 2027-01-01
+
+The public-operation browser scenario was strengthened to leave the live high-pass filter active while triggering Echo Freeze and engaging a one-bar loop. It now waits **2.15 seconds**, beyond the Echo Freeze completion timer, before checking that the loop remains engaged and that its active-pad state has not been cleared by a stale FX callback. It then releases the loop and checks audible master output.
+
+Run **53120100867**, exact code SHA **b77f49e55bf4e98a1822edbdf157b21de4e2c6a6**, completed successfully:
+- 92/92 unit tests passed.
+- Lint and production build passed.
+- Production Chromium smoke emitted **`ok=true`**.
+- The combined public-control sequence passed, including seek, filter at **0.3**, Echo Freeze, one-bar loop engagement across the Echo Freeze timer expiry, loop release and audible master output.
+- Measured master output during the combined sequence: RMS **0.02774**, peak **0.14296**.
+- Lifecycle soak still passed all three context-close/reference-clear iterations.
+- Existing transition-family, cancellation, recovery, stereo recorder, deck programme, transient programme and combined delay/reverb checks remained green.
+
+The delayed-state test passed. Inspection explains why: loop restart goes through `restartActive()`, which calls `abortTransition()`; that path calls `clearScheduledTimers()`, increments the live-pad token and invalidates the earlier Echo Freeze completion callback. This is now covered by a real browser sequence rather than assumed from source inspection.
+
+This verifies the tested synthetic Chromium interaction and output path; it does not establish subjective FX quality or performance on phones.
+
+Stage 1 remains open. The manual three-band EQ API/UI gap and real-device performance evidence remain outstanding.
