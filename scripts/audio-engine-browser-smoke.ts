@@ -649,7 +649,7 @@ async function runAudioSmoke(): Promise<void> {
     startDeckPlayback(naturalEndDeck, naturalEndBuffer, naturalEndTrack, 0);
     await wait(260);
     const naturalEndState = naturalEndDeck as { source?: AudioBufferSourceNode | null; isPlaying?: boolean };
-    const naturalEndCleanup = naturalEndState.source === null && naturalEndState.isPlaying === false && latestSnapshot?.isPlaying === false;
+    const naturalEndCleanup = naturalEndState.source === null && naturalEndState.isPlaying === false && Boolean(latestSnapshot?.isPlaying) === false;
     const ok = mainPlaybackHealthy && naturalEndCleanup;
     window.__audioSmokeResult = {
       ok,
