@@ -12,7 +12,8 @@
     "cap:sync": "npm run build && npx cap sync",
     "cap:android": "npm run build && npx cap sync android && npx cap open android",
     "cap:ios": "npm run build && npx cap sync ios && npx cap open ios",
-    "test": "node scripts/check-crossover-response.mjs"
+    "test": "node scripts/check-crossover-response.mjs && npm run test:shared-audio",
+    "test:shared-audio": "node --test scripts/shared-audio-bakeoff/audio-metrics.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
