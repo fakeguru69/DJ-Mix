@@ -2239,7 +2239,8 @@ Stage 1 remains open: standards-based oversampled true-peak/clipping validation,
 
 - Test commit `3af54d616683d87793c729443872937c2e6b23ed` adds a dedicated `phrase_cut` schedule assertion through the real `DjAudioEngine.executeTransition()` API.
 - It checks the outgoing programme gain is anchored at the matched level, schedules the outgoing cut ramp, and schedules the incoming programme gain at the exact cut/hit time. The scenario then aborts before handoff and checks transition ownership clears without a stale callback.
-- CI run [53132486110](https://github.com/fakeguru69/DJ-Mix/actions/runs/53132486110) is pending at this documentation checkpoint. Do not mark the new Phrase Cut case verified until full CI, including the mobile-emulated lifecycle, passes.
-- If green, direct schedule-level coverage rises from six to seven techniques. It remains schedule-level evidence only: rendered PCM envelope, spectral bass handoff, first-audible sample and listening remain open.
+- Full CI [53132614694](https://github.com/fakeguru69/DJ-Mix/actions/runs/53132614694) passed on code/test commit `e85e42fd2ea66485a27f7a47ce9ce1a4f3f0322c`: typecheck, unit tests, production build, Chromium crossover, real-engine desktop lifecycle and 4× CPU mobile-emulated lifecycle.
+- The initial test expectation was corrected after checking source: incoming Phrase Cut gain uses a linear ramp ending at the scheduled cut, not an immediate set-value. The passing test now checks the actual production ramp method and endpoint.
+- Direct schedule-level coverage is now seven techniques (Phrase Cut plus the six earlier families). This remains schedule-level evidence only: rendered PCM envelope, spectral bass handoff, first-audible sample and listening remain open.
 
 Claude audit disposition remains unchanged: all six original findings have targeted regression/source coverage; independent second Claude review is not yet recorded. No Detection phase work starts until Stage 1 gates close.
