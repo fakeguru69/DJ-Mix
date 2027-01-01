@@ -40,6 +40,7 @@ Do not advance the priority order merely because a later area is more visible or
 
 ### A4. Audio-clock scheduling and effects
 - [ ] Replace wall-clock timers for audible event boundaries with AudioContext-clock scheduling.
+- [x] Guard transition-completion cleanup with `AudioContext.currentTime`: wall-clock timers now re-check the audio clock and reschedule while it is suspended or behind the scheduled handover. Browser interruption/resume and physical-device validation remain outstanding.
 - [ ] Give each AudioParam automation envelope a single owner per event; cancel/hold prior automation before scheduling a new envelope.
 - [ ] Fix and test echo-tail feedback automation, slip-roll dry duplication and drop-tease fade.
 - [x] Replace immediate sweep filter-type mutation with stable parallel HP/LP branches and AudioParam gain automation. Rendered timing, phase, level and transition-peak validation remain outstanding.
@@ -1171,3 +1172,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Regression tests added in commit `66c0faf7668f0899821cf7a4b44c678fc629bcc6`: exact origin/sample-index alignment, exact end-boundary coverage, and a deliberately fractional-sample entry case.
 - Verification status: implementation and regression test commits are on `repair/audio-engine-stage-1`; no GitHub Actions run has yet been returned for these commits. Do not mark this correction verified until the full CI and Chromium render workflow runs on the updated candidate.
 - Next Stage 1 tasks remain: complete production-graph rendered coverage; key-lock pause/remove/timeout/retry lifecycle, latency and peak-memory tests; source lifecycle integration; transition loudness/true-peak and phone-class CPU/memory checks. Stage 2 detection and Stage 3 technique remain blocked until Stage 1 acceptance.
+
+
+### Audio-clock transition completion guard — 2027-01-01
+
+- Commits: `e520b92` (new `audioClockSchedule.js` helper), `4597a78` (production transition callback guard), `618457d` (unit checks), `7cd0d89` (production integration assertions).
+- Root cause: the transition's audible gain/source automation is scheduled against `AudioContext.currentTime`, but the code used a wall-clock timeout to stop the outgoing deck and transfer deck ownership. If the audio context is suspended or its clock stalls during an OS/device interruption, the timeout can fire while the audio handover has not occurred. That can stop the outgoing source and reset deck state too early.
+- Correction: the completion callback now checks the scheduled `finishAtCtx` against `ctx.currentTime`. If the audio clock has not reached the target, it schedules a bounded recheck; deck cleanup and ownership transfer occur only once the audio clock reaches the target.
+- Regression coverage: pure scheduling tests cover remaining wait, due/late callbacks, minimum polling and invalid intervals. Production source assertions verify the transition callback re-checks the AudioContext clock and defers cleanup.
+- Verification: source and regression updates are committed to `repair/audio-engine-stage-1`. No CI result has yet been observed for the latest commits; do not mark this correction validated until the full CI and Chromium workflow pass.
+- Residual risk: this protects against early cleanup, but does not prove uninterrupted audible playback through OS audio-session interruptions, background throttling, or device route changes. Those still require browser/device tests.
