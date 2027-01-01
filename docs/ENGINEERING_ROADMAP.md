@@ -2087,3 +2087,21 @@ Additional existing checks remain green: both-deck five-position equal-power fad
 Clarification to the earlier audit summary: the latest browser fixture does include a forced outgoing AudioBufferSourceNode end during an active transition. It verifies that engine-level `isPlaying` and `isTransitioning` remain true. This closes the previously listed missing forced-source-end regression; a separate natural end at the exact media boundary remains a useful edge case. The same passing run [53128402769](https://github.com/fakeguru69/DJ-Mix/actions/runs/53128402769) also verifies the outgoing programme gain is anchored at its matched 0.5 value at Phrase Cut transition start, Mix Now after pause, manual-brake playhead integration, unreadable-track no-retry behaviour, and incoming loop-state reset.
 
 Do not overstate coverage: the fade-anchor check is currently Phrase Cut, not a full technique-by-technique rendered envelope matrix. Real phone profiling, standards-based true-peak/clipping measurement and representative full-track listening remain open; Stage 1 is not accepted and later phases remain gated.
+
+
+### Claude six-finding regression suite — full desktop and 4× mobile-emulated CI passed — 1 January 2027
+
+Full CI [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761) passed on `351972e92de3302b78bdf2830233a1ba58834359`. All steps passed: typecheck, unit tests, production build, production crossover render, full real-engine Chromium lifecycle, and the same lifecycle at mobile-emulated 390×844 @3× with 4× CPU throttling.
+
+All six Claude audit findings now have explicit passing regression evidence in both desktop and mobile-emulated Chromium:
+
+1. **Premature fade before transition:** outgoing programme gain is explicitly anchored at its matched level (0.5 in the fixture) at transition start. The direct test is Phrase Cut; a complete per-technique fade-envelope matrix remains a wider quality gate.
+2. **Outgoing source ends during overlap:** the test forces the outgoing AudioBufferSourceNode to end during an active transition, confirms global `isPlaying` and transition ownership remain active, and verifies the incoming deck completes handoff.
+3. **Unreadable track retry/handoff:** an unreadable local track is returned as unavailable, reported once, not retried, and does not replace the active song or emit a false handoff.
+4. **Mix Now while paused:** the selected track resumes and Mix Now schedules a real transition.
+5. **Manual brake position drift:** the engine playhead now integrates the same piecewise-linear playback-rate curve as the source AudioParam. Measured media advancement after the brake: desktop 0.672s and 4× CPU 0.664s, against approximately 0.69s expected.
+6. **Loop state on incoming deck:** stale loop state on the inactive deck is cleared when the incoming source is installed; both deck flag and AudioBufferSource loop property are checked.
+
+Other existing passing checks include both-deck five-position equal-power fader sweeps, non-unity programme trims, centre overlap, both handoff directions and abort, echo/reverb tails after dry/crossfader cuts, rapid-fader discontinuity, pause/seek/replacement/disposal, and exact AudioBufferSource/auxiliary-source cleanup.
+
+The 4× run is browser CPU emulation, not a physical-phone benchmark. The six Claude defects are now fixed/covered and this is ready for Claude's independent second audit. **Do not mark Stage 1 accepted or start detection yet:** remaining engineering gates are representative full-track blind listening, calibrated standards-based true-peak/clipping validation, and actual target-phone profiling for CPU, memory, output latency and underruns. PR #5 remains draft/unmerged; `main` untouched.
