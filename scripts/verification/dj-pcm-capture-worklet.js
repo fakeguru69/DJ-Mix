@@ -106,6 +106,11 @@ class DjPcmTimelineProbe extends AudioWorkletProcessor {
     this.firstFrame = null;
     this.lastFrameExclusive = null;
     this.firstGap = null;
+    this.lastGap = null;
+    this.gapCount = 0;
+    this.largestGapFrames = 0;
+    this.minQuantumFrames = null;
+    this.maxQuantumFrames = 0;
     this.port.onmessage = (event) => {
       if (event.data?.type === 'start') {
         this.running = true;
@@ -131,6 +136,11 @@ class DjPcmTimelineProbe extends AudioWorkletProcessor {
         firstFrame: this.firstFrame,
         lastFrameExclusive: this.lastFrameExclusive,
         firstGap: this.firstGap,
+        lastGap: this.lastGap,
+        gapCount: this.gapCount,
+        largestGapFrames: this.largestGapFrames,
+        minQuantumFrames: this.minQuantumFrames,
+        maxQuantumFrames: this.maxQuantumFrames,
       });
       return true;
     }
@@ -139,8 +149,14 @@ class DjPcmTimelineProbe extends AudioWorkletProcessor {
     if (this.lastFrameExclusive !== null && currentFrame > this.lastFrameExclusive) {
       const missing = currentFrame - this.lastFrameExclusive;
       this.droppedFrames += missing;
-      if (this.firstGap === null) this.firstGap = { startFrame: this.lastFrameExclusive, endFrame: currentFrame };
+      const gap = { startFrame: this.lastFrameExclusive, endFrame: currentFrame };
+      if (this.firstGap === null) this.firstGap = gap;
+      this.lastGap = gap;
+      this.gapCount += 1;
+      this.largestGapFrames = Math.max(this.largestGapFrames, missing);
     }
+    this.minQuantumFrames = this.minQuantumFrames === null ? frames : Math.min(this.minQuantumFrames, frames);
+    this.maxQuantumFrames = Math.max(this.maxQuantumFrames, frames);
     if (this.firstFrame === null) this.firstFrame = currentFrame;
     this.lastFrameExclusive = currentFrame + frames;
     this.renderedFrames += frames;
