@@ -49,3 +49,19 @@ test('runner preserves INCONCLUSIVE separately from FAIL', () => {
     assert.equal(report.results.find(r => r.status === 'INCONCLUSIVE').error.code, 'INCONCLUSIVE');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test('runner exits non-zero for a genuine candidate FAIL', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'audio-bakeoff-fail-'));
+  try {
+    const adapter = join(dir, 'adapter.mjs');
+    writeFileSync(adapter, `export default { candidate:{name:'failing-adapter',branch:'test',commit:'abc',adapterVersion:'1'}, async create(){ let state='stopped'; return { async loadTrack(){}, async play(){state='playing'}, async pause(){state='paused'}, async resume(){ const e=new Error('candidate resume defect'); e.code='ENGINE_DEFECT'; throw e; }, async seek(){}, async snapshot(){return {transportState:state}}, async dispose(){} }; } };`);
+    const run = spawnSync(process.execPath, [resolve('scripts/shared-audio-bakeoff/run-scenarios.mjs'), adapter], { encoding: 'utf8' });
+    assert.equal(run.status, 1, run.stderr + run.stdout);
+    const report = JSON.parse(run.stdout);
+    assert.equal(report.summary.fail, 1);
+    assert.equal(report.summary.unsupported, 0);
+    assert.equal(report.summary.inconclusive, 0);
+    assert.equal(report.results.find(r => r.status === 'FAIL').error.code, 'ENGINE_DEFECT');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
