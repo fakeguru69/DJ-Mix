@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createToneFixture, createImpulseFixture, createNoiseFixture, createStereoFixture } from './fixtures.mjs';
 import { measurePcm } from './audio-metrics.mjs';
+import { FROZEN_FIXTURE_REGISTRY } from './fixture-registry.mjs';
 const hash = (f) => createHash('sha256').update(Buffer.from(f.samples.buffer, f.samples.byteOffset, f.samples.byteLength)).digest('hex');
 
 test('fixture generation is deterministic and metadata matches PCM', () => {
@@ -31,4 +32,22 @@ test('fixture generators reject invalid specifications', () => {
   assert.throws(() => createToneFixture({ frequencyHz: 24000 }), RangeError);
   assert.throws(() => createNoiseFixture({ seed: -1 }), RangeError);
   assert.throws(() => createStereoFixture({ mode: 'surround' }), RangeError);
+});
+
+
+test('frozen fixture registry hashes match exact Float32 PCM bytes', () => {
+  const builders = {
+    tone: (params) => createToneFixture({ id: 'runner-tone-1k', ...params }),
+    impulse: (params) => createImpulseFixture({ id: 'impulse', ...params }),
+    noise: (params) => createNoiseFixture({ id: 'noise-seeded-1', ...params }),
+    stereo: (params) => createStereoFixture({ id: 'stereo-anti-phase', ...params }),
+  };
+  assert.equal(FROZEN_FIXTURE_REGISTRY.length, 4);
+  for (const entry of FROZEN_FIXTURE_REGISTRY) {
+    const build = builders[entry.kind];
+    assert.equal(typeof build, 'function', 'registry kind must have a fixture builder');
+    const fixture = build(entry.params);
+    assert.equal(fixture.id, entry.id);
+    assert.equal(hash(fixture), entry.sha256, 'frozen PCM hash changed for ' + entry.id);
+  }
 });
