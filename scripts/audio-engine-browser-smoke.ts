@@ -171,7 +171,7 @@ async function runAudioSmoke(): Promise<void> {
     recorderProbe.sample();
     const recorderProbeSample = (recorderProbe as unknown as {
       samples: Array<{ peakAll: number; peakAll4x: number }>;
-    }).samples.at(-1);
+    }).samples.slice(-1)[0];
     const stereoRecorderPeak = recorderProbeSample?.peakAll ?? 0;
     const stereoRecorderPeak4x = recorderProbeSample?.peakAll4x ?? 0;
     const stereoRecorderAntiPhasePreserved = stereoRecorderPeak > 0.3 && stereoRecorderPeak4x > 0.3;
