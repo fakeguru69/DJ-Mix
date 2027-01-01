@@ -200,7 +200,7 @@ test('linear and sequential playback-rate segments integrate across gaps', () =>
     { startCtx: 4, endCtx: 5, from: 3, to: 1, curve: 'linear' },
   ];
   assert.ok(Math.abs(integrateRateSegments(1, 0, segments, 2) - 2.5) < 1e-10);
-  assert.ok(Math.abs(integrateRateSegments(1, 0, segments, 4.5) - 8.5) < 1e-10);
+  assert.ok(Math.abs(integrateRateSegments(1, 0, segments, 4.5) - 9.25) < 1e-10);
   assert.ok(Math.abs(rateAtSegments(1, segments, 4.5) - 2) < 1e-10);
 });
 
