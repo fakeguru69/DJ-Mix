@@ -644,3 +644,11 @@ test('4x peak interpolation coefficients are precomputed outside the sampling lo
   assert.match(peakMathSource, /const PHASE_TAPS = \[0\.25, 0\.5, 0\.75\]\.map/);
   assert.doesNotMatch(fnBody, /Math\.(?:sin|cos)\(/);
 });
+
+test('mix recorder skips peak analysis while the AudioContext is suspended', () => {
+  const start = source.indexOf('private startLoopTicker()');
+  const end = source.indexOf('private stopLoopTicker()', start);
+  assert.ok(start >= 0 && end > start, 'loop ticker method boundaries exist');
+  const ticker = source.slice(start, end);
+  assert.match(ticker, /if \(this\.ctx\?\.state === 'running'\) this\.recorder\?\.sample\(\)/);
+});
