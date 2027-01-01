@@ -1728,3 +1728,23 @@ The synchronized programme-probe revision is **317d4d27f4df2f7b79e2c3f64b40e02e9
 The candidate-neutral four-way bake-off **53117173014** is also in progress at 317d4d2. Its four pinned capture jobs (ChatGPT, frozen Claude, live main and repair) have all installed dependencies and Chromium and are currently capturing. No comparator result is available yet. A temporary workflow-log retrieval failure returned a missing log blob; this is not a test failure and provides no evidence about the running job.
 
 Current action: wait for the smoke and four captures to finish, inspect their structured outputs and compare repeatability against the earlier pass/fail. Do not start FX-overlap conclusions or detection work until this gate is resolved. No DSP change and no merge to `main`.
+
+
+### AudioContext-synchronised programme probe: two repeatable green runs — 2027-01-01
+
+The two CI runs on the synchronised probe revision **317d4d27f4df2f7b79e2c3f64b40e02e94bb2303** and its report-only follow-up both completed successfully:
+
+- Audio engine checks **53117173080** — success.
+- Audio engine checks **53117184243** — success.
+
+Both completed the production Chromium browser smoke with `ok: true`. The four deck-programme measurements in each run now agree on the critical cancellation case: ordinary in-phase dual-deck centre output is approximately **0.222 RMS left / 0.177 RMS right**, while opposite-polarity centre output is **exactly zero** in both channels. The capture timestamps show the AudioContext clock had reached the intended measurement point in all cases. This is repeatable evidence that the previous intermittent failure was avoided by synchronising the fixture to the audio clock; it does not conclusively prove there is no independent production race under other conditions.
+
+Both runs also passed:
+- Stereo recorder anti-phase, asymmetric L/R and mono preservation.
+- Two-deck transient preservation: left RMS **0.17550**, peak **0.43394**, crest **2.4725**; right RMS **0.13739**, peak **0.37608**, crest **2.7373**.
+- Existing transition, loop, FX-family completion, cancellation/recovery, scrub cleanup, storage round-trip and natural-end cleanup smoke assertions.
+- Clean install, **91 unit tests**, lint and production build.
+
+The peak values above are sampled/4x-interpolated fixture measurements, not standards-certified true peak or a general limiter guarantee. The crossover probe remains within **0.113 dB** maximum deviation at its three sampled test frequencies.
+
+The four-way candidate bake-off run **53117173014** was still capturing all four pinned candidates at this report update; no fresh comparator result is claimed. Next work remains focused on obtaining that comparison, then extending production-graph measurements to combined delay/reverb, FX tail/headroom and lifecycle soak. Stage 1 remains open; no candidate is selected and nothing is merged to `main`.
