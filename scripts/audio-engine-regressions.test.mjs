@@ -199,6 +199,7 @@ test('transition brake records its exponential speed curve and manual brake is r
   const end = source.indexOf('this.stopLoopSources();', start);
   assert.ok(start >= 0 && end > start, 'transition rebase boundaries exist');
   const block = source.slice(start, end);
+  assert.match(block, /if \(outDeck\.rateSegments\.length \|\| outDeck\.rampEndCtx > outDeck\.rampStartCtx\)/);
   assert.match(block, /const position = this\.getDeckPosition\(outDeck\)/);
   assert.match(block, /outDeck\.rateSegments = \[\]/);
   assert.match(block, /outDeck\.source\.playbackRate\.setValueAtTime\(rate, t\)/);
