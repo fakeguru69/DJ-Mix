@@ -519,6 +519,7 @@ export class DjAudioEngine {
       let position = 0;
       let rate = deck.playbackRate;
       for (const segment of deck.rateSegments) {
+        if (now < segment.startCtx) return position + Math.max(0, now - cursor) * rate;
         const start = Math.max(cursor, segment.startCtx);
         if (start > cursor) position += (start - cursor) * rate;
         const end = Math.min(now, segment.endCtx);
