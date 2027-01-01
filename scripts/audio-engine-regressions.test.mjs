@@ -838,3 +838,19 @@ test('transition next-track prewarm is invalidated by engine disposal', () => {
   assert.match(method, /if \(generation !== this\.generation \|\| !this\.deckA \|\| !this\.deckB\) return/);
   assert.match(method, /this\.getActiveDeck\(\)\.track\?\.id === toTrack\.id/);
 });
+
+
+test('starting a transition invalidates live-pad callbacks and clears chopper state', () => {
+  const start = source.indexOf('public async executeTransition(');
+  const end = source.indexOf('public heardFrom(', start);
+  assert.ok(start >= 0 && end > start, 'executeTransition method boundaries exist');
+  const method = source.slice(start, end);
+  const clear = method.indexOf('this.clearScheduledTimers();');
+  const livePad = method.indexOf('this.livePadToken++;', clear);
+  const chopper = method.indexOf('this.chopperToken++;', livePad);
+  const reset = method.indexOf('this.resetDeckProcessing(outDeck', chopper);
+  assert.ok(clear >= 0 && livePad > clear && chopper > livePad && reset > chopper);
+  assert.match(method.slice(livePad, reset), /this\.chopperActive = false;/);
+  assert.match(method.slice(livePad, reset), /this\.chopperDeckId = null;/);
+  assert.match(method.slice(livePad, reset), /this\.activePad = null;/);
+});
