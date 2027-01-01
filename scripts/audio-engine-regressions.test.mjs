@@ -34,3 +34,12 @@ test('backspin FX passes through the outgoing deck gain envelope', () => {
   assert.match(source, /g\.connect\(deckGain\);/);
   assert.match(source, /fireBackspinBuffer\(outBuffer, Math\.max\(2, startPos\), hitPoint, outDeck\.nodes\.gain, lead\)/);
 });
+
+test('shared noise riser does not reference an out-of-scope deck gain', () => {
+  const start = source.indexOf('private triggerNoiseRiser(');
+  const end = source.indexOf('private triggerReverseSwell(', start);
+  assert.ok(start >= 0 && end > start, 'noise riser method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /g\.connect\(this\.liveFilter\);/);
+  assert.doesNotMatch(method, /\bdeckGain\b/);
+});
