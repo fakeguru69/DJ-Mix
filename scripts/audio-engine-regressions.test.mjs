@@ -495,7 +495,9 @@ test('buffer loading errors resolve as null and clear the loading label', () => 
   assert.ok(start >= 0 && end > start, 'ensureBuffer method boundaries exist');
   const method = source.slice(start, end);
   assert.match(method, /try \{/);
-  assert.match(method, /catch \{\s*this\.loadingLabel = null;\s*return null;/);
+  assert.match(method, /contextGeneration !== this\.contextGeneration/);
+  assert.match(method, /catch \{\s*if \(contextGeneration === this\.contextGeneration\) this\.loadingLabel = null;\s*return null;/);
+  assert.doesNotMatch(method, /this\.generation/);
   const publicStart = source.indexOf('public ensureBuffer(track: Track)');
   const publicEnd = source.indexOf('private async loadBuffer(', publicStart);
   assert.ok(publicStart >= 0 && publicEnd > publicStart);
