@@ -20,6 +20,12 @@ declare global {
       spaceDropCompleted?: boolean;
       dubBrakeCompleted?: boolean;
       dropTeaseCompleted?: boolean;
+      fakeoutDropCompleted?: boolean;
+      slipRollCompleted?: boolean;
+      spiralRiserCompleted?: boolean;
+      backspinCompleted?: boolean;
+      vinylBrakeCompleted?: boolean;
+      echoOutCompleted?: boolean;
       cancellationRecovered?: boolean;
       contextRecovered?: boolean;
       scrubNodesCleaned?: boolean;
@@ -419,6 +425,52 @@ async function runAudioSmoke(): Promise<void> {
     });
     if (!slipRollCompleted) throw new Error('Production slip-roll transition with scheduled riser FX did not complete');
 
+    const spiralTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-spiral',
+      title: 'Browser Audio Smoke Spiral',
+      demoKey: 'dnb',
+      bpm: 120,
+      createdAt: Date.now() + 8,
+    };
+    const spiralRiserCompleted = await runSweepTransition(spiralTrack, slipTrack.id, 'spiral_riser');
+    if (!spiralRiserCompleted) throw new Error('Production spiral-riser transition did not complete');
+
+    const backspinTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-backspin',
+      title: 'Browser Audio Smoke Backspin',
+      demoKey: 'festival',
+      bpm: 120,
+      createdAt: Date.now() + 9,
+    };
+    const backspinCompleted = await runSweepTransition(backspinTrack, spiralTrack.id, 'backspin', {
+      riserRoll: false, subBoom: true, reverseSwell: true,
+    });
+    if (!backspinCompleted) throw new Error('Production backspin transition with reverse-swell and sub FX did not complete');
+
+    const vinylTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-vinyl-brake',
+      title: 'Browser Audio Smoke Vinyl Brake',
+      demoKey: 'techhouse',
+      bpm: 120,
+      createdAt: Date.now() + 10,
+    };
+    const vinylBrakeCompleted = await runSweepTransition(vinylTrack, backspinTrack.id, 'vinyl_brake');
+    if (!vinylBrakeCompleted) throw new Error('Production vinyl-brake playback-rate transition did not complete');
+
+    const echoTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-echo-out',
+      title: 'Browser Audio Smoke Echo Out',
+      demoKey: 'deephouse',
+      bpm: 120,
+      createdAt: Date.now() + 11,
+    };
+    const echoOutCompleted = await runSweepTransition(echoTrack, vinylTrack.id, 'echo_out');
+    if (!echoOutCompleted) throw new Error('Production echo-out transition and tail did not complete');
+
     // Start a drop-swap transition with future-scheduled riser FX, then interrupt it before its planned exit.
     // The outgoing source must still exist and continue advancing; an AudioBufferSourceNode
     // cannot be restarted after an irreversible scheduled stop.
@@ -467,7 +519,7 @@ async function runAudioSmoke(): Promise<void> {
     await wait(180);
     const cancellationRecovered = transientFxCancelled && engineInternals.activeDeckId === cancelOutDeckId &&
       (cancelOutDeck as { source: AudioBufferSourceNode | null }).source !== null &&
-      (cancelOutDeck as { track?: Track }).track?.id === slipTrack.id &&
+      (cancelOutDeck as { track?: Track }).track?.id === cancelOutTrackId &&
       engineInternals.getDeckPosition(cancelOutDeck) > positionAtAbort + 0.05;
     if (!cancellationRecovered) throw new Error('Drop-swap cancellation did not preserve and resume the outgoing source');
 
@@ -663,6 +715,7 @@ async function runAudioSmoke(): Promise<void> {
     const contextState = recoveredContext.state;
     const snapshot = latestSnapshot;
     const mainPlaybackHealthy = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted && dropTeaseCompleted &&
+      fakeoutDropCompleted && slipRollCompleted && spiralRiserCompleted && backspinCompleted && vinylBrakeCompleted && echoOutCompleted &&
       cancellationRecovered && contextRecovered && scrubNodesCleaned && storageRoundTrip && contextState === 'running' &&
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       Number.isFinite(peak4x) && peak4x > 1e-6 &&
