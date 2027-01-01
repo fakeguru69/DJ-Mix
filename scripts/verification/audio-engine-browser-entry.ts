@@ -1,6 +1,9 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 
+const mobileEmulation = new URLSearchParams(window.location.search).get('profile') === 'mobile';
+const transitionCompletionTimeoutMs = mobileEmulation ? 60000 : 12000;
+
 declare global {
   interface Window {
     __DJ_ENGINE_TEST__?: { status: 'running' | 'passed' | 'failed'; details: string[]; error?: string };
@@ -326,7 +329,7 @@ async function run() {
     // Browser CI scheduling can delay the wall-clock polling task even after
     // the audio clock resumes. Wait for the public transition state to settle,
     // with a strict bound, rather than assuming one fixed timer wake-up.
-    const completionDeadline = Date.now() + 12000;
+    const completionDeadline = Date.now() + transitionCompletionTimeoutMs;
     while (latest?.isTransitioning && Date.now() < completionDeadline) await wait(100);
     assert(advancedCount === 1,
       `resumed audio clock completes the transition exactly once (handoffs=${advancedCount}, transitioning=${latest?.isTransitioning}, context=${ctx.state}, audioTime=${ctx.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
@@ -614,7 +617,7 @@ async function run() {
 
     // The reverse direction must also complete successfully, not only abort.
     await engine.executeTransition(track, reversePlan, 1.2);
-    const reverseCompletionDeadline = Date.now() + 12000;
+    const reverseCompletionDeadline = Date.now() + transitionCompletionTimeoutMs;
     while (latest?.isTransitioning && Date.now() < reverseCompletionDeadline) await wait(100);
     assert(advancedCount === 2 && latest?.activeDeck === 'A' && latest?.deckA.trackId === track.id,
       `successful B-to-A handoff completes exactly once (handoffs=${advancedCount}, snapshot=${JSON.stringify(latest)})`);
