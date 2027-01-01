@@ -2166,7 +2166,8 @@ export class DjAudioEngine {
       // takes over halfway with a half-bar loop; no timer mutates loop properties.
       const loopFrom = drumStart(fromTrack, startPos, outBeat.periodSec);
       const loopLen = 4 * outBeat.periodSec;
-      const tightenAt = now + rawDur / 2;
+      // Tighten only at a whole-loop boundary so the second source starts in phase.
+      const tightenAt = Math.min(hitCtx, now + Math.max(loopLen, Math.round((rawDur * 0.5) / loopLen) * loopLen));
       const releaseAt = hitCtx + beatSec;
       if (outDeck.source) {
         outDeck.nodes.sourceGain.gain.cancelScheduledValues(ctxNow);
@@ -2179,7 +2180,9 @@ export class DjAudioEngine {
         }
       }
       loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen, outRate, now, tightenAt, outDeck.nodes.crossover);
-      loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen / 2, outRate, tightenAt, releaseAt, outDeck.nodes.crossover);
+      if (tightenAt < hitCtx - 0.02) {
+        loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen / 2, outRate, tightenAt, releaseAt, outDeck.nodes.crossover);
+      }
       startUnder();
       const swap = hitCtx;
       inDeck.nodes.gain.gain.linearRampToValueAtTime(inLevel, swap);
