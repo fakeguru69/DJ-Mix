@@ -450,3 +450,9 @@ Do not claim readiness gating fixes startup callback discontinuity: it makes the
 ## Replicated A/B: readiness is an arm-window guard, not an audio fix
 
 Second A/B push [53176902558](https://github.com/fakeguru69/DJ-Mix/actions/runs/53176902558), artifact 18415673837, and PR [53176906418](https://github.com/fakeguru69/DJ-Mix/actions/runs/53176906418), artifact 18417275340. Five trials per condition in each run. Across both A/B batches: immediate-arm 2/20 armed-window passes; readiness-gated 20/20. But only 3/20 gated trials have a gap-free observed callback timeline from first callback through arm; 17/20 contain a pre-arm gap (384–896 frames). Gating delays capture until after the startup gap; it does not repair it. Preserve and report startup and armed-window integrity separately. Keep the immediate-arm strict capture as an independent control; no waiver or substitution. The evidence does not establish physical output continuity. Next isolate the first-callback discontinuity in minimal graph-startup conditions.
+
+## New review item: backwards callback overlap
+
+Inspect commits 044bda2 and a8c275d. The PR artifact [18417275340](https://github.com/fakeguru69/DJ-Mix/actions/runs/53176906418) contains an armed callback 277 with delta -128 frames and flag 9 (capturing + overlap). The old PCM dropped-frame metric counted forward gaps only, so it did not reject this backwards movement. The harness now explicitly rejects armed-window negative deltas and the A/B summary separates pre-arm/armed overlap counts and armed-window integrity.
+
+Please challenge whether this is the right acceptance interpretation, whether overlap classification at/before arm callback is sound, and whether the telemetry could contain integer wrap/quantum artifacts. Do not equate a callback timeline anomaly with an audible device dropout. Verify the code path and propose deterministic tests.
