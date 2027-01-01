@@ -336,6 +336,38 @@ async function run() {
       cueShift: { applied: 0, canEarlier: false, canLater: false },
       inShift: { applied: 0, canEarlier: false, canLater: false }, alternatives: [],
     };
+    // Deleting an incoming track must abort the transition even when no
+    // pitch-corrected key-lock buffer was needed.
+    await engine.executeTransition(nextTrack, { ...transitionPlan, technique: 'phrase_fade' }, 1.2);
+    assert(latest?.isTransitioning === true,
+      'Phrase Fade is active before incoming-track deletion');
+    const deleteState = engine as unknown as {
+      deckA: { track: Track | null; source: AudioBufferSourceNode | null; isPlaying: boolean; nodes: { gain: GainNode } };
+      deckB: { track: Track | null; source: AudioBufferSourceNode | null; isPlaying: boolean; nodes: { gain: GainNode } };
+      activeDeckId: 'A' | 'B';
+    };
+    const outgoingBeforeDelete = deleteState.activeDeckId === 'A' ? deleteState.deckA : deleteState.deckB;
+    engine.removeTrackCache(nextTrack.id);
+    await wait(40);
+    assert(latest?.isTransitioning === false && outgoingBeforeDelete.track?.id === track.id &&
+      outgoingBeforeDelete.isPlaying && outgoingBeforeDelete.source !== null &&
+      outgoingBeforeDelete.nodes.gain.gain.value > 0.95,
+      'deleting an incoming track without key lock restores the outgoing song and cancels its fade');
+
+    // A tempo-different incoming track exercises the key-lock preparation path.
+    const keyLockDeleteTrack: Track = {
+      ...nextTrack, id: 'browser-engine-keylock-delete', title: 'Key Lock Delete Fixture', bpm: 127,
+    };
+    const keyLockDeletePlan = { ...transitionPlan, toTrackId: keyLockDeleteTrack.id };
+    const pendingKeyLockTransition = engine.executeTransition(keyLockDeleteTrack, keyLockDeletePlan, 1.2);
+    await wait(40);
+    engine.removeTrackCache(keyLockDeleteTrack.id);
+    await pendingKeyLockTransition;
+    assert(latest?.isTransitioning === false &&
+      (engine as unknown as { preparing: boolean }).preparing === false &&
+      (latest?.activeDeck === 'A' ? latest?.deckA.trackId : latest?.deckB.trackId) === track.id,
+      'deleting a key-lock incoming track cancels preparation and leaves the current song selected');
+
     // First production-engine schedule slice for fade/EQ/bass transition families.
     // Capture actual AudioParam automation, then abort each future transition
     // before its scheduled start so the matrix remains deterministic.
@@ -1014,6 +1046,27 @@ async function run() {
     await wait(1500);
     assert(activeSourceNodes.size <= 2,
       `completed Slip Roll leaves only the expected deck playback sources (active=${activeSourceNodes.size})`);
+
+    // A scheduled future one-shot must be cancelled by Pause, not allowed to
+    // fire after transport has stopped.
+    await engine.triggerLiveFxPad('fakeout_cut');
+    assert(activeSourceNodes.size > 2,
+      'Fakeout Cut owns a scheduled one-shot boom before pause');
+    engine.pause();
+    await wait(1350);
+    assert(activeSourceNodes.size === 0 &&
+      (engine as unknown as { transientSources: Set<AudioScheduledSourceNode> }).transientSources.size === 0,
+      'Pause stops and disconnects scheduled one-shot FX before their future start time');
+    await engine.togglePlay(null);
+    assert(latest?.isPlaying === true,
+      'playback resumes after scheduled one-shot cancellation');
+
+    // Seeking invalidates one-shots tied to the old playhead as well.
+    await engine.triggerLiveFxPad('fakeout_cut');
+    engine.seekActiveDeck(12);
+    await wait(1350);
+    assert((engine as unknown as { transientSources: Set<AudioScheduledSourceNode> }).transientSources.size === 0,
+      'seek cancels all queued one-shot FX from the previous playhead');
 
     engine.toggleLoop(1);
     assert(latest?.deckA.isLooping === true || latest?.deckB.isLooping === true,
