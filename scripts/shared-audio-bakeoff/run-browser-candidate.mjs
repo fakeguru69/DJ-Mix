@@ -132,8 +132,28 @@ async function run() {
       capture.right.getFloatTimeDomainData(right);
       const samples = new Float32Array(left.length * 2);
       for (let i = 0; i < left.length; i++) { samples[i * 2] = left[i]; samples[i * 2 + 1] = right[i]; }
-      results.push({ id: fixture.id, frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
-        sampleRate: capture.sampleRate, channels: 2, capturePositionSec, samples: Array.from(samples) });
+      const captureSamples = () => {
+        const left = new Float32Array(capture.left.fftSize);
+        const right = new Float32Array(capture.right.fftSize);
+        capture.left.getFloatTimeDomainData(left);
+        capture.right.getFloatTimeDomainData(right);
+        const pcm = new Float32Array(left.length * 2);
+        for (let i = 0; i < left.length; i++) { pcm[i * 2] = left[i]; pcm[i * 2 + 1] = right[i]; }
+        return pcm;
+      };
+      results.push({ id: fixture.id, scenario: 'flat', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
+        sampleRate: capture.sampleRate, channels: 2, capturePositionSec, samples: Array.from(captureSamples()) });
+      // Both frozen candidates expose the same live-filter API. Capture the
+      // low-pass and high-pass states using identical source fixtures.
+      engine.setLiveFilter(-1);
+      await wait(500);
+      results.push({ id: fixture.id, scenario: 'lowpass', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
+        sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
+      engine.setLiveFilter(1);
+      await wait(500);
+      results.push({ id: fixture.id, scenario: 'highpass', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
+        sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
+      engine.setLiveFilter(0);
     }
     window.__SHARED_BAKEOFF_RESULT__ = { status: 'passed', results };
   } catch (error: any) {
@@ -181,9 +201,9 @@ try {
     const metrics = measurePcm(audio);
     if (metrics.rms < 1e-6) throw new Error('captured output is silent for ' + result.frequencyHz + ' Hz');
     const tone = measureToneAmplitude(audio, result.frequencyHz);
-    const rawPath = join(outputDir, candidateName + '-' + result.frequencyHz + 'Hz-r' + result.repetition + '.f32');
+    const rawPath = join(outputDir, candidateName + '-' + result.scenario + '-' + result.frequencyHz + 'Hz-r' + result.repetition + '.f32');
     writeFileSync(rawPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
-    measurements.push({ id: result.id, frequencyHz: result.frequencyHz, inputSha256: fixtures.find(f => f.id === result.id)?.inputSha256 ?? null, sampleRate: result.sampleRate,
+    measurements.push({ id: result.id, scenario: result.scenario, frequencyHz: result.frequencyHz, inputSha256: fixtures.find(f => f.id === result.id)?.inputSha256 ?? null, sampleRate: result.sampleRate,
       channels: result.channels, repetition: result.repetition, capturePositionSec: result.capturePositionSec,
       inputAmplitude: amplitude, tone, responseErrorDb: measureResponseErrorDb(tone.meanAmplitude, amplitude),
       metrics, outputSha256: createHash('sha256').update(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)).digest('hex'),
@@ -202,7 +222,7 @@ try {
     candidate: { name: candidateName, branch: candidateBranch, commit: candidateSourceSha, checkoutSha: candidateCheckoutSha },
     harness: { name: 'shared-audio-bakeoff', commit: harnessSha },
     environment: { node: process.version, platform: process.platform, arch: process.arch, browser: browser.version() },
-    fixture: { sampleRate, durationSec, amplitude, frequencies, repetitionCount: repeatCount },
+    fixture: { sampleRate, durationSec, amplitude, frequencies, scenarios: ['flat', 'lowpass', 'highpass'], repetitionCount: repeatCount },
     results: measurements,
   };
   const reportPath = join(outputDir, candidateName + '-browser-capture.json');
