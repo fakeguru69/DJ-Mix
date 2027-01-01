@@ -957,7 +957,11 @@ export class DjAudioEngine {
       } catch {
         // already stopped
       }
-      src.disconnect();
+      try {
+        src.disconnect();
+      } catch {
+        // context may already be closed
+      }
     }
     this.loopSources = [];
   }
