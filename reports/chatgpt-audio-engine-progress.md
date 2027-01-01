@@ -1767,3 +1767,8 @@ Added a new Chromium production-smoke measurement to exercise four states throug
 This is an integration test addition, not a production DSP change. Its thresholds are fixture-specific smoke guards, not universal loudness/true-peak specifications. The probe still needs a complete fresh CI run; no result is claimed yet. If a gate fails, inspect the emitted per-mode metrics and timing before changing DSP or weakening assertions.
 
 Implementation commits: **16b8c38d89b66372253667c395df31813f5d41d1** (initial probe) and **b680b5f16d46714e540994d8aa890a5fe4998079** (send reset correction). Stage 1 remains open. No engine candidate is selected and no merge to `main`.
+
+
+### Combined-FX smoke compile correction — 2027-01-01
+
+The first CI run of the new FX probe passed all **91 unit tests** but failed TypeScript lint because the browser smoke result's declared window-result type did not yet include the two new fields (`combinedFxPreserved` and `combinedFxMeasurements`). This was a test-result typing omission, not a DSP or runtime assertion failure. Added the two optional result fields in commit **5740f6ce8fc9af501b578b16f5fce922b7280c04**. A fresh full CI run is required; no FX probe result is accepted until Chromium actually executes it.
