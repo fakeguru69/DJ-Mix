@@ -530,7 +530,8 @@ test('loop boundary search finds a low-discontinuity common offset', () => {
   for (let i = 0; i < channel.length; i++) channel[i] = i * 0.01;
   channel[20] = 0.11;
   channel[21] = 0.12;
-  const offset = findBestLoopOffset([channel], sampleRate, 0.01, 0.01, 0.005);
+  const right = Float32Array.from(channel, (value) => -value);
+  const offset = findBestLoopOffset([channel, right], sampleRate, 0.01, 0.01, 0.005);
   assert.equal(offset, 0.002);
   assert.equal(findBestLoopOffset([], sampleRate, 0.01, 0.01), 0);
   assert.equal(findBestLoopOffset([channel], sampleRate, 0.01, 0.0001), 0);
