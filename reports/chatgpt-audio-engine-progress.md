@@ -619,3 +619,8 @@ The test-harness context correction was made in the browser smoke source, but it
 ### Latest CI checkpoint
 
 On `b0074f2` (updated natural-end smoke regression), GitHub Actions has passed `npm ci`, all Node regression tests, TypeScript lint, and the production build. Chromium dependency installation is in progress; the production browser smoke has not yet run on this exact commit. Earlier failures on `230d7f1` and `b1d91e8` were stale regression assertions from before the recovered-context fixture correction was included; `b0074f2` contains the synchronized assertion.
+
+
+### Natural-end browser probe: timing diagnosis and bounded wait
+
+The full Chromium smoke on `1b69265` failed only the new `naturalEndCleanup` assertion; the existing playback, transition, recovery, FX, IndexedDB, peak and crossover checks remained healthy. The first probe waited a fixed 260 ms after scheduling a 120 ms source. That fixed delay is too tight to distinguish a production cleanup defect from browser scheduling/audio-render jitter in CI. Replaced it with a bounded poll (50 ms intervals, 1.8 s maximum) that waits for the actual source reference to clear before checking deck and snapshot state. This does not weaken the assertion: failure to receive `onended` within the bound still fails the smoke. New probe commit: `f2c09ad`. Full CI, especially Chromium, must be rerun; natural-end behavior is not yet validated.
