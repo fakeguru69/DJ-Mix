@@ -16,11 +16,41 @@ declare global {
   }
 }
 const details: string[] = [];
+let retainedPcmSamples: number[] | undefined;
+let retainedFailureMetrics: Record<string, number | string | boolean | null> | undefined;
 const report = (status: 'running' | 'passed' | 'failed', metrics?: Record<string, number | string | boolean | null>, error?: string) => {
-  window.__DJ_TRANSITION_PCM_TEST__ = { status, details: [...details], ...(metrics ? { metrics } : {}), ...(error ? { error } : {}) };
+  const finalMetrics = metrics ?? retainedFailureMetrics;
+  window.__DJ_TRANSITION_PCM_TEST__ = {
+    status, details: [...details],
+    ...(finalMetrics ? { metrics: finalMetrics } : {}),
+    ...(error ? { error } : {}),
+    ...(retainedPcmSamples ? { pcmSamples: retainedPcmSamples } : {}),
+  };
   const output = document.querySelector('#result');
-  if (output) output.textContent = JSON.stringify(window.__DJ_TRANSITION_PCM_TEST__, null, 2);
+  if (output) output.textContent = JSON.stringify({ ...window.__DJ_TRANSITION_PCM_TEST__, pcmSamples: undefined }, null, 2);
 };
+type PlaybackStatsSnapshot = { underrunDuration?: number; underrunEvents?: number; totalDuration?: number; averageLatency?: number; minimumLatency?: number; maximumLatency?: number };
+function readOutputPathSnapshot(ctx: AudioContext, prefix: 'outputStart' | 'outputStop'): Record<string, number | string | boolean | null> {
+  const extended = ctx as unknown as { playbackStats?: PlaybackStatsSnapshot; getOutputTimestamp?: () => { contextTime: number; performanceTime: number }; outputLatency?: number; baseLatency?: number };
+  let timestamp: { contextTime: number; performanceTime: number } | null = null;
+  try { timestamp = extended.getOutputTimestamp?.() ?? null; } catch { /* optional telemetry */ }
+  const stats = extended.playbackStats;
+  const key = (suffix: string) => prefix + suffix;
+  return {
+    [key('ContextTime')]: ctx.currentTime, [key('ContextState')]: ctx.state,
+    [key('PerformanceNowMs')]: performance.now(), [key('BaseLatencySec')]: extended.baseLatency ?? null,
+    [key('OutputLatencySec')]: extended.outputLatency ?? null,
+    [key('TimestampContextTime')]: timestamp?.contextTime ?? null,
+    [key('TimestampPerformanceTime')]: timestamp?.performanceTime ?? null,
+    [key('PlaybackStatsSupported')]: Boolean(stats),
+    [key('UnderrunDurationSec')]: stats?.underrunDuration ?? null,
+    [key('UnderrunEvents')]: stats?.underrunEvents ?? null,
+    [key('PlaybackTotalDurationSec')]: stats?.totalDuration ?? null,
+    [key('AverageLatencySec')]: stats?.averageLatency ?? null,
+    [key('MinimumLatencySec')]: stats?.minimumLatency ?? null,
+    [key('MaximumLatencySec')]: stats?.maximumLatency ?? null,
+  };
+}
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message);
   details.push(message);
@@ -101,6 +131,12 @@ async function measureMinimalTimeline(ctx: AudioContext, durationMs: number): Pr
 async function run(): Promise<void> {
   let tap: PcmCaptureTap | null = null;
   let timelineNode: AudioWorkletNode | null = null;
+  let observerAttachCtx: number | null = null;
+  let observerStartCommandCtx: number | null = null;
+  let observerStopCommandCtx: number | null = null;
+  let transitionCommandCtx: number | null = null;
+  let outputStart: Record<string, number | string | boolean | null> = {};
+  let outputStop: Record<string, number | string | boolean | null> = {};
   try {
     const timelineOnly = window.__DJ_TRANSITION_TIMELINE_ONLY__ === true;
     const pcmCopyDisabled = window.__DJ_TRANSITION_PCM_COPY_DISABLED__ === true;
@@ -151,6 +187,7 @@ async function run(): Promise<void> {
       });
       master!.connect(timelineNode);
       timelineNode.connect(ctx!.destination);
+      observerAttachCtx = ctx!.currentTime;
       timelineComplete = new Promise<{
         callbackCount: number; renderedFrames: number; droppedFrames: number;
         firstFrame: number | null; lastFrameExclusive: number | null;
@@ -166,22 +203,27 @@ async function run(): Promise<void> {
           resolve(event.data);
         };
       });
+      observerStartCommandCtx = ctx!.currentTime;
+      outputStart = readOutputPathSnapshot(ctx!, 'outputStart');
       timelineNode.port.postMessage({ type: 'start' });
     } else {
       // The PCM worklet is the sole observer in the paired production capture.
       // A second AudioWorklet adds render-thread load and can perturb the timeline
       // being measured. Its own currentFrame gap detector is the acceptance source.
       tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: !pcmCopyDisabled });
+      observerAttachCtx = ctx!.currentTime;
+      observerStartCommandCtx = ctx!.currentTime;
+      outputStart = readOutputPathSnapshot(ctx!, 'outputStart');
       tap.start();
     }
     await wait(100);
-    const captureStartCtx = ctx!.currentTime;
+    transitionCommandCtx = ctx!.currentTime;
     await engine.executeTransition(incoming, plan, 1.2);
     check(engine.getRunningMix() !== null && internal.isTransitioning,
       'phrase_fade schedules through production DjAudioEngine.executeTransition()');
     const transitionStartCtx = internal.transitionStartCtx;
     const transitionEndCtx = transitionStartCtx + internal.transitionDurSec;
-    check(transitionStartCtx > captureStartCtx && transitionEndCtx > transitionStartCtx,
+    check(transitionStartCtx > transitionCommandCtx! && transitionEndCtx > transitionStartCtx,
       'production transition has a future start and a finite scheduled end');
 
     // The production engine deliberately snaps a transition to a future phrase
@@ -197,7 +239,8 @@ async function run(): Promise<void> {
       `production engine completes exactly one handoff to incoming track (active=${activeId}, callbacks=${advanced})`);
 
     await wait(300);
-    const captureStopCtx = ctx!.currentTime;
+    observerStopCommandCtx = ctx!.currentTime;
+    outputStop = readOutputPathSnapshot(ctx!, 'outputStop');
     const pcm = tap ? await tap.stop() : null;
     tap = null;
     const timeline = timelineNode && timelineComplete ? (timelineNode.port.postMessage({ type: 'stop' }), await timelineComplete) : null;
@@ -212,7 +255,8 @@ async function run(): Promise<void> {
         timelineFirstGap: JSON.stringify(timeline.firstGap), timelineLastGap: JSON.stringify(timeline.lastGap),
         timelineGapCount: timeline.gapCount, timelineLargestGapFrames: timeline.largestGapFrames,
         timelineMinQuantumFrames: timeline.minQuantumFrames ?? 0, timelineMaxQuantumFrames: timeline.maxQuantumFrames,
-        captureStartCtx, captureStopCtx,
+        observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,
+        ...outputStart, ...outputStop,
         transitionStartCtx, transitionEndCtx,
       };
       check(timeline.callbackCount > 0 && timeline.droppedFrames === 0,
@@ -229,7 +273,8 @@ async function run(): Promise<void> {
         gapRangesTruncated: pcm.gapRangesTruncated, contiguous: pcm.contiguous,
         limitExceeded: pcm.limitExceeded, copySamples: false,
         firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
-        captureStartCtx, captureStopCtx, transitionStartCtx, transitionEndCtx,
+        observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,
+        ...outputStart, ...outputStop, transitionStartCtx, transitionEndCtx,
       };
       check(pcm.sampleRate === ctx!.sampleRate, 'no-copy PCM topology reports the production AudioContext sample rate');
       check(pcm.frames > pcm.sampleRate * 4, `no-copy PCM topology spans the complete transition (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
@@ -257,8 +302,11 @@ async function run(): Promise<void> {
       droppedFrames: pcm.droppedFrames, gapRanges: JSON.stringify(pcm.gapRanges),
       gapRangesTruncated: pcm.gapRangesTruncated, contiguous: pcm.contiguous, limitExceeded: pcm.limitExceeded,
       peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
-      captureStartCtx, captureStopCtx, transitionStartCtx, transitionEndCtx, preRollMs, postRollMs,
+      observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,
+        ...outputStart, ...outputStop, transitionStartCtx, transitionEndCtx, preRollMs, postRollMs,
     };
+    retainedFailureMetrics = metrics;
+    retainedPcmSamples = Array.from(pcm.samples);
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
     check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
@@ -272,9 +320,8 @@ async function run(): Promise<void> {
       `both stereo channels contain programme audio (L=${leftRms.toFixed(4)}, R=${rightRms.toFixed(4)})`);
     details.push('Evidence scope: production phrase_fade PCM captured by a single bounded PCM worklet; its own currentFrame gap detector is authoritative. No audible-quality verdict.');
     report('passed', metrics);
-    window.__DJ_TRANSITION_PCM_TEST__!.pcmSamples = Array.from(pcm.samples);
   } catch (error) {
-    report('failed', undefined, error instanceof Error ? error.stack || error.message : String(error));
+    report('failed', retainedFailureMetrics, error instanceof Error ? error.stack || error.message : String(error));
   } finally {
     tap?.dispose();
     if (timelineNode) {

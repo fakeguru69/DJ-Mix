@@ -16,18 +16,18 @@ server.stdout.on('data', (chunk) => { serverOutput += String(chunk); });
 server.stderr.on('data', (chunk) => { serverOutput += String(chunk); });
 let browser;
 try {
-  const url = `http://127.0.0.1:${port}/scripts/verification/production-transition-pcm-browser.html`;
+  const url = 'http://127.0.0.1:' + port + '/scripts/verification/production-transition-pcm-browser.html';
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (server.exitCode !== null) throw new Error(`Vite exited: ${serverOutput}`);
+    if (server.exitCode !== null) throw new Error('Vite exited: ' + serverOutput);
     try { const response = await fetch(url); if (response.ok) { ready = true; break; } } catch {}
     await delay(250);
   }
-  assert.ok(ready, `Vite did not become ready: ${serverOutput}`);
+  assert.ok(ready, 'Vite did not become ready: ' + serverOutput);
   browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage();
   page.setDefaultTimeout(20000);
-  page.on('pageerror', (error) => { serverOutput += `\nPAGE ERROR: ${error.stack || error.message}`; });
+  page.on('pageerror', (error) => { serverOutput += '\nPAGE ERROR: ' + (error.stack || error.message); });
   const timelineOnly = process.env.DJ_TRANSITION_TIMELINE_ONLY === '1';
   const copyDisabled = process.env.DJ_TRANSITION_PCM_COPY_DISABLED === '1';
   if (timelineOnly) await page.addInitScript(() => { window.__DJ_TRANSITION_TIMELINE_ONLY__ = true; });
@@ -35,53 +35,91 @@ try {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__DJ_TRANSITION_PCM_TEST__?.status === 'passed' || window.__DJ_TRANSITION_PCM_TEST__?.status === 'failed', null, { timeout: 30000 });
   const result = await page.evaluate(() => window.__DJ_TRANSITION_PCM_TEST__);
-  assert.equal(result?.status, 'passed', `production PCM transition failed: ${JSON.stringify(result)}\n${serverOutput}`);
-  for (const detail of result.details) {
+  const { pcmSamples, ...summary } = result ?? {};
+  for (const detail of result?.details ?? []) {
     if (detail.startsWith('DIAGNOSTIC:')) console.log(detail);
-    else console.log(`PASS: ${detail}`);
+    else console.log('PASS: ' + detail);
   }
+
+  // Preserve failed captures too. Discontinuous samples are exported only as
+  // packed Float32 plus their absolute-frame gap map, never as a misleading WAV.
+  if (!copyDisabled && !timelineOnly && Array.isArray(pcmSamples) && result?.metrics) {
+    const artifactDir = process.env.DJ_PCM_ARTIFACT_DIR || 'artifacts/dj-pcm';
+    await mkdir(artifactDir, { recursive: true });
+    const m = result.metrics;
+    const samples = Float32Array.from(pcmSamples);
+    const contiguous = m.contiguous === true && m.droppedFrames === 0 && m.limitExceeded !== true;
+    let audioPath;
+    let audioKind;
+    if (contiguous) {
+      audioPath = join(artifactDir, 'production-phrase-fade-f32.wav');
+      audioKind = 'contiguous-stereo-f32-wav';
+      const wav = Buffer.alloc(44 + samples.byteLength);
+      wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples.byteLength, 4); wav.write('WAVE', 8);
+      wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(3, 20);
+      wav.writeUInt16LE(2, 22); wav.writeUInt32LE(m.sampleRate, 24);
+      wav.writeUInt32LE(m.sampleRate * 8, 28); wav.writeUInt16LE(8, 32); wav.writeUInt16LE(32, 34);
+      wav.write('data', 36); wav.writeUInt32LE(samples.byteLength, 40);
+      for (let i = 0; i < samples.length; i += 1) wav.writeFloatLE(samples[i], 44 + i * 4);
+      await writeFile(audioPath, wav);
+    } else {
+      audioPath = join(artifactDir, 'production-phrase-fade-packed-f32.bin');
+      audioKind = 'packed-stereo-f32-with-gaps-omitted';
+      await writeFile(audioPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
+    }
+    const parseRanges = (value) => {
+      try { return typeof value === 'string' ? JSON.parse(value) : (value ?? []); } catch { return null; }
+    };
+    const frameEstimate = (time) => Number.isFinite(time) ? Math.round(time * m.sampleRate) : null;
+    const trace = {
+      schemaVersion: 2,
+      evidence: 'real DjAudioEngine.executeTransition phrase_fade; parallel post-master PCM tap; not a technique-quality verdict',
+      sampleRate: m.sampleRate, channels: 2, format: 'IEEE_FLOAT32_LE',
+      pcmStorage: {
+        kind: audioKind, file: audioPath.split('/').pop(), frames: samples.length / 2,
+        note: contiguous ? 'Contiguous captured frame sequence.' : 'Captured callback samples are packed in arrival order; missing absolute-frame intervals are omitted. Do not play this as a continuous WAV.',
+      },
+      captureIntegrity: {
+        contiguous: m.contiguous, droppedFrames: m.droppedFrames,
+        gapRanges: parseRanges(m.gapRanges), gapRangesTruncated: m.gapRangesTruncated,
+        limitExceeded: m.limitExceeded,
+      },
+      events: [
+        { type: 'observer_attached', contextTimeSec: m.observerAttachCtx, frameEstimate: frameEstimate(m.observerAttachCtx) },
+        { type: 'capture_start_command', contextTimeSec: m.observerStartCommandCtx, frameEstimate: frameEstimate(m.observerStartCommandCtx) },
+        { type: 'transition_command', contextTimeSec: m.transitionCommandCtx, frameEstimate: frameEstimate(m.transitionCommandCtx) },
+        { type: 'transition_scheduled', contextTimeSec: m.transitionStartCtx, frameEstimate: frameEstimate(m.transitionStartCtx) },
+        { type: 'transition_end_scheduled', contextTimeSec: m.transitionEndCtx, frameEstimate: frameEstimate(m.transitionEndCtx) },
+        { type: 'capture_first_sample', frame: m.firstFrame },
+        { type: 'capture_stop_command', contextTimeSec: m.observerStopCommandCtx, frameEstimate: frameEstimate(m.observerStopCommandCtx) },
+        { type: 'capture_last_sample_exclusive', frame: m.lastFrameExclusive },
+      ],
+      outputPathTelemetry: Object.fromEntries(Object.entries(m).filter(([key]) => key.startsWith('outputStart') || key.startsWith('outputStop'))),
+      metrics: Object.fromEntries(Object.entries(m).filter(([key]) => key !== 'firstFrame' && key !== 'lastFrameExclusive')),
+      firstFrame: m.firstFrame, lastFrameExclusive: m.lastFrameExclusive,
+      resultStatus: result.status, error: result.error ?? null,
+    };
+    const jsonPath = join(artifactDir, 'production-phrase-fade-trace.json');
+    await writeFile(jsonPath, JSON.stringify(trace, null, 2) + '\n');
+    console.log('PCM_ARTIFACT: ' + audioPath + ' (' + (samples.length / 2) + ' stereo frames; ' + audioKind + ')');
+    console.log('TRACE_ARTIFACT: ' + jsonPath);
+    console.log('METRICS: ' + JSON.stringify(m));
+  }
+
   if (copyDisabled) {
-    assert.equal(result.metrics?.copySamples, false, 'PCM no-copy mode must report copying disabled');
-    assert.ok(result.metrics && typeof result.metrics.droppedFrames === 'number', 'PCM no-copy mode must return diagnostic metrics');
-    console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
+    assert.equal(result?.metrics?.copySamples, false, 'PCM no-copy mode must report copying disabled');
+    assert.ok(result?.metrics && typeof result.metrics.droppedFrames === 'number', 'PCM no-copy mode must return diagnostic metrics');
+    console.log('METRICS: ' + JSON.stringify(result.metrics));
     console.log('DIAGNOSTIC: production phrase_fade with PCM AudioWorklet topology and sample copying disabled (not a waveform or technique acceptance test).');
   } else if (timelineOnly) {
-    console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
+    console.log('METRICS: ' + JSON.stringify(result?.metrics));
     console.log('PASS: production phrase_fade timeline-only diagnostic (no PCM capture tap attached).');
-  } else {
-  assert.ok(Array.isArray(result.pcmSamples) && result.pcmSamples.length === result.metrics.frames * 2,
-    'browser did not return the complete interleaved stereo PCM payload');
-  const artifactDir = process.env.DJ_PCM_ARTIFACT_DIR || 'artifacts/dj-pcm';
-  await mkdir(artifactDir, { recursive: true });
-  const wavPath = join(artifactDir, 'production-phrase-fade-f32.wav');
-  const jsonPath = join(artifactDir, 'production-phrase-fade-trace.json');
-  const samples = Float32Array.from(result.pcmSamples);
-  const wav = Buffer.alloc(44 + samples.byteLength);
-  wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples.byteLength, 4); wav.write('WAVE', 8);
-  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(3, 20);
-  wav.writeUInt16LE(2, 22); wav.writeUInt32LE(result.metrics.sampleRate, 24);
-  wav.writeUInt32LE(result.metrics.sampleRate * 8, 28); wav.writeUInt16LE(8, 32); wav.writeUInt16LE(32, 34);
-  wav.write('data', 36); wav.writeUInt32LE(samples.byteLength, 40);
-  for (let i = 0; i < samples.length; i += 1) wav.writeFloatLE(samples[i], 44 + i * 4);
-  await writeFile(wavPath, wav);
-  const m = result.metrics;
-  const trace = {
-    schemaVersion: 1, evidence: 'real DjAudioEngine.executeTransition phrase_fade; parallel post-master PCM tap; not a technique-quality verdict',
-    sampleRate: m.sampleRate, channels: 2, format: 'IEEE_FLOAT32_LE',
-    events: [
-      { type: 'capture_start', contextTimeSec: m.captureStartCtx, frame: m.firstFrame },
-      { type: 'transition_scheduled', contextTimeSec: m.transitionStartCtx, frame: Math.round(m.transitionStartCtx * m.sampleRate) },
-      { type: 'transition_end_scheduled', contextTimeSec: m.transitionEndCtx, frame: Math.round(m.transitionEndCtx * m.sampleRate) },
-      { type: 'capture_stop', contextTimeSec: m.captureStopCtx, frame: m.lastFrameExclusive },
-    ],
-    metrics: Object.fromEntries(Object.entries(m).filter(([key]) => key !== 'firstFrame' && key !== 'lastFrameExclusive')),
-    firstFrame: m.firstFrame, lastFrameExclusive: m.lastFrameExclusive,
-  };
-  await writeFile(jsonPath, JSON.stringify(trace, null, 2) + '\\n');
-  console.log(`PCM_ARTIFACT: ${wavPath} (${samples.length / 2} stereo frames)`);
-  console.log(`TRACE_ARTIFACT: ${jsonPath}`);
-  console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
-  console.log('PASS: complete production phrase_fade PCM capture and artifact export (not full technique acceptance).');
+  }
+  assert.equal(summary.status, 'passed', 'production PCM transition failed: ' + JSON.stringify(summary) + '\n' + serverOutput);
+  if (!copyDisabled && !timelineOnly) {
+    assert.ok(Array.isArray(pcmSamples) && pcmSamples.length === result.metrics.frames * 2,
+      'browser did not return the complete interleaved stereo PCM payload');
+    console.log('PASS: complete production phrase_fade PCM capture and artifact export (not full technique acceptance).');
   }
 } finally {
   await browser?.close();
