@@ -1484,3 +1484,10 @@ The authoritative workflow is now documented in `docs/PARALLEL_ENGINE_BAKEOFF_PL
 - Fix commit `05f962867ebccfb18f989cc489ababefd00142f3` makes pause immediately stop/disconnect Chopper sources. CI must re-run to establish whether the defect is fixed.
 - The bake-off is not yet underway. Candidate branch heads still need to be refreshed and compared with the same harness once the audio-stage acceptance gates are complete. No winner or integration candidate selected.
 - Our isolated workstream remains `repair/audio-engine-stage-1`; competing work remains on separate branches. Audio stage active; detection and DJ technique queued. PR #5 draft/unmerged; `main` untouched.
+
+
+## Cross-AI workstream rule — 1 January 2027
+
+The verification engine is being developed in parallel with our audio engine and the competing AI's engine/test suite, on separate branches. Its goal is portability: other implementations must be able to adopt the documented adapter contract and run the same fixtures and measurements without importing ChatGPT-only source files. At the stage gate, both test suites must be run against every candidate; results, raw traces, audio and adapter limitations must be published. Integrate the strongest verified parts on a new branch and rerun both suites. Repeat for detection and DJ techniques after the preceding stage is complete. No merge to main without explicit user approval.
+
+Current status: this branch contains an initial adapter/measurement foundation only. Full fixture pack, browser scenario runner, adapters for all candidates, dual-suite execution and cross-candidate scorecard remain incomplete. No bake-off has run and no engine winner has been selected.
