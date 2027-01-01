@@ -202,3 +202,5 @@ A further routing/gain audit found that scratch and live slip-roll one-shots byp
 Deck and scrub source cleanup now separates `stop()` and `disconnect()` error handling. An already-stopped source can no longer skip its disconnect attempt just because `stop()` throws. Added a source-level guard for the cleanup order.
 
 Loop-source teardown now also catches disconnect errors independently, so one already-closed node cannot interrupt cleanup of the remaining scheduled loops.
+
+Loop-source `onended` cleanup also catches disconnect errors while always removing the source from the tracking array, preventing stale references if the context is already closed.
