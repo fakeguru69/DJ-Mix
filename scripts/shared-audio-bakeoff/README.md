@@ -46,3 +46,6 @@ When a scenario cannot be executed, adapters must throw an error with a stable `
 - Any other thrown error is recorded as FAIL.
 
 The runner preserves these statuses independently in each result row and in the summary. Unsupported and inconclusive outcomes do not make the process exit non-zero; genuine FAIL outcomes do. Do not use either non-failure code to hide a known defect or an adapter bug.
+
+
+The synthetic runner tests also verify that an ordinary adapter error is recorded as FAIL and returns a non-zero process exit code. This prevents a broken candidate or adapter from being silently treated as a non-failure status.
