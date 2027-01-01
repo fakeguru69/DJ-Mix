@@ -2287,3 +2287,8 @@ The existing real-engine browser fixture also covers the manual-brake playhead a
 ## Continuation checkpoint — 1 January 2027
 
 See `docs/STAGE1_CHECKPOINT_2027-01-01_1815.md` for the current Claude audit reconciliation and Stage 1 execution sequence. Current browser-fixture inspection confirms targeted regressions for unreadable tracks, pause-during-load, setup exceptions, beat-aligned loops, Mix Now while paused, manual brake playhead, stale incoming loop state and natural outgoing-source end during overlap. Wake-lock stale-completion is tested; full visibility-cycle and physical-device verification remain open. Seven of 24 transition techniques have schedule-level assertions only. Stage 1 remains open; Detection and DJ technique remain gated; PR #5 stays draft/unmerged.
+
+
+## Claude finding 5 — foreground wake-lock regression added
+
+Added a real browser-fixture visibility lifecycle test in `scripts/verification/audio-engine-browser-entry.ts`: playback starts while hidden, the browser releases the screen lock while hidden, then a `visibilitychange` event on return to visible must trigger a second wake-lock request. Implementation/test commit `d36d22976161d396b2c282ea1b0b88f9d55e67d9`; progress checkpoint `0c407aef8d4113685e1707ff46a10048396bb909`. This is a new regression assertion, not yet a passing CI claim; await the workflow for the updated head. Earlier run 53133914018 had typecheck, unit tests, production build and Chromium crossover render pass, with real-engine lifecycle still running at last inspection. Stage 1 remains open; do not advance to Detection or DJ technique.
