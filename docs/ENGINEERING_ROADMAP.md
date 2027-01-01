@@ -1928,3 +1928,16 @@ PR workflow [53126103728](https://github.com/fakeguru69/DJ-Mix/actions/runs/5312
 The browser fixture now tests both Deck A and Deck B with an isolated 1 kHz signal and `gainTrim: 0.5`. At each of `-1,-0.5,0,0.5,1`, both dedicated GainNodes receive the expected equal-power coefficients. Rendered RMS follows the expected cosine/sine coefficient law on each deck: Deck A maximum coefficient error `0.000`; Deck B maximum error `0.001`. The test also confirms fader movement across the full range does not write to either programme trim AudioParam. The lifecycle still verifies A-to-B handoff, B-to-A abort, pause/seek/replacement cancellation, FX/loop/Chopper, and complete Web Audio node cleanup.
 
 Scope is improved but not complete. Remaining: successful B-to-A handoff (the current reverse-direction case is abort), manual fader input semantics during an automated transition, gain continuity/click/true-peak tests, FX-tail preservation across handoff, and representative music/device/mobile profiling. Detection remains gated.
+
+
+### Two-deck blend, transition lock and reverse handoff pass — 1 January 2027
+
+PR workflow [53126591182](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126591182) passed all checks on `d935a541d944ef355ea190661b6ff60bc8192aee`: typecheck, unit tests, production build, rendered crossover and full real-engine Chromium lifecycle.
+
+Additional browser evidence:
+- Deck A and Deck B each pass rendered PCM sweeps at `-1,-0.5,0,0.5,1`; maximum equal-power coefficient errors are 0.000 (A) and 0.001 (B). Both programme trims remain 0.5 and are not touched by fader movement.
+- Two independent 0.5-trim signals at centre blend measured RMS 0.01765 versus expected 0.01768; measured sample peak 0.03527 (test fixture only, not a true-peak acceptance test).
+- Manual fader input is now explicitly ignored while automated transition envelopes own the blend. This prevents the internal fader state from changing while both crossfader stages are intentionally neutral. Handoff/abort restores the relevant active-deck hard-pan.
+- Both A-to-B and B-to-A successful handoffs now pass, as does B-to-A seek-abort restoring B hard-pan. The lifecycle still passes cancellation, pause/resume, seek, FX/loop/Chopper and disposal/source accounting.
+
+Remaining audio-engine acceptance gates: programme gain continuity and click detection through real transitions, reconstructed true-peak/clipping with concurrent decks and FX tails, echo/reverb tail preservation through crossfader/transition/handoff, and representative music listening plus phone-class browser performance. Do not start detection until these P0/P1 audio gates are resolved and documented.
