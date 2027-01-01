@@ -2357,10 +2357,7 @@ export class DjAudioEngine {
         g.gain.setValueAtTime(0.0001, now + cursor + Math.min(div * 0.97, hitPoint - cursor));
         src.connect(g);
         g.connect(this.liveFilter!);
-        src.onended = () => {
-          src.disconnect();
-          g.disconnect();
-        };
+        this.trackTransient(src, [g]);
         src.start(now + cursor);
         src.stop(now + cursor + div);
         cursor += div;
