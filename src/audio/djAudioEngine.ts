@@ -1503,17 +1503,19 @@ export class DjAudioEngine {
     if (pad !== 'vinyl_brake_hold' && active.source && (active.rateSegments.length || active.rampEndCtx > active.rampStartCtx)) {
       const position = this.getDeckPosition(active);
       const rate = this.rateAt(active, now);
+      const restoreEnd = now + 0.08;
       active.startOffset = position;
       active.startedAtCtx = now;
-      active.playbackRate = rate;
-      active.rampStartCtx = 0;
-      active.rampEndCtx = 0;
-      active.rampRate = rate;
-      active.rateSegments = [];
+      active.playbackRate = 1;
+      active.rampStartCtx = now;
+      active.rampEndCtx = restoreEnd;
+      active.rampRate = 1;
+      active.rateSegments = [{ startCtx: now, endCtx: restoreEnd, from: rate, to: 1 }];
       for (const source of [active.source, active.bassSource]) {
         if (source) {
           source.playbackRate.cancelScheduledValues(now);
           source.playbackRate.setValueAtTime(rate, now);
+          source.playbackRate.linearRampToValueAtTime(1, restoreEnd);
         }
       }
     }
