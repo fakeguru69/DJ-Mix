@@ -64,3 +64,12 @@ These assertions are present in source. Do not call them CI-passed until the exa
 - Wake-lock foreground-return regression commit: `d36d22976161d396b2c282ea1b0b88f9d55e67d9`.
 - CI run for that test commit: PR run `53134159042` (run 1707) was in progress at the latest check; setup was still running and no test result is yet available.
 - Earlier TypeScript, unit tests, production build and Chromium crossover render passed on run `53133914018`; its real-engine lifecycle also passed. Do not count the cancelled mobile-emulation step as passed.
+
+
+## PCM harness architecture inspection — 1 January 2027, 20:45 Singapore
+
+Inspected the current production engine and browser harness. Confirmed the engine already exposes an AudioContext factory seam; the production master path is liveFilter → headroom → compressor → peakGuard → masterGain → destination, with delay/reverb returns entering the shared liveFilter bus. Existing analyser probes observe real graph output, but they do not save raw PCM. Their 4096-frame windows span about 85–93 ms, which is too coarse to establish 20 ms fader timing. The runner records the browser-selected sample rate but does not request or guarantee 44.1/48 kHz.
+
+Decision: do not change production DSP. Compare a passive real-time capture tap with a shared production graph/offline adapter before coding. A test-only AudioWorklet tap remains a candidate, not a settled design. Instrumentation transparency and sample-rate control must be proven. The seven-technique raw-PCM acceptance count remains 0/24.
+
+The existing context factory is a live AudioContext seam, not proof that OfflineAudioContext can run the engine unchanged: resume, lifecycle, audio-clock scheduling and asynchronous preparation still need explicit treatment.
