@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { measurePcm, dbDifference, measureToneAmplitude, measureResponseErrorDb } from './audio-metrics.mjs';
+import { measurePcm, dbDifference, measureToneAmplitude, measureResponseErrorDb, measureRmsEnvelope } from './audio-metrics.mjs';
 
 function tone(frequency, seconds, sampleRate = 48000, channels = 1, amplitude = 0.5, phaseR = 0) {
   const frames = Math.floor(seconds * sampleRate), samples = new Float32Array(frames * channels);
@@ -58,4 +58,38 @@ test('rejects invalid tone-analysis frequencies and amplitudes', () => {
   assert.throws(() => measureToneAmplitude(audio, 24000), /frequencyHz/);
   assert.throws(() => measureResponseErrorDb(-1, 1), /amplitudes/);
   assert.throws(() => measureResponseErrorDb(1, 0), /amplitudes/);
+});
+
+
+test('measures an impulse and decaying tail as time-indexed RMS windows', () => {
+  const sampleRate = 8000;
+  const samples = new Float32Array(8000);
+  samples.fill(0.25, 0, 2000);
+  samples.fill(0.125, 2000, 4000);
+  const windows = measureRmsEnvelope({ samples, sampleRate, channels: 1 }, { windowFrames: 2000 });
+  assert.equal(windows.length, 4);
+  assert.equal(windows[0].startSec, 0);
+  assert.equal(windows[0].endSec, 0.25);
+  assert.ok(Math.abs(windows[0].rms - 0.25) < 1e-7);
+  assert.ok(Math.abs(windows[1].rms - 0.25) < 1e-7);
+  assert.ok(Math.abs(windows[2].rms - 0.125) < 1e-7);
+  assert.equal(windows[3].rms, 0);
+  assert.equal(windows[3].rmsDbfs, -Infinity);
+});
+
+test('retains partial final windows and reports independent channel RMS', () => {
+  const audio = { samples: new Float32Array([1, 0, 0, 1, 1, 1]), sampleRate: 10, channels: 2 };
+  const windows = measureRmsEnvelope(audio, { windowFrames: 2 });
+  assert.equal(windows.length, 2);
+  assert.equal(windows[1].durationSec, 0.1);
+  assert.deepEqual(windows[0].channelRms, [Math.SQRT1_2, Math.SQRT1_2]);
+  assert.deepEqual(windows[1].channelRms, [1, 1]);
+});
+
+test('rejects invalid RMS envelope ranges and non-finite samples', () => {
+  const audio = { samples: new Float32Array([0, 1, 2, 3]), sampleRate: 48000, channels: 1 };
+  assert.throws(() => measureRmsEnvelope(audio, { windowFrames: 0 }), /windowFrames/);
+  assert.throws(() => measureRmsEnvelope(audio, { startFrame: 4 }), /startFrame/);
+  assert.throws(() => measureRmsEnvelope(audio, { startFrame: 2, endFrame: 2 }), /endFrame/);
+  assert.throws(() => measureRmsEnvelope({ ...audio, samples: new Float32Array([0, NaN]) }), /non-finite/);
 });
