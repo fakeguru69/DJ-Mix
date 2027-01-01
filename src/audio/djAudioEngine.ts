@@ -270,8 +270,20 @@ export class DjAudioEngine {
   }
 
   private ensureContext(): AudioContext {
+    let restoreState: { track: Track; buffer: AudioBuffer; position: number; heardFromSec: number } | null = null;
     if (this.ctx) {
       if (this.ctx.state === 'closed') {
+        if (this.deckA && this.deckB) {
+          const active = this.getActiveDeck();
+          if (active.track && active.buffer) {
+            restoreState = {
+              track: active.track,
+              buffer: active.buffer,
+              position: this.getDeckPosition(active),
+              heardFromSec: active.heardFromSec,
+            };
+          }
+        }
         this.dispose();
       } else {
         if (this.ctx.state === 'suspended') {
@@ -347,6 +359,17 @@ export class DjAudioEngine {
 
     this.deckA = this.createDeckState('A');
     this.deckB = this.createDeckState('B');
+    if (restoreState) {
+      const active = this.getActiveDeck();
+      active.track = restoreState.track;
+      active.buffer = restoreState.buffer;
+      active.startOffset = restoreState.position;
+      active.heardFromSec = restoreState.heardFromSec;
+      active.isLooping = false;
+      active.loopBars = 4;
+      active.role = 'playing';
+      this.resetDeckProcessing(active, this.levelOf(restoreState.track));
+    }
     return ctx;
   }
 
