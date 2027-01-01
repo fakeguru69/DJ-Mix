@@ -10,3 +10,15 @@ test('Web Audio Butterworth sections use dimensionless linear Q', () => {
   assert.doesNotMatch(source, /const FLAT_Q = 20 \* Math\.log10\(Math\.SQRT1_2\);/);
   assert.ok(Math.abs(Math.SQRT1_2 - 0.7071067811865476) < 1e-15);
 });
+
+test('bass crossover preserves stereo channels', () => {
+  assert.match(source, /crossover\.connect\(bassLp\);\s*bassLp\.connect\(bass\);/);
+  assert.doesNotMatch(source, /bassMono|bassMerge/);
+});
+
+test('transition-created loop and teaser sources feed both crossover branches', () => {
+  assert.match(source, /if \(bassInto\) src\.connect\(bassInto\);/);
+  assert.match(source, /loopPlay\(outBuffer, outDeck\.nodes\.low,[^\n]+outDeck\.nodes\.crossover\)/);
+  assert.match(source, /loopPlay\(inBuf, inDeck\.nodes\.low,[^\n]+inDeck\.nodes\.crossover\)/);
+  assert.match(source, /tease\.connect\(inDeck\.nodes\.low\);\s*tease\.connect\(inDeck\.nodes\.crossover\);/);
+});
