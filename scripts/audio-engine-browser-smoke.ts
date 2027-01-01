@@ -101,6 +101,8 @@ async function runAudioSmoke(): Promise<void> {
       bpm: 120,
       createdAt: Date.now() + 1,
     };
+    // Match production's prewarm behavior: do not let demo synthesis delay the planned mix.
+    await engine.ensureBuffer(nextTrack);
     const beforeTransition = latestSnapshot;
     if (!beforeTransition) throw new Error('No engine snapshot before transition');
     const outgoingPosition = beforeTransition.activeDeck === 'A'
