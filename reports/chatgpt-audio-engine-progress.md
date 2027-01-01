@@ -290,3 +290,5 @@ The engine also reapplies a stored non-neutral live-filter setting when a new au
 Both manual and transition slip-roll repeats now use short AudioContext-clock attack/release ramps on each slice, rather than starting each source at full gain and abruptly ending it. The manual dry-deck duck/restore also has 5 ms ramps. These changes reduce the risk of clicks at arbitrary waveform cut points; rendered peak/click measurements remain required.
 
 Chopper cancellation now also cancels its scheduled gain automation while the AudioContext is suspended (AudioParams remain schedulable in that state); it skips only a closed context. This prevents a cancelled 64-bar gate pattern from resuming unexpectedly after the browser wakes.
+
+The stored crossfader position is also reapplied after a new graph is created, alongside the live-filter setting, so context recovery does not silently revert the A/B balance.
