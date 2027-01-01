@@ -158,8 +158,8 @@ async function run() {
     // programme GainNode, then setCrossfader writes its coefficient to that
     // same AudioParam. This is a regression fixture for the planned separation.
     const gainState = engine as unknown as {
-      deckA: { nodes: { gain: GainNode } };
-      deckB: { nodes: { gain: GainNode } };
+      deckA: { nodes: { gain: GainNode; chopperGate: GainNode } };
+      deckB: { nodes: { gain: GainNode; chopperGate: GainNode } };
     };
     const trimFixture: Track = { ...track, id: 'browser-engine-trim-fixture', gainTrim: 0.5 };
     await engine.playTrack(trimFixture);
