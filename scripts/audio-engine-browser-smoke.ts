@@ -848,15 +848,17 @@ async function runAudioSmoke(): Promise<void> {
 
     // Exercise live controls while a transition has future-scheduled FX and is still cancellable.
     // This catches state coupling where a transition update can overwrite newer user controls.
+    const crossfaderBeforeTransitionControl = engineInternals.crossfader;
     audioEngine.setLiveFilter(0.27);
     audioEngine.setCrossfader(0.2);
     await wait(100);
     const concurrentControlSnapshot = latestSnapshot;
     const concurrentControlsApplied = Boolean(concurrentControlSnapshot &&
       Math.abs(concurrentControlSnapshot.filterValue - 0.27) < 0.001 &&
-      Math.abs(concurrentControlSnapshot.crossfader - 0.2) < 0.001);
+      Math.abs(concurrentControlSnapshot.crossfader - crossfaderBeforeTransitionControl) < 0.001 &&
+      Math.abs(engineInternals.crossfader - crossfaderBeforeTransitionControl) < 0.001);
     if (!concurrentControlsApplied) {
-      throw new Error(`Live filter/crossfader controls were not retained during a scheduled transition: ${JSON.stringify(concurrentControlSnapshot)}`);
+      throw new Error(`Live filter was not retained or crossfader was incorrectly accepted during a scheduled transition: ${JSON.stringify(concurrentControlSnapshot)}`);
     }
 
     // State snapshots alone do not prove that the concurrent control path still
