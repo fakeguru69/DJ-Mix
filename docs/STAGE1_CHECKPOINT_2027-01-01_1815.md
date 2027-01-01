@@ -852,3 +852,14 @@ The harness correction on branch `repair/audio-engine-stage-1-envelope-validatio
 - Verifies that the two sequential deck-pair passes cover both A→B and B→A rather than assuming direction from call order.
 
 This is a verification-harness correction, not a production DSP change. It does not establish audible quality, stereo correctness of each deck tap (the diagnostic remains mono-per-deck), physical output continuity, or acceptance of Phrase Fade. Existing CI runs on the source branch were still reported in progress at the last poll and were left untouched; the new branch isolates this harness work from those runs. The new branch's CI result must be inspected before treating the correction as validated.
+
+
+## 2027-01-02 — CI failure analysis and corrective follow-up
+
+The first CI attempt for commit `bf7ac594828c62801cc5a7f1b5009c74154c89f7` did not validate the new capture path. Typecheck failed at the deck-pair window helper because TypeScript did not retain the nullable `firstFrame` / `lastFrameExclusive` narrowing inside the closure. The downstream browser steps then failed with `ERR_MODULE_NOT_FOUND` for Playwright: the workflow's browser-runner install step was skipped after the typecheck failure, while later browser steps used `if: !cancelled()` and still executed. This is a workflow dependency-condition defect, not a production audio-engine result.
+
+Corrective follow-up prepared on the isolated envelope-validation branch:
+- Copy the validated non-null frame bounds into local constants before the RMS closure, then use those constants inside the closure.
+- Run the Playwright install step whenever the workflow has not been cancelled and the browser runner exists, so later diagnostic steps do not fail solely because an earlier independent check failed.
+
+Do not interpret any of the failed browser invocations from that run as audio-engine failures; they could not load Playwright. The new corrected commit must pass typecheck, then unit/build, then the actual Chromium checks. Existing source-branch CI run IDs 53214496903 (push) and 53214500982 (PR) were in progress at the time this follow-up was prepared; no source-branch push is made until both finish.
