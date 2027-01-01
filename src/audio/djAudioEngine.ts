@@ -961,8 +961,17 @@ export class DjAudioEngine {
       window.clearInterval(this.rafId);
       this.rafId = null;
     }
-    void this.wakeLock?.release();
+    const lock = this.wakeLock;
     this.wakeLock = null;
+    if (lock) {
+      try {
+        // The browser or OS may already have revoked the lock; stopping playback
+        // must not create an unhandled rejection.
+        void lock.release().catch(() => {});
+      } catch {
+        // Best-effort release only; playback shutdown must remain safe.
+      }
+    }
   }
 
   private async requestWakeLock(): Promise<void> {
