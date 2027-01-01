@@ -1906,3 +1906,31 @@ Run **53118329956** completed successfully at SHA **a7152581b4620e57afb956a07174
 I then added a focused public-operation sequence to `scripts/audio-engine-browser-smoke.ts` in commit **c9c1732bcf5bef09694a5cafc3abbba16fbb0df0**. Following the public `executeTransition` into the second track, it now drives `seekActiveDeck`, `setCrossfader`, `setLiveFilter`, `triggerLiveFxPad('echo_freeze')` and `toggleLoop` on/off through the public engine API. It checks the seek position, public snapshot control values, FX activation, loop engagement/release and nonzero measured master-output RMS/peak. This is a meaningful improvement over the prior graph-injected probes, but it remains a synthetic Chromium fixture rather than a real user playlist/device test.
 
 The new scenario is part of the smoke test's overall `ok` condition, so a failure will fail CI rather than merely print a diagnostic. Validation of commit **c9c1732bcf5bef09694a5cafc3abbba16fbb0df0** is pending; do not treat the new scenario as passed until its exact-SHA workflow completes. I have not relaxed existing thresholds. Stage 1 remains open, and no merge to main or detection-phase start is authorized.
+
+
+
+### Public two-deck operation test passed on exact code SHA — 2027-01-01
+
+Run **53118537302** completed successfully at code SHA **c9c1732bcf5bef09694a5cafc3abbba16fbb0df0**. All workflow steps passed: dependency installation, unit tests, lint, production build, Chromium dependency installation and production browser smoke.
+
+The browser smoke emitted **ok=true** and **publicOperationSequencePassed=true**. The test exercised the public API after a completed transition to the incoming track:
+- seek to 12 seconds; measured position **12.0697 s**;
+- crossfader set to **+1** and snapshot confirmed;
+- live filter set to **0.3** and snapshot confirmed;
+- Echo Freeze pad triggered and confirmed active;
+- one-bar loop engaged and then released;
+- actual master output measured at **RMS 0.03629**, peak **0.14193**, satisfying the audible-output assertion.
+
+The same run retained **lifecycleSoakPassed=true**: all three start/dispose iterations closed their AudioContexts and cleared engine/deck references. Existing transition-family, cancellation recovery, context recovery, scrub cleanup, recorder stereo, deck programme, transient programme and combined delay/reverb checks also remained passing. Representative combined-FX tail RMS was **0.002063** versus dry tail RMS **0**; this is a synthetic fixture measurement, not a perceptual or device-level result.
+
+Runs **53118500408** (SHA **65aa3658cc3c1ec7b47a2fa186013d59867dff16**) and **53118405121** (SHA **7868f6c20623aa64497c861bc0bdd4417980a0b3**) also completed successfully. They were report-update-triggered CI runs and add confirmation for their respective snapshots, not new feature evidence.
+
+The four-candidate capture rerun **53118537308** is still in progress at this check: the frozen Claude and live-main capture jobs completed; repair and current ChatGPT capture jobs were still running. The earlier completed bake-off **53117839445** remains the valid completed comparison; do not infer a new comparison result until the rerun comparator and artifacts complete.
+
+#### Next engineering boundary
+
+The next test target is simultaneous operation: drive a transition while applying live filter and FX, then interrupt/cancel or rapidly change controls and verify the intended deck remains active, no stale operation overrides the newer state, and measured master output remains nonzero and bounded. Keep this separate from the existing low-level probes and do not weaken thresholds.
+
+Source inspection also found no public manual three-band EQ setter in `src/audio/djAudioEngine.ts` (the current public controls include crossfader, live filter, FX pad, loop, seek and transition). The graph contains low/body/high EQ and crossover nodes, and transitions automate body/crossover behaviour internally. This is a feature/API coverage gap to investigate, not yet a confirmed audio defect: verify the UI wiring and intended product scope before deciding whether a public three-band EQ control is missing.
+
+Stage 1 remains open. Do not merge to main or begin detection until the remaining robustness, user review and device/performance evidence are addressed.
