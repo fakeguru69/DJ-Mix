@@ -575,3 +575,10 @@ test('one-shot FX and scrub nodes disconnect after source completion', () => {
   assert.match(source, /this\.scrubFilter\?\.disconnect\(\)/);
   assert.match(source, /this\.scrubGain = null;/);
 });
+
+test('key-lock cache is matched to the complete transition plan and failed jobs can retry', () => {
+  assert.match(source, /const expectedKey = `\$\{toTrack\.id\} \$\{plan\.syncRate\.toFixed\(3\)\} \$\{plan\.mixInSec\.toFixed\(1\)\} \$\{plan\.bars\}`/);
+  assert.match(source, /job\.key === expectedKey/);
+  assert.match(source, /if \(this\.keyLocked === job\) job\.buffer = copy/);
+  assert.match(source, /if \(this\.keyLocked === job\) this\.keyLocked = null/);
+});
