@@ -871,14 +871,14 @@ export class DjAudioEngine {
       await new Promise((r) => setTimeout(r, 30));
       try {
         const rawBuf = await file.arrayBuffer();
-        if (importGeneration !== this.contextGeneration || this.ctx !== ctx || ctx.state === 'closed') {
+        if (!isImportContextCurrent()) {
           failed.push(file.name);
           continue;
         }
         const copyForDb = rawBuf.slice(0);
         const decoded = await decodeSong(ctx, rawBuf);
         const analysis = await measureSong(decoded);
-        if (importGeneration !== this.contextGeneration || this.ctx !== ctx || ctx.state === 'closed') {
+        if (!isImportContextCurrent()) {
           failed.push(file.name);
           continue;
         }
