@@ -155,3 +155,12 @@ The browser test injects a stable 1 kHz tone through each real deck input and ca
 - Transition unity-bypass, successful B handoff and aborted B-to-A restoration still pass.
 
 This verifies the independent crossfader law for either deck at all five tested positions on deterministic Chromium audio. Remaining acceptance: overlapping two-deck output and centre headroom, fader movement discontinuity/click and true peak, echo/reverb tails during crossfader/dry cuts, blind listening on representative music, and smartphone performance/underrun profiling. Do not declare the engine accepted or begin detection until those checks pass.
+
+
+### Both-deck, five-position rendered crossfader matrix passes — 1 January 2027
+
+PR workflow [53126103728](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126103728) passed all checks on commit `c28f656abe54acfd34980b43e461b006a04f722e`: typecheck, unit tests, production build, production Chromium crossover render and real-engine Chromium lifecycle.
+
+The browser fixture now tests both Deck A and Deck B with an isolated 1 kHz signal and `gainTrim: 0.5`. At each of `-1,-0.5,0,0.5,1`, both dedicated GainNodes receive the expected equal-power coefficients. Rendered RMS follows the expected cosine/sine coefficient law on each deck: Deck A maximum coefficient error `0.000`; Deck B maximum error `0.001`. The test also confirms fader movement across the full range does not write to either programme trim AudioParam. The lifecycle still verifies A-to-B handoff, B-to-A abort, pause/seek/replacement cancellation, FX/loop/Chopper, and complete Web Audio node cleanup.
+
+Scope is improved but not complete. Remaining: successful B-to-A handoff (the current reverse-direction case is abort), manual fader input semantics during an automated transition, gain continuity/click/true-peak tests, FX-tail preservation across handoff, and representative music/device/mobile profiling. Detection remains gated.
