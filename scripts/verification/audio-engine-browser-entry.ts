@@ -44,6 +44,11 @@ const nextTrack: Track = { ...track, id: 'browser-engine-demo-b', title: 'Browse
 let latest: EngineSnapshot | null = null;
 let advancedCount = 0;
 let capturedContext: AudioContext | null = null;
+// Track live AudioBufferSourceNodes created by the production engine. A node
+// becomes active after start() and leaves the set only after disconnect().
+const activeSourceNodes = new Set<AudioBufferSourceNode>();
+let sourceNodesStarted = 0;
+let sourceNodesDisconnected = 0;
 const engine = new DjAudioEngine({
   onSnapshot: (snapshot) => { latest = snapshot; },
   onTrackAdvanced: () => { advancedCount += 1; },
@@ -53,6 +58,23 @@ const engine = new DjAudioEngine({
 }, () => {
   const AudioCtx = window.AudioContext;
   capturedContext = new AudioCtx();
+  const originalCreateBufferSource = capturedContext.createBufferSource.bind(capturedContext);
+  capturedContext.createBufferSource = (() => {
+    const source = originalCreateBufferSource();
+    const originalStart = source.start.bind(source);
+    const originalDisconnect = source.disconnect.bind(source);
+    source.start = ((...args: Parameters<AudioBufferSourceNode['start']>) => {
+      originalStart(...args);
+      activeSourceNodes.add(source);
+      sourceNodesStarted += 1;
+    }) as AudioBufferSourceNode['start'];
+    source.disconnect = ((...args: Parameters<AudioBufferSourceNode['disconnect']>) => {
+      const result = originalDisconnect(...args);
+      if (activeSourceNodes.delete(source)) sourceNodesDisconnected += 1;
+      return result;
+    }) as AudioBufferSourceNode['disconnect'];
+    return source;
+  }) as AudioContext['createBufferSource'];
   return capturedContext;
 });
 
@@ -166,13 +188,31 @@ async function run() {
     assert(restartedDeck?.isPlaying === true && latest?.isPlaying === true,
       `natural-end callback from replaced source cannot stop newly restarted playback (snapshot=${JSON.stringify(latest)})`);
 
+    // Repeated real start/stop/restart cycles must not accumulate active source nodes.
+    for (let cycle = 0; cycle < 5; cycle += 1) {
+      await engine.playTrack(track, cycle + 1);
+      assert(activeSourceNodes.size <= 4,
+        `source-node count remains bounded after play cycle ${cycle + 1} (active=${activeSourceNodes.size}, started=${sourceNodesStarted}, disconnected=${sourceNodesDisconnected})`);
+      engine.pause();
+      assert(activeSourceNodes.size === 0,
+        `pause disconnects all active playback sources after cycle ${cycle + 1} (active=${activeSourceNodes.size})`);
+      await engine.togglePlay(null);
+      assert(activeSourceNodes.size <= 4,
+        `resume creates only the expected bounded playback sources after cycle ${cycle + 1} (active=${activeSourceNodes.size})`);
+    }
+
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
+    assert(activeSourceNodes.size > 0, 'resource fixture has live sources immediately before disposal');
     const handoffsBeforeDispose = advancedCount;
     engine.dispose();
     await wait(2500);
     assert(advancedCount === handoffsBeforeDispose, 'dispose cancels the scheduled handoff without a late callback');
+    assert(activeSourceNodes.size === 0,
+      `dispose disconnects every started AudioBufferSourceNode (active=${activeSourceNodes.size}, started=${sourceNodesStarted}, disconnected=${sourceNodesDisconnected})`);
+    assert(sourceNodesStarted === sourceNodesDisconnected,
+      `all started AudioBufferSourceNodes are disconnected exactly once (started=${sourceNodesStarted}, disconnected=${sourceNodesDisconnected})`);
     report('passed');
   } catch (error) {
     report('failed', error instanceof Error ? error.stack ?? error.message : String(error));
