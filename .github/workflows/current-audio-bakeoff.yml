@@ -205,7 +205,7 @@ jobs:
             --candidate-root "$GITHUB_WORKSPACE/candidate" \
             --candidate-name "repair-candidate" \
             --candidate-branch "repair/audio-engine-stage-1" \
-            --candidate-source-sha "ed66011af409c5a94de21b9c69f7971f408ad12e" \
+            --candidate-source-sha "055acc49bf151a99df5404722b8bfe2af41197bd" \
             --candidate-checkout-sha "ed66011af409c5a94de21b9c69f7971f408ad12e" \
             --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
             --output-dir "$GITHUB_WORKSPACE/results/repair-candidate"
