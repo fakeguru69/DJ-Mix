@@ -17,6 +17,7 @@ declare global {
     __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
     __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
     __DJ_TRANSITION_PCM_OBSERVER_ORDER__?: 'timeline-first' | 'capture-first';
+    __DJ_TRANSITION_PCM_PRIME_BEFORE_CAPTURE__?: boolean;
   }
 }
 const details: string[] = [];
@@ -250,6 +251,7 @@ async function run(): Promise<void> {
     const readinessGated = window.__DJ_TRANSITION_PCM_READINESS_GATED__ === true;
     const captureAttachDelayMs = Math.max(0, window.__DJ_TRANSITION_PCM_ATTACH_DELAY_MS__ ?? 0);
     const observerOrder = window.__DJ_TRANSITION_PCM_OBSERVER_ORDER__ ?? 'timeline-first';
+    const primeBeforeCapture = window.__DJ_TRANSITION_PCM_PRIME_BEFORE_CAPTURE__ === true;
     if (timelineOnly) {
       // Repeat fresh-context startup five times before the production graph exists.
       const freshRuns: TimelineResult[] = [];
@@ -276,6 +278,23 @@ async function run(): Promise<void> {
     check(Boolean(ctx && master), 'production engine exposes its live AudioContext and master GainNode to the test harness');
     check(ctx!.state === 'running', `production AudioContext is running (state=${ctx!.state})`);
     check(snapshot?.isPlaying === true, 'production engine is playing the outgoing demo track');
+
+    if (primeBeforeCapture && !timelineOnly) {
+      // Exercise one complete production transition without an observer before
+      // attaching the acceptance capture. This isolates engine/context warm-up
+      // from PCM worklet attachment; the priming output is not captured.
+      await engine.executeTransition(incoming, plan, 8.0);
+      const primeStartCtx = internal.transitionStartCtx;
+      const primeEndCtx = primeStartCtx + internal.transitionDurSec;
+      const primeDeadline = performance.now() + Math.max(15000, (primeEndCtx - ctx!.currentTime) * 1000 + 10000);
+      while (engine.getRunningMix() !== null && performance.now() < primeDeadline) await wait(40);
+      check(engine.getRunningMix() === null && !internal.isTransitioning,
+        `uncaptured priming transition completes (ctxNow=${ctx!.currentTime.toFixed(3)}, end=${primeEndCtx.toFixed(3)})`);
+      await wait(300);
+      await engine.playTrack(outgoing);
+      advanced = 0;
+      details.push(`DIAGNOSTIC: completed one uncaptured production transition in this fresh context, then reset to the outgoing track before attaching the strict PCM observer; primeStartCtx=${primeStartCtx.toFixed(3)}, primeEndCtx=${primeEndCtx.toFixed(3)}. Priming transition PCM is intentionally not part of acceptance capture.`);
+    }
 
     let timelineComplete: Promise<TimelineResult> | null = null;
     if (timelineOnly) {
