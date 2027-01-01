@@ -266,3 +266,9 @@ The deck now stores the actual loop start/end independently of the current playh
 When the loop ticker detects a browser-closed AudioContext, it now routes through `ensureContext()` instead of discarding the engine state outright. Before rebuilding, the engine captures the active track, decoded buffer, current position and heard-from position; it restores that track into the new deck graph in a paused state. Play/pause now obtains the context before taking a deck reference, avoiding stale-deck use during recovery. Loop state is deliberately released after a hard context close; normal pause/resume retains the original loop boundaries.
 
 Pause, seek, crossfader and live-filter entry points now also route through closed-context recovery before touching stale AudioNodes. This preserves the current track in a paused state and avoids stale deck references when a user action races the ticker's context-state check.
+
+## Master live-filter topology repair
+
+The master live DJ filter previously switched a single `BiquadFilterNode.type` immediately between all-pass, low-pass and high-pass. It now uses fixed parallel dry/all-pass, low-pass and high-pass paths feeding a common bus. Manual filter changes crossfade their path gains on the AudioContext clock over 20 ms and automate the selected filter's frequency/Q without mutating filter type. Disposal releases the new nodes. Added regression guards for topology, crossfades and cleanup.
+
+This avoids unscheduled filter-type switching at the master bus, but the response during crossfades and the audible character of the selected filters still require rendered measurement/listening.
