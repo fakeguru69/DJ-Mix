@@ -576,10 +576,13 @@ async function runAudioSmoke(): Promise<void> {
     if (!liveFxTriggered) throw new Error(`Public echo-freeze pad did not become active: ${JSON.stringify(fxSnapshot)}`);
 
     publicOpsEngine.toggleLoop(1);
-    await wait(120);
+    // Echo Freeze's completion timer must not clear the newer loop-pad state.
+    // Its normal completion is about two seconds after activation at 120 BPM.
+    await wait(2150);
     const loopOnSnapshot = latestSnapshot;
     const loopOnDeck = loopOnSnapshot?.activeDeck === 'A' ? loopOnSnapshot.deckA : loopOnSnapshot?.deckB;
-    const publicLoopEngaged = Boolean(loopOnDeck?.isLooping && loopOnDeck.loopBars === 1);
+    const publicLoopEngaged = Boolean(loopOnDeck?.isLooping && loopOnDeck.loopBars === 1 &&
+      loopOnSnapshot?.activePad === 'loop-1');
     publicOpsEngine.toggleLoop(1);
     await wait(120);
     const loopOffSnapshot = latestSnapshot;
