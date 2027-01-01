@@ -23,6 +23,19 @@ const assert = (condition: unknown, message: string) => {
 };
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
+const declaredTechniqueInventory: TransitionPlan['technique'][] = [
+  'scratch_cut', 'backspin', 'slip_roll', 'fakeout_drop', 'drop_swap',
+  'drop_tease', 'double_drop', 'bass_swap', 'echo_out', 'vinyl_brake',
+  'spiral_riser', 'space_drop', 'dub_brake', 'loop_bridge', 'harmonic_fade',
+  'filter_blend', 'phrase_cut', 'loop_build', 'loop_tighten', 'intro_loop',
+  'breakdown_swap', 'loop_roll', 'long_eq_blend', 'phrase_fade',
+  // Keep this inventory synchronized with TransitionTechnique in src/types/dj.ts.
+];
+assert(declaredTechniqueInventory.length === 24 &&
+  new Set(declaredTechniqueInventory).size === declaredTechniqueInventory.length,
+  'transition technique inventory contains exactly 24 unique declared techniques');
+
+
 const track: Track = {
   id: 'browser-engine-demo-a',
   title: 'Browser Engine Demo A',
