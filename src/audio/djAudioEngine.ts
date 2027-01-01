@@ -10,7 +10,7 @@ import type {
 import { ANALYSIS_VERSION } from './audioAnalyzer';
 import { decodeSong, measureSong } from './analyze';
 import { MixRecorder } from './mixRecorder';
-import { loadAudioBlob, saveAudioBlob } from './audioStorage';
+import { deleteAudioBlob, loadAudioBlob, saveAudioBlob } from './audioStorage';
 import { renderDemoTrack } from './demoSynth';
 import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
