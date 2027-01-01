@@ -634,3 +634,8 @@ Added explicit failure diagnostics to the Chromium probe (`sourceCleared`, `deck
 ### Regression synchronisation for bounded probe
 
 CI on `f2c09ad` stopped at Node tests (75 passed, one failed) because the source regression still expected the old one-line fixed-wait assertion. Updated it to assert the bounded deadline and the individual source/deck/snapshot diagnostic conditions. This is a test expectation sync, not a production-code change. Commit: `1fd7301`. The browser probe itself has not yet rerun successfully.
+
+
+### Typed natural-end diagnostics
+
+Added the diagnostic object to the browser smoke result's declared TypeScript shape, so CI can validate the expanded failure report under the same strict typecheck. Commit: `4f27322`. The current full workflow is still running on the preceding regression-sync commit; this latest type-only change will have its own run.
