@@ -891,3 +891,14 @@ test('Chromium smoke aborts a transition with future-scheduled FX and verifies o
   assert.match(smoke, /const transientFxCancelled = scheduledFxBeforeAbort > 0 && engineInternals\.transientSources\.size === 0/);
   assert.match(smoke, /cancellationRecovered = transientFxCancelled &&/);
 });
+
+
+test('Chromium smoke exercises fakeout-drop and slip-roll transition families with their scheduled FX', () => {
+  const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /runSweepTransition\(fakeoutTrack, teaseTrack\.id, 'fakeout_drop', \{[\s\S]*?riserRoll: true[\s\S]*?reverseSwell: true/);
+  assert.match(smoke, /runSweepTransition\(slipTrack, fakeoutTrack\.id, 'slip_roll', \{[\s\S]*?riserRoll: true/);
+  assert.match(smoke, /fakeoutDropCompleted/);
+  assert.match(smoke, /slipRollCompleted/);
+  assert.match(smoke, /fromTrackId: cancelOutTrackId \?\? slipTrack\.id/);
+  assert.match(smoke, /track\?\.id === slipTrack\.id/);
+});
