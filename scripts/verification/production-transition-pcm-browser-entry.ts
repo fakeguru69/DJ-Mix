@@ -275,6 +275,14 @@ async function run(): Promise<void> {
       return;
     }
     if (!pcm) throw new Error('production PCM capture did not return a buffer');
+    let preArmOverlapCallbacks = 0, armedOverlapCallbacks = 0;
+    for (let i = 0; i < pcm.callbackCount && (i + 1) * 6 <= pcm.callbackTelemetry.length; i += 1) {
+      const delta = pcm.callbackTelemetry[i * 6 + 4];
+      if (delta < 0) {
+        if (i <= pcm.armCallbackIndex) preArmOverlapCallbacks += 1;
+        else armedOverlapCallbacks += 1;
+      }
+    }
     if (pcmCopyDisabled) {
       const noCopyMetrics = {
         sampleRate: pcm.sampleRate, frames: pcm.frames, durationSec: pcm.frames / pcm.sampleRate,
@@ -313,6 +321,7 @@ async function run(): Promise<void> {
       peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
       callbackCount: pcm.callbackCount, totalCallbackCount: pcm.totalCallbackCount,
       telemetryOverflow: pcm.telemetryOverflow, armCallbackIndex: pcm.armCallbackIndex, armFrame: pcm.armFrame,
+      preArmOverlapCallbacks, armedOverlapCallbacks,
       readinessGated, workletReady: pcm.ready, readyCallbackIndex: pcm.readyCallbackIndex,
       readyFrame: pcm.readyFrame, readyElapsedFrames: pcm.readyElapsedFrames,
       readyConsecutiveCallbacksAtReady: pcm.readyConsecutiveCallbacks,
@@ -324,6 +333,8 @@ async function run(): Promise<void> {
     retainedCallbackTelemetry = Array.from(pcm.callbackTelemetry);
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
+    check(armedOverlapCallbacks === 0,
+      `armed PCM callback timeline has no backwards frame overlaps (overlaps=${armedOverlapCallbacks}, preArmOverlaps=${preArmOverlapCallbacks})`);
     check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
       `production PCM capture has no gaps or overflow (dropped=${pcm.droppedFrames}, ranges=${JSON.stringify(pcm.gapRanges)}, truncated=${pcm.gapRangesTruncated})`);
     check(finite, 'all captured production PCM samples are finite');
