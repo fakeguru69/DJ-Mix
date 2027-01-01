@@ -36,3 +36,12 @@ The audit is valuable adversarial evidence, but its findings are tied to those e
 5. Continue Stage 1 technique-envelope and PCM matrix; only after the audio gate passes move to Detection, then DJ technique.
 
 PR #5 remains draft/unmerged. Do not merge to main without the user's explicit approval.
+
+
+## Verification refresh — 1 January 2027
+
+The six original Claude findings are now covered by a full passing CI run [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761) on `351972e92de3302b78bdf2830233a1ba58834359`, including desktop Chromium and 4× CPU mobile-emulated lifecycle tests. This closes the earlier uncertainty about whether those six tests passed.
+
+A subsequent, additional foreground-return wake-lock regression was added in `d36d22976161d396b2c282ea1b0b88f9d55e67d9`; its direct CI runs [53134119713](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134119713) and [53134124186](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134124186) were cancelled. It is present in the working branch but is **not yet CI-verified**. Re-run CI on the current branch head before marking this additional regression closed.
+
+The seven-technique schedule matrix is separate from Claude's six defect findings. It remains 7/24, and all seven are schedule-level only. Full rendered PCM, calibrated true-peak, representative music and physical-device gates remain outstanding. Stage 1 remains active; Stage 2 and Stage 3 remain blocked.
