@@ -2179,7 +2179,8 @@ export class DjAudioEngine {
           // Source may already have a scheduled stop.
         }
       }
-      loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen, outRate, now, tightenAt, outDeck.nodes.crossover);
+      const firstLoopEnd = tightenAt < hitCtx - 0.02 ? tightenAt : releaseAt;
+      loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen, outRate, now, firstLoopEnd, outDeck.nodes.crossover);
       if (tightenAt < hitCtx - 0.02) {
         loopPlay(outBuffer, outDeck.nodes.low, loopFrom, loopLen / 2, outRate, tightenAt, releaseAt, outDeck.nodes.crossover);
       }
