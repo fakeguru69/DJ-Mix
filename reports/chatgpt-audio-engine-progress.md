@@ -629,3 +629,8 @@ The full Chromium smoke on `1b69265` failed only the new `naturalEndCleanup` ass
 ### Natural-end probe diagnostics
 
 Added explicit failure diagnostics to the Chromium probe (`sourceCleared`, `deckStopped`, `activeDeckMatches`, `snapshotStopped`, and AudioContext time). The active-deck check is compared with the latest published snapshot rather than repeating the selection expression, so a deck mismatch is visible. This will distinguish a missing `onended` event from a deck-identity/state-publication defect if the bounded retry still fails. Commits: `7ff0d27`, `4c4f7ae`. Awaiting CI for the bounded-wait and diagnostic changes.
+
+
+### Regression synchronisation for bounded probe
+
+CI on `f2c09ad` stopped at Node tests (75 passed, one failed) because the source regression still expected the old one-line fixed-wait assertion. Updated it to assert the bounded deadline and the individual source/deck/snapshot diagnostic conditions. This is a test expectation sync, not a production-code change. Commit: `1fd7301`. The browser probe itself has not yet rerun successfully.
