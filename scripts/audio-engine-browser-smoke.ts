@@ -24,6 +24,7 @@ declare global {
       contextRecovered?: boolean;
       scrubNodesCleaned?: boolean;
       storageRoundTrip?: boolean;
+      naturalEndCleanup?: boolean;
       positionBeforeRecovery?: number;
       positionAfterRecovery?: number;
       transitionExecutionMs?: number;
@@ -629,14 +630,30 @@ async function runAudioSmoke(): Promise<void> {
       Math.abs(positionAfterRecovery - positionBeforeRecovery) < 1.0;
     const contextState = recoveredContext.state;
     const snapshot = latestSnapshot;
-    const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted && dropTeaseCompleted &&
+    const mainPlaybackHealthy = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted && dropTeaseCompleted &&
       cancellationRecovered && contextRecovered && scrubNodesCleaned && storageRoundTrip && contextState === 'running' &&
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       Number.isFinite(peak4x) && peak4x > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
       crossoverMaxDeviationDb < 3;
+
+    // Exercise a real natural source end independently of the longer demo track.
+    const naturalEndDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    const naturalEndBuffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.12), ctx.sampleRate);
+    const naturalEndSamples = naturalEndBuffer.getChannelData(0);
+    for (let i = 0; i < naturalEndSamples.length; i++) naturalEndSamples[i] = Math.sin(2 * Math.PI * 220 * i / ctx.sampleRate) * 0.1;
+    const naturalEndTrack: Track = { ...track, id: 'natural-end-probe', title: 'Natural End Probe', duration: naturalEndBuffer.duration };
+    const startDeckPlayback = (engine as unknown as {
+      startDeckPlayback: (deck: unknown, buffer: AudioBuffer, track: Track, offsetSec: number) => void;
+    }).startDeckPlayback.bind(engine);
+    startDeckPlayback(naturalEndDeck, naturalEndBuffer, naturalEndTrack, 0);
+    await wait(260);
+    const naturalEndState = naturalEndDeck as { source?: AudioBufferSourceNode | null; isPlaying?: boolean };
+    const naturalEndCleanup = naturalEndState.source === null && naturalEndState.isPlaying === false && latestSnapshot?.isPlaying === false;
+    const ok = mainPlaybackHealthy && naturalEndCleanup;
     window.__audioSmokeResult = {
       ok,
+      naturalEndCleanup,
       contextState,
       isPlaying: Boolean(snapshot?.isPlaying),
       peak,
