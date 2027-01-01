@@ -2080,3 +2080,10 @@ Claude's six reported issues now have the following status:
 Additional existing checks remain green: both-deck five-position equal-power fader sweeps, centre blend with non-unity trims, A→B and B→A handoffs, pause/seek/abort/replacement/disposal, Echo Freeze and convolution-reverb tails after dry/crossfader cuts, rapid-fader discontinuity fixture, and exact started/disconnected source accounting.
 
 **Status:** all six Claude findings are either corrected and browser-verified or source-corrected with existing broad lifecycle coverage; the forced natural-end-during-overlap and full technique fade-envelope matrix should still be added for stronger direct regression evidence. Do not call Stage 1 accepted yet. Remaining gates: standards-based oversampled true-peak/clipping analysis; blind listening on representative full-length music; and CPU, memory, output latency and underrun profiling on actual target phones. Detection and DJ-technique phases remain blocked.
+
+
+### Claude audit regression correction — 1 January 2027
+
+Clarification to the earlier audit summary: the latest browser fixture does include a forced outgoing AudioBufferSourceNode end during an active transition. It verifies that engine-level `isPlaying` and `isTransitioning` remain true. This closes the previously listed missing forced-source-end regression; a separate natural end at the exact media boundary remains a useful edge case. The same passing run [53128402769](https://github.com/fakeguru69/DJ-Mix/actions/runs/53128402769) also verifies the outgoing programme gain is anchored at its matched 0.5 value at Phrase Cut transition start, Mix Now after pause, manual-brake playhead integration, unreadable-track no-retry behaviour, and incoming loop-state reset.
+
+Do not overstate coverage: the fade-anchor check is currently Phrase Cut, not a full technique-by-technique rendered envelope matrix. Real phone profiling, standards-based true-peak/clipping measurement and representative full-track listening remain open; Stage 1 is not accepted and later phases remain gated.
