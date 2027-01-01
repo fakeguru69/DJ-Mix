@@ -475,7 +475,7 @@ async function run() {
     assert(advancedCount === 2 && latest?.activeDeck === 'A' && latest?.deckA.trackId === track.id,
       `successful B-to-A handoff completes exactly once (handoffs=${advancedCount}, snapshot=${JSON.stringify(latest)})`);
     assert(Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 0) - 1) < 0.001 &&
-      Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 1) - 1) < 0.001,
+      Math.abs((lastGainWrite(gainState.deckB.nodes.crossfaderGain.gain) ?? 1) - 0) < 0.001,
       'successful A-deck handoff hard-pans the independent crossfader stage to deck A');
 
     // Restore the original source track after the preceding reverse-direction cases;
