@@ -311,3 +311,10 @@ test('scrub gain teardown only schedules AudioParams while context is running', 
   const method = source.slice(start, end);
   assert.match(method, /this\.ctx\?\.state === 'running'/);
 });
+
+test('scheduled timer reset clears stale live FX pad state', () => {
+  const start = source.indexOf('private clearScheduledTimers(): void');
+  const end = source.indexOf('private setBanner(', start);
+  assert.ok(start >= 0 && end > start, 'timer cleanup method boundaries exist');
+  assert.match(source.slice(start, end), /this\.activePad = null/);
+});
