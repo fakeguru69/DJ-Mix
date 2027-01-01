@@ -1712,3 +1712,10 @@ However, a later run **53115729036** on report-only commit `89d5f0b20bbd848498ee
 This is an intermittent integration-test result, not evidence that the new transient fixture caused it: the failing commit changed only this progress report, not the audio smoke code. The result could reflect browser audio render/capture timing, crossfader state settling, or a real intermittent graph/state issue; cause is not yet established. Do not loosen the cancellation gate or change DSP based on one failure. Next diagnostic is to add explicit context-time/scheduled-start diagnostics and repeat the exact four programme cases, ensuring the analyser window is inside the source-active interval and crossfader automation has settled. Record multiple repetitions and compare raw channel samples/correlation before changing production code.
 
 The transient test is therefore **validated in one complete CI run**, but the browser integration suite is **not yet repeatably green**. Stage 1 remains open; no candidate selection or merge to `main`.
+
+
+### Programme-probe timing diagnostic added — 2027-01-01
+
+After the intermittent cancellation failure above, updated the browser smoke harness in commit **317d4d27f4df2f7b79e2c3f64b40e02e94bb2303**. The deck-to-master fixture now schedules both deck sources against one captured AudioContext time, waits until the AudioContext clock reaches a known in-source measurement point (rather than relying only on wall-clock `setTimeout`), and returns scheduled/start/measurement/capture context times with each measurement. It fails with explicit clock/state diagnostics if the audio clock does not reach the intended measurement point within five seconds.
+
+This is a test-harness synchronization improvement, not a DSP modification. It is intended to distinguish headless-browser audio-clock scheduling/capture variance from a repeatable production graph issue. CI on this revision is required before judging whether it resolves the intermittent failure. The previous pass and fail remain recorded; neither is erased by this change.
