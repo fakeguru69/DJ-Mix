@@ -123,3 +123,15 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - Commit: `0506ed9b5eb40abb4b519cec92ab4aa23133ef06`.
 - CI for this new commit is pending. The prior successful run [53095426735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095426735) predates this additional test and is not evidence for it.
 - This validates the runner's status semantics only; it remains synthetic, not candidate-engine evidence.
+
+
+## Candidate fixture isolation — 1 January 2027
+
+- Identified a fairness/integrity gap: non-empty `Float32Array` buffers cannot be portably frozen, so the earlier wording that the runner supplied immutable PCM was too strong.
+- Added `cloneFixture()` to create a fresh, independent PCM buffer for each adapter handoff. The canonical fixture remains untouched and candidate mutation cannot contaminate a second candidate's copy.
+- The portable runner now hands `cloneFixture(fixture)` to `loadTrack`.
+- Added a regression test that mutates one adapter copy and verifies the canonical fixture and a second copy retain the original SHA-256.
+- Commits: `61d8ba232c04736a5b81093eeb80b5d87a2c2f3a`, `7caf8dbd6412cd106770ccc58c5bffb9c97ed8e6`, `9821bb527e86a1189c72cac988f690173340204a`.
+- CI run [53096807065](https://github.com/fakeguru69/DJ-Mix/actions/runs/53096807065) was observed in progress for the first fixture-isolation commit; it does not include later runner/test commits. Validation of current branch head is still pending.
+- Current verification branch head at this checkpoint: `9821bb527e86a1189c72cac988f690173340204a`.
+- Remaining major harness gaps: no complete browser audio capture/FX scenario runner, no candidate adapters, no scorecard generator, no calibrated BS.1770 true-peak/loudness, and no device/soak protocol automation. No candidate cross-run should start until adapters and scenarios are genuinely supported.
