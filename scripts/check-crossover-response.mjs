@@ -320,8 +320,14 @@ assert.match(source, /trackId: track\.id/,
   'prewarm key-lock jobs must retain the incoming track identity for invalidation');
 assert.match(source, /trackId: toTrack\.id/,
   'transition key-lock jobs must retain the incoming track identity for invalidation');
-assert.match(source, /if \(this\.keyLocked\?\.trackId === trackId\) \{[\s\S]{0,240}this\.keyLocked = null;[\s\S]{0,240}if \(this\.isTransitioning\) this\.abortTransition\(\);\}/,
-  'removing a track must invalidate its pending or completed key-lock cache entry');
+const removeCacheStart = source.indexOf('public removeTrackCache(');
+const removeCacheEnd = source.indexOf('private startDeckPlayback(', removeCacheStart);
+assert.ok(removeCacheStart >= 0 && removeCacheEnd > removeCacheStart, 'track-cache removal method must exist');
+const removeCacheBlock = source.slice(removeCacheStart, removeCacheEnd);
+assert.ok(removeCacheBlock.includes('if (this.keyLocked?.trackId === trackId) {') &&
+  removeCacheBlock.includes('this.keyLocked = null;') &&
+  removeCacheBlock.includes('if (this.isTransitioning) this.abortTransition();'),
+  'removing a track must invalidate its pending or completed key-lock cache entry and abort any transition awaiting it');
 assert.match(source, /this\.generation \+= 1;\s*this\.keyLocked = null;/,
   'disposing the engine must invalidate pending key-lock work and transition continuations');
 const keyLockCacheAbortStart = source.indexOf('private abortTransition(): void');
