@@ -354,3 +354,32 @@ Measurement terminology: current production level estimator is 75th-percentile h
 - General CI at commit `346d9db84f04f69d4c6538eba5a8797406d88eb3` failed one unit test (33/34 passed). The missing-matrix test attempted to remove a 250 Hz row although its fixture only contained 80, 1000 and 4000 Hz. The comparator correctly found no missing row; the test itself was wrong.
 - Corrected the fixture to remove the actual 4000 Hz low-pass row in commit `cb7168774ed9f7822d726c4587cfe2162de30cc9`. General CI `53120710480` and the two-candidate browser capture workflow `53120710555` are pending. This failure is not an engine-candidate result.
 - Keep the complete matrix guard intact. Do not accept v2 captures until corrected CI and both candidate capture jobs complete, artifacts are available, and the comparator succeeds.
+
+
+## First successful frozen candidate comparison — 1 January 2027
+
+Run [53120710555](https://github.com/fakeguru69/DJ-Mix/actions/runs/53120710555) completed successfully: both candidate browser captures and the comparator passed. General CI [53120710480](https://github.com/fakeguru69/DJ-Mix/actions/runs/53120710480) also passed after the comparator missing-row fixture correction. The corrected test removed the real 4000 Hz row rather than a nonexistent 250 Hz row.
+
+Pins:
+- ChatGPT: `055acc49bf151a99df5404722b8bfe2af41197bd`
+- Claude: `69cfb1d6529a89c34924a0a179d4378aada26171`
+- Shared harness: `cb7168774ed9f7822d726c4587cfe2162de30cc9`
+
+Test: 48 kHz deterministic 8-second tone fixtures; 80, 250, 1000, 4000 and 10000 Hz; flat, lowpass, highpass and echo_freeze; three repetitions; 60 rows. Artifacts:
+- [Measurement-only comparison JSON](https://github.com/fakeguru69/DJ-Mix/actions/runs/53120710555/artifacts/18393657493)
+- [ChatGPT raw PCM/report](https://github.com/fakeguru69/DJ-Mix/actions/runs/53120710555/artifacts/18393891711)
+- [Claude raw PCM/report](https://github.com/fakeguru69/DJ-Mix/actions/runs/53120710555/artifacts/18393703280)
+
+Cross-candidate results (maximum absolute delta across tested rows):
+| Scenario | Absolute gain delta | Relative response-curve delta |
+|---|---:|---:|
+| Flat | 0.000009 dB | 0.000007 dB |
+| Low-pass | 0.000129 dB | 0.000078 dB |
+| High-pass | 0.000322 dB | 0.000277 dB |
+| Echo Freeze | 2.513 dB | 2.701 dB |
+
+The flat and static filter probes are effectively equivalent within this headless Chromium capture. Echo Freeze has a repeatable, material difference: mean relative response-curve delta ChatGPT minus Claude is about +0.36 dB at 80 Hz, +1.45 dB at 250 Hz, 0 dB at 1 kHz (the per-scenario reference), -1.81 dB at 4 kHz and -2.68 dB at 10 kHz. Do not call either better: the comparator has no quality threshold and this probe cannot establish musical preference or correct FX behaviour.
+
+Metric caveat: `firstResponseSpanDbByScenario` and `secondResponseSpanDbByScenario` measure each candidate's own response span, not candidate-to-candidate error. Large highpass/lowpass spans are expected stopband attenuation. Cross-candidate metrics are row-level `responseCurveDifferenceDb` and `absoluteGainDifferenceDb`.
+
+Next matrix: Echo Freeze time-domain decay/freeze stability and broadband response; then transitions, loops, fader/trim coupling, FX tails and full programme material. Add calibrated loudness/true-peak, stereo/phase, phone-resource, long-soak and listening gates. No winner selection and no production merge.
