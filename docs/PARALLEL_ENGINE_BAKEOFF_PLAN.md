@@ -283,3 +283,14 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 3. Freeze the Claude candidate and its original suite at exact SHAs when available. Build only thin adapters; do not ask Claude for a duplicate full engine.
 4. Run neutral cross-candidate tests only after adapter support is real; unsupported/inconclusive outcomes must remain separate from failures.
 5. Detection and DJ technique work remain blocked on the audio Stage 1 gate. No merge to `main` without explicit user approval.
+
+
+## Pause-during-transition regression checkpoint — 1 January 2027
+
+- Added a real Chromium public-API scenario for pausing while a transition is scheduled. It asserts pause clears the transitioning state, stops playback, emits no track-advanced callback and produces no delayed handoff after the original transition schedule.
+- First attempt (CI [53097009423](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097009423), head `db812f9d4a0a7829180c88326b990e99e80715ea`) failed because the preceding seek-abort fixture left the incoming track active, and the new case attempted to transition to that same track. The engine correctly ignored a same-track transition; this was a fixture sequencing error, not a production pause defect.
+- Corrected the fixture by explicitly restoring the original source track before starting the pause-abort transition: commit `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`.
+- CI [53097116215](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097116215) passed on that exact head: typecheck, unit tests, production build, Chromium crossover render and real-engine lifecycle.
+- New lifecycle evidence: pause aborts the transition with no delayed handoff; disposal disconnected 99/99 started BufferSourceNodes, 9/9 oscillator/ConstantSourceNodes and 200/200 created Web Audio graph nodes; AudioContext closed.
+- Current production branch head: `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`.
+- Stage 1 remains open for device-level screen-off/call/audio-focus, extended soak, cross-browser/device and representative listening. Detection and DJ technique stages remain blocked until the audio gate is complete. No merge to `main` without explicit approval.
