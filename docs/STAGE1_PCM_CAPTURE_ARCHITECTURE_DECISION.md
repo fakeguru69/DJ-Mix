@@ -331,3 +331,17 @@ Combined A/B: immediate 6/10 armed-window passes; gated 10/10 armed-window passe
 ## Cumulative A/B interpretation — 80 trials
 
 Across four paired push/PR batches, 40 immediate-arm and 40 readiness-gated contexts: immediate armed-window integrity passed 7/40; gated armed-window integrity passed 40/40. But only 4/40 gated traces were gap-free from first callback through capture; 36/40 had a pre-arm gap of 384–896 frames. One immediate failed trial also had a backwards -128-frame armed overlap, now covered by a strict check and deterministic test. The latest pair's immediate-arm five-trial samples varied sharply (push 1/5, PR 5/5), even though the separate strict capture failed in both CI runs. Treat the A/B as a measurement of observer arm-window stability only; not a replacement for strict capture and not proof of device output continuity. The next experiment should isolate first-callback behaviour in a minimal graph and compare against the production master graph.
+
+## Five-repeat minimal observer result — 2 January 2027
+
+Commit a8fb182 repeats five fresh-context and five same-production-context minimal observers per CI run.
+
+Push [53183095089](https://github.com/fakeguru69/DJ-Mix/actions/runs/53183095089): fresh-context gap 4/5 (3,584 frames, four 896-frame gaps); same-context baseline 0/5 gaps; production-master observer under transition load had one 128-frame gap [302,976,303,104] and the timeline-only step failed. PR [53183099294](https://github.com/fakeguru69/DJ-Mix/actions/runs/53183099294): fresh-context gap 5/5 (4,480 frames, five 896-frame gaps); same-context baseline 0/5; production-master observer under transition had zero gaps over 2,110 callbacks.
+
+Strict capture failed in both runs: push 512 gap frames [26,624,27,136), PR 384 [35,072,35,456). No-copy capture also failed in both: push 512 [27,520,28,032), PR 384 [35,968,36,352). No backwards overlaps. Copy-loop cost is not necessary to reproduce the capture-tap gap.
+
+A/B push: immediate 2/5 armed passes; gated 5/5 armed but 2/5 full-timeline passes (1,152 pre-arm gap frames). PR: immediate 0/5; gated 5/5 armed but 1/5 full-timeline passes (1,920 pre-arm gap frames). Combined immediate 2/10, gated armed 10/10, gated full timeline 3/10; seven gated trials had pre-arm gaps.
+
+Fresh-context startup discontinuity occurred 9/10 times; same-context baseline was clean 0/10. The production-master observer under transition was inconsistent (one gap in push, none in PR). Capture-tap gaps persist with sample copying disabled. These callback observations do not prove physical output dropout. Playback-stats underrun counters are unsupported.
+
+Next: same-context, same-graph, one-observer-at-a-time comparison of capture vs minimal processors, idle and transition-loaded. Keep strict immediate capture. No production DSP/routing changes; Stage 1 remains open and technique PCM acceptance 0/24.
