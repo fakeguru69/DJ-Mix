@@ -199,3 +199,13 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Commit `198668327c08d540f51a114c1ac69fecf19a7e9e`; CI [53095230675](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095230675) passed all steps including real-engine Chromium lifecycle.
 - Automated recorder coverage now exercises sample-clock suspension, disposal, successful persistence, interrupted cancellation, storage failure, pending disposal and history retention.
 - Next work: extend repeated transport/seek/FX soak; then document and execute physical interruption, cross-browser/device and listening checks. Audio gate remains open; do not begin detection or merge to main yet.
+
+
+## Repeated seek stress and device-validation gate — CI passed (1 January 2027)
+
+- Added 25 repeated seek operations through the public engine API, with bounded active-source checks and exact started/disconnected accounting after each seek; pause/resume checkpoints every five cycles.
+- Added `docs/AUDIO_STAGE_1_DEVICE_VALIDATION.md`, a manual physical-device checklist for 60-minute playback/FX soak, screen lock/background, call/audio focus, output-route changes and low-power/app lifecycle.
+- Commit `00eb832a036812e4bc60a01ac8dd9e4714449db8`; CI [53095451124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095451124) passed typecheck, unit tests, build, Chromium crossover render and real-engine lifecycle.
+- Browser evidence: all 25 seeks passed; active BufferSourceNodes remained bounded and start/disconnect accounting balanced; periodic and final pause left zero active sources. Full disposal check passed with 81/81 started BufferSourceNodes and 156/156 created graph nodes disconnected.
+- Physical-device checklist is written but **not executed**. Audio Stage 1 remains open until supported-device interruptions, screen-off, long soak and representative listening are recorded or explicitly scoped out with evidence.
+- Next: perform device/listening validation when physical devices are available; continue browser stress where possible. Do not start detection until Audio Stage 1 is compared and gated. No merge to `main` without explicit approval.
