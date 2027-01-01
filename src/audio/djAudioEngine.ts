@@ -1758,16 +1758,14 @@ export class DjAudioEngine {
       const otherGain = type === 'highpass' ? deck.nodes.filterLowpassGain : deck.nodes.filterHighpassGain;
       const handoff = Math.min(0.02, Math.max(0.005, (t1 - t0) * 0.02));
       for (const path of [deck.nodes.filterDryGain, deck.nodes.filterHighpassGain, deck.nodes.filterLowpassGain]) {
-        path.gain.cancelScheduledValues(ctxNow);
+        path.gain.cancelAndHoldAtTime(t0);
       }
       target.frequency.cancelScheduledValues(ctxNow);
       target.frequency.setValueAtTime(from, t0);
       target.frequency.exponentialRampToValueAtTime(to, Math.max(t0 + 0.001, t1));
-      targetGain.gain.setValueAtTime(0, t0);
       targetGain.gain.linearRampToValueAtTime(1, t0 + handoff);
-      deck.nodes.filterDryGain.gain.setValueAtTime(1, t0);
       deck.nodes.filterDryGain.gain.linearRampToValueAtTime(0, t0 + handoff);
-      otherGain.gain.setValueAtTime(0, t0);
+      otherGain.gain.linearRampToValueAtTime(0, t0 + handoff);
     };
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
