@@ -255,6 +255,7 @@ export class DjAudioEngine {
   private chopperDeckId: 'A' | 'B' | null = null;
   private chopperLevel = 0;
   private chopperToken = 0;
+  private livePadToken = 0;
   /** Seeded noise stream keeps procedural FX repeatable in offline regression renders. */
   private noiseState = 0x6d2b79f5;
 
@@ -715,6 +716,7 @@ export class DjAudioEngine {
       }
     }
     this.chopperToken++;
+    this.livePadToken++;
     this.chopperActive = false;
     this.chopperDeckId = null;
     this.activePad = null;
@@ -1462,6 +1464,7 @@ export class DjAudioEngine {
     const beat = 60 / active.track.bpm;
     this.pendingTimers.forEach((id) => window.clearTimeout(id));
     this.pendingTimers = [];
+    const padToken = ++this.livePadToken;
 
     // Each live pad takes clean ownership of the deck gain and delay send.
     active.nodes.gain.gain.cancelAndHoldAtTime(now);
@@ -1511,6 +1514,7 @@ export class DjAudioEngine {
       this.setBanner('Echo Freeze active');
       this.pendingTimers.push(
         window.setTimeout(() => {
+          if (this.livePadToken !== padToken) return;
           this.activePad = null;
           this.emitSnapshot(true);
         }, beat * 4000)
@@ -1526,6 +1530,7 @@ export class DjAudioEngine {
       this.setBanner('Fake-Out blackout → slam!');
       this.pendingTimers.push(
         window.setTimeout(() => {
+          if (this.livePadToken !== padToken) return;
           this.activePad = null;
           this.emitSnapshot(true);
         }, beat * 1600)
@@ -1565,6 +1570,7 @@ export class DjAudioEngine {
       this.setBanner('Slip Roll 1/4 → 1/8 → 1/16');
       this.pendingTimers.push(
         window.setTimeout(() => {
+          if (this.livePadToken !== padToken) return;
           this.activePad = null;
           this.emitSnapshot(true);
         }, dur * 1000)
@@ -1575,6 +1581,7 @@ export class DjAudioEngine {
       this.setBanner('Scratch Stab hit');
       this.pendingTimers.push(
         window.setTimeout(() => {
+          if (this.livePadToken !== padToken) return;
           this.activePad = null;
           this.emitSnapshot(true);
         }, 480)
