@@ -983,3 +983,5 @@ Changed transition start to increment both live-pad and chopper tokens, clear `c
 Commits: engine `04824ad756869373b4961063d395c3ecce577bd5`; regression `95ead804600c06ff95785664d281da944ac34317`.
 
 **Validation pending:** Audio engine CI run `53110000309` and a fresh bake-off run `53110000329` were queued against the engine commit when this note was written. The previous four-candidate result remains valid for the earlier pinned source SHA, not this new change. Do not treat this fix as validated until full CI passes. The bake-off harness is still static-state only and will need separate transition/abort coverage before Stage 1 acceptance.
+
+The first queued bake-off definition still pinned the previous engine-source SHA. Corrected `.github/workflows/current-audio-bakeoff.yml` to pin the new engine commit `04824ad756869373b4961063d395c3ecce577bd5`; this prevents the harness's source-identity assertion from rejecting the updated candidate. Workflow correction commit: `0c1d4339132ee8b7b31e2a32e73dd64443f11da8`. The run queued before this workflow correction is not valid evidence for the new source. A new run triggered by the corrected workflow must be used.
