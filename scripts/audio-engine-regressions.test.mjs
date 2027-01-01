@@ -311,6 +311,7 @@ test('ensureContext discards a closed context and safely resumes a suspended one
   assert.match(method, /active\.track = restoreState\.track/);
   assert.match(method, /active\.buffer = restoreState\.buffer/);
   assert.match(method, /active\.startOffset = restoreState\.position/);
+  assert.match(method, /if \(Math\.abs\(this\.filterValue\) >= 0\.05\) this\.setLiveFilter\(this\.filterValue\)/);
 });
 
 test('looped deck position uses the actual loop duration after buffer-end clipping', () => {
