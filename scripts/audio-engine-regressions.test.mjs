@@ -312,6 +312,7 @@ test('ensureContext discards a closed context and safely resumes a suspended one
   assert.match(method, /active\.track = restoreState\.track/);
   assert.match(method, /active\.buffer = restoreState\.buffer/);
   assert.match(method, /active\.startOffset = restoreState\.position/);
+  assert.match(method, /this\.setCrossfader\(this\.crossfader\)/);
   assert.match(method, /if \(Math\.abs\(this\.filterValue\) >= 0\.05\) this\.setLiveFilter\(this\.filterValue\)/);
 });
 
