@@ -355,12 +355,12 @@ assert.match(source.slice(keyLockCacheAbortStart, keyLockCacheAbortEnd), /this\.
   'aborting a transition must invalidate and release its prewarm/cache reference');
 assert.match(source, /this\.stopDeckSource\(outDeck\);\s*\/\/ The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy\.\s*if \(job && this\.keyLocked === job\) this\.keyLocked = null;/,
   'normal transition completion must release only its own completed key-lock cache entry');
-assert.match(source, /if \(!keyLockFailed && this\.keyLocked !== job\) return;/,
-  'an invalidated successful render must not be used by a transition');
-assert.match(source, /keyLockFailed = true;[\s\S]{0,180}Key lock unavailable — transition will use pitch-shifted playback/,
-  'a genuine render failure must retain the explicit pitch-shift fallback banner');
-assert.match(source, /if \(!keyLockFailed && this\.keyLocked !== job\) return;/,
-  'only an invalidated successful job should cancel transition preparation; a genuine render failure must retain the announced fallback path');
+assert.ok(keyLockReadinessBlock.includes('if (!keyLockFailed && this.keyLocked !== job) {') &&
+  keyLockReadinessBlock.includes('this.abortTransition();'),
+  'an invalidated successful render must abort rather than be used by a transition');
+assert.ok(keyLockReadinessBlock.includes('keyLockFailed = true;') &&
+  keyLockReadinessBlock.includes('Key lock unavailable — transition will use pitch-shifted playback'),
+  'a genuine render failure or timeout must retain the explicit pitch-shift fallback path');
 
 
 
