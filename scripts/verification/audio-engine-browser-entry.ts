@@ -338,6 +338,10 @@ async function run() {
     } else {
       Reflect.deleteProperty(nav, 'wakeLock');
     }
+    await engine.togglePlay(null);
+    await wait(80);
+    assert(Boolean(latest?.isPlaying),
+      'playback is restored after the deferred wake-lock race fixture');
 
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
