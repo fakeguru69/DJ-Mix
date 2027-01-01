@@ -57,11 +57,25 @@ export function compareCaptureReports(a, b) {
     if (x.sampleRate !== y.sampleRate || x.channels !== y.channels) throw new Error('captured PCM format mismatch at ' + key);
     finitePositive(x.tone?.meanAmplitude, 'first candidate amplitude at ' + key);
     finitePositive(y.tone?.meanAmplitude, 'second candidate amplitude at ' + key);
+    if (scenarioForKey(key) === 'echo_freeze') {
+      const firstTail = x.tailEnvelope, secondTail = y.tailEnvelope;
+      if (!Array.isArray(firstTail) || !Array.isArray(secondTail) || firstTail.length < 2 || firstTail.length !== secondTail.length) {
+        throw new Error('echo_freeze tail envelope windows are missing or mismatched at ' + key);
+      }
+      for (let i = 0; i < firstTail.length; i += 1) {
+        if (!Number.isFinite(firstTail[i].elapsedSec) || firstTail[i].elapsedSec !== secondTail[i].elapsedSec ||
+            !Number.isFinite(firstTail[i].rms) || firstTail[i].rms < 0 ||
+            !Number.isFinite(secondTail[i].rms) || secondTail[i].rms < 0) {
+          throw new Error('invalid or time-mismatched echo_freeze tail envelope at ' + key + ' window ' + i);
+        }
+      }
+    }
   }
   for (const scenario of scenarios) for (let repetition = 1; repetition <= repetitions; repetition++) {
     const refKey = [scenario, 1000, repetition].join(':');
     if (!expected.has(refKey)) throw new Error('fixture matrix must include 1 kHz for every scenario and repetition');
   }
+  const scenarioForKey = key => key.split(':')[0];
   const keys = [...expected].sort((x, y) => {
     const [xs, xf, xr] = x.split(':'), [ys, yf, yr] = y.split(':');
     return xs.localeCompare(ys) || Number(xf) - Number(yf) || Number(xr) - Number(yr);
@@ -86,6 +100,12 @@ export function compareCaptureReports(a, b) {
       responseCurveDifferenceDb: aRelativeTo1kDb - bRelativeTo1kDb,
       firstCapturePositionSec: x.capturePositionSec ?? null,
       secondCapturePositionSec: y.capturePositionSec ?? null,
+      tailWindowComparisons: scenario === 'echo_freeze' ? x.tailEnvelope.map((window, index) => {
+        const first = window.rms > 0 ? 20 * Math.log10(window.rms) : -120;
+        const secondRms = y.tailEnvelope[index].rms;
+        const second = secondRms > 0 ? 20 * Math.log10(secondRms) : -120;
+        return { elapsedSec: window.elapsedSec, firstTailRmsDbfs: first, secondTailRmsDbfs: second, tailRmsDifferenceDb: first - second };
+      }) : null,
     };
   });
   const responseSpans = (prefix, scenario) => Array.from({ length: repetitions }, (_, i) => {
@@ -110,6 +130,7 @@ export function compareCaptureReports(a, b) {
       resultCount: rows.length,
       maxAbsoluteGainDifferenceDb: Math.max(...rows.map(row => Math.abs(row.absoluteGainDifferenceDb))),
       maxResponseCurveDifferenceDb: Math.max(...rows.map(row => Math.abs(row.responseCurveDifferenceDb))),
+      maxEchoTailRmsDifferenceDb: Math.max(0, ...rows.flatMap(row => row.tailWindowComparisons?.map(window => Math.abs(window.tailRmsDifferenceDb)) ?? [])),
       firstResponseSpanDbByScenario: spanSummary('firstRelativeTo1kDb'),
       secondResponseSpanDbByScenario: spanSummary('secondRelativeTo1kDb'),
     },
