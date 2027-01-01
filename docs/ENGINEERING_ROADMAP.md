@@ -1521,3 +1521,12 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - The other AI's test suite has not yet been cross-run against our engine, nor has our suite been cross-run against the competing engine. No test-engine winner has been determined.
 - Latest known audio PR CI run 53092458117 failed the Chopper pause lifecycle assertion with two active auxiliary sources. The prior fix is not verified; audio work remains active.
 - No engine winner or integration candidate exists. Detection and DJ techniques remain queued until the audio stage is completed and compared.
+
+## Chopper lifecycle measurement correction — 1 January 2027
+
+- The CI failure in run [53092458117](https://github.com/fakeguru69/DJ-Mix/actions/runs/53092458117) was re-investigated against the real browser harness.
+- The harness's auxiliary-source tracker includes two intentionally persistent deck low-cut ConstantSourceNodes, in addition to the Chopper oscillator and Chopper ConstantSourceNode. Therefore the old assertion `activeAuxSources.size === 0` after pause was measuring the whole engine, not only Chopper-owned sources. The observed active count of 2 was the expected deck-control baseline; the previous claim that it proved a Chopper leak was incorrect.
+- Production `pause()` already calls `stopChopper(true)`, which stops and disconnects both Chopper sources. No production code change is justified by that failure.
+- Test correction commit: `7d3470e2836fd89a38fa71a4e3c2a4fde57bb5a3`. The test now snapshots the two persistent deck controls, asserts that Chopper adds exactly two sources, and verifies pause disconnects both new sources while preserving the baseline. This is a measurement-scope correction, not a weaker lifecycle requirement.
+- CI run [53093607802](https://github.com/fakeguru69/DJ-Mix/actions/runs/53093607802) is the first validation of this corrected assertion; status must remain pending until the real-engine browser job completes.
+- Stage 1 remains open. Recorder/wake-lock stress, long-session/device checks and representative listening remain outstanding. No Stage 2 implementation or merge is authorized.
