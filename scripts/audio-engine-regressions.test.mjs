@@ -658,6 +658,7 @@ test('Chromium smoke reports both sampled and 4x inter-sample peaks', () => {
   assert.match(smoke, /import \{ estimatePeak4x \} from '\.\.\/src\/audio\/peakMath\.mjs'/);
   assert.match(smoke, /peak4x = Math\.max\(peak4x, estimatePeak4x\(samples\)\)/);
   assert.match(smoke, /peak4x,\s*filterValue:/);
+  assert.match(smoke, /Number\.isFinite\(peak4x\) && peak4x > 1e-6/);
 });
 
 test('phrase-cut and filter-blend keep outgoing deck sources cancellable until cleanup', () => {
