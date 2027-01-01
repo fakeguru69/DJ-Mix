@@ -869,6 +869,10 @@ export class DjAudioEngine {
       this.loadingLabel = `Analyzing ${file.name}…`;
       this.emitSnapshot(true);
       await new Promise((r) => setTimeout(r, 30));
+      if (!isImportContextCurrent()) {
+        failed.push(file.name);
+        continue;
+      }
       try {
         const rawBuf = await file.arrayBuffer();
         if (!isImportContextCurrent()) {
