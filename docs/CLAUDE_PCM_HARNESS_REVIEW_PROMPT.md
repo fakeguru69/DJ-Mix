@@ -245,3 +245,21 @@ A subsequent full CI run [53156361479](https://github.com/FakeGuru69/DJ-Mix/acti
 - This is another successful capture after failures reporting 512 and 384 dropped frames, plus timeline-only minimal-baseline observations of 896 and 512 frames. An earlier successful capture was 19.699 s; this one is 5.410 s, so aggregate peak/RMS are not directly comparable.
 
 Please update your interpretation to include the new pass, but do not infer repeatability from it. Explain what can and cannot be concluded from this sequence. The user-visible Stage 1 checkpoint and technique matrix now record these details. Keep the experiment focused on observer topology/copy cost and independent destination-output evidence. The successful WAV is not a technique-quality verdict: no fade-envelope trajectory, first-audible timing, bass-band handoff, true peak, FX-tail or blind-listening thresholds have yet been applied.
+
+
+## Addendum — matched results from commit 8606a6a (1 January 2027)
+
+Please incorporate these latest observations into your independent diagnosis. The branch head at the time of these runs was `8606a6a14d5d9ebefc95ae9a8a257e0af2b7231a`.
+
+- PR CI [53159856575](https://github.com/fakeguru69/DJ-Mix/actions/runs/53159856575): timeline-only production observer contiguous (6,364 callbacks / 814,592 frames); no-copy PCM topology contiguous (238,976 frames / 5.419 s); following copy-enabled production phrase-fade capture failed with 384 dropped frames in [36,352, 36,736), 8.71 ms at 44.1 kHz. Transition completed and handed off exactly once.
+- Push CI [53159850717](https://github.com/fakeguru69/DJ-Mix/actions/runs/53159850717): copy-enabled phrase-fade capture passed and uploaded artifact 18409681969. WAV: 44.1 kHz stereo Float32, 579,840 frames / 13.1483 s, zero dropped frames, no gap ranges/overflow, peak 0.8095443, RMS 0.0992019. Transition schedule: 9.84461 s to 13.71558 s. However, the 4× CPU-emulated lifecycle later failed at the post-filter Echo-tail assertion with both measured pre-mute and post-mute values 0.00e+0. The ordinary Chromium lifecycle passed the same assertion with 2.65e-4 before and 2.56e-4 after.
+- Thus the same commit has contradictory copy-enabled continuity outcomes across push/PR, and a no-copy clean / copy-enabled failure in one matched sequence. Earlier commits also reproduced gaps with copy disabled. Do not infer that copying is the sole cause, and do not infer audible programme dropouts from the capture's frame accounting.
+- The 4× failure is specifically the post-filter Echo-tail assertion. Earlier in that same 4× run, technique schedule probes, crossfader rendered PCM, source disposal, and rapid-fader click-bound checks passed. Determine whether the Echo test's measurement window begins too early, whether the delayed signal is genuinely absent, or whether CPU emulation exposes a production timing/feedback problem. Compare exact context time, delay time, feedback state, analyser window, peak and RMS in normal and 4× runs.
+
+Please update your verdict and prioritize the smallest controlled next experiment. In particular:
+1. Is the current capture gap detector measuring AudioWorklet scheduling discontinuity, capture message delivery, or an actual missing destination programme segment? What evidence is still absent?
+2. Does this matched result materially change the probability of copy-loop overhead versus observer topology, allocation, scheduler, frame accounting, or browser-runner variability?
+3. How should the Echo-tail test be instrumented to distinguish a timing/window false negative from a real 4× CPU effect-path failure without loosening the assertion?
+4. Which one test should run next, with exact controls, expected measurements and pass/fail interpretation?
+
+No code changes or commits. Please inspect the current branch source and latest checkpoint rather than relying on this prompt alone. Be adversarial and distinguish facts, hypotheses and unknowns.
