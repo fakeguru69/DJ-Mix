@@ -368,6 +368,10 @@ async function run() {
         `${envelopeCase.technique} abort clears transition ownership and cancels the scheduled handoff without a stale callback`);
     }
     report('running');
+    // The six aborted schedule probes intentionally let the active source clock
+    // advance. Restart at the fixture origin so the following clock-suspension
+    // test retains its original bounded transition horizon.
+    await engine.playTrack(track);
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(Boolean(engine.getRunningMix()), 'real engine schedules a public-API phrase-cut transition');
     const lastGainWrite = (param: AudioParam) => gainAutomationWrites.filter((write) => write.param === param).slice(-1)[0]?.value;
@@ -405,8 +409,8 @@ async function run() {
     // with a strict bound, rather than assuming one fixed timer wake-up.
     const completionDeadline = Date.now() + transitionCompletionTimeoutMs;
     while (latest?.isTransitioning && Date.now() < completionDeadline) await wait(100);
-    assert(advancedCount === 1,
-      `resumed audio clock completes the transition exactly once (handoffs=${advancedCount}, transitioning=${latest?.isTransitioning}, context=${ctx.state}, audioTime=${ctx.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
+    assert(advancedCount === handoffsBeforeResume + 1,
+      `resumed audio clock completes exactly one additional handoff (before=${handoffsBeforeResume}, after=${advancedCount}, transitioning=${latest?.isTransitioning}, context=${ctx.state}, audioTime=${ctx.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
     assert(latest?.activeDeck === 'B' && latest?.deckB.trackId === nextTrack.id,
       'real engine snapshot hands active deck ownership to incoming track');
     assert(Math.abs((lastGainWrite(gainState.deckA.nodes.crossfaderGain.gain) ?? 1) - 0) < 0.001 &&
