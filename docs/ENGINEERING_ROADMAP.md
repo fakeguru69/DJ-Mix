@@ -2189,3 +2189,24 @@ The six items have regression coverage; this is not an independent Claude sign-o
 - Technique matrix status is unchanged: specification only; Phrase Cut has one partial gain-anchor assertion. Do not describe the remaining 23 techniques as verified.
 - Next: wait for the desktop and 4× mobile lifecycle jobs to finish. If either fails, inspect its failure before editing; rerun after a minimal correction. Then start the first real-engine envelope slice with blend/fade and bass-swap families, keeping per-technique expected shape and PCM evidence distinct.
 - Stage 1 remains open; true-peak calibration, representative full-track listening and physical iOS/Android profiling remain required. Detection and DJ-technique phases stay gated. PR #5 remains draft/unmerged; `main` untouched.
+
+
+## Latest Stage 1 continuation — first six technique-envelope schedule tests passed (1 January 2027)
+
+- Current implementation/test commit at this checkpoint: `f9cc31324cbc551faf9069d08fbd406942135300`.
+- Full GitHub Actions CI [53131567002](https://github.com/fakeguru69/DJ-Mix/actions/runs/53131567002) passed: TypeScript, unit tests, production build, Chromium crossover render, real `DjAudioEngine` desktop lifecycle, and the same lifecycle in 390×844 @3× mobile emulation with 4× CPU throttling.
+- Added production AudioParam instrumentation for GainNode and BiquadFilter gain controls, covering set, target, linear-ramp and exponential-ramp scheduling.
+- Six technique families now have schedule-level checks through the real `executeTransition()` API: Phrase Fade, Bass Swap, Filter Blend, Long EQ Blend, Breakdown Swap and Harmonic Fade. Each checks the outgoing programme-gain anchor at transition start, required outgoing/incoming programme/bass/mid ramps, no pre-start handoff, and abort without stale handoff.
+- Two test-harness issues were corrected without changing production DSP: (1) abort updates internal transition ownership without emitting a fresh public snapshot, so the assertion now checks engine ownership directly; (2) the six aborted probes advanced the track playhead and invalidated the subsequent clock-suspension fixture's original time horizon, so that fixture now restarts its track. Its handoff assertion now uses a scenario-local before-plus-one count. The final full CI pass includes these corrections.
+- This is **not** full technique-envelope acceptance. These six are schedule-level only; per-technique rendered PCM, first-audible timing, filter-frequency trajectories and bass spectral handoff remain open. The remaining 18 techniques do not yet have direct schedule-matrix coverage.
+- Updated `docs/TECHNIQUE_ENVELOPE_ACCEPTANCE_MATRIX.md` with the six schedule-level statuses and explicit limitations.
+
+### Next work, still Stage 1 only
+
+1. Extend the matrix to all 24 `TransitionTechnique` values with technique-specific expected control trajectories; do not mark schedule coverage as audible acceptance.
+2. Add rendered PCM capture for the six current cases (both deck directions, non-unity trims, 44.1/48 kHz); measure programme RMS trajectory, bass-band energy handoff, discontinuity, peak and abort tails.
+3. Add the hard-cut/loop/scratch/brake/echo/FX families, including source lifecycle, loop state, release and wet-tail contract.
+4. Implement a documented, calibrated oversampled true-peak/clipping metric with reference vectors; current cubic interpolation estimate is not standards-compliant true peak.
+5. Blind-listen representative full-length commercial-pop and dance tracks; then run physical iOS/Android CPU, memory, output latency and underrun tests.
+
+**Gate unchanged:** Stage 1 remains open. Detection and DJ-technique phases remain blocked. PR #5 stays draft/unmerged; `main` untouched. Claude's six first-audit findings have regression coverage, but independent Claude second-audit sign-off is still outstanding.
