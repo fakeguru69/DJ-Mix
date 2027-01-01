@@ -171,6 +171,7 @@ async function runAudioSmoke(): Promise<void> {
       filterValue: number;
       crossfader: number;
       bufferCache: Map<string, AudioBuffer>;
+      abortTransition: () => void;
     };
     const outgoingDeckState = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
     const outgoingPosition = engineInternals.getDeckPosition(outgoingDeckState);
@@ -358,6 +359,53 @@ async function runAudioSmoke(): Promise<void> {
     };
     const dubBrakeCompleted = await runSweepTransition(dubTrack, spaceTrack.id, 'dub_brake');
     if (!dubBrakeCompleted) throw new Error('Production low-pass dub-brake sweep did not complete');
+
+    // Start a filter-blend transition, then interrupt it before its planned exit.
+    // The outgoing source must still exist and continue advancing; an AudioBufferSourceNode
+    // cannot be restarted after an irreversible scheduled stop.
+    const cancelTrack: Track = {
+      ...track,
+      id: 'browser-audio-smoke-cancel',
+      title: 'Browser Audio Smoke Cancel',
+      demoKey: 'deephouse',
+      bpm: 120,
+      createdAt: Date.now() + 5,
+    };
+    await audioEngine.ensureBuffer(cancelTrack);
+    const cancelOutDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    const cancelOutPosition = engineInternals.getDeckPosition(cancelOutDeck);
+    const cancelPlan: TransitionPlan = {
+      fromTrackId: dubTrack.id,
+      toTrackId: cancelTrack.id,
+      technique: 'filter_blend',
+      bars: 1,
+      mixOutSec: cancelOutPosition + 2.0,
+      mixInSec: 0,
+      syncRate: 1,
+      punch: false,
+      midCutDb: 0,
+      showcase: false,
+      scratchPattern: 'stab',
+      entryPoint: 'beat1',
+      fx: { riserRoll: false, subBoom: false, reverseSwell: false },
+      reason: 'Browser transition cancellation smoke',
+      isManualOverride: true,
+      bpmRatio: 1,
+      harmonicLabel: 'same',
+      check: { verdict: 'works', items: [], penalty: 0 },
+      cueShift: { applied: 0, canEarlier: false, canLater: false },
+      inShift: { applied: 0, canEarlier: false, canLater: false },
+      alternatives: [],
+    };
+    await audioEngine.executeTransition(cancelTrack, cancelPlan, cancelOutPosition + 2.0);
+    engineInternals.abortTransition();
+    const positionAtAbort = engineInternals.getDeckPosition(cancelOutDeck);
+    await wait(180);
+    const cancellationRecovered = engineInternals.activeDeckId === cancelOutDeck.id &&
+      (cancelOutDeck as { source: AudioBufferSourceNode | null }).source !== null &&
+      (cancelOutDeck as { track?: Track }).track?.id === dubTrack.id &&
+      engineInternals.getDeckPosition(cancelOutDeck) > positionAtAbort + 0.05;
+    if (!cancellationRecovered) throw new Error('Filter-blend cancellation did not preserve and resume the outgoing source');
 
     audioEngine.startScrub();
     audioEngine.scrubMove(0.8);
