@@ -215,3 +215,18 @@ test('scratch and manual slip-roll FX respect deck trim', () => {
   assert.match(source, /'stab', beat \* 2, 0, level\)/);
   assert.match(source, /g\.gain\.setValueAtTime\(0\.9 \* level, now \+ cursor\)/);
 });
+
+test('dispose releases scrub/audio resources and resets engine lifecycle state', () => {
+  const start = source.indexOf('public dispose(): void');
+  assert.ok(start >= 0, 'dispose method exists');
+  const method = source.slice(start);
+  assert.match(method, /this\.generation\+\+/);
+  assert.match(method, /this\.scrubSource\.stop\(\)/);
+  assert.match(method, /this\.scrubSource = null/);
+  assert.match(method, /this\.scrubGain = null/);
+  assert.match(method, /this\.deckA = null/);
+  assert.match(method, /this\.deckB = null/);
+  assert.match(method, /this\.isPlaying = false/);
+  assert.match(method, /this\.isTransitioning = false/);
+  assert.match(method, /ctx\.close\(\)\.catch/);
+});
