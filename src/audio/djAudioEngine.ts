@@ -580,6 +580,7 @@ export class DjAudioEngine {
     deck.nodes.vocal.gain.cancelScheduledValues(now);
     deck.nodes.vocal.gain.setValueAtTime(1, now);
     deck.nodes.low.gain.cancelScheduledValues(now);
+    deck.nodes.low.gain.setValueAtTime(0, now);
     deck.nodes.crossover.frequency.cancelScheduledValues(now);
     deck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
     deck.nodes.bassLp.frequency.cancelScheduledValues(now);
