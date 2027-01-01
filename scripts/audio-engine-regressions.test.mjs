@@ -311,7 +311,7 @@ test('looped deck position uses the actual loop duration after buffer-end clippi
   assert.ok(start >= 0 && end > start, 'deck playback method boundaries exist');
   const method = source.slice(start, end);
   assert.match(method, /let actualLoopBars = loopBars/);
-  assert.match(method, /actualLoopBars = Math\.max\(0\.001, \(loopEnd - safeOffset\) \/ barSec\)/);
+  assert.match(method, /actualLoopBars = Math\.max\(0\.001, \(actualLoopEnd - actualLoopStart\) \/ barSec\)/);
   assert.match(method, /deck\.loopBars = actualLoopBars/);
 });
 
@@ -359,4 +359,12 @@ test('transition cleanup waits for AudioContext time rather than a wall-clock de
   assert.match(block, /if \(remaining > 0\.02\)/);
   assert.match(block, /window\.setTimeout\(finishTransition, retryMs\)/);
   assert.match(block, /generation !== this\.generation/);
+});
+
+test('paused loop resume preserves the original loop boundaries', () => {
+  assert.match(source, /loopStartSec: number/);
+  assert.match(source, /loopEndSec: number/);
+  assert.match(source, /const loopFrom = deck\.loopStartSec/);
+  assert.match(source, /actualLoopStart = Math\.max\(0, Math\.min\(buffer\.duration - 0\.1, loopStartSec \?\? safeOffset\)\)/);
+  assert.match(source, /resumeLoop, resumeLoopBars, undefined, active\.loopStartSec/);
 });
