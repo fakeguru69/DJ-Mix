@@ -1602,3 +1602,5 @@ The deck probe was tightened in commit **231f9efb81183d3a58482b5bc569afabad272cd
 ### Programme-probe first CI failure and compile repair — 2027-01-01
 
 The first CI for the new probe stopped at TypeScript lint after all **91 unit tests passed**. The compile errors were confined to the new smoke code: analyser variable names collided with a later existing probe, and the outer nullable `engine` reference needed a local non-null guard. Fixed by giving the new analysers unique names and narrowing a local engine reference. Fix commit: **30fd5d45d2be7ac24582d9bd9db592fe73baed54**. A fresh CI run is required before the probe can be considered validated. No production DSP code changed.
+
+The next CI run showed the analyser declarations had been renamed but six references in the probe still used the old names (use-before-declaration errors). Corrected all references consistently in commit **8a7a5143b57c4f26242eb7948b9bcdfb896ec7ae**. The 91 unit tests still passed in that run; lint blocked build and Chromium smoke. This is a second test-code compile repair, not a DSP regression. Awaiting fresh CI on the corrected commit.
