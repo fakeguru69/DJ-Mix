@@ -6,6 +6,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     this.chunkFrames = chunkFrames;
     this.freeBuffers = [];
     this.current = null;
+    this.currentView = null;
     this.writeFrame = 0;
     this.currentStartFrame = 0;
     this.capturing = false;
@@ -34,6 +35,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     const frames = this.writeFrame;
     const startFrame = this.currentStartFrame;
     this.current = null;
+    this.currentView = null;
     this.writeFrame = 0;
     this.chunkCount += 1;
     this.port.postMessage({
@@ -78,11 +80,12 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
         return true;
       }
       this.current = buffer;
+      this.currentView = new Float32Array(buffer);
       this.writeFrame = 0;
       this.currentStartFrame = currentFrame;
     }
 
-    const target = new Float32Array(this.current);
+    const target = this.currentView;
     for (let frame = 0; frame < frames; frame += 1) {
       const offset = (this.writeFrame + frame) * 2;
       target[offset] = left[frame];
