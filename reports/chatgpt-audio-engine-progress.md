@@ -1827,3 +1827,18 @@ Computed from its emitted pairwise rows:
 The largest Claude differences remain concentrated in echo-freeze scenarios; the overall means are influenced by those differences. These are deterministic fixture/response comparisons, not perceptual quality, stereo-image, transient, clipping, CPU or real-device rankings. No candidate is selected by this run. The separate four-way captures on the newer lifecycle branch are still running.
 
 Lifecycle soak implementation is committed but its fresh CI run **53117839421** has cleared npm install, all unit tests, lint and build; Chromium dependency installation is still in progress and the browser smoke step has not started. A temporary log retrieval attempt returned BlobNotFound while the job was active; this is not a test failure. No lifecycle result is claimed yet.
+
+
+### Lifecycle soak passed in production Chromium — 2027-01-01
+
+Run **53117850588** completed successfully at SHA **c9948005d484846685353a7179281e9979db099b**. All workflow steps passed: dependency install, **91 unit tests**, lint, production build, Chromium dependency installation and production browser smoke. The smoke result returned `ok: true` and `lifecycleSoakPassed: true`.
+
+All three lifecycle iterations reported the same successful outcome:
+- Engine start: **true**.
+- AudioContext reached **closed**: **true**.
+- Engine context/deck references cleared: **true**.
+- Final context state: **closed**.
+
+The same browser run retained existing transition, loop, FX-family, cancellation/recovery, stereo recorder, deck-programme and transient-programme assertions. Combined-FX measurements also remained true: dry tail RMS **0**, delay **0.001636**, reverb **0.001148**, combined **0.002027**; measured peaks ranged from **0.19323 to 0.19485**, below the probe's 0.98 ceiling. These are fixture-specific Chromium measurements, not proof of no heap leaks, perceptual effect quality, arbitrary-input clipping safety or phone-device performance.
+
+This closes the pending CI gate for the three-cycle lifecycle probe. Next, Stage 1 should move beyond isolated function checks to repeated real-world operation sequences: overlapping two-deck playback, transition plus EQ/filter/FX, abort/restart, seek/scrub and dispose/recreate, with programme-output and cleanup assertions. Then run the final candidate-neutral comparison on the exact final SHAs and review the evidence before any merge. Detection remains blocked until Stage 1 exit criteria are met and the candidate decision is reviewed.
