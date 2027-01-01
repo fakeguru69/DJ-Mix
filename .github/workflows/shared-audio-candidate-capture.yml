@@ -40,6 +40,7 @@ jobs:
         with:
           ref: ${{ matrix.ref }}
           path: candidate
+          fetch-depth: 0
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
