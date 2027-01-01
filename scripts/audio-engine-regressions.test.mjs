@@ -122,7 +122,7 @@ test('loop roll and loop bridge use scheduled loop sources, not wall-clock loop 
   const roll = source.slice(rollStart, rollEnd);
   assert.match(roll, /const firstLoopEnd = tightenAt < hitCtx - 0\.02 \? tightenAt : releaseAt/);
   assert.match(roll, /loopPlay\(outBuffer, outDeck\.nodes\.low/);
-  assert.match(roll, /outDeck\.sourceGain\.gain\.linearRampToValueAtTime\(0\.0001, now \+ 0\.02\)/);
+  assert.match(roll, /outDeck\.nodes\.sourceGain\.gain\.linearRampToValueAtTime\(0\.0001, now \+ 0\.02\)/);
   assert.doesNotMatch(roll, /setTimeout|\.loopEnd\s*=|\.loop\s*=/);
 
   const bridgeStart = source.indexOf("if (tech === 'loop_bridge' && outDeck.source)");
