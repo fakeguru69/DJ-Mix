@@ -47,3 +47,12 @@ These assertions are present in source. Do not call them CI-passed until the exa
 6. Complete the full production signal graph, calibrated oversampled true-peak/clipping reference tests, representative full-track blind listening, and physical iOS/Android CPU, memory, latency, underrun and long-session tests.
 
 **Stage 1 remains open. No Detection or DJ-technique phase implementation starts until its acceptance gate passes.**
+
+
+## Latest continuation — wake-lock foreground regression
+
+- Added a deterministic browser lifecycle case in `scripts/verification/audio-engine-browser-entry.ts`: start playback while hidden, simulate the browser releasing the screen wake lock while hidden, restore visible state, dispatch `visibilitychange`, and assert a fresh lock request is made.
+- This directly targets Claude finding 5's foreground-return path, which previously had only a stale-request-after-pause test and source-level listener inspection.
+- Test commit: `d36d22976161d396b2c282ea1b0b88f9d55e67d9`.
+- The previous CI run `53133914018` had TypeScript, unit tests, production build and Chromium crossover render pass; real-engine lifecycle was still in progress at the last observed status. The new test commit requires its own CI run; no result is claimed yet.
+- Next: inspect the new run, fix any failing assertion or type issue, then continue the all-24 technique schedule matrix and rendered-PCM work. Stage 1 remains open.
