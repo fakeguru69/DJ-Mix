@@ -116,7 +116,7 @@ export function compareCaptureReports(a, b) {
     return [scenario, { byRepetition: spans, meanDb: spans.reduce((sum, value) => sum + value, 0) / repetitions }];
   }));
   return {
-    schemaVersion: '1.1',
+    schemaVersion: '1.2',
     judgement: 'MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD',
     harnessCommit: a.harness.commit,
     firstCandidate: a.candidate,
