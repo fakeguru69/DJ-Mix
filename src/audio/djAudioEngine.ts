@@ -1002,6 +1002,10 @@ export class DjAudioEngine {
       if (deck.source === src) {
         deck.source = null;
         deck.isPlaying = false;
+        if (deck === this.getActiveDeck()) {
+          this.isPlaying = false;
+          this.emitSnapshot(true);
+        }
       }
     };
     src.start(startAt, safeOffset);
