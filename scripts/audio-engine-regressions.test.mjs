@@ -298,7 +298,7 @@ test('deck reset cancels playback-rate automation on both source paths', () => {
 
 test('ensureContext discards a closed context and safely resumes a suspended one', () => {
   const start = source.indexOf('private ensureContext(): AudioContext');
-  const end = source.indexOf('// Master chain:', start);
+  const end = source.indexOf('private createDeckState(', start);
   assert.ok(start >= 0 && end > start, 'ensureContext setup boundaries exist');
   const method = source.slice(start, end);
   assert.match(method, /if \(this\.ctx\.state === 'closed'\)/);
