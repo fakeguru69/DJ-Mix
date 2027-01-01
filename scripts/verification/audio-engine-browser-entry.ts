@@ -43,6 +43,7 @@ const nextTrack: Track = { ...track, id: 'browser-engine-demo-b', title: 'Browse
 
 let latest: EngineSnapshot | null = null;
 let advancedCount = 0;
+const unavailableReports: Array<{ trackId: string; reason: string }> = [];
 let capturedContext: AudioContext | null = null;
 // Track live AudioBufferSourceNodes created by the production engine. A node
 // becomes active after start() and leaves the set only after disconnect().
@@ -88,6 +89,7 @@ const engine = new DjAudioEngine({
   onTrackWaveformReady: () => {},
   getNextTransitionPlan: () => null,
   onTrackAnalyzed: () => {},
+  onTrackUnavailable: (trackId, reason) => { unavailableReports.push({ trackId, reason }); },
 }, () => {
   const AudioCtx = window.AudioContext;
   capturedContext = new AudioCtx();
@@ -677,6 +679,28 @@ async function run() {
     await engine.triggerLiveFxPad('slip_roll');
     assert(activeSourceNodes.size > 2,
       `Slip Roll leaves scheduled transient sources active for disposal coverage (active=${activeSourceNodes.size})`);
+
+    // An unreadable local file must be reported once, excluded from future
+    // automatic selection by the app callback, and never reported as a handoff.
+    const unreadableTrack: Track = {
+      ...track,
+      id: 'browser-engine-unreadable-local',
+      title: 'Unreadable Local Fixture',
+      source: 'local',
+      demoKey: undefined,
+    };
+    const failedBufferFirst = await engine.ensureBuffer(unreadableTrack);
+    const failedBufferSecond = await engine.ensureBuffer(unreadableTrack);
+    assert(failedBufferFirst === null && failedBufferSecond === null,
+      'unreadable local track resolves as unavailable without throwing');
+    assert(unavailableReports.filter((item) => item.trackId === unreadableTrack.id).length === 1,
+      'unreadable local track is reported exactly once and is not retried on subsequent buffer requests');
+    const activeBeforeFailedMix = latest?.activeDeck === 'A' ? latest?.deckA.trackId : latest?.deckB.trackId;
+    const handoffsBeforeFailedMix = advancedCount;
+    await engine.executeTransition(unreadableTrack, transitionPlan, 1.2);
+    assert(advancedCount === handoffsBeforeFailedMix &&
+      (latest?.activeDeck === 'A' ? latest?.deckA.trackId : latest?.deckB.trackId) === activeBeforeFailedMix,
+      'failed next-track decode does not announce a handoff or replace the currently playing song');
 
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
