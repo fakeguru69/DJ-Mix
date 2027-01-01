@@ -11,6 +11,7 @@ declare global {
       error?: string;
       pcmSamples?: number[];
     };
+    __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
   }
 }
 const details: string[] = [];
@@ -90,8 +91,11 @@ async function run(): Promise<void> {
       };
     });
     timelineNode.port.postMessage({ type: 'start' });
-    tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 12, timeoutMs: 20000 });
-    tap.start();
+    const timelineOnly = window.__DJ_TRANSITION_TIMELINE_ONLY__ === true;
+    if (!timelineOnly) {
+      tap = await PcmCaptureTap.attach(ctx!, master!, { maxFrames: ctx!.sampleRate * 12, timeoutMs: 20000 });
+      tap.start();
+    }
     await wait(100);
     const captureStartCtx = ctx!.currentTime;
     await engine.executeTransition(incoming, plan, 1.2);
@@ -112,13 +116,27 @@ async function run(): Promise<void> {
 
     await wait(300);
     const captureStopCtx = ctx!.currentTime;
-    const pcm = await tap.stop();
+    const pcm = tap ? await tap.stop() : null;
     tap = null;
     timelineNode.port.postMessage({ type: 'stop' });
     const timeline = await timelineComplete;
     timelineNode.disconnect();
     timelineNode.port.close();
     timelineNode = null;
+    if (!pcm) {
+      const timelineMetrics = {
+        sampleRate: ctx!.sampleRate, timelineCallbacks: timeline.callbackCount,
+        timelineRenderedFrames: timeline.renderedFrames, timelineDroppedFrames: timeline.droppedFrames,
+        timelineFirstFrame: timeline.firstFrame, timelineLastFrameExclusive: timeline.lastFrameExclusive,
+        timelineFirstGap: JSON.stringify(timeline.firstGap), captureStartCtx, captureStopCtx,
+        transitionStartCtx, transitionEndCtx,
+      };
+      check(timeline.callbackCount > 0 && timeline.droppedFrames === 0,
+        `production timeline-only probe is contiguous (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, firstGap=${JSON.stringify(timeline.firstGap)})`);
+      details.push('Evidence scope: production phrase_fade timeline-only run; no PCM copy tap attached and no audible-quality verdict.');
+      report('passed', timelineMetrics);
+      return;
+    }
     let peak = 0, sumSquares = 0, leftSquares = 0, rightSquares = 0, finite = true;
     for (let i = 0; i < pcm.samples.length; i += 2) {
       const left = pcm.samples[i], right = pcm.samples[i + 1];
