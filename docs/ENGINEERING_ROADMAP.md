@@ -1793,3 +1793,19 @@ This isolates tail output better than the prior one-window capture, but remains 
 ### CI checkpoint — 1 January 2027
 
 The candidate-neutral harness unit-test job passed on the new capture workflow (run [53122377648](https://github.com/fakeguru69/DJ-Mix/actions/runs/53122377648)); it includes the RMS-envelope and time-aligned echo-tail comparator tests. The two pinned-candidate browser capture jobs are still running, so the new pause-and-tail capture is not yet verified end-to-end. Production branch CI [53122386925](https://github.com/fakeguru69/DJ-Mix/actions/runs/53122386925) and the parallel bake-off branch CI [53122382679](https://github.com/fakeguru69/DJ-Mix/actions/runs/53122382679) are also in progress. Do not treat a passing unit-test job as proof that browser capture or product audio is correct.
+
+
+## Completed isolated Echo Freeze tail comparison — 1 January 2027
+
+Workflow [53122377648](https://github.com/fakeguru69/DJ-Mix/actions/runs/53122377648) completed successfully: shared harness unit tests, ChatGPT frozen browser capture, Claude frozen browser capture, and the candidate comparator all passed. Raw PCM and JSON reports are retained as workflow artifacts (ChatGPT capture artifact 18394727447; Claude 18394577320; comparison 18395202049). Frozen candidate source SHAs remain ChatGPT `055acc49bf151a99df5404722b8bfe2af41197bd` and Claude `69cfb1d6529a89c34924a0a179d4378aada26171`.
+
+The post-pause tail captures show a large spectral/decay divergence, not a small implementation noise:
+- At 1.6 s, median inter-candidate tail RMS differences (ChatGPT minus Claude) were about +0.5 dB at 80 Hz, +0.6 dB at 250 Hz, +1.0 dB at 1 kHz, +1.2 dB at 4 kHz, and -3.6 dB at 10 kHz.
+- At 2.3 s the corresponding medians were -2.2, -14.9, +0.7, -16.5 and -44.1 dB.
+- At 3.0 s: -2.6, -16.2, +0.7, -25.4 and -43.3 dB.
+- At 3.7 s: -2.8, -13.7, +0.6, -32.4 and -39.6 dB.
+- Maximum absolute time-aligned tail RMS difference in the 60-row report was 48.70 dB. Existing mixed-response metrics also remain different (max gain delta 2.513 dB; max response-curve delta 2.678 dB).
+
+Interpretation is limited: the synthetic single-tone tail demonstrates that the two frozen delay feedback paths have materially different spectral decay. It does not establish which sounds better, because no documented reference target or blind listening test exists. The result is consistent with the source audit: ChatGPT's feedback bandpass at 1100 Hz/Q 0.4 versus Claude's 250 Hz high-pass. At 10 kHz and after 2.3 s, the ChatGPT tail is much quieter; around 1 kHz the candidates are close. This is a measurement finding, not a quality verdict or a reason to alter either frozen candidate.
+
+Important semantic finding remains: the tested pad ramps its send nearly to zero over four beats; this is a finite echo throw/decay, not evidence of a sustained captured-loop freeze. Product semantics must be clarified before changing the DSP or label. Next: compare both candidates against a documented DJ mixer reference and blind listening, add broadband/impulse and release/hold tests, then address the independently identified trim/crossfader gain-stage ownership defect with rendered-PCM regression. Audio engine acceptance remains the gate before detection and DJ-technique phases.
