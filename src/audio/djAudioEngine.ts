@@ -44,6 +44,8 @@ interface DeckNodes {
   filterHighpassGain: GainNode;
   filterLowpassGain: GainNode;
   filterMix: GainNode;
+  /** Source-level gain allows scheduled loop handoffs without wall-clock source mutation. */
+  sourceGain: GainNode;
   gain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
@@ -403,6 +405,9 @@ export class DjAudioEngine {
     filterLowpassGain.gain.value = 0;
     const filterMix = ctx.createGain();
 
+    const sourceGain = ctx.createGain();
+    sourceGain.gain.value = 1;
+
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
 
@@ -418,6 +423,9 @@ export class DjAudioEngine {
 
     const reverbSend = ctx.createGain();
     reverbSend.gain.value = 0;
+
+    sourceGain.connect(low);
+    sourceGain.connect(crossover);
 
     low.connect(body);
     body.connect(body2);
@@ -448,7 +456,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filterMix, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filterMix, sourceGain, gain, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -523,6 +531,8 @@ export class DjAudioEngine {
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.mid.gain.cancelScheduledValues(now);
     deck.nodes.high.gain.cancelScheduledValues(now);
+    deck.nodes.sourceGain.gain.cancelScheduledValues(now);
+    deck.nodes.sourceGain.gain.setValueAtTime(1, now);
     deck.nodes.filter.type = 'allpass';
     deck.nodes.filter.frequency.cancelScheduledValues(now);
     deck.nodes.filter.Q.value = 0.9;
@@ -792,8 +802,7 @@ export class DjAudioEngine {
       src.loopEnd = loopEnd;
     }
     // One playhead. The filters, not a second copy of the file, split the bass.
-    src.connect(deck.nodes.low);
-    src.connect(deck.nodes.crossover);
+    src.connect(deck.nodes.sourceGain);
     src.start(startAt, safeOffset);
 
     deck.source = src;
@@ -1799,6 +1808,10 @@ export class DjAudioEngine {
       if (bassInto) src.connect(bassInto);
       src.start(t0, fromSec);
       src.stop(t1);
+      src.onended = () => {
+        src.disconnect();
+        this.loopSources = this.loopSources.filter((item) => item !== src);
+      };
       this.loopSources.push(src);
     };
     /** The last bar of the old song, halved again and again between two moments */
