@@ -19,7 +19,7 @@ test('tone fixture has expected RMS and peak', () => {
 });
 test('impulse fixture has one non-zero sample per channel', () => {
   const f = createImpulseFixture({ channels: 2 });
-  assert.equal(f.samples[0], 0.8); assert.equal(f.samples[1], 0.8);
+  assert.ok(Math.abs(f.samples[0] - 0.8) < 1e-6); assert.ok(Math.abs(f.samples[1] - 0.8) < 1e-6);
   assert.equal(f.samples.slice(2).every(x => x === 0), true);
 });
 test('stereo fixtures encode correlation cases', () => {
