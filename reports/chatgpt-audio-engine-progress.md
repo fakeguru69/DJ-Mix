@@ -1199,3 +1199,12 @@ A source review of `MixRecorder` confirms that its current peak fields are compu
 ### Stereo/frame-edge regression CI correction
 
 The first CI run for the two added peak tests, [53112471274](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112471274), correctly stopped at Node tests: **88/89 passed**. The only failure was a test assertion comparing a Float32Array-derived value to the decimal literal `0.97` with strict equality; the actual stored value was `0.9700000286102295`. The estimator retained the impulse as intended. Changed the assertion to a tight absolute tolerance of `1e-7` in commit `5fbbf72c42592cfe4b40fc0e0b1d52ec2a300aee`. This is a test precision correction, not a production-engine change. The new head needs a fresh complete CI run; the failed run is not counted as a pass.
+
+
+### Corrected peak regression rerun queued
+
+After the Float32 assertion correction, the current head triggered:
+- Full audio CI [53112537624](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112537624).
+- Four-candidate bake-off [53112537712](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112537712).
+
+Both were queued at this report update. The previous bake-off runs [53112300392](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392) and [53112471168](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112471168) remained in candidate capture at last check; neither had produced comparison results. Keep the capture status distinct from comparator completion and do not infer a candidate ranking.
