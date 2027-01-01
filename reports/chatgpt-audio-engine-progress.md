@@ -154,3 +154,12 @@ A later Actions run at `64f9183` installed dependencies successfully and execute
 ## First complete CI pass
 
 GitHub Actions run `53075195655` at `3818f7e` passed `npm ci`, `npm test`, `npm run lint`, and `npm run build`. Run `53075205691` at `569a70d` also passed all four steps. This verifies the source and test state through those commits. The subsequent cancellation-safe loop handoff and its tests are newer; their own runs are in progress/queued and must pass before treating the current branch as green.
+
+## Live chopper timing repair (2027-01-01, continued)
+
+- Replaced the chopper pad's `setInterval` loop and wall-clock gain updates with 1/16-note AudioParam events scheduled on the AudioContext clock.
+- The pad schedules a bounded 64-bar gate pattern with short ramps between open and 4%-level closed states, then restores the deck level. Manual off, another pad taking ownership, and transition cancellation all cancel the scheduled gain events and restore the deck gain.
+- UI state cleanup still uses a wall-clock timeout, but the audible gate pattern is fully scheduled ahead of time and does not depend on that timeout.
+- Added regression guards for audio-clock scheduling and cancellation ownership.
+
+This is still a finite scheduled pattern rather than a continuously running AudioWorklet gate. It avoids interval jitter and keeps scheduling bounded; rendered gate transient and mobile performance checks remain part of the outstanding DSP validation.
