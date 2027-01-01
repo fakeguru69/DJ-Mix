@@ -2713,6 +2713,14 @@ export class DjAudioEngine {
     this.reverbNode = null;
     this.reverbWet = null;
     this.liveFilter = null;
+    this.liveFilterDry = null;
+    this.liveFilterLowpass = null;
+    this.liveFilterHighpass = null;
+    this.liveFilterDryGain = null;
+    this.liveFilterLowpassGain = null;
+    this.liveFilterHighpassGain = null;
+    this.liveFilterMix = null;
+    this.filterValue = 0;
     this.bufferCache.clear();
     this.keyLocked = null;
     this.warmingId = null;
