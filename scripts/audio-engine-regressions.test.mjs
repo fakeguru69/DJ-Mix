@@ -801,6 +801,6 @@ test('Chromium smoke executes a short natural deck-source end and checks stopped
   const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
   assert.match(smoke, /naturalEndBuffer = ctx\.createBuffer\(1, Math\.ceil\(ctx\.sampleRate \* 0\.12\), ctx\.sampleRate\)/);
   assert.match(smoke, /startDeckPlayback\(naturalEndDeck, naturalEndBuffer, naturalEndTrack, 0\)/);
-  assert.match(smoke, /naturalEndState\.source === null && naturalEndState\.isPlaying === false && latestSnapshot\?\.isPlaying === false/);
+  assert.match(smoke, /naturalEndState\.source === null && naturalEndState\.isPlaying === false && Boolean\(latestSnapshot\?\.isPlaying\) === false/);
   assert.match(smoke, /mainPlaybackHealthy && naturalEndCleanup/);
 });
