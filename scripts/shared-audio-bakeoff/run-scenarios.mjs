@@ -6,7 +6,7 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { writeFile } from 'node:fs/promises';
-import { createToneFixture, createImpulseFixture, createNoiseFixture, createStereoFixture } from './fixtures.mjs';
+import { createToneFixture, createImpulseFixture, createNoiseFixture, createStereoFixture, cloneFixture } from './fixtures.mjs';
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const adapterPath = process.argv[2];
@@ -38,7 +38,7 @@ if (!adapterPath) {
   });
   if (engine) {
     await record('transport.load-play-pause-resume-seek', async () => {
-      await engine.loadTrack('A', fixture);
+      await engine.loadTrack('A', cloneFixture(fixture));
       await engine.play('A');
       let s = await engine.snapshot();
       if (s.transportState && !['playing', 'transitioning'].includes(s.transportState)) throw new Error('play did not enter a playing state: ' + s.transportState);
