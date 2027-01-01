@@ -801,12 +801,14 @@ test('Chromium smoke executes a short natural deck-source end and checks stopped
   const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
   assert.match(smoke, /naturalEndBuffer = recoveredContext\.createBuffer\(1, Math\.ceil\(recoveredContext\.sampleRate \* 0\.12\), recoveredContext\.sampleRate\)/);
   assert.match(smoke, /startDeckPlayback\(naturalEndDeck, naturalEndBuffer, naturalEndTrack, 0\)/);
-  assert.match(smoke, /naturalEndDiagnostics\.sourceCleared &&\s*naturalEndDiagnostics\.deckStopped &&\s*naturalEndDiagnostics\.snapshotStopped/);
+  assert.match(smoke, /naturalEndDiagnostics\.handlerRegistered &&\s*naturalEndDiagnostics\.sourceCleared &&\s*naturalEndDiagnostics\.deckStopped &&\s*naturalEndDiagnostics\.snapshotStopped/);
   assert.match(smoke, /sourceCleared: naturalEndState\.source === null/);
   assert.match(smoke, /deckStopped: naturalEndState\.isPlaying === false/);
   assert.match(smoke, /activeDeckMatches: naturalEndDeck ===/);
   assert.match(smoke, /snapshotStopped: Boolean\(latestSnapshot\?\.isPlaying\) === false/);
-  assert.match(smoke, /naturalEndDeadline = performance\.now\(\) \+ 1800/);
+  assert.match(smoke, /const naturalEndHandler = naturalEndSource\?\.onended/);
+  assert.match(smoke, /naturalEndHandler\.call\(naturalEndSource, new Event\('ended'\)\)/);
+  assert.match(smoke, /handlerRegistered: typeof naturalEndHandler === 'function'/);
   assert.match(smoke, /mainPlaybackHealthy && naturalEndCleanup/);
 });
 
