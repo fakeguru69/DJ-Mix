@@ -108,3 +108,50 @@ Give exact file and line references.
 7. **Detection gate:** explicit statement whether Stage 1 remains the priority.
 
 For every finding cite exact source path and line range. Distinguish confirmed code defects from design risks and missing evidence. Be adversarial: challenge the previous test design and ChatGPT's claims, not merely validate them. Do not modify the repository.
+
+---
+
+## Current-state addendum — 1 January 2027, 21:50 Singapore
+
+Use this addendum in preference to any older baseline wording above.
+
+### Latest verified CI
+
+The sample-rate harness changes are now verified by CI run [53144627838](https://github.com/fakeguru69/DJ-Mix/actions/runs/53144627838), run 1770, on commit `7ee0c03f624a283d0511cdd4f41d167395ad2874`. Overall conclusion: success. The run passed typecheck, unit tests, production build, Chromium crossover render, real-engine lifecycle at default rate, explicit real-engine runs at 44.1 kHz and 48 kHz, and 4× CPU-emulation lifecycle.
+
+The branch has one later documentation-only commit recording that result: `c7395634cabe10cd384d1b470c08bba75eaf567c`. No production DSP or PCM capture code was added in that documentation commit.
+
+The sample-rate result proves that the current Chromium CI environment creates the engine-owned AudioContext at each requested rate and the existing lifecycle suite passes. It does not prove raw-PCM technique correctness, audible quality, physical-device behaviour, or that every target browser/device supports both rates.
+
+### Current harness details to inspect
+
+- `src/audio/djAudioEngine.ts`: the engine accepts a factory typed as `() => AudioContext`; `ensureContext()` creates the context and builds the production graph. The master path is the actual engine-owned graph, ending at the destination through its master gain.
+- `scripts/verification/audio-engine-browser-entry.ts`: the test factory creates the engine-owned AudioContext at the requested sample rate. It currently instruments source/node creation and selected AudioParam writes by wrapping AudioContext factory methods. It does not capture raw PCM.
+- `scripts/verification/run-audio-engine-browser.mjs`: passes `DJ_ENGINE_SAMPLE_RATE=44100|48000` through the browser URL and reports the requested rate.
+- `.github/workflows/ci.yml`: has separate 44.1 kHz and 48 kHz real-engine invocations, in addition to default-rate and 4× CPU-emulation runs.
+- `src/audio/mixRecorder.ts`: analyser-derived level summaries only; it is not a raw waveform recorder.
+- `scripts/verification/run-crossover-browser.mjs`: useful offline crossover/filter validation, but it constructs a separate offline graph and must not be presented as proof of full production `DjAudioEngine` transition rendering.
+
+### Specific architecture challenge requested
+
+Please explicitly assess a test-only AudioWorklet capture tap attached in parallel to the real production master output, while leaving the existing master-to-destination connection intact. One candidate is a worklet that copies input samples into bounded, sample-indexed chunks and emits those chunks to the test harness while outputting silence to the destination. This is only a proposal, not an approved design.
+
+Challenge at least these failure modes:
+1. Does connecting the tap change production output, graph pull behaviour, latency, CPU use, or channel layout?
+2. How will the worklet avoid blocking or unbounded message/memory growth, and report overflow rather than silently dropping samples?
+3. How will sample indices and AudioContext time be aligned with scheduled transition events?
+4. Can the harness capture after the actual production master chain, including compressor/peak guard and FX returns, without accidentally double-summing the signal?
+5. How can a matched tap-enabled/tap-disabled reference prove instrumentation transparency within a calibrated tolerance?
+6. What browser support and CI setup are needed for AudioWorklet module loading?
+7. Is a per-deck tap also necessary to attribute bass/EQ handoff, or can deterministic fixture isolation and event traces provide enough evidence for the first tranche?
+
+Compare this against a shared production graph factory/offline adapter and any narrower alternative you consider better. Do not select AudioWorklet merely because it appears minimally invasive.
+
+### Review output constraints
+
+- Re-read the current branch, not only the older baseline commit cited near the top of this prompt.
+- Quote current line ranges for every code finding and correct stale line references in the older prompt.
+- State whether the recommended approach can drive the actual `DjAudioEngine.executeTransition()` path, including asynchronous preparation and source lifecycle.
+- Keep the first implementation small and prove tap transparency before testing transition techniques.
+- Do not implement, edit, commit, or create a competing engine.
+- Raw-PCM technique acceptance remains 0/7 for the first tranche and 0/24 overall. Stage 1 remains open; detection remains blocked.
