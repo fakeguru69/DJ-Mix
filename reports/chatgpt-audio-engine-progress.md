@@ -972,3 +972,14 @@ Artifacts from the completed run: `current-chatgpt-vs-repair-comparison` (ID `18
 2. Add programme-material tests for peak/headroom, output level and stereo correlation; do not treat the current 4x diagnostic estimate as certified BS.1770 true peak.
 3. Review the repair candidate's source-level ownership/lifecycle advantages alongside this measured equivalence, then selectively test a hybrid only where a concrete defect or maintainability win is demonstrated.
 4. Keep detection and DJ-technique stages blocked until audio P0 acceptance evidence is complete. Keep `main` untouched.
+
+
+## Live-pad state invalidation at transition start (2027-01-01, continued)
+
+A source audit after the four-way bake-off found a stale-state edge case: `executeTransition()` cleared the live-pad completion timers and reset the outgoing deck's scheduled gain automation, but did not invalidate the pad tokens or clear the chopper toggle state. A transition could therefore leave stale `activePad` / `chopperActive` metadata after its timer had been discarded, and the old chopper toggle could affect a later interaction.
+
+Changed transition start to increment both live-pad and chopper tokens, clear `chopperActive`, clear `chopperDeckId`, and clear `activePad` before resetting deck processing. Added a regression test asserting that this invalidation occurs after timer cancellation and before the outgoing deck reset.
+
+Commits: engine `04824ad756869373b4961063d395c3ecce577bd5`; regression `95ead804600c06ff95785664d281da944ac34317`.
+
+**Validation pending:** Audio engine CI run `53110000309` and a fresh bake-off run `53110000329` were queued against the engine commit when this note was written. The previous four-candidate result remains valid for the earlier pinned source SHA, not this new change. Do not treat this fix as validated until full CI passes. The bake-off harness is still static-state only and will need separate transition/abort coverage before Stage 1 acceptance.
