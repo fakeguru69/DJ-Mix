@@ -1254,3 +1254,10 @@ Maximum absolute gain / response-curve differences:
 **Important scope:** the measured ChatGPT source was pinned to `918ec636...` and its checkout to `26c2ab2...`, before the newest stereo recorder peak correction. This bake-off validates neither the latest branch head nor the full lifecycle/transition implementation. A follow-up same-harness run is already triggered for the later commit chain; compare current source and repair/main/Claude again after the recorder fix has passed CI.
 
 Artifact: [four-way comparison artifacts](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392).
+
+
+### Stereo recorder CI: stale regression expectations corrected
+
+The first CI run after introducing stereo-split peak analysers, [53112669610](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112669610), failed in `npm test` because two older source-level assertions still expected the former mono helper signature and interpolation buffer (`samplePeak(node)` and `estimatePeak4x(this.data)`). The new stereo implementation had changed these to `samplePeak(left, right)` and independent `peakLeftData` / `peakRightData` buffers. Updated those stale matchers in `38f8940`; also replaced `Array.at(-1)` with indexed-compatible `slice(-1)[0]` in the Chromium smoke to avoid depending on a newer JS library target.
+
+This is test synchronisation after a deliberate production refactor. The failed run did not reach lint, build or Chromium. The next full CI must validate both the updated regression suite and the anti-phase runtime scenario; no pass is claimed yet.
