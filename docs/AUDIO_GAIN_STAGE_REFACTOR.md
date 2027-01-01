@@ -103,3 +103,16 @@ A source trace found an important integration constraint for the proposed separa
 - Track loading/resume must also synchronize the separate stage to the active deck hard-pan while programme gain is reset from `levelOf(track)`. Do not set programme gain to unity as a workaround; it owns trim and transition envelopes.
 
 This is now a required part of the implementation and regression matrix. Test manual fader moves, transition start (both crossfader stages unity), crossfader input during transition (stored for the post-transition state, no mid-transition interruption), successful handoff (new active deck hard-panned), and abort (old active deck restored). Verify FX sends remain tapped before programme/crossfader/chopper gain as currently wired so existing tails are not inadvertently gated or attenuated. The refactor is still not implemented.
+
+
+### First production implementation landed — 1 January 2027
+
+The dedicated gain stage is now implemented on `repair/audio-engine-stage-1` (acceptance pending CI):
+
+1. Each deck now has `programme gain -> crossfaderGain -> chopperGate`. The original programme GainNode remains the owner of `gainTrim`, loudness matching and technique envelopes.
+2. `setCrossfader()` schedules equal-power coefficients only on `crossfaderGain`; it no longer writes to programme gain.
+3. Automated transition start sets both crossfader stages to unity, allowing the existing technique-specific programme envelopes to perform the blend. Handoff hard-pans the incoming active deck. Abort restores the old active deck hard-pan and resets the stored fader position.
+4. `playTrack()` and resume synchronise the independent stage to the active deck. FX sends remain attached to the pre-gain filter output, preserving the existing tail routing.
+5. The browser regression now taps the real engine output after the crossfader and chopper stages. It checks 0.5 trim remains on programme gain, centre crossfader gain is `sqrt(1/2)`, programme AudioParam receives no fader writes, and the rendered centre/endpoint RMS ratio is approximately 0.707.
+
+Commits: `442b9907edb96b7dd8a6d870b40ffd98e2b5da0d`, `6d5b814d40cfd882696787467f1ce4d7bc646954`, `cc76017df14a1aa1b594fb274f95c17b7ae1624e`. This is an initial implementation, not yet accepted. CI must pass, then extend rendered tests to B-deck ownership, all fader positions, both transition orientations, abort and FX-tail persistence. Keep `main` unchanged and PR #5 draft/unmerged.
