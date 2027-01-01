@@ -1326,7 +1326,6 @@ export class DjAudioEngine {
     // on the master FX path; deck-owned scratch/backspin sources use deck gain.
     g.connect(this.liveFilter);
     this.disconnectOnEnded(src, [bp, g]);
-    this.disconnectOnEnded(src, [bp, g]);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
@@ -1496,6 +1495,7 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(deckGain);
+    this.disconnectOnEnded(src, [bp, g]);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
