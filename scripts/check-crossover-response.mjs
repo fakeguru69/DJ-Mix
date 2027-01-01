@@ -13,10 +13,25 @@ import { awaitKeyLockReady, buildKeyLockCacheKey, isValidKeyLockRenderOutput, re
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from '../src/audio/echoDivision.js';
 import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
+import { resolveChopperModulation } from '../src/audio/chopperModulation.js';
 import { DJ_LOOP_LENGTHS, formatLoopLength, isSupportedLoopLength, resolveLoopWindow } from '../src/audio/loopLength.js';
 
 
 
+
+const chopper = resolveChopperModulation(0.5);
+assert.deepEqual(chopper, {
+  frequencyHz: 4,
+  offset: 0.52,
+  depth: 0.48,
+  highGain: 1,
+  lowGain: 0.04,
+  stepSec: 0.125,
+}, '1/16 chopper must derive its gate frequency and gain range from the beat duration');
+assert.equal(resolveChopperModulation(0), null, 'chopper must reject an invalid beat duration');
+assert.equal(resolveChopperModulation(Number.NaN), null, 'chopper must reject a non-finite beat duration');
+assert.equal(resolveChopperModulation(0.5, 0.04, 1), null, 'chopper must reject an inverted gate range');
+assert.equal(resolveChopperModulation(0.5, 1.2, 0.04), null, 'chopper must reject a gate level above unity');
 
 assert.deepEqual(DJ_LOOP_LENGTHS.map((option) => option.bars), [0.125, 0.25, 0.5, 1, 2, 4, 8],
   'DJ loop controls must expose half-beat through eight-bar lengths');
@@ -304,6 +319,17 @@ assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, bufferLength: Number.NaN
 
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 const masterOutputSource = await readFile(new URL('../src/audio/masterOutput.js', import.meta.url), 'utf8');
+assert.ok(source.includes('gain.connect(chopperGate)') && source.includes('chopperGate.connect(this.liveFilter!)'),
+  'chopper must use a dedicated gate after deck level automation');
+assert.match(source, /resolveChopperModulation\(beat\)/,
+  'chopper tempo must be resolved from the active deck beat duration');
+assert.match(source, /oscillator\.type = 'square'/,
+  'chopper must use an audio-clock oscillator rather than wall-clock interval toggles');
+assert.ok(!source.includes('this.chopperTimer'),
+  'chopper must not use a wall-clock interval to schedule audible gate changes');
+assert.match(source, /this\.stopChopper\(\);[\s\S]{0,120}this\.isTransitioning = true/,
+  'starting a transition must release the active chopper modulator');
+
 
 const prewarmStart = source.indexOf('private prepareKeyLock(');
 const prewarmEnd = source.indexOf('public removeTrackCache(', prewarmStart);
