@@ -675,9 +675,9 @@ test('phrase-cut and filter-blend keep outgoing deck sources cancellable until c
   assert.match(transition, /this\.stopDeckSource\(outDeck\)/);
 });
 
-test('browser smoke aborts a filter-blend transition and verifies the outgoing source advances', () => {
+test('browser smoke aborts a drop-swap transition and verifies the outgoing source advances', () => {
   const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
-  assert.match(smoke, /technique: 'filter_blend'/);
+  assert.match(smoke, /technique: 'drop_swap'/);
   assert.match(smoke, /engineInternals\.abortTransition\(\)/);
   assert.match(smoke, /cancellationRecovered = engineInternals\.activeDeckId === cancelOutDeckId/);
   assert.match(smoke, /getDeckPosition\(cancelOutDeck\) > positionAtAbort \+ 0\.05/);
