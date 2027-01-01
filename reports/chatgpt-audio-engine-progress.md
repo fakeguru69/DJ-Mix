@@ -1331,3 +1331,36 @@ The final stereo recorder implementation now computes:
 - Full-mix and bass mean-square power as the arithmetic mean of L/R channel powers, then converts to dB. This avoids anti-phase cancellation while retaining dual-mono calibration.
 
 The Chromium fixture checks anti-phase stereo at 100 Hz and requires RMS > 0.2 plus sampled and 4x peaks > 0.3 from 0.4-amplitude opposite-polarity channels. The final code and this browser assertion remain unvalidated until the fresh Chromium run passes.
+
+
+## Stage 1 status and gate to Detection (2027-01-01)
+
+### What this work is doing now
+
+We are still in **Stage 1: audio engine robustness**, not yet implementing the detection engine. The aim is to make the playback/mixing foundation predictable under normal use, overlapping DJ effects, cancellation, track changes, storage delays and disposal. Current work falls into four tracks:
+
+1. **Lifecycle correctness:** ensure scheduled sources, timers, async imports, buffer analysis and IndexedDB operations cannot mutate a disposed/replaced engine or leave audible/orphaned nodes behind. The existing regression and Chromium suites cover many of these paths.
+2. **Audio measurement correctness:** fix stereo cancellation in the mix recorder. Its old mono-downmixed analyser could report near silence for anti-phase stereo. The current implementation measures L/R independently for full mix and bass, averages channel powers for RMS and takes the maximum channel for sampled and 4x peak estimates.
+3. **Sound-path and transition validation:** exercise crossover/filter paths and the transition/FX families in Chromium; then test actual rendered output for clicks, clipping, gain/headroom and stereo integrity. A transition completing is not proof that it sounds clean.
+4. **Independent comparison:** compare identical pinned candidates under one neutral harness. The existing four-way matrix covers synthetic EQ and Echo Freeze response only; it is not a full-engine quality verdict. Additional programme-material and transition tests are still required.
+
+### What remains before Stage 2 (Detection)
+
+The following are the explicit exit gates. Stage 2 should start only after these are closed or explicitly accepted as residual risks in a written decision:
+
+- [ ] **Latest-head CI:** clean install, full Node suite, lint/type checks, production build and the production Chromium smoke all pass on the same final Stage 1 head. Any new source/test changes require a new run.
+- [ ] **Stereo recorder runtime:** Chromium anti-phase fixture passes on final RMS+peak implementation; include asymmetric left/right and mono-input checks so channel splitting does not regress mono material.
+- [ ] **Output-path audio tests:** render representative stereo programme material through the real deck/master/output graph and assert bounded peak/headroom, no unexpected clipping, correct gain staging, no unintended channel cancellation, and no material discontinuity at transitions. Test overlapping FX and worst-case summation, not only isolated synthetic tones.
+- [ ] **Transition coverage:** all transition families complete and cancel safely; verify audible/rendered tails and source cleanup. Browser smoke completion flags alone do not establish sound quality.
+- [ ] **Lifecycle soak:** repeat load/play/transition/abort/seek/dispose and storage operations over a longer run; check retained nodes, memory growth, stuck preparation state and stale callbacks.
+- [ ] **Performance:** measure analyser/peak-estimator cost and audio stability on representative Android and iOS devices (or record a clearly bounded unsupported-device risk). Desktop Chromium is not a mobile performance proxy.
+- [ ] **Neutral comparison:** rerun the same harness with exact source SHAs for current, live main, repair and frozen Claude; then add shared programme/transition captures. Report objective differences without declaring a winner from response distance alone.
+- [ ] **Review decision:** publish an evidence-based Stage 1 acceptance note, list residual risks, and recommend whether to keep this branch, port selected fixes, combine candidates or reject changes. User review before merge; do not merge to `main` automatically.
+
+**Detection phase can begin** once the audio engine's correctness, output-path quality and operational stability are adequately demonstrated and a candidate is selected for integration. The detection phase can then work against a stable engine contract (track metadata, beat/phrase/key/energy confidence and error handling) instead of being built on moving audio plumbing. DJ technique follows detection.
+
+### Current run status
+
+The corrected regression matcher commit `acf1027b25a518007956d70cf65f558da5724782` triggered full CI [53113117227](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113117227) and four-way bake-off [53113117253](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113117253). Both were queued at the time of this note. The latest failed CI [53112974075](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112974075) failed only on a stale source matcher for the final `measureStereo` helper; that matcher has been corrected. Do not count the failed run as validation.
+
+The bake-off workflow is now configured to include `mixRecorder.ts` in its path triggers and to pin the stereo recorder implementation at `d86da96a7f8eaf3aef1e81846fb486c51b25d82b`. Check actual run metadata and completion before using it as evidence. Its current synthetic response matrix remains narrow and cannot close the programme-material/output-path gate by itself.
