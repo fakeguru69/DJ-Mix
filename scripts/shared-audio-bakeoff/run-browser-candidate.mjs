@@ -101,7 +101,17 @@ async function run() {
       await engine.playTrack(track);
       const snapshot = engine.getSnapshot();
       if (!snapshot.isPlaying) throw new Error('candidate did not enter playing state for ' + trackId);
-      await wait(850);
+      // Synchronise capture to transport position, not wall-clock time after
+      // playTrack resolves: candidate load/start latency differs and otherwise
+      // contaminates the first low-frequency measurement with startup fade.
+      const positionOf = () => {
+        const current = engine.getSnapshot();
+        return current.activeDeck === 'A' ? current.deckA.positionSec : current.deckB.positionSec;
+      };
+      const positionDeadline = Date.now() + 5000;
+      while (positionOf() < 1.25 && Date.now() < positionDeadline) await wait(20);
+      const capturePositionSec = positionOf();
+      if (capturePositionSec < 1.25) throw new Error('transport did not reach stable capture position for ' + trackId);
       const capture = window.__SHARED_BAKEOFF_CAPTURE__;
       if (!capture) throw new Error('could not attach final-output analyser');
       if (capture.context.state !== 'running') {
@@ -116,7 +126,7 @@ async function run() {
       const samples = new Float32Array(left.length * 2);
       for (let i = 0; i < left.length; i++) { samples[i * 2] = left[i]; samples[i * 2 + 1] = right[i]; }
       results.push({ id: fixture.id, frequencyHz: fixture.frequencyHz, sampleRate: capture.sampleRate,
-        channels: 2, samples: Array.from(samples) });
+        channels: 2, capturePositionSec, samples: Array.from(samples) });
     }
     window.__SHARED_BAKEOFF_RESULT__ = { status: 'passed', results };
   } catch (error: any) {
@@ -171,8 +181,13 @@ try {
       metrics, outputSha256: createHash('sha256').update(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)).digest('hex'),
       rawPcmPath: rawPath, status: 'MEASURED_ONLY' });
   }
+  const reference1k = measurements.find(row => row.frequencyHz === 1000)?.tone.meanAmplitude;
+  if (!Number.isFinite(reference1k) || reference1k <= 0) throw new Error('1 kHz reference capture missing');
+  for (const row of measurements) {
+    row.relativeTo1kDb = measureResponseErrorDb(row.tone.meanAmplitude, reference1k);
+  }
   const report = {
-    schemaVersion: '1.2', judgement: 'MEASUREMENT_ONLY_NO_QUALITY_THRESHOLDS_APPLIED',
+    schemaVersion: '1.3', judgement: 'MEASUREMENT_ONLY_NO_QUALITY_THRESHOLDS_APPLIED',
     candidate: { name: candidateName, branch: candidateBranch, commit: candidateSourceSha, checkoutSha: candidateCheckoutSha },
     harness: { name: 'shared-audio-bakeoff', commit: harnessSha },
     environment: { node: process.version, platform: process.platform, arch: process.arch, browser: browser.version() },
