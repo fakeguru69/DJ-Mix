@@ -900,7 +900,7 @@ test('Chromium smoke exercises fakeout-drop and slip-roll transition families wi
   assert.match(smoke, /fakeoutDropCompleted/);
   assert.match(smoke, /slipRollCompleted/);
   assert.match(smoke, /fromTrackId: cancelOutTrackId \?\? slipTrack\.id/);
-  assert.match(smoke, /track\?\.id === slipTrack\.id/);
+  assert.match(smoke, /track\?\.id === cancelOutTrackId/);
 });
 
 test('4x peak estimator stays within 0.012 amplitude of known sinusoidal peaks across the audio band', () => {
@@ -928,4 +928,13 @@ test('4x peak estimator scales linearly and returns zero for silence', () => {
   const scaled = Float32Array.from(samples, (value) => value * 0.25);
   assert.ok(Math.abs(estimatePeak4x(scaled) - base * 0.25) < 1e-6);
   assert.equal(estimatePeak4x(new Float32Array(128)), 0);
+});
+
+test('Chromium smoke exercises spiral-riser, backspin, vinyl-brake and echo-out transition families', () => {
+  const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /runSweepTransition\(spiralTrack, slipTrack\.id, 'spiral_riser'/);
+  assert.match(smoke, /runSweepTransition\(backspinTrack, spiralTrack\.id, 'backspin', \{[\s\S]*?subBoom: true[\s\S]*?reverseSwell: true/);
+  assert.match(smoke, /runSweepTransition\(vinylTrack, backspinTrack\.id, 'vinyl_brake'/);
+  assert.match(smoke, /runSweepTransition\(echoTrack, vinylTrack\.id, 'echo_out'/);
+  assert.match(smoke, /spiralRiserCompleted && backspinCompleted && vinylBrakeCompleted && echoOutCompleted/);
 });
