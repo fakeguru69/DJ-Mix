@@ -2956,8 +2956,50 @@ export class DjAudioEngine {
       window.clearTimeout(this.bannerTimeout);
       this.bannerTimeout = null;
     }
-    if (this.deckA) this.stopDeckSource(this.deckA);
-    if (this.deckB) this.stopDeckSource(this.deckB);
+    for (const deck of [this.deckA, this.deckB]) {
+      if (!deck) continue;
+      this.stopDeckSource(deck);
+      // Disconnect persistent deck resources explicitly before closing the
+      // context. The crossover control is a running ConstantSourceNode and
+      // must be stopped; context closure is only the final safety net.
+      try {
+        deck.nodes.lowCut.stop();
+      } catch {
+        // The source may already have been stopped.
+      }
+      for (const node of Object.values(deck.nodes)) {
+        try {
+          node.disconnect();
+        } catch {
+          // The node may already be disconnected or its context closed.
+        }
+      }
+    }
+
+    const sharedNodes: Array<AudioNode | null> = [
+      this.liveFilter,
+      this.liveFilterDry,
+      this.liveFilterLowpass,
+      this.liveFilterHighpass,
+      this.liveFilterDryGain,
+      this.liveFilterLowpassGain,
+      this.liveFilterHighpassGain,
+      this.liveFilterMix,
+      this.delayNode,
+      this.delayFeedback,
+      this.delayFilter,
+      this.reverbNode,
+      this.reverbWet,
+      this.compressor,
+      this.masterGain,
+    ];
+    for (const node of sharedNodes) {
+      try {
+        node?.disconnect();
+      } catch {
+        // The node may already be disconnected or its context closed.
+      }
+    }
 
     const ctx = this.ctx;
     this.ctx = null;
