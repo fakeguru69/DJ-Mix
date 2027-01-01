@@ -231,3 +231,13 @@ test('dispose releases scrub/audio resources and resets engine lifecycle state',
   assert.match(method, /this\.isTransitioning = false/);
   assert.match(method, /ctx\.close\(\)\.catch/);
 });
+
+test('deck source cleanup disconnects even when stop throws for an ended source', () => {
+  const start = source.indexOf('private stopDeckSource(');
+  const end = source.indexOf('private clearScheduledTimers(', start);
+  assert.ok(start >= 0 && end > start, 'source cleanup method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /source\.stop\(\);\s*\} catch \{[\s\S]*?\}\s*try \{\s*source\.disconnect\(\)/);
+  assert.match(method, /deck\.source = null/);
+  assert.match(method, /deck\.bassSource = null/);
+});
