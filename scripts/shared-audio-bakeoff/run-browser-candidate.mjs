@@ -152,16 +152,19 @@ async function run() {
       await engine.triggerLiveFxPad('echo_freeze');
       // Stop the dry programme after the delay has been seeded so the following
       // windows measure the shared delay bus tail rather than the continuing song.
-      await wait(250);
+      await wait(900);
+      const echoSnapshot = Array.from(captureSamples());
+      // Pause the dry programme while leaving the shared delay feedback bus
+      // alive; subsequent analyser windows therefore isolate the audible tail.
       engine.pause();
       const tailSnapshots: any[] = [];
-      for (let windowIndex = 0; windowIndex < 5; windowIndex += 1) {
-        await wait(windowIndex === 0 ? 650 : 700);
-        tailSnapshots.push({ elapsedSec: 0.9 + windowIndex * 0.7, samples: Array.from(captureSamples()) });
+      for (let windowIndex = 0; windowIndex < 4; windowIndex += 1) {
+        await wait(700);
+        tailSnapshots.push({ elapsedSec: 1.6 + windowIndex * 0.7, samples: Array.from(captureSamples()) });
       }
       results.push({ id: fixture.id, scenario: 'echo_freeze', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(),
-        samples: tailSnapshots[0].samples, tailSnapshots });
+        samples: echoSnapshot, tailSnapshots });
       // Echo feedback can outlive its send envelope. Dispose this context so
       // its tail cannot contaminate the next fixture's flat/filter capture.
       const contextToClose = capture.context as AudioContext;
