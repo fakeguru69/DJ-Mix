@@ -138,6 +138,24 @@ async function run() {
     assert(latest?.deckA.trackId === track.id || latest?.deckB.trackId === track.id,
       'real engine snapshot identifies the active demo track');
 
+    // Characterise the currently confirmed gain-stage ownership defect on the
+    // real browser AudioContext: a non-unity track trim is written to the deck
+    // programme GainNode, then setCrossfader writes its coefficient to that
+    // same AudioParam. This is a regression fixture for the planned separation.
+    const gainState = engine as unknown as {
+      deckA: { nodes: { gain: GainNode } };
+      deckB: { nodes: { gain: GainNode } };
+    };
+    const trimFixture: Track = { ...track, id: 'browser-engine-trim-fixture', gainTrim: 0.5 };
+    await engine.playTrack(trimFixture);
+    const trimDeck = latest?.activeDeck === 'A' ? gainState.deckA : gainState.deckB;
+    assert(Math.abs(trimDeck.nodes.gain.gain.value - 0.5) < 0.001,
+      'non-unity track trim is applied to the production deck programme GainNode');
+    engine.setCrossfader(latest?.activeDeck === 'A' ? -1 : 1);
+    assert(Math.abs(trimDeck.nodes.gain.gain.value - 1) < 0.001,
+      'KNOWN DEFECT reproduced: crossfader endpoint overwrites the same programme-gain AudioParam');
+    await engine.playTrack(track);
+
     engine.pause();
     await wait(30);
     assert(latest?.isPlaying === false, 'pause updates the real engine snapshot');
