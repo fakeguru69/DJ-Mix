@@ -279,7 +279,7 @@ async function run(): Promise<void> {
     for (let i = 0; i < pcm.callbackCount && (i + 1) * 6 <= pcm.callbackTelemetry.length; i += 1) {
       const delta = pcm.callbackTelemetry[i * 6 + 4];
       if (delta < 0) {
-        if (i <= pcm.armCallbackIndex) preArmOverlapCallbacks += 1;
+        if (i < pcm.armCallbackIndex) preArmOverlapCallbacks += 1;
         else armedOverlapCallbacks += 1;
       }
     }

@@ -32,7 +32,7 @@ function execute(condition,rep,port) {
         for(let i=0;i+5<records.length;i+=6){
           const frameDelta=records[i+4],frame=records[i+1];
           if(frameDelta>0){if(frame<=armFrame){startupGapFrames+=frameDelta;startupGapCount+=1;}else{armedGapFrames+=frameDelta;armedGapCount+=1;}}
-          else if(frameDelta<0){if(records[i]<=trace.callbackTelemetry.armCallbackIndex)preArmOverlapCount+=1;else armedOverlapCount+=1;}
+          else if(frameDelta<0){if(records[i]<trace.callbackTelemetry.armCallbackIndex)preArmOverlapCount+=1;else armedOverlapCount+=1;}
         }
       } catch {}
       resolve({condition,rep,port,exitCode:code,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
