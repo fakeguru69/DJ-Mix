@@ -238,7 +238,7 @@ test('scratch and manual slip-roll FX respect deck trim', () => {
   assert.match(method, /const scaledPeak = gainPeak \* volumeScale/);
   assert.match(source, /plan\.scratchPattern, Math\.max\(0\.25, hitPoint - 0\.04\), lead, inLevel\)/);
   assert.match(source, /'stab', beat \* 2, 0, level\)/);
-  assert.match(source, /g\.gain\.setValueAtTime\(0\.9 \* level, now \+ cursor\)/);
+  assert.match(source, /const sliceLevel = 0\.9 \* level/);
 });
 
 test('dispose releases scrub/audio resources and resets engine lifecycle state', () => {
