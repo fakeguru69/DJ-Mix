@@ -282,3 +282,5 @@ GitHub Actions run `53077464574` at commit `55d08ec6ec0347eaa0c133345493d9bb8aed
 - `npm run build` — success.
 
 This includes the fixed parallel master-filter paths and gain-crossfade regression checks. It is still source/unit validation, not rendered audio or listening acceptance.
+
+The engine also reapplies a stored non-neutral live-filter setting when a new audio graph is created, covering the case where the control is moved before the first AudioContext exists.
