@@ -942,12 +942,17 @@ console.log("PASS: transient synth and scratch FX are owned until onended or dis
 const transientCleanupChecks = [
   { start: source.indexOf("} else if (pad === 'slip_roll') {"), end: source.indexOf("} else if (pad === 'stab') {", source.indexOf("} else if (pad === 'slip_roll') {")), label: 'live slip-roll pad' },
   { start: source.indexOf("} else if (tech === 'slip_roll') {"), end: source.indexOf("} else if (tech === 'fakeout_drop') {", source.indexOf("} else if (tech === 'slip_roll') {")), label: 'transition slip-roll' },
-  { start: source.indexOf('public scrubMove('), end: source.indexOf('public endScrub(', source.indexOf('public scrubMove(')), label: 'scrub source' },
 ];
 for (const { start, end, label } of transientCleanupChecks) {
   assert.ok(start >= 0 && end > start, `${label} block must exist`);
   assert.ok(source.slice(start, end).includes("this.trackTransient("), `${label} must register its transient graph for disposal`);
 }
+
+const scrubCleanupStart = source.indexOf('public scrubMove(');
+const scrubCleanupEnd = source.indexOf('public endScrub(', scrubCleanupStart);
+assert.ok(scrubCleanupStart >= 0 && scrubCleanupEnd > scrubCleanupStart, 'scrub source block must exist');
+assert.ok(source.slice(scrubCleanupStart, scrubCleanupEnd).includes('src.onended = () => {'),
+  'the active scrub source must clear its dedicated engine-owned reference when it ends');
 
 const dropTeaseCleanupStart = source.indexOf("} else if (tech === 'drop_tease') {");
 const dropTeaseCleanupEnd = source.indexOf("} else if (tech === 'drop_swap') {", dropTeaseCleanupStart);
