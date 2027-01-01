@@ -1845,6 +1845,8 @@ export class DjAudioEngine {
     overrideTechnique?: TransitionTechnique,
     scratchPattern?: ScratchPattern
   ): Promise<void> {
+    if (this.ctx?.state === 'closed') this.ensureContext();
+    if (!this.isPlaying) return;
     const active = this.getActiveDeck();
     if (!active?.track || this.isTransitioning || this.preparing) return;
     const next = this.callbacks.getNextTransitionPlan(active.track, overrideTechnique);
@@ -1866,6 +1868,7 @@ export class DjAudioEngine {
       await this.playTrack(toTrack, toTrack.cueInSec);
       return;
     }
+    if (!this.isPlaying) return;
     if (
       outDeck.track.id === toTrack.id ||
       outDeck.track.title.trim().toLowerCase() === toTrack.title.trim().toLowerCase()
@@ -1876,7 +1879,10 @@ export class DjAudioEngine {
     this.preparing = true;
     const generation = this.generation;
     const inBuf = await this.ensureBuffer(toTrack);
-    if (generation !== this.generation || !this.isPlaying) return;
+    if (generation !== this.generation || !this.isPlaying) {
+      if (generation === this.generation) this.preparing = false;
+      return;
+    }
     this.preparing = false;
     if (!inBuf) {
       this.setBanner(`Skipped ${toTrack.title} (audio unavailable)`);
