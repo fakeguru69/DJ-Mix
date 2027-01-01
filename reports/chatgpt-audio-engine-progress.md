@@ -256,3 +256,7 @@ Transition cleanup now also completes if the AudioContext was suspended only aft
 ## Transition-completion CI verification
 
 GitHub Actions run `53076805581` at commit `6d2808274b531acd84f6ebd41f22f5422a33f1aa` passed `npm ci`, **36/36 tests**, lint and build. This run includes the AudioContext-time transition cleanup/retry logic and its regression test. The current branch has only had progress-document edits since that code commit.
+
+## Loop phase preservation on pause/resume
+
+The deck now stores the actual loop start/end independently of the current playhead. Pausing and resuming a loop restarts the source at the saved playhead while retaining the original loop boundary, rather than silently moving the loop start to the pause position. Transition-start normalization also preserves the loop phase when it resets outgoing deck processing. Added regression guards.
