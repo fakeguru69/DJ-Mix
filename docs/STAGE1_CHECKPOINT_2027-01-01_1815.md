@@ -863,3 +863,6 @@ Corrective follow-up prepared on the isolated envelope-validation branch:
 - Run the Playwright install step whenever the workflow has not been cancelled and the browser runner exists, so later diagnostic steps do not fail solely because an earlier independent check failed.
 
 Do not interpret any of the failed browser invocations from that run as audio-engine failures; they could not load Playwright. The new corrected commit must pass typecheck, then unit/build, then the actual Chromium checks. Existing source-branch CI run IDs 53214496903 (push) and 53214500982 (PR) were in progress at the time this follow-up was prepared; no source-branch push is made until both finish.
+
+
+The follow-up CI attempt on commit `f338afe23bca484e3a56e528697866fa678f901c` has now passed the previously failing TypeScript stage and proceeded to Playwright installation / Chromium setup. A final workflow review identified one remaining symmetry issue: the Chromium installation step also needs the `!cancelled()` condition, because later browser probes are allowed to continue after independent test failures. This is being corrected separately; the current in-flight runs are not interrupted.
