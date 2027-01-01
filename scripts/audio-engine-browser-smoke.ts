@@ -312,15 +312,15 @@ async function runAudioSmoke(): Promise<void> {
       for (const source of sources) { try { source.stop(); } catch { /* already stopped */ } source.disconnect(); }
       return { left, right, crossfader, useDeckA, useDeckB, polarityB };
     };
-    const deckAEndpoint = await measureDeckProgramme(-1, 1, true, false);
-    const deckBEndpoint = await measureDeckProgramme(1, 1, false, true);
+    const deckAEndpoint = await measureDeckProgramme(-1, 1, true, true);
+    const deckBEndpoint = await measureDeckProgramme(1, 1, true, true);
     const dualDeckCentre = await measureDeckProgramme(0, 1, true, true);
     const antiCorrelatedCentre = await measureDeckProgramme(0, -1, true, true);
     const deckProgrammeOutputPreserved =
       deckAEndpoint.left.rms > 0.02 && deckAEndpoint.right.rms > 0.02 &&
       deckBEndpoint.left.rms > 0.02 && deckBEndpoint.right.rms > 0.02 &&
       dualDeckCentre.left.rms > 0.02 && dualDeckCentre.right.rms > 0.02 &&
-      antiCorrelatedCentre.left.peak < 0.98 && antiCorrelatedCentre.right.peak < 0.98 &&
+      antiCorrelatedCentre.left.rms < 0.01 && antiCorrelatedCentre.right.rms < 0.01 &&
       [deckAEndpoint, deckBEndpoint, dualDeckCentre, antiCorrelatedCentre].every(result =>
         result.left.rms < 0.8 && result.right.rms < 0.8 && result.left.peak < 0.98 && result.right.peak < 0.98);
     if (!deckProgrammeOutputPreserved) {
