@@ -1880,3 +1880,19 @@ Implemented the first production graph split on `repair/audio-engine-stage-1`:
 - Replaced the known-defect browser fixture with a real rendered-PCM regression: verify 0.5 programme trim remains untouched, centre coefficient is approximately 0.707, and endpoint output returns to the original level.
 
 Code commits: `442b9907edb96b7dd8a6d870b40ffd98e2b5da0d` (graph split), `6d5b814d40cfd882696787467f1ce4d7bc646954` (PCM regression), `cc76017df14a1aa1b594fb274f95c17b7ae1624e` (abort restores stored fader state). CI for the latest branch head is pending; do not mark the refactor accepted until the real Chromium PCM test and full transition/lifecycle checks pass. Remaining matrix: both deck identities, all five fader positions, automated handoff/abort/pause/seek/replacement, continuity/peaks and FX tails. Detection remains blocked.
+
+
+### Separate crossfader stage: first end-to-end browser regression passed — 1 January 2027
+
+Full CI run [53125708681](https://github.com/fakeguru69/DJ-Mix/actions/runs/53125708681) passed on head `59b6e8951a19c1c4db0f953abb3a866cce926cba`: TypeScript, unit/static checks, production build, production crossover Chromium render, and the real `DjAudioEngine` Chromium lifecycle test.
+
+The stable-tone PCM test passed through the actual production deck graph:
+- `gainTrim: 0.5` remains scheduled on programme gain; manual crossfader writes do not touch that AudioParam.
+- Centre coefficient is scheduled on the dedicated crossfader stage.
+- Rendered centre/endpoint RMS ratio measured `0.707`, matching equal-power `sqrt(1/2)`.
+- Repeated endpoint RMS was within the fixture's 12% stability tolerance (initial/endpoint ratio `0.959`).
+- Both crossfader stages are unity during automated transitions; successful A-to-B handoff hard-pans B; aborted B-to-A transition restores B.
+
+The first PCM attempt used a time-varying demo song and produced a biased ratio; it was replaced by a stable 1 kHz oscillator routed through the actual deck input and gain graph. A subsequent cleanup assertion found the oscillator was double-instrumented by the test fixture; the duplicate wrapper was removed. These were fixture corrections, not weakened acceptance thresholds. The passing run now includes source accounting and disposal.
+
+**Not yet accepted as complete:** manual rendered PCM sweep currently measures one active-deck identity at centre and active endpoint. Still required: repeat manual PCM sweep for B deck and positions `-1,-0.5,0,0.5,1`; verify both deck contributions and combined overlap; measure discontinuity/peak around fader automation; explicitly test echo/reverb tail persistence while dry deck/crossfader is cut; representative-song listening and ordinary-phone CPU/latency/memory/underrun profiling. Audio-engine acceptance remains the gate before detection and DJ technique phases. PR #5 remains draft/unmerged; `main` untouched.
