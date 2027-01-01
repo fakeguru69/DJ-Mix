@@ -59,7 +59,7 @@ let auxSourcesStarted = 0;
 let auxSourcesDisconnected = 0;
 const createdGraphNodes = new Set<AudioNode>();
 const disconnectedGraphNodes = new Set<AudioNode>();
-const gainAutomationWrites: Array<{ param: AudioParam; method: 'setValueAtTime' | 'setTargetAtTime'; value: number }> = [];
+const gainAutomationWrites: Array<{ param: AudioParam; method: 'setValueAtTime' | 'setTargetAtTime'; value: number; time: number }> = [];
 const trackGraphNode = <T extends AudioNode>(node: T): T => {
   createdGraphNodes.add(node);
   const originalDisconnect = node.disconnect.bind(node);
@@ -127,11 +127,11 @@ const engine = new DjAudioEngine({
     const originalSetValueAtTime = param.setValueAtTime.bind(param);
     const originalSetTargetAtTime = param.setTargetAtTime.bind(param);
     param.setValueAtTime = ((value: number, time: number) => {
-      gainAutomationWrites.push({ param, method: 'setValueAtTime', value });
+      gainAutomationWrites.push({ param, method: 'setValueAtTime', value, time });
       return originalSetValueAtTime(value, time);
     }) as AudioParam['setValueAtTime'];
     param.setTargetAtTime = ((value: number, time: number, constant: number) => {
-      gainAutomationWrites.push({ param, method: 'setTargetAtTime', value });
+      gainAutomationWrites.push({ param, method: 'setTargetAtTime', value, time });
       return originalSetTargetAtTime(value, time, constant);
     }) as AudioParam['setTargetAtTime'];
     return gainNode;
@@ -919,17 +919,40 @@ async function run() {
     assert(Boolean(latest?.isPlaying), 'Mix Now paused fixture resumes the selected track before requesting a mix');
     plannedNext = { nextTrack, plan: transitionPlan };
     const state = engine as unknown as {
-      deckA: { isLooping: boolean; source: AudioBufferSourceNode | null };
-      deckB: { isLooping: boolean; source: AudioBufferSourceNode | null };
+      deckA: { isLooping: boolean; source: AudioBufferSourceNode | null; nodes: { gain: GainNode } };
+      deckB: { isLooping: boolean; source: AudioBufferSourceNode | null; nodes: { gain: GainNode } };
+      levels: Map<string, number>;
+      transitionStartCtx: number;
     };
+    state.levels.set(track.id, 0.5);
+    const outgoingDeck = latest?.activeDeck === 'A' ? state.deckA : state.deckB;
     const incomingDeck = latest?.activeDeck === 'A' ? state.deckB : state.deckA;
     incomingDeck.isLooping = true; // stale inactive-deck loop state must not leak into the new song.
+    const gainWriteStart = gainAutomationWrites.length;
     await engine.mixNowWith('phrase_cut');
     assert(latest?.isTransitioning === true, 'Mix Now after paused playback successfully schedules a real transition');
     assert(incomingDeck.isLooping === false && incomingDeck.source?.loop === false,
       'incoming deck clears stale deck and AudioBufferSource loop state when the next track source is installed');
+    const transitionStartCtx = state.transitionStartCtx;
+    const outgoingProgrammeParam = outgoingDeck.nodes.gain.gain;
+    const fadeStartAnchored = gainAutomationWrites.slice(gainWriteStart).some((write) =>
+      write.param === outgoingProgrammeParam && write.method === 'setValueAtTime' &&
+      Math.abs(write.value - 0.5) < 0.001 && Math.abs(write.time - transitionStartCtx) < 0.001
+    );
+    assert(fadeStartAnchored,
+      'outgoing programme gain is explicitly anchored at its matched level at transition start (no pre-mix fade dip)');
 
-    // Disposal while a transition is scheduled must cancel its completion task.
+    // Force the outgoing source to end while the transition still owns the handoff.
+    outgoingDeck.source?.stop(capturedContext!.currentTime + 0.04);
+    await wait(120);
+    assert(latest?.isPlaying === true && latest?.isTransitioning === true,
+      'outgoing source ending during an active transition does not clear global playing state');
+
+    // Recreate a live scheduled transition after the forced outgoing-source end.
+    engine.pause();
+    await engine.playTrack(track, 8);
+    await engine.executeTransition(nextTrack, transitionPlan, 12);
+    assert(latest?.isTransitioning === true, 'second transition is scheduled for disposal-race coverage');
 
     // Leave an actual scrub source active at disposal to exercise its short-lived graph.
     engine.startScrub();
