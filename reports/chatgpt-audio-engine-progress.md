@@ -1077,3 +1077,15 @@ The run [53110602323](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110602
 Interpretation limits: these are measurements of synthetic 48 kHz, 8-second, 0.08-amplitude fixtures (flat, low-pass, high-pass, and three Echo Freeze capture points). Flat/LP/HP are very close across candidates. The larger Claude deltas are concentrated in Echo Freeze and represent a materially different effect response, not a proven quality deficit. The comparator explicitly returns `MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD`; no winner is declared. The bake-off does not test real music, full transition families, loudness/true-peak compliance, listening preference, long-session stability, or Android/iOS performance. It is not sufficient to select an engine for production.
 
 **Current stage decision:** the transient FX abort fix now passes automated CI and browser smoke. Continue Stage 1 with broader transition-family and lifecycle tests plus programme-material/headroom checks. Do not merge to main yet. The current source remains close to main/repair on the tested static response fixtures; the frozen Claude candidate is audibly/quantitatively different on Echo Freeze and requires listening tests before any ranking.
+
+
+### Expanded transition-family browser coverage — 2027-01-01
+
+After the successful corrected CI and bake-off, expanded the production Chromium smoke matrix beyond phrase-cut, loop-build, space-drop, dub-brake, drop-tease and drop-swap cancellation. It now also executes:
+
+- `fakeout_drop` with both riser-roll and reverse-swell FX enabled;
+- `slip_roll` with scheduled riser-roll FX enabled.
+
+The shared sweep helper now accepts an explicit FX configuration. The cancellation case now derives `fromTrackId` from the actual outgoing deck and asserts recovery to the actual outgoing track (`slipTrack`), removing a stale hard-coded track ID from the smoke fixture. Added a Node regression guard for the new cases. Commits: `04b1241fe0c2972f8a18b013bfda174bba59b355` (browser smoke) and `ea6efc06ec081955b8bd835e6c0f5605f4516028` (regression guard).
+
+**Validation pending:** the earlier successful CI runs predate this expansion. A fresh full workflow must pass, especially Chromium execution of the added FX/transition paths, before these new scenarios are counted as validated.
