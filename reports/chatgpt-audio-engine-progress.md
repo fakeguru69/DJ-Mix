@@ -587,3 +587,5 @@ Commits: `c4f30c8` (Chromium runtime probe), `f29484f` (regression assertion). F
 ### Chromium natural-end probe: TypeScript correction
 
 The new browser probe exposed a TypeScript control-flow narrowing issue: an earlier assertion had narrowed `latestSnapshot.isPlaying` to `true`, so directly comparing it to `false` later was rejected (`TS2367`). The 75 Node regression tests passed; lint caught the type error before build/browser execution. Changed the later check to coerce the current snapshot value with `Boolean(...)`, avoiding stale narrowing. Corrected in `04d025b`; rerunning full CI.
+
+The first TypeScript correction fixed the source, but the accompanying source-text regression still expected the old `latestSnapshot?.isPlaying === false` spelling. The rerun therefore reported 74/75 tests passing and failed only that stale assertion. Updated the regression pattern to match `Boolean(latestSnapshot?.isPlaying) === false` in `31b9681`. No engine runtime defect was indicated by this test failure; full CI is rerunning.
