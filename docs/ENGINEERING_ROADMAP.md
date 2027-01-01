@@ -1116,3 +1116,6 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - This is a concrete resource-lifecycle fix, not evidence of complete mobile lifecycle correctness. Browser visibility changes, OS-level lock revocation, device-specific wake-lock behaviour and audio-context suspend/resume remain to be tested.
 - Code commits: `18bff2e7` (pure generation guard), `cf5f127d` (engine integration), `5287e829` (regression tests). Full CI has been triggered by the final commit and must pass before this fix is marked verified.
 - Stage 1 remains open; Stage 2 detection and Stage 3 technique work remain blocked. PR #5 stays draft/unmerged and `main` is untouched.
+
+
+- CI on the first integration attempt exposed an over-escaped whitespace matcher in the new source-wiring assertion (the production code typechecked). Corrected the matcher in commit `a1381da`; rerunning the full suite is required. This is recorded as a test-harness defect, not a production audio failure.
