@@ -564,3 +564,12 @@ test('scheduled filter sweeps use fixed high-pass/low-pass nodes and gain crossf
   assert.match(method, /targetGain\.gain\.linearRampToValueAtTime\(1, t0 \+ handoff\)/);
   assert.doesNotMatch(method, /deck\.nodes\.filter\.type\s*=/);
 });
+
+test('one-shot FX and scrub nodes disconnect after source completion', () => {
+  const cleanupCalls = source.match(/this\.disconnectOnEnded\(/g) ?? [];
+  assert.ok(cleanupCalls.length >= 8, 'all transient FX and slip-roll sources use shared cleanup');
+  assert.match(source, /private disconnectOnEnded\(source: AudioScheduledSourceNode, nodes: AudioNode\[\] = \[\]\)/);
+  assert.match(source, /if \(this\.scrubSource === src\) this\.scrubSource = null/);
+  assert.match(source, /if \(this\.scrubGain === g\) this\.scrubGain = null/);
+  assert.match(source, /this\.scrubGain = null;/);
+});
