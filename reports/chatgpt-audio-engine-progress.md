@@ -1041,3 +1041,10 @@ Implemented a central `Set<AudioScheduledSourceNode>` in `disconnectOnEnded`: so
 Commits: engine `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`; regression `682053f6015b9852c8049ae1247db7d1c954c1d4`; bake-off source pin update `75f4e0d5e60489d9116fcae8690b7afb9a6e5226` (candidate source SHA `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`).
 
 **Validation pending:** full Audio engine CI run [53110481088](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110481088) and fresh four-candidate bake-off [53110481134](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110481134) were triggered from the regression commit. Do not rely on the earlier static bake-off to validate this new lifecycle change. The comparison is still measurement-only and cannot test cancellation behaviour itself; browser transition-abort coverage must be extended to exercise a future-scheduled one-shot and verify it does not fire after abort.
+
+
+### Browser-level cancellation regression added — 2027-01-01, continued
+
+Extended the Chromium production smoke beyond source-level assertions. The existing transition-cancellation scenario now schedules a `drop_swap` with its riser-roll enabled, records the number of tracked one-shot FX immediately after transition scheduling, aborts the transition, and requires the transient-source set to be empty before confirming the outgoing deck resumes. This specifically tests cancellation of FX whose AudioContext start time is still in the future. Regression test also asserts that the browser smoke contains this scenario.
+
+The new browser test is in commit `adc4f16891fd7bda7867dfa2805f502dda368b0e`; source-level regression guard is in `ff7ef8a3e6aaf229b38f1244d90879b13aff626f`. Added the browser smoke file to the bake-off workflow's path triggers. Latest full CI [53110539919](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110539919) and latest bake-off [53110539961](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110539961) are pending; an earlier CI run for the preceding commit is also pending. Do not mark the cancellation fix validated until the final branch-head CI completes, especially its Chromium smoke step.
