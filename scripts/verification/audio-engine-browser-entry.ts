@@ -300,6 +300,45 @@ async function run() {
     await wait(80);
     assert(Boolean(latest?.isPlaying), 'playback resumes cleanly after FX and loop stress');
 
+    // A screen-wake-lock request can resolve after playback has already stopped.
+    // It must be released, never retained by the now-idle engine.
+    engine.pause();
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    const priorWakeLockDescriptor = Object.getOwnPropertyDescriptor(nav, 'wakeLock');
+    let resolveDeferredWakeLock: ((lock: { release: () => Promise<void> }) => void) | null = null;
+    const deferredWakeLock = new Promise<{ release: () => Promise<void> }>((resolve) => {
+      resolveDeferredWakeLock = resolve;
+    });
+    let wakeLockRequests = 0;
+    let staleWakeLockReleases = 0;
+    Object.defineProperty(nav, 'wakeLock', {
+      configurable: true,
+      value: {
+        request: async () => {
+          wakeLockRequests += 1;
+          return deferredWakeLock;
+        },
+      },
+    });
+    await engine.playTrack(track, 3);
+    assert(wakeLockRequests === 1, 'playback starts exactly one deferred screen-wake-lock request');
+    engine.pause();
+    resolveDeferredWakeLock?.({
+      release: async () => { staleWakeLockReleases += 1; },
+    });
+    await wait(30);
+    assert(staleWakeLockReleases === 1,
+      'wake lock resolving after pause is released instead of being retained');
+    assert((engine as unknown as { wakeLock: unknown }).wakeLock === null,
+      'stale wake-lock completion leaves no lock attached to the stopped engine');
+    if (priorWakeLockDescriptor) {
+      Object.defineProperty(nav, 'wakeLock', priorWakeLockDescriptor);
+    } else {
+      delete nav.wakeLock;
+    }
+
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
