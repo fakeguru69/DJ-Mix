@@ -329,6 +329,11 @@ assert.ok(!source.includes('this.chopperTimer'),
   'chopper must not use a wall-clock interval to schedule audible gate changes');
 assert.match(source, /this\.stopChopper\(\);[\s\S]{0,120}this\.isTransitioning = true/,
   'starting a transition must release the active chopper modulator');
+const disposeStart = source.indexOf('public dispose(): void');
+const disposeEnd = source.indexOf('\n  }', disposeStart);
+assert.ok(disposeStart >= 0 && disposeEnd > disposeStart &&
+  source.slice(disposeStart, disposeEnd).includes('this.stopChopper();'),
+  'engine disposal must stop and disconnect chopper modulation before closing its AudioContext');
 
 
 const prewarmStart = source.indexOf('private prepareKeyLock(');
