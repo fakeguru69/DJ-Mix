@@ -455,8 +455,14 @@ const audioClockEngineSource = await readFile(new URL('../src/audio/djAudioEngin
 assert.match(audioClockEngineSource, /scheduleAudioClockTask\(\s*finishAtCtx,\s*\(\) => ctx\.currentTime/,
   'production transition must use the tested AudioContext-clock scheduler');
 
-assert.ok(source.includes('gain.connect(chopperGate)') && source.includes('chopperGate.connect(this.liveFilter!)'),
-  'chopper must use a dedicated gate after deck level automation');
+assert.ok(source.includes('gain.connect(crossfaderGain)') &&
+  source.includes('crossfaderGain.connect(chopperGate)') &&
+  source.includes('chopperGate.connect(this.liveFilter!)'),
+  'programme gain, independent crossfader gain and chopper gate must be separate serial stages');
+const crossfaderMethod = source.slice(source.indexOf('public setCrossfader('), source.indexOf('public setLiveFilter('));
+assert.ok(crossfaderMethod.includes('this.setCrossfaderStage(gA, gB, now)') &&
+  !crossfaderMethod.includes('nodes.gain.gain'),
+  'manual crossfader must automate only the dedicated crossfader stage');
 assert.match(source, /resolveChopperModulation\(beat\)/,
   'chopper tempo must be resolved from the active deck beat duration');
 assert.match(source, /oscillator\.type = 'square'/,
