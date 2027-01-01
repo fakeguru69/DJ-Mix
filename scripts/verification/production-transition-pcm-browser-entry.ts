@@ -516,6 +516,34 @@ async function run(): Promise<void> {
     retainedFailureMetrics = metrics;
     retainedPcmSamples = Array.from(pcm.samples);
     retainedCallbackTelemetry = Array.from(pcm.callbackTelemetry);
+
+    // After the primary (first-transition) strict capture, repeat the same
+    // transition twice in this still-running context. First no-copy, then
+    // copy-enabled. This tests whether later warmed transitions differ from
+    // the first capture without changing the strict acceptance gate.
+    const repeatObserverPass = async (copySamples: boolean) => {
+      await engine.playTrack(outgoing);
+      const repeatTap = await PcmCaptureTap.attach(ctx!, master!, {
+        maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples,
+      });
+      repeatTap.start();
+      await wait(100);
+      const commandCtx = ctx!.currentTime;
+      await engine.executeTransition(incoming, plan, 8.0);
+      const startCtx = internal.transitionStartCtx;
+      const endCtx = startCtx + internal.transitionDurSec;
+      const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
+      while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
+      check(engine.getRunningMix() === null && !internal.isTransitioning,
+        `same-context repeat transition completes (copySamples=${copySamples})`);
+      await wait(300);
+      const repeated = await repeatTap.stop();
+      const summary = summarizeCaptureProbe(repeated);
+      details.push(`DIAGNOSTIC: same-context repeat after primary capture, copySamples=${copySamples}, commandCtx=${commandCtx.toFixed(3)}, transitionStartCtx=${startCtx.toFixed(3)}, transitionEndCtx=${endCtx.toFixed(3)}, capture=${JSON.stringify(summary)}. This is observer telemetry, not physical output continuity.`);
+    };
+    await repeatObserverPass(false);
+    await repeatObserverPass(true);
+
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
     check(!pcm.telemetryOverflow, `PCM callback telemetry is complete (callbacks=${pcm.callbackCount}, telemetryCapacity=${pcm.callbackTelemetry.length / 6})`);
