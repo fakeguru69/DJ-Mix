@@ -582,3 +582,8 @@ The newer natural deck-end cleanup has passed Node tests, lint and production bu
 The natural-end source cleanup is now covered by more than a source-text assertion. Extended the production Chromium smoke scenario to create a real 120 ms audio buffer, route it through the engine's deck playback path, wait for the source to finish naturally, and assert all three outcomes: the source reference is cleared, the deck is no longer playing, and the published engine snapshot reports stopped. The smoke's overall success now depends on this check. Added a regression assertion ensuring this runtime probe remains in the browser suite.
 
 Commits: `c4f30c8` (Chromium runtime probe), `f29484f` (regression assertion). Full CI is pending.
+
+
+### Chromium natural-end probe: TypeScript correction
+
+The new browser probe exposed a TypeScript control-flow narrowing issue: an earlier assertion had narrowed `latestSnapshot.isPlaying` to `true`, so directly comparing it to `false` later was rejected (`TS2367`). The 75 Node regression tests passed; lint caught the type error before build/browser execution. Changed the later check to coerce the current snapshot value with `Boolean(...)`, avoiding stale narrowing. Corrected in `04d025b`; rerunning full CI.
