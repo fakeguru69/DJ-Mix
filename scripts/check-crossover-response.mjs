@@ -13,7 +13,7 @@ import { awaitKeyLockReady, buildKeyLockCacheKey, isKeyLockRenderAborted, isVali
 import { createKeyLockFailure, isKeyLockRetryBlocked } from '../src/audio/keyLockRetry.js';
 import { isCurrentWakeLockRequest } from '../src/audio/wakeLockSchedule.js';
 import { measureChannelLoudness } from '../src/audio/channelLoudness.js';
-import { resolveAudioClockDelayMs } from '../src/audio/audioClockSchedule.js';
+import { resolveAudioClockDelayMs, scheduleAudioClockTask } from '../src/audio/audioClockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from '../src/audio/echoDivision.js';
 import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
@@ -35,6 +35,49 @@ assert.equal(resolveAudioClockDelayMs(12, 10, 0), 2000,
   'an invalid polling interval must fall back to the safe default');
 assert.equal(resolveAudioClockDelayMs(12, Number.NaN), 25,
   'an invalid audio-clock reading must defer cleanup rather than assume completion');
+
+let fakeAudioTime = 4;
+let fakeTimerId = 0;
+const fakeTimers = new Map();
+const scheduledDelays = [];
+let completionCount = 0;
+scheduleAudioClockTask(5, () => fakeAudioTime, () => { completionCount += 1; },
+  (callback, delayMs) => {
+    const id = ++fakeTimerId;
+    fakeTimers.set(id, callback);
+    scheduledDelays.push(delayMs);
+    return id;
+  }, (id) => fakeTimers.delete(id));
+const fireNextFakeTimer = () => {
+  const first = fakeTimers.entries().next().value;
+  assert.ok(first, 'expected a scheduled audio-clock recheck');
+  fakeTimers.delete(first[0]);
+  first[1]();
+};
+fireNextFakeTimer();
+assert.equal(completionCount, 0, 'suspended audio clock must not complete the transition');
+assert.equal(scheduledDelays.at(-1), 1000, 'suspended clock must defer by the remaining audio duration');
+fakeAudioTime = 4.99;
+fireNextFakeTimer();
+assert.equal(completionCount, 0, 'partially resumed clock before target must still defer');
+assert.equal(scheduledDelays.at(-1), 25, 'near-target clock must use minimum polling interval');
+fakeAudioTime = 5;
+fireNextFakeTimer();
+assert.equal(completionCount, 1, 'completion must run once the audio clock reaches target');
+assert.equal(fakeTimers.size, 0, 'completed task must leave no pending timer');
+
+let cancelledCompletionCount = 0;
+const cancelledTask = scheduleAudioClockTask(9, () => 8, () => { cancelledCompletionCount += 1; },
+  (callback) => {
+    const id = ++fakeTimerId;
+    fakeTimers.set(id, callback);
+    return id;
+  }, (id) => fakeTimers.delete(id));
+cancelledTask.cancel();
+assert.equal(fakeTimers.size, 0, 'cancellation must clear the pending timer');
+assert.equal(cancelledCompletionCount, 0, 'cancelled task must not complete');
+console.log('PASS: audio-clock scheduler suspension, resume, completion and cancellation.');
+
 
 assert.equal(isCurrentWakeLockRequest(4, 4), true,
   'a wake-lock request from the active playback generation may be retained');
@@ -409,10 +452,8 @@ assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, bufferLength: Number.NaN
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 const masterOutputSource = await readFile(new URL('../src/audio/masterOutput.js', import.meta.url), 'utf8');
 const audioClockEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
-assert.match(audioClockEngineSource, /resolveAudioClockDelayMs\(finishAtCtx, ctx\.currentTime\)/,
-  'transition completion must re-check AudioContext.currentTime before deck cleanup');
-assert.match(audioClockEngineSource, /if \(remainingMs > 0\) \{[\s\S]{0,180}setTimeout\(finishTransition, remainingMs\)/,
-  'a suspended audio clock must defer transition cleanup instead of firing from wall time');
+assert.match(audioClockEngineSource, /scheduleAudioClockTask\(\s*finishAtCtx,\s*\(\) => ctx\.currentTime/,
+  'production transition must use the tested AudioContext-clock scheduler');
 
 assert.ok(source.includes('gain.connect(chopperGate)') && source.includes('chopperGate.connect(this.liveFilter!)'),
   'chopper must use a dedicated gate after deck level automation');
