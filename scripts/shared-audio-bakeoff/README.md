@@ -53,7 +53,7 @@ The synthetic runner tests also verify that an ordinary adapter error is recorde
 
 ## Frozen PCM fixture registry v1
 
-`fixture-registry.mjs` freezes the first four byte-level reference fixtures: a 1 kHz tone, impulse, seeded broadband noise and anti-phase stereo tone. The SHA-256 is calculated over the raw Float32Array bytes in interleaved PCM order (little-endian on supported Node/browser platforms). `fixtures.test.mjs` regenerates each fixture and checks the exact hash; changing any parameter or sample generation algorithm therefore fails the test until a deliberate corpus version change is made.
+`fixture-registry.mjs` freezes nine byte-level reference fixtures: five browser sweep tones (80, 250, 1,000, 4,000 and 10,000 Hz), plus the original 1 kHz tone, impulse, seeded broadband noise and anti-phase stereo tone. The SHA-256 is calculated over the raw Float32Array bytes in interleaved PCM order (little-endian on supported Node/browser platforms). `fixtures.test.mjs` regenerates each fixture and checks the exact hash; changing any parameter or sample generation algorithm therefore fails the test until a deliberate corpus version change is made.
 
 The hashes identify generated PCM bytes, not only fixture labels or metadata. Candidate adapters must consume the same bytes rather than synthesising their own approximations.
 
