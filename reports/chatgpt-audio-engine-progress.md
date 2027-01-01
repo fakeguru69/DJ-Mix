@@ -416,3 +416,15 @@ GitHub Actions run `53081791662` passed:
 - Master-output sampled peak: **0.5466**.
 
 This is a direct browser runtime check of the close/rebuild path. It does not yet simulate disposal during a concurrent file decode; context-generation guards cover that race at source level.
+
+## Transient FX and scrub teardown passed
+
+Added a shared `disconnectOnEnded` helper for one-shot oscillators and buffer sources, disconnecting their per-effect filters and gain nodes when playback ends. Applied it to sub-boom, noise riser, reverse swell, snare roll, scratch strokes, backspin and both slip-roll paths. Scrub strokes now disconnect their source, band-pass filter and gain independently; the active scrub filter is also tracked for disposal.
+
+GitHub Actions run `53082273518` passed:
+- **53/53** Node regressions, lint and production build.
+- Chromium smoke passed all four transition techniques.
+- AudioContext recovery passed.
+- Scrub cleanup passed (`scrubSource`, `scrubGain`, `scrubFilter` all null after completion).
+- Stereo bass correlation: **−0.999981**.
+- Master-output sampled peak: **0.1012**.
