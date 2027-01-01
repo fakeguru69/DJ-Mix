@@ -12,6 +12,7 @@ import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSo
 import { awaitKeyLockReady, buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { createKeyLockFailure, isKeyLockRetryBlocked } from '../src/audio/keyLockRetry.js';
 import { isCurrentWakeLockRequest } from '../src/audio/wakeLockSchedule.js';
+import { measureChannelLoudness } from '../src/audio/channelLoudness.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from '../src/audio/echoDivision.js';
 import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
@@ -36,6 +37,29 @@ assert.match(wakeLockEngineSource, /this\.wakeLockGeneration\+\+/,
 assert.match(wakeLockEngineSource, /if \(!isCurrentWakeLockRequest\(requestGeneration, this\.wakeLockGeneration\)\)[\s\S]{0,220}await lock\?\.release\(\)/,
   'a screen lock resolving after stop must be immediately released instead of retained');
 console.log('PASS: stale asynchronous screen-wake-lock requests are rejected and released.');
+
+const silent = new Float32Array(1000);
+const full = new Float32Array(1000).fill(1);
+const stereoBuffer = (channels) => ({
+  sampleRate: 1000,
+  numberOfChannels: channels.length,
+  length: channels[0].length,
+  getChannelData: (index) => channels[index],
+});
+assert.equal(measureChannelLoudness(stereoBuffer([silent, full]), 0, 1), Math.SQRT1_2,
+  'transition level matching must include energy from a non-silent right channel');
+assert.equal(measureChannelLoudness(stereoBuffer([full, Float32Array.from(full, (v) => -v)]), 0, 1), 1,
+  'anti-phase stereo must retain full per-channel energy rather than cancel');
+assert.equal(measureChannelLoudness(stereoBuffer([full]), 0, 1), 1,
+  'mono transition level matching must retain its original RMS meaning');
+assert.equal(measureChannelLoudness(stereoBuffer([full]), 0, 0.25), 0,
+  'incomplete half-second windows must not produce a misleading level');
+assert.equal(measureChannelLoudness(stereoBuffer([full]), Number.NaN, 1), 0,
+  'invalid measurement bounds must safely return zero');
+const loudnessEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.match(loudnessEngineSource, /function loudness\(buffer: AudioBuffer, fromSec: number, toSec: number\): number\s*\{\s*return measureChannelLoudness\(buffer, fromSec, toSec\);/,
+  'production transition gain matching must use the channel-aware level estimator');
+console.log('PASS: transition level matching measures every channel, including anti-phase stereo.');
 
 const chopper = resolveChopperModulation(0.5);
 assert.deepEqual(chopper, {
