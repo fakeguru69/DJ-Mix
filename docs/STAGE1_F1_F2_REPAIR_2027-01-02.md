@@ -78,3 +78,22 @@ These are candidate assertions only. The candidate branch has not been CI-verifi
 The two PR #5 runs each have 14 of 22 steps successful and remain in the repeated immediate-versus-readiness PCM comparison. PR #6 has 13 of 22 steps successful and remains in stable-readiness Phrase Fade capture. No completed step has failed in these snapshots. The remaining PCM trace, lifecycle, 44.1 kHz, 48 kHz and 4× CPU mobile-emulation steps have not started.
 
 No result from these active runs establishes F1/F2 correctness or a Stage 1 pass. Keep all PRs draft/unmerged and `main` untouched.
+
+
+## Readiness A/B capture evidence recovered from cancelled run — 2027-01-02
+
+The PR #5 run was cancelled during its planned 5-immediate / 10-gated / 5-delayed comparison, but the uploaded log and artifact contain partial trial results. This is useful evidence and must not be reported as a completed matrix:
+
+| Capture condition | Trials completed | Contiguous / passed | Dropped frames |
+|---|---:|---:|---|
+| Immediate attach | 3 | 0/3 | 384, 128, 384 |
+| 1-second readiness gate | 8 | 8/8 | 0 in every trial |
+| 3-second delayed attach | 4 | 2/4 | 384, 384, 0, 0 |
+
+All trials were 44.1 kHz. The immediate captures show that attaching before the AudioWorklet readiness gate is not reliable in this harness. The readiness-gated captures were contiguous in all eight completed repetitions, and their two deck directions both passed the phrase-fade envelope checks. A fixed 3-second delay is not equivalent to readiness gating: two delayed trials still contained gaps, while two did not.
+
+The workflow was cancelled before the required 5/10/5 matrix completed, so these counts are preliminary and must not be treated as a finished statistical comparison. The artifact was uploaded successfully as `production-phrase-fade-pcm-and-trace` (artifact ID `18432417587`). The log reports no audio-output playback-stats/underrun API support in this Chromium environment, so the evidence is captured PCM continuity, not proof of physical device output continuity.
+
+**Interpretation:** the results support keeping the readiness gate in the test harness and reject the assumption that a fixed delay alone removes the capture gap. They do not establish that the production engine itself has no browser audio-clock gaps, and they do not close Stage 1.
+
+The two PR #5 workflow runs for this comparison were cancelled before the full matrix and subsequent lifecycle/sample-rate/mobile steps. PR #6's later run was still active at the last poll; its current progress must be checked separately. Keep all PRs draft/unmerged and `main` untouched.
