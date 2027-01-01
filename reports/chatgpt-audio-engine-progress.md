@@ -413,3 +413,7 @@ The preceding note incorrectly described `BiquadFilterNode.Q` as universally dim
 ## Inter-sample peak diagnostics (2027-01-01, continued)
 
 Added a bounded 4x windowed-sinc interpolated peak estimate to mix recording, alongside the existing sample peak. The recorder now stores `peakAll4xDbfsEstimate` and `peakBass4xDbfsEstimate` per second. This helps expose inter-sample overshoots that a sample-peak-only meter misses. It is deliberately labelled an estimate, **not** a certified ITU-R BS.1770 true-peak measurement: the short 12-tap windowed-sinc kernel is a real-time diagnostic compromise. Added tests using a quarter-cycle sinusoid whose sample peak is about 0.707 while its inter-sample peak is near full scale, plus a full-scale DC preservation test. The estimate is diagnostic only and does not yet implement automatic peak limiting or gain reduction.
+
+### Inter-sample peak CI correction
+
+The first TypeScript check after adding the new recorder fields found that the local aggregation helper's key union still listed only the two sampled-peak fields. Expanded the union to include both 4x estimate fields in `d20b8b7`. The 57 source-level tests passed in that run; the TypeScript failure was limited to this missing union member. A fresh full run is required for the current head.
