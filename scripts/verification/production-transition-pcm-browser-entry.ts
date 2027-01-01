@@ -17,6 +17,7 @@ declare global {
     __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
     __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
     __DJ_TRANSITION_PCM_OBSERVER_ORDER__?: 'timeline-first' | 'capture-first';
+    __DJ_TRANSITION_PCM_OBSERVER_ORDER__?: 'timeline-first' | 'capture-first';
   }
 }
 const details: string[] = [];
@@ -249,6 +250,7 @@ async function run(): Promise<void> {
     const pcmCopyDisabled = window.__DJ_TRANSITION_PCM_COPY_DISABLED__ === true;
     const readinessGated = window.__DJ_TRANSITION_PCM_READINESS_GATED__ === true;
     const captureAttachDelayMs = Math.max(0, window.__DJ_TRANSITION_PCM_ATTACH_DELAY_MS__ ?? 0);
+    const observerOrder = window.__DJ_TRANSITION_PCM_OBSERVER_ORDER__ ?? 'timeline-first';
     if (timelineOnly) {
       // Repeat fresh-context startup five times before the production graph exists.
       const freshRuns: TimelineResult[] = [];
@@ -304,7 +306,7 @@ async function run(): Promise<void> {
           };
           captureSummary = summarizeCaptureProbe(await measureCaptureProbe(ctx!, master!, 500, false));
         } else {
-          captureSummary = summarizeCaptureProbe(await measureNoCopyCapture(ctx!, master!, 500));
+          captureSummary = summarizeCaptureProbe(await measureCaptureProbe(ctx!, master!, 500, false));
           const timelineProbe = await measureTimelineOnSource(ctx!, master!, 500);
           timelineSummary = {
             observedDroppedFrames: timelineProbe.observedDroppedFrames,
@@ -317,6 +319,14 @@ async function run(): Promise<void> {
         sameGraphComparison.push({ repetition: repetition + 1, firstObserver: repetition % 2 === 0 ? 'minimal-timeline' : 'no-copy-capture', timeline: timelineSummary, capture: captureSummary });
       }
       details.push(`DIAGNOSTIC: same running production context/master graph, one observer at a time, five alternating-order steady-programme pairs (500 ms each); comparison=${JSON.stringify(sameGraphComparison)}. This compares observer callback telemetry, not physical output.`);
+      // Reverse observer order between push and PR workflows to expose order bias.
+      if (observerOrder === 'capture-first') {
+        const copyFirst = await runTransitionCaptureProbe(ctx!, master!, true);
+        details.push(`DIAGNOSTIC: transition-loaded copy-enabled capture before timeline observer; result=${JSON.stringify(copyFirst)}.`);
+        const noCopySecond = await runTransitionCaptureProbe(ctx!, master!, false);
+        details.push(`DIAGNOSTIC: transition-loaded no-copy capture before timeline observer; result=${JSON.stringify(noCopySecond)}.`);
+      }
+      await engine.playTrack(outgoing);
       // Do not stop here on a baseline gap: collect the production-master
       // condition too, so this run can distinguish context-wide from branch
       // specific behaviour. The final production observer gate stays strict.
@@ -376,7 +386,7 @@ async function run(): Promise<void> {
     check(engine.getRunningMix() === null && !internal.isTransitioning,
       `production transition reaches scheduled completion without aborting (ctxNow=${ctx!.currentTime.toFixed(3)}, end=${transitionEndCtx.toFixed(3)}, remainingMs=${Math.max(0, (transitionEndCtx - ctx!.currentTime) * 1000).toFixed(0)})`);
     const activeId = snapshot?.activeDeck === 'A' ? snapshot.deckA.trackId : snapshot?.deckB.trackId;
-    check(activeId === incoming.id && advanced === 1,
+    check(activeId === incoming.id && advanced === (timelineOnly && observerOrder === 'capture-first' ? 3 : 1),
       `production engine completes exactly one handoff to incoming track (active=${activeId}, callbacks=${advanced})`);
 
     await wait(300);
@@ -389,53 +399,14 @@ async function run(): Promise<void> {
     timelineNode?.port.close();
     timelineNode = null;
     if (!pcm && timeline) {
-      // Run a second, identical production transition in the same AudioContext,
-      // with the no-copy capture processor as the sole observer. The timeline
-      // observer above has already been detached, so the two processors never
-      // compete on the render thread.
-      await engine.playTrack(outgoing);
-      tap = await PcmCaptureTap.attach(ctx!, master!, {
-        maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: false,
-      });
-      tap.start();
-      await wait(100);
-      const comparisonCommandCtx = ctx!.currentTime;
-      await engine.executeTransition(incoming, plan, 8.0);
-      const comparisonTransitionStartCtx = internal.transitionStartCtx;
-      const comparisonTransitionEndCtx = comparisonTransitionStartCtx + internal.transitionDurSec;
-      const comparisonRemainingMs = Math.max(0, (comparisonTransitionEndCtx - ctx!.currentTime) * 1000);
-      const comparisonDeadline = performance.now() + Math.max(15000, comparisonRemainingMs + 10000);
-      while (engine.getRunningMix() !== null && performance.now() < comparisonDeadline) await wait(40);
-      check(engine.getRunningMix() === null && !internal.isTransitioning,
-        `same-context capture comparison transition completes (ctxNow=${ctx!.currentTime.toFixed(3)}, end=${comparisonTransitionEndCtx.toFixed(3)})`);
-      await wait(300);
-      const comparisonCapture = await tap.stop();
-      tap = null;
-      const comparisonCaptureSummary = summarizeCaptureProbe(comparisonCapture);
-      details.push(`DIAGNOSTIC: same running production context/master graph, transition-loaded second pass with no-copy capture as sole observer; commandCtx=${comparisonCommandCtx.toFixed(3)}, transitionStartCtx=${comparisonTransitionStartCtx.toFixed(3)}, transitionEndCtx=${comparisonTransitionEndCtx.toFixed(3)}, capture=${JSON.stringify(comparisonCaptureSummary)}. Compared with the timeline-only first transition above; not physical output continuity.`);
-
-      // Repeat the same transition once more with sample copying enabled.
-      // This isolates the copy loop from the same-context no-copy control above.
-      await engine.playTrack(outgoing);
-      tap = await PcmCaptureTap.attach(ctx!, master!, {
-        maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: true,
-      });
-      tap.start();
-      await wait(100);
-      const copyComparisonCommandCtx = ctx!.currentTime;
-      await engine.executeTransition(incoming, plan, 8.0);
-      const copyComparisonTransitionStartCtx = internal.transitionStartCtx;
-      const copyComparisonTransitionEndCtx = copyComparisonTransitionStartCtx + internal.transitionDurSec;
-      const copyComparisonRemainingMs = Math.max(0, (copyComparisonTransitionEndCtx - ctx!.currentTime) * 1000);
-      const copyComparisonDeadline = performance.now() + Math.max(15000, copyComparisonRemainingMs + 10000);
-      while (engine.getRunningMix() !== null && performance.now() < copyComparisonDeadline) await wait(40);
-      check(engine.getRunningMix() === null && !internal.isTransitioning,
-        `same-context copy-enabled comparison transition completes (ctxNow=${ctx!.currentTime.toFixed(3)}, end=${copyComparisonTransitionEndCtx.toFixed(3)})`);
-      await wait(300);
-      const copyComparisonCapture = await tap.stop();
-      tap = null;
-      const copyComparisonCaptureSummary = summarizeCaptureProbe(copyComparisonCapture);
-      details.push(`DIAGNOSTIC: same running production context/master graph, transition-loaded third pass with copy-enabled capture as sole observer; commandCtx=${copyComparisonCommandCtx.toFixed(3)}, transitionStartCtx=${copyComparisonTransitionStartCtx.toFixed(3)}, transitionEndCtx=${copyComparisonTransitionEndCtx.toFixed(3)}, capture=${JSON.stringify(copyComparisonCaptureSummary)}. Compared with no-copy second pass; not physical output continuity.`);
+      // In timeline-first order, run the two capture observers after the timeline
+      // transition. In capture-first order they were run before it above.
+      if (observerOrder !== 'capture-first') {
+        const noCopyComparison = await runTransitionCaptureProbe(ctx!, master!, false);
+        details.push(`DIAGNOSTIC: same-context transition-loaded no-copy capture after timeline observer; result=${JSON.stringify(noCopyComparison)}.`);
+        const copyComparison = await runTransitionCaptureProbe(ctx!, master!, true);
+        details.push(`DIAGNOSTIC: same-context transition-loaded copy-enabled capture after no-copy observer; result=${JSON.stringify(copyComparison)}.`);
+      }
 
       const timelineMetrics = {
         sampleRate: ctx!.sampleRate, timelineCallbacks: timeline.callbackCount,
