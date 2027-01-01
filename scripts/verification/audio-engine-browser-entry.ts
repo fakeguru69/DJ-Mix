@@ -1,5 +1,5 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
-import type { EngineSnapshot, Track } from '../../src/types/dj';
+import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 
 declare global {
   interface Window {
@@ -44,6 +44,7 @@ const nextTrack: Track = { ...track, id: 'browser-engine-demo-b', title: 'Browse
 let latest: EngineSnapshot | null = null;
 let advancedCount = 0;
 const unavailableReports: Array<{ trackId: string; reason: string }> = [];
+let plannedNext: { nextTrack: Track; plan: TransitionPlan } | null = null;
 let capturedContext: AudioContext | null = null;
 // Track live AudioBufferSourceNodes created by the production engine. A node
 // becomes active after start() and leaves the set only after disconnect().
@@ -87,7 +88,7 @@ const engine = new DjAudioEngine({
   onSnapshot: (snapshot) => { latest = snapshot; },
   onTrackAdvanced: () => { advancedCount += 1; },
   onTrackWaveformReady: () => {},
-  getNextTransitionPlan: () => null,
+  getNextTransitionPlan: () => plannedNext,
   onTrackAnalyzed: () => {},
   onTrackUnavailable: (trackId, reason) => { unavailableReports.push({ trackId, reason }); },
 }, () => {
@@ -878,9 +879,32 @@ async function run() {
       (latest?.activeDeck === 'A' ? latest?.deckA.trackId : latest?.deckB.trackId) === activeBeforeFailedMix,
       'failed next-track decode does not announce a handoff or replace the currently playing song');
 
+    // The manual brake changes the audible playback rate. The public playhead
+    // must follow the integral of that same rate curve instead of drifting at 1x.
+    const beforeBrake = latest?.activeDeck === 'A' ? latest.deckA.positionSec : latest?.deckB.positionSec ?? 0;
+    await engine.triggerLiveFxPad('vinyl_brake_hold');
+    await wait(1200);
+    const afterBrake = latest?.activeDeck === 'A' ? latest.deckA.positionSec : latest?.deckB.positionSec ?? 0;
+    const brakeAdvance = afterBrake - beforeBrake;
+    assert(brakeAdvance > 0.48 && brakeAdvance < 0.82,
+      `manual brake playhead follows slowed source time (advanced=${brakeAdvance.toFixed(3)}s; expected about 0.69s)`);
+
+    // Reproduce the UI's Mix Now-while-paused sequence: resume the selected
+    // current song, then request the mix. The engine must not reject the mix
+    // because the previous snapshot was paused.
+    engine.pause();
+    await engine.playTrack(track, 8);
+    assert(Boolean(latest?.isPlaying), 'Mix Now paused fixture resumes the selected track before requesting a mix');
+    plannedNext = { nextTrack, plan: transitionPlan };
+    const state = engine as unknown as { deckA: { isLooping: boolean }; deckB: { isLooping: boolean } };
+    const incomingDeck = latest?.activeDeck === 'A' ? state.deckB : state.deckA;
+    incomingDeck.isLooping = true; // stale inactive-deck loop state must not leak into the new song.
+    await engine.mixNowWith('phrase_cut');
+    assert(latest?.isTransitioning === true, 'Mix Now after paused playback successfully schedules a real transition');
+    assert(incomingDeck.isLooping === false,
+      'incoming deck clears stale loop state when the next track source is installed');
+
     // Disposal while a transition is scheduled must cancel its completion task.
-    await engine.executeTransition(nextTrack, transitionPlan, 1.2);
-    assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
 
     // Leave an actual scrub source active at disposal to exercise its short-lived graph.
     engine.startScrub();
