@@ -64,3 +64,34 @@ No test result is claimed until this run completes.
 - Updated `npm run test:shared-audio` to run both metrics and fixture tests.
 - Fixture commit sequence currently ends at `4e38ad0363b440e08c944afb84c64203947e4ff2`; this is still a fixture-generation foundation, not yet a frozen corpus. Exact per-fixture hashes and committed fixture binaries/metadata registry remain to be added.
 - CI for the fixture branch is running; no result is claimed yet.
+
+
+## Handoff checkpoint — 1 January 2027
+
+This checkpoint supersedes the earlier "current CI" statements above where they conflict.
+
+### Current implementation inventory
+- Deterministic fixture generators: tone, impulse, seeded broadband noise, and stereo modes (mono, correlated, anti-phase, right-only).
+- Fixture tests cover determinism/hash repeatability, metadata, RMS/peak, impulse sparsity, stereo correlation and invalid parameters.
+- Candidate-neutral dynamic adapter runner supports create/dispose, load/play/pause/resume/seek/snapshot and versioned JSON output.
+- Runner tests use a temporary adapter to validate report/schema behaviour.
+- The harness is still a foundation: no frozen binary fixture corpus plus published hashes, no confirmed real candidate adapters, no complete shared browser scenario registry, no full automated audio capture/metrics pipeline, and no scorecard generator.
+
+### CI run 53093916532
+- TypeScript, unit tests, production build, Chromium installation and production crossover render passed.
+- Real-engine Chromium lifecycle failed at Chopper pause, with 2 active auxiliary sources.
+- This failure came from a branch revision that may not include the subsequent production-branch test correction. On `repair/audio-engine-stage-1`, commit `7d3470e2836fd89a38fa71a4e3c2a4fde57bb5a3` corrected the test's baseline accounting: persistent deck low-cut ConstantSourceNodes are not Chopper leaks; the test now checks the two Chopper-created sources relative to the pre-Chopper baseline.
+- Audio-branch CI runs 53093694552 and 53093700684 passed, including real-engine Chromium lifecycle coverage. The latter run is the stronger recorded confirmation.
+- Interpretation: the shared-branch failure is not evidence of a current production leak. It is a stale-revision/test-baseline mismatch until exact source revisions are cross-compared. Do not mark the shared branch's real-engine job as passed; do not weaken its assertion.
+
+### Remaining work
+1. Pin or adapt the shared branch to the intended production revision and rerun the lifecycle suite with the corrected baseline assertion.
+2. Finish neutral adapters and a portable browser scenario runner; do not couple common tests to candidate-private helper modules.
+3. Commit a frozen fixture registry and exact SHA-256 values.
+4. Add calibrated true-peak, loudness, phase, click, clipping and FX-decay metrics; clearly label any estimates.
+5. Obtain Claude's exact frozen engine and suite SHAs and setup instructions; preserve original tests/thresholds.
+6. Run the cross-candidate/cross-suite matrix and repeated runs only when adapters are genuinely supported.
+7. Generate separate production-engine and test-engine scorecards, preserving raw JSON and inconclusive outcomes.
+
+### Session pickup rule
+Before coding, refresh branch heads and confirm the production/test source revision used by each CI run. After each work unit, append exact commits, test commands, run IDs, outcomes and the next action here and in the main plan.
