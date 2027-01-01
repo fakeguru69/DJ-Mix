@@ -1168,3 +1168,18 @@ If a source or tool does not expose one of these layers, record that limitation 
 - Working branch remains `chatgpt/audio-engine-stage-1-20270101`; `main` remains untouched. Stage 2 (detection) and Stage 3 (DJ technique) remain blocked until Stage 1 acceptance. Do not merge based on the current partial evidence.
 
 Next Stage 1 work: extend peak validation to stereo programme fixtures and rendered output/gain-staging paths, then inspect frame-edge behaviour and profile the estimator on mobile-class hardware. Continue to require exact-SHA comparisons, real-programme listening and device evidence before an integration recommendation.
+
+
+## CI follow-up — latest complete run and new stereo tests (2027-01-01)
+
+The full CI run [53112300383](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300383) has now completed successfully. It passed clean install, Node regression tests, lint/TypeScript, production build and the production Chromium audio-engine smoke test. This validates code through the programme-material peak tests in commit `26c2ab2`.
+
+After that run, added two more deterministic regressions in commit `6482439d50061ccbb156e496ee36b9d9a7119a1d`:
+- Independent stereo-channel programme fixtures, each compared with its own 16× dense analytic peak reference.
+- Frame-edge transient preservation, ensuring the estimator never hides a large sample at either edge where interpolation deliberately has no full kernel context.
+
+These are regression-only changes; the new commit requires a fresh complete CI run before they count as validated. The earlier successful CI does not validate this additional test code.
+
+The four-way neutral bake-off [53112300392](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112300392) remains in progress at this report update. It compares current ChatGPT, repair branch, live `main`, and frozen Claude under the same pinned harness. No fresh result or winner is claimed.
+
+The review evidence standard above remains in force: text extraction alone is not visual review, and no Docs/Sheets visual inspection is claimed unless rendered pages/sheets were actually examined.
