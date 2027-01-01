@@ -1384,3 +1384,19 @@ Full CI [53113200744](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200
 Four-way comparison [53113200714](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200714) has been triggered, but all four candidate capture jobs are still queued. It has not yet produced captures or comparator output. Do not interpret it as a completed comparison.
 
 **Current assessment:** the Node, lint and build gates are now green on this head. The browser smoke is the immediate blocker. Even if it passes, Stage 1 is not complete: programme-material/output-path validation, lifecycle soak, mobile profiling and a broader same-harness candidate comparison remain outstanding. Detection has not started and should not start until the Stage 1 exit decision is documented.
+
+
+### Master-output headroom audit — additional Stage 1 test required
+
+A source inspection of the master graph found a fixed 0.75 headroom gain (about -2.50 dB) before a DynamicsCompressorNode configured at threshold -4 dB, knee 4 dB, ratio 12:1, attack 3 ms and release 250 ms. The compressor is not a brick-wall limiter: its attack is finite, and two correlated deck signals plus delay/reverb returns can still create short peaks above the nominal threshold. The source comment says the headroom is intended to accommodate overlapping songs, but there is not yet a programme-material render proving the peak ceiling.
+
+This is not yet a confirmed defect. It is a validation gap. Add a shared offline/browser output-path fixture with:
+- correlated and uncorrelated stereo material on both decks;
+- full-level dual-deck overlap and crossfader extremes/centre;
+- transient-heavy signals and high-crest-factor peaks;
+- delay and reverb returns, including overlapping FX;
+- measured peak, RMS, crest factor and stereo correlation before/after the master chain.
+
+Acceptance should define a sensible peak ceiling and distortion/pumping tolerance based on the app's intended output level, rather than assuming the compressor guarantees a hard ceiling. Do not add another limiter or change gain staging until measurements demonstrate the need; an extra limiter could alter sound and latency.
+
+This output/headroom audit is now explicitly part of the Stage 1 exit gate. Current CI [53113200744](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113200744) still has its production Chromium smoke running; its Node tests, lint and build have passed, but no full CI conclusion is available yet.
