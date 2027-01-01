@@ -221,6 +221,7 @@ test('dispose releases scrub/audio resources and resets engine lifecycle state',
   assert.ok(start >= 0, 'dispose method exists');
   const method = source.slice(start);
   assert.match(method, /this\.generation\+\+/);
+  assert.match(method, /this\.recorder\?\.cancel\(\)/);
   assert.match(method, /this\.scrubSource\.stop\(\)/);
   assert.match(method, /this\.scrubSource = null/);
   assert.match(method, /this\.scrubGain = null/);
