@@ -1968,7 +1968,11 @@ export class DjAudioEngine {
       src.start(t0, fromSec);
       src.stop(t1);
       src.onended = () => {
-        src.disconnect();
+        try {
+          src.disconnect();
+        } catch {
+          // context may already be closed
+        }
         this.loopSources = this.loopSources.filter((item) => item !== src);
       };
       this.loopSources.push(src);
