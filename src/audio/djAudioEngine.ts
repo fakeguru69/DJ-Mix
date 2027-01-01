@@ -192,6 +192,7 @@ export class DjAudioEngine {
 
   private keyLocked: { key: string; rate: number; buffer: AudioBuffer | null; ready: Promise<void> | null } | null = null;
   private callbacks: EngineCallbacks;
+  private unplayable = new Set<string>();
 
   private rafId: number | null = null;
   private isPlaying = false;
@@ -708,6 +709,7 @@ export class DjAudioEngine {
   }
 
   public removeTrackCache(trackId: string): void {
+    this.unplayable.delete(trackId);
     this.bufferCache.delete(trackId);
   }
 
@@ -971,6 +973,8 @@ export class DjAudioEngine {
     }
     this.abortTransition();
     this.isPlaying = false;
+    this.initializing = false;
+    this.loadingLabel = null;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
     this.stopLoopTicker();
@@ -1496,6 +1500,11 @@ export class DjAudioEngine {
     return offset + Math.ceil((pos - offset) / (4 * bar)) * 4 * bar;
   }
 
+  /** True for a song whose file could not be read; the queue passes over it */
+  public isUnplayable(trackId: string): boolean {
+    return this.unplayable.has(trackId);
+  }
+
   private checkAutoTransition(): void {
     if (!this.isPlaying || this.isTransitioning || this.preparing) return;
     const active = this.getActiveDeck();
@@ -1514,9 +1523,17 @@ export class DjAudioEngine {
         const id = next.nextTrack.id;
         this.warmingId = id;
         this.loadingLabel = `Preparing ${next.nextTrack.title}…`;
-        void this.ensureBuffer(next.nextTrack).finally(() => {
-          if (this.warmingId === id) this.warmingId = null;
-        });
+        const title = next.nextTrack.title;
+        void this.ensureBuffer(next.nextTrack)
+          .then((buffer) => {
+            if (buffer) return;
+            // leave it out from now on, so the song after it is mixed instead of reading this one for ever
+            this.unplayable.add(id);
+            this.setBanner(`Skipped ${title} (cannot be read)`);
+          })
+          .finally(() => {
+            if (this.warmingId === id) this.warmingId = null;
+          });
       }
       return;
     }
@@ -1545,6 +1562,29 @@ export class DjAudioEngine {
   /** mixAtSec is a position in the current song; without it the mix starts on the next bar */
   public async executeTransition(toTrack: Track, plan: TransitionPlan, mixAtSec?: number): Promise<void> {
     if (this.isTransitioning || this.preparing) return;
+    try {
+      await this.runTransition(toTrack, plan, mixAtSec);
+    } catch (err) {
+      console.warn('Mix failed', err);
+      this.recoverFromFailedMix(toTrack);
+    }
+  }
+
+  /** Leaves the current song playing untouched after a mix could not be set up */
+  private recoverFromFailedMix(toTrack: Track): void {
+    const active = this.getActiveDeck();
+    const pos = this.getDeckPosition(active);
+    this.abortTransition();
+    if (this.isPlaying && active.track && active.buffer) {
+      this.resetDeckProcessing(active, this.levelOf(active.track));
+      active.role = 'playing';
+      this.startDeckPlayback(active, active.buffer, active.track, pos, 1, false);
+    }
+    this.setBanner(`Could not mix into ${toTrack.title}`);
+    this.emitSnapshot(true);
+  }
+
+  private async runTransition(toTrack: Track, plan: TransitionPlan, mixAtSec?: number): Promise<void> {
     const ctx = this.ensureContext();
     let outDeck = this.getActiveDeck();
     let inDeck = this.getOtherDeck();
@@ -1561,15 +1601,23 @@ export class DjAudioEngine {
 
     this.preparing = true;
     const generation = this.generation;
+    // true when this mix has to be given up; a newer action owns `preparing` if the generation moved on
+    const givenUp = () => {
+      if (generation !== this.generation) return true;
+      if (this.isPlaying) return false;
+      this.preparing = false;
+      return true;
+    };
     const inBuf = await this.ensureBuffer(toTrack);
-    if (generation !== this.generation || !this.isPlaying) return;
-    // "Mix now" gives no warning, so the copy that keeps the next song in key may not be made yet
-    if (inBuf && mixAtSec === undefined && this.getActiveDeck().track) {
+    if (givenUp()) return;
+    // The copy that keeps the next song in key may not be made yet. Wait a moment for it (automatic mixes
+    // are started a few seconds early, so this does not make them late).
+    if (inBuf && this.getActiveDeck().track) {
       this.prepareKeyLock(this.getActiveDeck(), toTrack, plan, inBuf);
       const job = this.keyLocked;
       if (job?.ready && !job.buffer && job.key.startsWith(`${toTrack.id} `)) {
         await Promise.race([job.ready, new Promise((r) => window.setTimeout(r, 2500))]);
-        if (generation !== this.generation || !this.isPlaying) return;
+        if (givenUp()) return;
       }
     }
     this.preparing = false;
@@ -2203,9 +2251,16 @@ export class DjAudioEngine {
       this.transitionStartCtx + endAfter
     );
 
-    const swapIn = Math.max(0.05, this.transitionStartCtx + endAfter - ctx.currentTime);
+    const endsAt = this.transitionStartCtx + endAfter;
+    const swapIn = Math.max(0.05, endsAt - ctx.currentTime);
     this.transitionDurSec = endAfter;
-    this.transitionTimer = window.setTimeout(() => {
+    const finish = () => {
+      // A phone call or another app stops the audio clock while this timer keeps running.
+      // The mix is over only when the audio says so.
+      if (ctx.currentTime < endsAt - 0.05) {
+        this.transitionTimer = window.setTimeout(finish, Math.max(100, (endsAt - ctx.currentTime) * 1000));
+        return;
+      }
       this.stopDeckSource(outDeck);
       this.resetDeckProcessing(outDeck, 0);
       outDeck.role = 'idle';
@@ -2267,7 +2322,8 @@ export class DjAudioEngine {
       }
 
       this.emitSnapshot(true);
-    }, swapIn * 1000 + 40);
+    };
+    this.transitionTimer = window.setTimeout(finish, swapIn * 1000 + 40);
 
     this.emitSnapshot(true);
   }

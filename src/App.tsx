@@ -264,7 +264,7 @@ export default function App() {
         tracksRef.current.forEach((t) => {
           map[t.id] = withVoice(t);
         });
-        const q = queueRef.current.filter((id) => Boolean(map[id]));
+        const q = queueRef.current.filter((id) => Boolean(map[id]) && !engine.isUnplayable(id));
         const nextTrack = nextDifferent(q, map, map[curTrack.id] ?? curTrack, playedRef.current);
         if (!nextTrack) return null;
         const preset = forceTechnique

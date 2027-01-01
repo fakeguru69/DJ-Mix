@@ -62,6 +62,9 @@ export async function render(from: Track, to: Track, plan: ReturnType<typeof pla
   let banner = '';
   const engine = new DjAudioEngine({ onSnapshot: () => {}, onTrackAdvanced: () => {}, onTrackWaveformReady: () => {}, onTrackAnalyzed: () => {}, getNextTransitionPlan: () => null } as never);
   const e = engine as unknown as { cacheBuffer(id: string, b: AudioBuffer): void; runningMix: { plan: { mixInSec: number; syncRate: number; technique: string }; bars: number; startPos: number } | null; transitionStartCtx: number; transitionDurSec: number; activeTransition: string };
+  // The pitch-corrected copy is made from the whole song, so it would slip past the part-by-part swap above
+  // and play the full next song in every render. This lab judges timing and levels, without key lock.
+  (engine as unknown as { prepareKeyLock: () => void }).prepareKeyLock = () => {};
   try {
     e.cacheBuffer(from.id, full[0]);
     e.cacheBuffer(to.id, full[1]);
