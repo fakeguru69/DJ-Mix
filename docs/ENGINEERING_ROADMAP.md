@@ -1128,3 +1128,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Regression cases cover right-channel-only content, anti-phase stereo, mono compatibility, incomplete windows and invalid bounds; a source guard verifies production wiring.
 - CI run `53062813961` completed **success** on head `290add0`: TypeScript, unit tests, production build, Playwright/Chromium installation and the rendered Chromium audio regression all passed. The regression output explicitly reports `PASS: transition level matching measures every channel, including anti-phase stereo.` The browser run also retained the existing 0.000 dB worst crossover deviation, synthetic bass-swap, loop-roll and peak-stress checks. This validates the committed code/test set; it does not constitute real-track, device or listening validation.
 - Remaining: rendered gain-match tests with real stereo fixtures, channel-layout policy for multichannel files, true-peak/loudness validation, and the broader Stage 1 production graph/device gates. Stage 1 remains active; Stage 2 and Stage 3 remain gated.
+
+
+### Natural deck-source lifecycle cleanup (2027-01-01; commits `1ea81c0`, `5c2ecb3`)
+- Audit finding: the main deck playback source had no `onended` cleanup. A track that naturally reached its end could leave the ended source connected and retained through the deck state until another explicit stop/replacement/disposal.
+- Correction: the deck source now disconnects on natural completion and clears `deck.source` only if it is still the current source. This identity guard prevents a late old-source callback from clearing a newer source after restart.
+- The callback marks the deck not playing only when no transition is active, so a scheduled outgoing-source handoff does not prematurely alter transition state.
+- Added a source-level regression guard for disconnection, identity-safe reference clearing and transition-aware playback-state handling.
+- CI for these code changes: pending. Prior green run `53062927631` covers the stereo-aware level estimator and documentation head before this lifecycle follow-up; it does not validate these new commits.
+- Remaining: real browser tests for natural end, explicit stop, immediate restart and scheduled transition handoff; complete production source/effect graph validation; mobile and long-session profiling. Stage 1 remains active.
