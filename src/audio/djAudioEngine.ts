@@ -2404,8 +2404,12 @@ export class DjAudioEngine {
     const finishAt = this.transitionStartCtx + endAfter;
     const finishTransition = () => {
       if (this.ctx !== ctx || generation !== this.generation || !this.isTransitioning) return;
+      if (ctx.state === 'closed') {
+        this.dispose();
+        return;
+      }
       const remaining = finishAt - ctx.currentTime;
-      if (ctx.state !== 'running' || remaining > 0.02) {
+      if (remaining > 0.02) {
         const retryMs = ctx.state === 'running' ? Math.max(20, remaining * 1000 + 20) : 250;
         this.transitionTimer = window.setTimeout(finishTransition, retryMs);
         return;
