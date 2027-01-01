@@ -1597,3 +1597,8 @@ Added a production-graph browser probe in `scripts/audio-engine-browser-smoke.ts
 Implementation commits: **e48555e598657e8b57cd3e37025690b5ffedf620** (probe) and **0c588f4b7288a5e46748c4213322cadace6d28a2** (reporting and gating). CI run **53114889890** is validating the first commit; the later commit triggered a further run. These tests are newly added and are not yet validated by completed CI. They do not yet cover labelled music programme material, effects-send tails, peak/crest distributions or physical mobile devices. The synthetic 220 Hz probes are a path-integrity test, not a sound-quality verdict.
 
 The deck probe was tightened in commit **231f9efb81183d3a58482b5bc569afabad272cd6**: both decks now receive signal in the endpoint cases, so the endpoint checks exercise crossfader isolation rather than simply checking one active input. The opposite-polarity centre case now checks for low residual RMS (0.01) to exercise cancellation through the two deck paths. This stricter assertion is intentionally subject to CI; if it proves sensitive to browser scheduling, investigate the measured data rather than silently relaxing it.
+
+
+### Programme-probe first CI failure and compile repair — 2027-01-01
+
+The first CI for the new probe stopped at TypeScript lint after all **91 unit tests passed**. The compile errors were confined to the new smoke code: analyser variable names collided with a later existing probe, and the outer nullable `engine` reference needed a local non-null guard. Fixed by giving the new analysers unique names and narrowing a local engine reference. Fix commit: **30fd5d45d2be7ac24582d9bd9db592fe73baed54**. A fresh CI run is required before the probe can be considered validated. No production DSP code changed.
