@@ -194,10 +194,8 @@ async function run() {
     assert(latest?.deckA.trackId === track.id || latest?.deckB.trackId === track.id,
       'real engine snapshot identifies the active demo track');
 
-    // Characterise the currently confirmed gain-stage ownership defect on the
-    // real browser AudioContext: a non-unity track trim is written to the deck
-    // programme GainNode, then setCrossfader writes its coefficient to that
-    // same AudioParam. This is a regression fixture for the planned separation.
+    // Verify that the repaired programme/trim and crossfader gain stages have
+    // independent AudioParams on the real browser AudioContext.
     const gainState = engine as unknown as {
       deckA: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode; delaySend: GainNode; reverbSend: GainNode }; isLooping: boolean; source: AudioBufferSourceNode | null };
       deckB: { nodes: { low: BiquadFilterNode; body: BiquadFilterNode; gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode; bass: GainNode; delaySend: GainNode; reverbSend: GainNode }; isLooping: boolean; source: AudioBufferSourceNode | null };
@@ -878,6 +876,17 @@ async function run() {
     engine.toggleLoop(1);
     assert(latest?.deckA.isLooping === true || latest?.deckB.isLooping === true,
       'one-bar loop activates on the production deck source');
+    const loopState = engine as unknown as {
+      deckA: { startOffset: number; track: Track | null };
+      deckB: { startOffset: number; track: Track | null };
+    };
+    const loopDeck = latest?.activeDeck === 'A' ? loopState.deckA : loopState.deckB;
+    const loopTrack = loopDeck.track ?? track;
+    const loopBeatSec = 60 / loopTrack.bpm;
+    const loopGridOrigin = loopTrack.gridOffsetSec ?? 0;
+    const loopBeatPosition = (loopDeck.startOffset - loopGridOrigin) / loopBeatSec;
+    assert(Math.abs(loopBeatPosition - Math.round(loopBeatPosition)) < 0.03,
+      `manual loop begins on the locally aligned beat grid (offset=${loopDeck.startOffset.toFixed(3)}s)`);
     engine.toggleLoop(1);
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
@@ -1061,6 +1070,35 @@ async function run() {
     await engine.playTrack(track, 8);
     await engine.executeTransition(nextTrack, transitionPlan, 12);
     assert(latest?.isTransitioning === true, 'second transition is scheduled for disposal-race coverage');
+
+    // Pausing while a first-track decode is pending must clear both the spinner
+    // and the loading label; the stale decode completion must not restore them.
+    engine.pause();
+    const pendingFirstPlay = engine.playTrack({ ...track, id: 'browser-engine-loading-cancel', title: 'Loading Cancel Fixture' });
+    engine.pause();
+    await pendingFirstPlay;
+    assert(latest?.initializing === false && latest?.loadingLabel === null && latest?.isPlaying === false,
+      'pause during first-track loading clears initializing/loading state after the stale decode resolves');
+
+    // A Mix Now request while paused is rejected without leaving the engine's
+    // preparation lock set; the next normal playback can still transition.
+    plannedNext = { nextTrack, plan: transitionPlan };
+    await engine.mixNowWith('phrase_cut');
+    const pausedMixState = engine as unknown as { preparing: boolean; isTransitioning: boolean };
+    assert(pausedMixState.preparing === false && pausedMixState.isTransitioning === false,
+      'Mix Now while paused cannot strand the engine in preparing/transitioning state');
+    await engine.playTrack(track, 8);
+
+    // Force a setup failure through the public transition wrapper and verify
+    // that its cleanup path restores a usable transport state.
+    const transitionInternals = engine as unknown as { executeTransitionInternal: (...args: unknown[]) => Promise<void> };
+    const originalTransitionInternal = transitionInternals.executeTransitionInternal;
+    transitionInternals.executeTransitionInternal = async () => { throw new Error('verification-only setup failure'); };
+    await engine.executeTransition(nextTrack, transitionPlan);
+    transitionInternals.executeTransitionInternal = originalTransitionInternal;
+    const failedTransitionState = engine as unknown as { preparing: boolean; isTransitioning: boolean };
+    assert(failedTransitionState.preparing === false && failedTransitionState.isTransitioning === false,
+      'transition setup exception clears preparing/mixing state and leaves the player recoverable');
 
     // Leave an actual scrub source active at disposal to exercise its short-lived graph.
     engine.startScrub();
