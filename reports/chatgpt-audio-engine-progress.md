@@ -477,3 +477,8 @@ The latest workflow run `53101098751` was started against the pre-follow-up comm
 ### Regression syntax repair
 
 The `d3877dd` workflow failed before executing tests because the previous edit inserted a literal `\\n` sequence between two JavaScript assertions, making the test module syntactically invalid. Split the assertions onto separate source lines in `09f267a`. No application-code issue was implicated by that run; the test suite did not load. The latest engine source guard correction is `b2e3536`. Validation is pending a fresh run on the combined head.
+
+
+### Import cancellation during the deliberate UI yield
+
+The import loop intentionally yields briefly before reading each file so the UI can show progress. A disposal during that 30 ms yield previously allowed an unnecessary `file.arrayBuffer()` read before the next lifecycle check. Added a guard immediately after the yield, before touching file bytes. Extended the regression to assert this exact boundary and all five context-current checks (loop entry, after UI yield, after file read, after decode/analysis, and before cache insertion). Commits: `1245509` (engine), `d5dc99e` and `66a16f0` (test coverage/count correction).
