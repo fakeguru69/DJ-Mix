@@ -575,3 +575,10 @@ Commits: `ffe1626` (source cleanup), `57ed761` (active-state correction), `422b1
 The full GitHub Actions workflow completed successfully on `c4da48e` (offline-analysis disposal guard + report) and on `d4e4f2b` (offline-analysis regression): `npm ci`, `npm test`, lint, production build, Chromium dependency setup and production browser smoke all passed. The preceding async buffer-analysis guard and import cleanup chain also completed successfully on `152e537`, `bca02a3`, and `c60b7cb`.
 
 The newer natural deck-end cleanup has passed Node tests, lint and production build on `57ed761`; Chromium dependency installation/browser smoke was still running at the latest check. The regression-test commit `422b110` and report commit `ca685ef` are queued/running. Therefore the latest deck-end change is not yet signed off.
+
+
+### Natural-end runtime validation added
+
+The natural-end source cleanup is now covered by more than a source-text assertion. Extended the production Chromium smoke scenario to create a real 120 ms audio buffer, route it through the engine's deck playback path, wait for the source to finish naturally, and assert all three outcomes: the source reference is cleared, the deck is no longer playing, and the published engine snapshot reports stopped. The smoke's overall success now depends on this check. Added a regression assertion ensuring this runtime probe remains in the browser suite.
+
+Commits: `c4f30c8` (Chromium runtime probe), `f29484f` (regression assertion). Full CI is pending.
