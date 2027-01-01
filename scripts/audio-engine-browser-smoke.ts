@@ -1257,36 +1257,60 @@ async function runAudioSmoke(): Promise<void> {
     const lifecycleSoakMeasurements: Array<{
       iteration: number;
       started: boolean;
+      replacementPassed: boolean;
+      pauseStable: boolean;
+      resumePassed: boolean;
       contextClosed: boolean;
       referencesCleared: boolean;
       finalContextState: string;
     }> = [];
     for (let iteration = 1; iteration <= 3; iteration++) {
       const soakEngine = new DjAudioEngine(callbacks);
-      await soakEngine.playTrack({ ...track, id: `lifecycle-soak-${iteration}` }, 0);
+      const firstTrack: Track = { ...track, id: `lifecycle-soak-${iteration}-first` };
+      const replacementTrack: Track = { ...track, id: `lifecycle-soak-${iteration}-replacement` };
+      // Race two public track replacements. Only the newest request may own playback.
+      const firstPlay = soakEngine.playTrack(firstTrack, 0);
+      const replacementPlay = soakEngine.playTrack(replacementTrack, 4);
+      await Promise.all([firstPlay, replacementPlay]);
       const soakInternals = soakEngine as unknown as {
         ctx: AudioContext | null;
-        deckA: unknown;
-        deckB: unknown;
+        deckA: { track?: Track } | null;
+        deckB: { track?: Track } | null;
+        activeDeckId: 'A' | 'B';
         isPlaying: boolean;
+        getDeckPosition: (deck: unknown) => number;
       };
       const soakContext = soakInternals.ctx;
-      const started = Boolean(soakContext && soakInternals.deckA && soakInternals.deckB && soakInternals.isPlaying);
+      const activeDeck = soakInternals.activeDeckId === 'A' ? soakInternals.deckA : soakInternals.deckB;
+      const replacementPassed = Boolean(activeDeck?.track?.id === replacementTrack.id && soakInternals.isPlaying);
+      const positionBeforePause = activeDeck ? soakInternals.getDeckPosition(activeDeck) : 0;
+      soakEngine.pause();
+      const pausedPosition = activeDeck ? soakInternals.getDeckPosition(activeDeck) : 0;
+      await wait(100);
+      const pauseStable = !soakInternals.isPlaying && activeDeck !== null &&
+        Math.abs(soakInternals.getDeckPosition(activeDeck) - pausedPosition) < 0.01;
+      await soakEngine.togglePlay(null);
+      await wait(120);
+      const resumedPosition = activeDeck ? soakInternals.getDeckPosition(activeDeck) : 0;
+      const resumePassed = Boolean(soakInternals.isPlaying && activeDeck?.track?.id === replacementTrack.id &&
+        resumedPosition > pausedPosition + 0.02 && pausedPosition >= positionBeforePause - 0.02);
+      const started = Boolean(soakContext && soakInternals.deckA && soakInternals.deckB &&
+        replacementPassed && pauseStable && resumePassed);
       soakEngine.dispose();
       const closeDeadline = performance.now() + 3000;
       while (soakContext && soakContext.state !== 'closed' && performance.now() < closeDeadline) {
         await wait(20);
       }
       lifecycleSoakMeasurements.push({
-        iteration,
-        started,
+        iteration, started, replacementPassed, pauseStable, resumePassed,
         contextClosed: soakContext?.state === 'closed',
         referencesCleared: soakInternals.ctx === null && soakInternals.deckA === null && soakInternals.deckB === null,
         finalContextState: soakContext?.state ?? 'missing',
       });
     }
     const lifecycleSoakPassed = lifecycleSoakMeasurements.length === 3 &&
-      lifecycleSoakMeasurements.every((m) => m.started && m.contextClosed && m.referencesCleared);
+      lifecycleSoakMeasurements.every((m) => m.started && m.replacementPassed && m.pauseStable &&
+        m.resumePassed && m.contextClosed && m.referencesCleared);
     const ok = mainPlaybackHealthy && naturalEndCleanup && lifecycleSoakPassed && publicOperationSequencePassed;
     window.__audioSmokeResult = {
       ok,
