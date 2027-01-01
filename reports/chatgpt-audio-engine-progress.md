@@ -431,3 +431,9 @@ A further audit of every `AudioBufferSourceNode.stop()` call found two outgoing-
 This is distinct from one-shot FX and loop sources, whose scheduled stops are intentional and whose sources are independently owned/cleaned up. It also remains a source-level correctness check; browser interruption smoke coverage is still needed.
 
 - Extended the Chromium production-engine smoke scenario to schedule a real `filter_blend` transition, abort it, and verify that the original deck remains active, its source node still exists, and its playhead continues advancing. This covers the non-restartable-source failure mode in a browser, rather than relying only on the source assertion. The browser smoke has not yet passed with this new scenario; await the new Actions run.
+
+## Browser measurements and latest CI corrections (2027-01-01, continued)
+
+The completed Chromium smoke at commit `e9f6c86` exercised the production engine using generated demo audio. It reported sampled peak `0.10165` (about `-19.86 dBFS`) and 4x inter-sample peak estimate `0.10884` (about `-19.27 dBFS`). The production crossover probe's maximum deviation across 50, 150 and 300 Hz was `0.112 dB`; an injected anti-phase 100 Hz stereo signal measured left/right RMS `0.1054` with correlation `-1.0`, confirming that the stereo bass path did not mono-cancel it. These are synthetic-browser checks, not measurements on real user tracks or certified true-peak compliance.
+
+The browser smoke's cancellation scenario and its source assertions were added after that baseline run. Two intermediate CI failures were traced to test/typing mistakes: the source-level test expected an obsolete deck-id expression, and the smoke's deck reference was typed as `unknown` when reading its `id`. The test now checks the captured active deck ID, and the smoke uses that captured value rather than reading an untyped field. A new run for the corrected head is required before calling the cancellation scenario validated.
