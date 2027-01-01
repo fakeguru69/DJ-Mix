@@ -84,12 +84,12 @@ The independent branch now contains the Q correction, stereo-preserving crossove
 
 ## Remaining audio-engine audit items
 
-- **Rendered crossover response:** fixed parallel LP/HP topology exists, but phase, summed magnitude and handoff transient have not yet been rendered or measured.
-- **Gain staging / true peak:** the master DynamicsCompressorNode is not a true-peak limiter. No production mix corpus has yet been rendered to quantify peak overshoot, clipping or loudness jumps.
-- **Loop boundary quality:** loop-roll/loop-bridge now use audio-clock source handoffs and the source position model accounts for clipped loops, but no waveform discontinuity/click measurement or listening validation exists.
-- **FX ownership/headroom:** backspin and scratch/slip-roll gain paths have been corrected; noise riser, reverse swell, snare roll and sub-boom remain master-FX sources by design. Their combined headroom and tail behavior still need rendered measurement.
-- **EQ path:** the low shelf is explicitly reset to 0 dB and remains a dormant/unity stage in the inspected engine; no separate active low-shelf control was found.
-- **Browser stress:** source-level guards cover disposal, context recovery and cancellation, but real-browser stress and mobile performance are still unverified.
+- **Gain staging / true peak:** the production browser smoke currently records sampled peak only. The master DynamicsCompressorNode is not a guaranteed true-peak limiter. Need oversampled peak measurement and multi-track/candidate transition measurements; do not call sampled peak "true peak".
+- **Loop boundary quality:** loop offset search now minimizes sample-value and local-slope mismatch across channels, and scheduled loop sources use short fades. Still need measured discontinuity across representative real programme material and rapid repeated-loop stress.
+- **FX ownership/headroom:** backspin and scratch/slip-roll paths have explicit gain ownership; procedural noise/reverse/snare/sub FX intentionally use master FX routing. Their concurrent peak contribution and tail decay need measured render tests.
+- **EQ path:** the low shelf remains a unity/reset stage in the inspected graph; establish whether this is intentionally reserved for future controls or remove dead routing only after confirming UI/API dependencies.
+- **Browser stress:** current Chromium smoke covers core transition, loop, scrub, stereo, context-recovery and cleanup paths. Long-duration/mobile-device stress and real-track listening remain outstanding.
+- **Real-world acceptance:** no production music corpus has yet been used for transition loudness, vocal/bass overlap, pitch, or cue alignment acceptance. Synthetic fixtures validate signal-path behavior, not musical quality.
 
 ## Follow-up repairs (2027-01-01, continued)
 
@@ -116,72 +116,11 @@ The sweep topology, sample-accurate loop activation, FX routing ownership, and r
 
 ## Current Stage 1 limitations
 
-- Loop-roll and loop-bridge still toggle `AudioBufferSourceNode.loop` and adjust `loopEnd` using wall-clock timers. Those properties are not AudioParams. Replacing this safely requires a scheduled source handoff at a verified loop boundary; do not claim these audible boundaries are sample-accurate yet.
-- The parallel sweep repair has source-level coverage only; the filter-sum response, handoff transient and stereo phase still require actual rendering.
-- The slip-roll dry duck is a level mitigation, not a true phase-continuous slip-roll implementation.
-- Noise FX are repeatable now, but their direct-to-master routing, headroom and tails still need rendered measurement.
-
-## Backspin routing re-audit correction (2027-01-01, continued)
-
-A stricter method-scoped review found that the earlier backspin change had added a `deckGain` parameter and updated the call site, but the method body still connected its output to `liveFilter`. The earlier broad source test could pass by matching an unrelated occurrence and therefore did not prove this route. Corrected the actual backspin connection to `deckGain` and rewrote the regression to inspect only the `fireBackspinBuffer` method, explicitly rejecting a direct master connection. This is a test-quality correction as well as a routing correction; earlier notes claiming the backspin route was already fixed should be read as premature.
-
-## CI evidence and corrective actions (2027-01-01, continued)
-
-GitHub Actions run `53074839165` executed at commit `d6f1f06507d6b2db9fdf577b6ccecffe4649df20`. `npm ci` completed successfully, but `npm test` failed: 8 passed, 2 failed. The failures were useful:
-1. The backspin method-scoped assertion exposed that the source still connected backspin to the master filter rather than its new deck-gain parameter. Fixed in `5ea4e5182dec263b87c0cbbd4248636451fd73f8`, and narrowed the test to inspect only that method in `6f31bcf3aa1ae788e98ea5773ccff4bcc3d3ca90`.
-2. The procedural-noise test searched for a method boundary that appears earlier in the file than the riser method. Fixed the test boundary in `ea1f694f18042a339b719ba2afd8cc189027890f`.
-
-Because the run checked out the earlier `d6f1f065` commit, it did not include those corrections or the subsequent filter-sweep work. The run therefore provides no passing evidence for the current branch head. Lint and build were skipped after the test failure. The current head still needs a fresh full CI run.
-
-## Audio-clock loop handoffs (2027-01-01, continued)
-
-- Added a per-deck source gain stage before the main and bass crossover branches. Ordinary deck playback now passes through this stage; it can be faded independently of the deck fader.
-- Replaced the `loop_roll` and `loop_bridge` wall-clock toggles of `AudioBufferSourceNode.loop` / `loopEnd` with pre-scheduled loop sources created through the existing audio-clock `loopPlay` helper.
-- At the scheduled transition boundary, the original deck source is faded through its source gain and stopped; the loop source feeds both full-band and bass crossover branches. Loop-roll tightening uses a second source only at a whole-loop boundary to avoid deliberately starting the shorter loop halfway through the previous loop cycle.
-- Loop sources now disconnect and remove themselves from the tracking array on `ended`, avoiding indefinite retention of completed sources.
-
-**Caveat:** this is an audio-clock source handoff, not yet a verified click-free handoff. The source switches to the chosen drum-safe loop point; actual rendered boundary discontinuity and phase must still be measured. The global loop source list also needs stress/cancellation tests. The source-level test suite now guards these handoffs and cleanup.
-
-- Follow-up edge-case review: when a one-bar loop-roll had no tightening phase, the first scheduled loop source would have stopped at the hit while the fade continued for another beat. Changed its stop time to the release point when the second phase is omitted, and added a regression assertion for that case.
-
-## Loop-handoff CI follow-up
-
-A later Actions run at `64f9183` installed dependencies successfully and executed 14 source-level tests: 12 passed, 2 failed because two assertions did not match the implementation's actual grouped filter-reset loop and the `nodes.sourceGain` property path. These were test selector defects, not runtime failures. Corrected the loop-roll release edge case and the assertions in commits `3e4ba5d`, `a2bbcbdd`, `8b07ecc`, and `3818f7e`. A fresh CI run for the corrected head is still required; no green result is claimed.
-
-- **Cancellation safety follow-up:** review found that stopping the original source 25 ms after a loop handoff was scheduled would make an interrupted transition unrecoverable: abort could stop the loop but could not restart the already-stopped source. The handoff now leaves the original source running silently behind the loop, and `abortTransition()` cancels the source-gain automation and restores the active source gain. Normal completion still stops the outgoing deck through the existing transition cleanup. Added guards for cancellation restoration and absence of premature source stops.
-
-## First complete CI pass
-
-GitHub Actions run `53075195655` at `3818f7e` passed `npm ci`, `npm test`, `npm run lint`, and `npm run build`. Run `53075205691` at `569a70d` also passed all four steps. This verifies the source and test state through those commits. The subsequent cancellation-safe loop handoff and its tests are newer; their own runs are in progress/queued and must pass before treating the current branch as green.
-
-## Live chopper timing repair (2027-01-01, continued)
-
-- Replaced the chopper pad's `setInterval` loop and wall-clock gain updates with 1/16-note AudioParam events scheduled on the AudioContext clock.
-- The pad schedules a bounded 64-bar gate pattern with short ramps between open and 4%-level closed states, then restores the deck level. Manual off, another pad taking ownership, and transition cancellation all cancel the scheduled gain events and restore the deck gain.
-- UI state cleanup still uses a wall-clock timeout, but the audible gate pattern is fully scheduled ahead of time and does not depend on that timeout.
-- Added regression guards for audio-clock scheduling and cancellation ownership.
-
-This is still a finite scheduled pattern rather than a continuously running AudioWorklet gate. It avoids interval jitter and keeps scheduling bounded; rendered gate transient and mobile performance checks remain part of the outstanding DSP validation.
-
-## Latest CI pass after loop cancellation and chopper changes
-
-GitHub Actions run `53075407535` at commit `12af9cf675145f5b69e5064a6a3e6374d4e8bb5d` passed:
-- `npm ci` — success (0 reported vulnerabilities).
-- `npm test` — **18/18 passed**.
-- `npm run lint` — success.
-- `npm run build` — success.
-
-This run includes the scheduled filter topology, scheduled loop sources, loop cancellation restoration, live chopper scheduling and their source-level regression tests. It does not replace rendered DSP/listening validation; it only establishes clean install, static regression, type-check and build success at that commit.
-
-## Playback-rate position tracking (2027-01-01, continued)
-
-- Audit found that the live `vinyl_brake_hold` pad changed `AudioBufferSourceNode.playbackRate` exponentially but left the deck position model at a constant rate. That could make the playhead, remaining-time estimate and automatic transition timing drift during the effect.
-- Added explicit exponential/linear rate-segment support to `playedSeconds()` and `rateAt()`, including the analytic integral for exponential ramps.
-- The live vinyl brake now records both speed phases (1→0.08 and 0.08→1), rebases the deck position after the effect, and resets rate-segment state on deck restart/reset.
-- Starting a transition while a manual brake is active rebases the playhead and cancels the old manual rate curve. The transition's own dub/vinyl brake now records its exponential speed segment as well.
-- Added source-level regression checks for rate integration, manual brake segment metadata and transition rebase.
-
-The new rate model is source-tested but still needs rendered/browser timing validation, especially when a user interrupts a brake effect or starts a transition mid-ramp.
+- The earlier loop-roll/loop-bridge wall-clock limitation is superseded: both now use AudioContext-clock source handoffs. They are not yet proven click-free on a representative real-track corpus.
+- Filter sweeps use fixed filter types and scheduled gain crossfades. The Chromium smoke measured the deck crossover's summed response within 0.112 dB across 50/150/300 Hz in run `53083927024`; this was with the specification-correct negative dB Q value for lowpass/highpass nodes. A fresh run after the final Q/test correction is required.
+- Slip-roll now ducks the dry programme before layering repeats, but this is still not a phase-continuous slip-roll implementation.
+- The current Chromium smoke uses synthetic programme material. It does not establish production-mix loudness, true peak, vocal isolation, or perceptual transition quality.
+- No audio engine stage should be declared complete until the latest branch head passes all CI steps and the remaining measurable acceptance checks are either passed or explicitly documented as external listening / real-corpus requirements.
 
 ## Scratch FX gain matching
 
@@ -463,9 +402,9 @@ The attempt to await each probe's `ended` event caused the browser smoke page to
 
 A 57-test run reached 56 passing tests and one failing source matcher because the browser smoke handler includes a trailing semicolon (`source.onended = () => source.disconnect();`). The production code was correct; the matcher omitted the semicolon. Corrected the matcher in `3798d257`. The current browser smoke still has an independent substantive failure: measured deck crossover response is +7.22 dB at 150 Hz, so audio-engine Stage 1 is not complete. The test harness also currently reports identical filter magnitudes (1.0848) for all four crossover filters, which is inconsistent with their intended high-pass/low-pass transfer functions and needs investigation rather than a relaxed threshold.
 
-## Critical crossover root cause found and corrected (2027-01-01)
+## Q semantics investigation — superseded incorrect hypothesis (2027-01-01)
 
-The latest branch source had regressed the Butterworth constant to `20 * Math.log10(Math.SQRT1_2)` and its test explicitly asserted that incorrect interpretation. This contradicted the Web Audio API: `BiquadFilterNode.Q` is a dimensionless linear quality factor, not a decibel value. The negative value is not a valid Butterworth Q and explains why the browser smoke showed each filter's response near unity at the nominal cutoff, rather than the expected approximately -3 dB per second-order section. Restored `FLAT_Q = Math.SQRT1_2` and replaced the test so it rejects the decibel mapping. This is a source-level correction; the new Chromium run must confirm the measured summed response and crossover behavior before the issue is considered closed.
+An intermediate investigation incorrectly assumed all `BiquadFilterNode.Q` values are dimensionless. That is false for `lowpass` and `highpass` nodes: the Web Audio specification interprets Q in dB for these filter types. The intermediate positive-linear-Q edit was reverted. See **Correction to the Q investigation** below for the authoritative specification and Chromium evidence.
 
 ## Correction to the Q investigation (2027-01-01)
 
