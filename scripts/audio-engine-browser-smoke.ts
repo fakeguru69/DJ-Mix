@@ -2,6 +2,7 @@ import { DjAudioEngine, type EngineCallbacks } from '../src/audio/djAudioEngine'
 import { ANALYSIS_VERSION } from '../src/audio/audioAnalyzer';
 import { fitLocalBeat } from '../src/audio/alignment';
 import { estimatePeak4x } from '../src/audio/peakMath.mjs';
+import { MixRecorder } from '../src/audio/mixRecorder';
 import { deleteAudioBlob, findMissingLocalTracks, loadAudioBlob, saveAudioBlob } from '../src/audio/audioStorage';
 import type { EngineSnapshot, Track, TransitionPlan } from '../src/types/dj';
 
@@ -41,6 +42,9 @@ declare global {
       stereoBassRmsLeft?: number;
       stereoBassRmsRight?: number;
       stereoBassCorrelation?: number;
+      stereoRecorderPeak?: number;
+      stereoRecorderPeak4x?: number;
+      stereoRecorderAntiPhasePreserved?: boolean;
       rms50?: number;
       rms150?: number;
       rms300?: number;
@@ -143,6 +147,40 @@ async function runAudioSmoke(): Promise<void> {
       throw new Error('Engine did not start the synthetic demo track');
     }
     await ctx.resume();
+
+    // MixRecorder's peak diagnostic must not lose anti-phase stereo material
+    // to AnalyserNode's specification-mandated mono time-domain downmix.
+    const recorderProbeBuffer = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 0.8), ctx.sampleRate);
+    const recorderProbeLeft = recorderProbeBuffer.getChannelData(0);
+    const recorderProbeRight = recorderProbeBuffer.getChannelData(1);
+    for (let i = 0; i < recorderProbeLeft.length; i++) {
+      const value = 0.4 * Math.sin((2 * Math.PI * 100 * i) / ctx.sampleRate);
+      recorderProbeLeft[i] = value;
+      recorderProbeRight[i] = -value;
+    }
+    const recorderProbeSource = ctx.createBufferSource();
+    recorderProbeSource.buffer = recorderProbeBuffer;
+    const recorderProbeKeepAlive = ctx.createGain();
+    recorderProbeKeepAlive.gain.value = 0;
+    recorderProbeSource.connect(recorderProbeKeepAlive);
+    recorderProbeKeepAlive.connect(ctx.destination);
+    const recorderProbe = new MixRecorder(ctx, recorderProbeSource);
+    recorderProbeSource.start(ctx.currentTime + 0.05);
+    recorderProbeSource.stop(ctx.currentTime + 0.55);
+    await wait(220);
+    recorderProbe.sample();
+    const recorderProbeSample = (recorderProbe as unknown as {
+      samples: Array<{ peakAll: number; peakAll4x: number }>;
+    }).samples.at(-1);
+    const stereoRecorderPeak = recorderProbeSample?.peakAll ?? 0;
+    const stereoRecorderPeak4x = recorderProbeSample?.peakAll4x ?? 0;
+    const stereoRecorderAntiPhasePreserved = stereoRecorderPeak > 0.3 && stereoRecorderPeak4x > 0.3;
+    recorderProbeSource.stop();
+    recorderProbeSource.disconnect();
+    recorderProbeKeepAlive.disconnect();
+    if (!stereoRecorderAntiPhasePreserved) {
+      throw new Error(`MixRecorder lost anti-phase stereo peak: sampled=${stereoRecorderPeak}, 4x=${stereoRecorderPeak4x}`);
+    }
 
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 4096;
@@ -796,6 +834,9 @@ async function runAudioSmoke(): Promise<void> {
       stereoBassRmsLeft,
       stereoBassRmsRight,
       stereoBassCorrelation,
+      stereoRecorderPeak,
+      stereoRecorderPeak4x,
+      stereoRecorderAntiPhasePreserved,
       rms50,
       rms150,
       rms300,
