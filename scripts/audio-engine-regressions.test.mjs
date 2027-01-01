@@ -603,3 +603,11 @@ test('browser crossover probes wait for each source to end before the next frequ
   assert.match(smoke, /source\.onended = \(\) => \{\s*source\.disconnect\(\);\s*resolveEnded\(\);\s*\}/);
   assert.match(smoke, /source\.stop\(transitionContext!\.currentTime \+ 0\.02\);\s*await sourceEnded/);
 });
+
+test('deck crossover high-pass cutoff is scheduled directly on both filter AudioParams', () => {
+  assert.match(source, /body\.frequency\.value = BASS_HZ;\s*body\.Q\.value = FLAT_Q/);
+  assert.match(source, /body2\.frequency\.value = BASS_HZ;\s*body2\.Q\.value = FLAT_Q/);
+  assert.doesNotMatch(source, /createConstantSource\(\)[\s\S]{0,220}body\.frequency/);
+  assert.match(source, /deck\.nodes\.body\.frequency\.exponentialRampToValueAtTime\(240, b\);\s*deck\.nodes\.body2\.frequency\.exponentialRampToValueAtTime\(240, b\)/);
+  assert.match(source, /inDeck\.nodes\.body\.frequency\.exponentialRampToValueAtTime\(BASS_HZ, swap\);\s*inDeck\.nodes\.body2\.frequency\.exponentialRampToValueAtTime\(BASS_HZ, swap\)/);
+});
