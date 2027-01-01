@@ -374,3 +374,17 @@ The production browser smoke now performs a second real transition using `loop_b
 - Master-output sampled peak: **0.1094** during this sequence.
 
 This is runtime coverage of the loop-build source routing and teardown, but not yet a click/discontinuity measurement at every repeated loop boundary.
+
+## Loop boundary conditioning passed
+
+Added a stereo-aware loop-boundary search that selects a common ±5 ms offset minimizing the discontinuity in both sample value and local slope, while keeping the loop duration unchanged. Loop sources now also receive 5 ms start/stop gain ramps and disconnect their envelope nodes on completion. Invalid/sub-sample loop intervals are rejected.
+
+GitHub Actions run `53081267054` passed:
+- **51/51** Node regressions, lint and production build.
+- Chromium phrase-cut and loop-build transitions both completed.
+- All transition loop sources were cleaned up.
+- Anti-phase stereo bass RMS: **0.18285** on each channel; correlation **−1.0**.
+- Master-output sampled peak: **0.10944**.
+- Transition preparation: **26.3 ms**; local beat fit: **6.1 ms**.
+
+The boundary helper reduces likely clicks but is not a substitute for a waveform discontinuity sweep across a representative real-music corpus. That measurement remains open.
