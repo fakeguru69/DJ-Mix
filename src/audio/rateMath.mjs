@@ -33,15 +33,16 @@ export function integrateRateSegments(baseRate, startedAtCtx, segments, now) {
 
 /** Returns the instantaneous playback rate at an AudioContext time. */
 export function rateAtSegments(baseRate, segments, now) {
+  let rate = baseRate;
   for (const segment of segments) {
-    if (now >= segment.startCtx && now <= segment.endCtx) {
+    if (now < segment.startCtx) return rate;
+    if (now <= segment.endCtx) {
       const p = (now - segment.startCtx) / (segment.endCtx - segment.startCtx);
       return segment.curve === 'exponential' && segment.from > 0 && segment.to > 0
         ? segment.from * Math.pow(segment.to / segment.from, p)
         : segment.from + (segment.to - segment.from) * p;
     }
+    rate = segment.to;
   }
-  const last = segments[segments.length - 1];
-  if (last && now > last.endCtx) return last.to;
-  return baseRate;
+  return rate;
 }
