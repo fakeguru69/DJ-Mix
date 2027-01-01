@@ -1515,7 +1515,7 @@ export class DjAudioEngine {
       this.setBanner('Turntable brake dip');
       this.pendingTimers.push(
         window.setTimeout(() => {
-          if (this.ctx && active.source && active.rateSegments.length) {
+          if (this.ctx?.state === 'running' && active.source && active.rateSegments.length) {
             const t = this.ctx.currentTime;
             active.startOffset = this.getDeckPosition(active);
             active.startedAtCtx = t;
