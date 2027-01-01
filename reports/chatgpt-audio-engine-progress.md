@@ -755,3 +755,13 @@ A source-creation sweep of the current branch found 12 source-creation sites: th
 However, the current branch's `dispose()` still relies on `AudioContext.close()` to tear down the persistent deck node graphs and shared output/FX graph. It stops deck sources and explicitly disconnects scrub resources, but does not explicitly disconnect the persistent deck/output nodes before closing the context. The repair branch also stops its deck-specific `lowCut` ConstantSourceNode; that node is not present in the current branch's `DeckNodes` shape, so that part of the repair is not directly portable. This is a real difference in teardown strategy, not yet a demonstrated audible leak: context closure remains a final cleanup mechanism. The current branch is being updated to disconnect its own persistent graph explicitly.
 
 **Next implementation candidate:** add explicit, idempotent teardown for persistent deck nodes and shared output nodes in the current branch, with a regression that asserts deck graph nodes and shared output nodes are disconnected before context close. Preserve the existing async generation guards and source identity checks. Do not port the repair branch's broad registry wholesale until source ownership overlap and tests are understood.
+
+### Persistent graph teardown implementation and validation
+
+Implemented explicit teardown on the current branch:
+- `a614b624` first attempted to stop a `lowCut` node copied from the repair branch's deck shape. CI correctly rejected that assumption: the current branch's `DeckNodes` does not contain `lowCut`. The assumption was removed; this was a branch-shape mismatch, not a production runtime finding.
+- `2accb38c` disconnects every node in each current-branch deck graph and disconnects the shared output/FX nodes before AudioContext closure.
+- `69de927a` updates the regression to assert deck-node and shared-node disconnection without assuming a repair-only ConstantSourceNode.
+- Latest report commit `0659c8ee` records the corrected comparison.
+
+Validation: GitHub Actions run [53107362977](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107362977) passed on `69de927a`; run [53107371986](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107371986) passed on `0659c8ee`. Both completed npm ci, all 77 Node regression tests, lint, production build, and Chromium smoke. The failed intermediate runs on the incorrect `lowCut` assumption are retained as evidence of the correction, not counted as successful validation.
