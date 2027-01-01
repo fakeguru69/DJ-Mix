@@ -144,3 +144,8 @@ The corrected lifecycle fixture passed full CI on commit `bc82e3b9648f7f61c918b8
 - Typecheck, unit tests, production build, production crossover render and Chromium real-engine lifecycle all passed. All 17 new schedule cases executed and their assertions passed.
 - The final 4× CPU mobile-emulation lifecycle step failed at the rapid-fader click-bound assertion. This is a real unresolved test result, not a pass. The run did not complete successfully.
 - Physical-device, real-track listening and full rendered-PCM acceptance remain outstanding.
+
+
+## Rapid-fader diagnostic follow-up — 1 January 2027
+
+Commit `f4f9b62d038a32698ff723608fb9f52397f3f2e7` adds per-position diagnostics to the 4× CPU rapid-fader failure message. It reports baseline peak metrics and each of the nine fader positions independently, without changing production DSP or the 0.03 peak acceptance bound. CI run [53137654469](https://github.com/fakeguru69/DJ-Mix/actions/runs/53137654469) has passed typecheck, unit tests and production build; Chromium and mobile-emulation results are pending. Keep the rapid-fader issue open until the diagnostic run completes and a deterministic rendered-PCM reproduction distinguishes production behaviour from analyser-fixture contamination. Technique schedule coverage remains 24/24 exercised; rendered-PCM acceptance remains 0/24.
