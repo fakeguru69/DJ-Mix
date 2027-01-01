@@ -39,16 +39,18 @@ const frequencies = [80, 250, 1000, 4000, 10000];
 const amplitude = 0.08;
 const sampleRate = 48000;
 const durationSec = 2;
+const repeatCount = 3;
 mkdirSync(join(candidateRoot, 'scripts', 'verification'), { recursive: true });
 const tempDir = mkdtempSync(join(candidateRoot, 'scripts', 'verification', 'shared-audio-candidate-'));
 const port = Number(process.env.SHARED_AUDIO_BAKEOFF_PORT ?? 4187);
-const fixtures = frequencies.map((frequencyHz) => {
-  const fixture = createToneFixture({ id: candidateName + '-tone-' + frequencyHz, frequencyHz, amplitude,
+const fixtures = frequencies.flatMap((frequencyHz) => Array.from({ length: repeatCount }, (_, index) => {
+  const repetition = index + 1;
+  const fixture = createToneFixture({ id: candidateName + '-tone-' + frequencyHz + '-r' + repetition, frequencyHz, amplitude,
     sampleRate, durationSec, channels: 2 });
-  const filename = 'fixture-' + frequencyHz + '.wav';
+  const filename = 'fixture-' + frequencyHz + '-r' + repetition + '.wav';
   writeFileSync(join(tempDir, filename), Buffer.from(encodeFloat32Wav(fixture)));
-  return { id: fixture.id, frequencyHz, filename, inputSha256: createHash('sha256').update(Buffer.from(fixture.samples.buffer)).digest('hex') };
-});
+  return { id: fixture.id, frequencyHz, repetition, filename, inputSha256: createHash('sha256').update(Buffer.from(fixture.samples.buffer)).digest('hex') };
+}));
 const entry = `import { DjAudioEngine } from '../../../src/audio/djAudioEngine';
 import { saveAudioBlob, deleteAudioBlob } from '../../../src/audio/audioStorage';
 import { ANALYSIS_VERSION } from '../../../src/audio/audioAnalyzer';
@@ -125,8 +127,8 @@ async function run() {
       capture.right.getFloatTimeDomainData(right);
       const samples = new Float32Array(left.length * 2);
       for (let i = 0; i < left.length; i++) { samples[i * 2] = left[i]; samples[i * 2 + 1] = right[i]; }
-      results.push({ id: fixture.id, frequencyHz: fixture.frequencyHz, sampleRate: capture.sampleRate,
-        channels: 2, capturePositionSec, samples: Array.from(samples) });
+      results.push({ id: fixture.id, frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
+        sampleRate: capture.sampleRate, channels: 2, capturePositionSec, samples: Array.from(samples) });
     }
     window.__SHARED_BAKEOFF_RESULT__ = { status: 'passed', results };
   } catch (error: any) {
@@ -177,21 +179,25 @@ try {
     const rawPath = join(outputDir, candidateName + '-' + result.frequencyHz + 'Hz.f32');
     writeFileSync(rawPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
     measurements.push({ id: result.id, frequencyHz: result.frequencyHz, inputSha256: fixtures.find(f => f.id === result.id)?.inputSha256 ?? null, sampleRate: result.sampleRate,
-      channels: result.channels, capturePositionSec: result.capturePositionSec, inputAmplitude: amplitude, tone, responseErrorDb: measureResponseErrorDb(tone.meanAmplitude, amplitude),
+      channels: result.channels, repetition: result.repetition, capturePositionSec: result.capturePositionSec,
+      inputAmplitude: amplitude, tone, responseErrorDb: measureResponseErrorDb(tone.meanAmplitude, amplitude),
       metrics, outputSha256: createHash('sha256').update(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)).digest('hex'),
       rawPcmPath: rawPath, status: 'MEASURED_ONLY' });
   }
-  const reference1k = measurements.find(row => row.frequencyHz === 1000)?.tone.meanAmplitude;
-  if (!Number.isFinite(reference1k) || reference1k <= 0) throw new Error('1 kHz reference capture missing');
+  const references1k = new Map(measurements.filter(row => row.frequencyHz === 1000)
+    .map(row => [row.repetition, row.tone.meanAmplitude]));
+  if (references1k.size !== repeatCount) throw new Error('one 1 kHz reference capture is required per repetition');
   for (const row of measurements) {
+    const reference1k = references1k.get(row.repetition);
+    if (!Number.isFinite(reference1k) || reference1k <= 0) throw new Error('invalid 1 kHz reference for repetition ' + row.repetition);
     row.relativeTo1kDb = measureResponseErrorDb(row.tone.meanAmplitude, reference1k);
   }
   const report = {
-    schemaVersion: '1.3', judgement: 'MEASUREMENT_ONLY_NO_QUALITY_THRESHOLDS_APPLIED',
+    schemaVersion: '1.4', judgement: 'MEASUREMENT_ONLY_NO_QUALITY_THRESHOLDS_APPLIED',
     candidate: { name: candidateName, branch: candidateBranch, commit: candidateSourceSha, checkoutSha: candidateCheckoutSha },
     harness: { name: 'shared-audio-bakeoff', commit: harnessSha },
     environment: { node: process.version, platform: process.platform, arch: process.arch, browser: browser.version() },
-    fixture: { sampleRate, durationSec, amplitude, frequencies },
+    fixture: { sampleRate, durationSec, amplitude, frequencies, repetitionCount: repeatCount },
     results: measurements,
   };
   const reportPath = join(outputDir, candidateName + '-browser-capture.json');
