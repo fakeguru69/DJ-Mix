@@ -355,6 +355,31 @@ async function run(): Promise<void> {
     timelineNode?.port.close();
     timelineNode = null;
     if (!pcm && timeline) {
+      // Run a second, identical production transition in the same AudioContext,
+      // with the no-copy capture processor as the sole observer. The timeline
+      // observer above has already been detached, so the two processors never
+      // compete on the render thread.
+      await engine.playTrack(outgoing);
+      tap = await PcmCaptureTap.attach(ctx!, master!, {
+        maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: false,
+      });
+      tap.start();
+      await wait(100);
+      const comparisonCommandCtx = ctx!.currentTime;
+      await engine.executeTransition(incoming, plan, 8.0);
+      const comparisonTransitionStartCtx = internal.transitionStartCtx;
+      const comparisonTransitionEndCtx = comparisonTransitionStartCtx + internal.transitionDurSec;
+      const comparisonRemainingMs = Math.max(0, (comparisonTransitionEndCtx - ctx!.currentTime) * 1000);
+      const comparisonDeadline = performance.now() + Math.max(15000, comparisonRemainingMs + 10000);
+      while (engine.getRunningMix() !== null && performance.now() < comparisonDeadline) await wait(40);
+      check(engine.getRunningMix() === null && !internal.isTransitioning,
+        `same-context capture comparison transition completes (ctxNow=${ctx!.currentTime.toFixed(3)}, end=${comparisonTransitionEndCtx.toFixed(3)})`);
+      await wait(300);
+      const comparisonCapture = await tap.stop();
+      tap = null;
+      const comparisonCaptureSummary = summarizeCaptureProbe(comparisonCapture);
+      details.push(`DIAGNOSTIC: same running production context/master graph, transition-loaded second pass with no-copy capture as sole observer; commandCtx=${comparisonCommandCtx.toFixed(3)}, transitionStartCtx=${comparisonTransitionStartCtx.toFixed(3)}, transitionEndCtx=${comparisonTransitionEndCtx.toFixed(3)}, capture=${JSON.stringify(comparisonCaptureSummary)}. Compared with the timeline-only first transition above; not physical output continuity.`);
+
       const timelineMetrics = {
         sampleRate: ctx!.sampleRate, timelineCallbacks: timeline.callbackCount,
         timelineRenderedFrames: timeline.renderedFrames, timelineDroppedFrames: timeline.droppedFrames,
@@ -370,7 +395,7 @@ async function run(): Promise<void> {
         requestedMixAtSec: 8, ...outputStart, ...outputStop,
         transitionStartCtx, transitionEndCtx,
       };
-      check(timeline.callbackCount > 0 && timeline.droppedFrames === 0,
+      check(timeline.callbackCount > 0 && timeline.droppedFrames === 0 && timeline.observedDroppedFrames === 0 && timeline.observedOverlapCount === 0,
         `production timeline-only probe is contiguous (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, gaps=${timeline.gapCount}, largestGap=${timeline.largestGapFrames}, quantum=${timeline.minQuantumFrames}-${timeline.maxQuantumFrames}, firstGap=${JSON.stringify(timeline.firstGap)}, lastGap=${JSON.stringify(timeline.lastGap)})`);
       details.push(`DIAGNOSTIC: production-master observer startup history; observed callbacks=${timeline.observedCallbackCount}, pre-arm/observed gaps=${timeline.observedGapCount}, missing frames=${timeline.observedDroppedFrames}, overlaps=${timeline.observedOverlapCount}, first gap=${JSON.stringify(timeline.observedFirstGap)}.`);
       details.push('Evidence scope: production phrase_fade timeline-only run; no PCM copy tap attached and no physical-output continuity verdict.');
