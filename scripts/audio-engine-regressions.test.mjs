@@ -241,3 +241,12 @@ test('deck source cleanup disconnects even when stop throws for an ended source'
   assert.match(method, /deck\.source = null/);
   assert.match(method, /deck\.bassSource = null/);
 });
+
+test('loop source teardown catches disconnect errors and continues cleanup', () => {
+  const start = source.indexOf('private stopLoopSources()');
+  const end = source.indexOf('private restartActive(', start);
+  assert.ok(start >= 0 && end > start, 'loop cleanup method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /src\.stop\(\);[\s\S]*?src\.disconnect\(\);[\s\S]*?catch/);
+  assert.match(method, /this\.loopSources = \[\]/);
+});
