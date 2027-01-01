@@ -253,15 +253,15 @@ async function run() {
         `resume creates only the expected bounded playback sources after cycle ${cycle + 1} (active=${activeSourceNodes.size})`);
     }
 
-    // Leave an actual scrub source active at disposal to exercise its short-lived graph.
-    engine.startScrub();
-    engine.scrubMove(1.1);
-    assert(activeSourceNodes.size > 0, 'scrub fixture starts a real short-lived source before disposal');
-
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
-    assert(activeSourceNodes.size > 0, 'resource fixture has live sources immediately before disposal');
+
+    // Leave an actual scrub source active at disposal to exercise its short-lived graph.
+    engine.startScrub();
+    engine.scrubMove(1.1);
+    assert(activeSourceNodes.size >= 2,
+      `transition and scrub fixtures both have live sources immediately before disposal (active=${activeSourceNodes.size})`);
     const handoffsBeforeDispose = advancedCount;
     engine.dispose();
     await wait(2500);
