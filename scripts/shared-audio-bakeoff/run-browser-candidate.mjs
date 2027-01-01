@@ -150,9 +150,20 @@ async function run() {
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
       engine.setLiveFilter(0);
       await engine.triggerLiveFxPad('echo_freeze');
-      await wait(900);
-      results.push({ id: fixture.id, scenario: 'echo_freeze', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
-        sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
+      // Capture three non-identical windows over the feedback tail. The 32,768
+      // frame analyser window is ~0.743 s at 44.1 kHz, so 900 ms spacing keeps
+      // adjacent windows mostly separate while the 3.0 s window remains inside
+      // the 8 s source fixture.
+      const echoWindows = [
+        { scenario: 'echo_freeze_t0_9s', waitMs: 900 },
+        { scenario: 'echo_freeze_t1_8s', waitMs: 900 },
+        { scenario: 'echo_freeze_t3_0s', waitMs: 1200 },
+      ];
+      for (const windowSpec of echoWindows) {
+        await wait(windowSpec.waitMs);
+        results.push({ id: fixture.id, scenario: windowSpec.scenario, frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
+          sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
+      }
       // Echo feedback can outlive its send envelope. Dispose this context so
       // its tail cannot contaminate the next fixture's flat/filter capture.
       const contextToClose = capture.context as AudioContext;
@@ -217,11 +228,12 @@ try {
       rawPcmPath: rawPath, status: 'MEASURED_ONLY' });
   }
   const references1k = new Map(measurements.filter(row => row.frequencyHz === 1000)
-    .map(row => [row.repetition, row.tone.meanAmplitude]));
-  if (references1k.size !== repeatCount) throw new Error('one 1 kHz reference capture is required per repetition');
+    .map(row => [[row.scenario, row.repetition].join(':'), row.tone.meanAmplitude]));
+  const expectedReferences = new Set(measurements.map(row => [row.scenario, row.repetition].join(':')));
+  if (references1k.size !== expectedReferences.size) throw new Error('one 1 kHz reference capture is required per scenario and repetition');
   for (const row of measurements) {
-    const reference1k = references1k.get(row.repetition);
-    if (!Number.isFinite(reference1k) || reference1k <= 0) throw new Error('invalid 1 kHz reference for repetition ' + row.repetition);
+    const reference1k = references1k.get([row.scenario, row.repetition].join(':'));
+    if (!Number.isFinite(reference1k) || reference1k <= 0) throw new Error('invalid 1 kHz reference for ' + row.scenario + ' repetition ' + row.repetition);
     row.relativeTo1kDb = measureResponseErrorDb(row.tone.meanAmplitude, reference1k);
   }
   const report = {
@@ -229,7 +241,7 @@ try {
     candidate: { name: candidateName, branch: candidateBranch, commit: candidateSourceSha, checkoutSha: candidateCheckoutSha },
     harness: { name: 'shared-audio-bakeoff', commit: harnessSha },
     environment: { node: process.version, platform: process.platform, arch: process.arch, browser: browser.version() },
-    fixture: { sampleRate, durationSec, amplitude, frequencies, scenarios: ['flat', 'lowpass', 'highpass', 'echo_freeze'], repetitionCount: repeatCount },
+    fixture: { sampleRate, durationSec, amplitude, frequencies, scenarios: ['flat', 'lowpass', 'highpass', 'echo_freeze_t0_9s', 'echo_freeze_t1_8s', 'echo_freeze_t3_0s'], repetitionCount: repeatCount },
     results: measurements,
   };
   const reportPath = join(outputDir, candidateName + '-browser-capture.json');
