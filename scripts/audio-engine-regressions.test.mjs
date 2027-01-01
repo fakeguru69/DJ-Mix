@@ -882,3 +882,12 @@ test('transition start, abort and dispose cancel pending one-shot FX', () => {
   const disposeEnd = source.indexOf('\n  }', disposeStart);
   assert.match(source.slice(disposeStart, disposeEnd), /this\.stopTransientSources\(\)/);
 });
+
+test('Chromium smoke aborts a transition with future-scheduled FX and verifies one-shot cancellation', () => {
+  const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /technique: 'drop_swap'/);
+  assert.match(smoke, /riserRoll: true/);
+  assert.match(smoke, /const scheduledFxBeforeAbort = engineInternals\.transientSources\.size/);
+  assert.match(smoke, /const transientFxCancelled = scheduledFxBeforeAbort > 0 && engineInternals\.transientSources\.size === 0/);
+  assert.match(smoke, /cancellationRecovered = transientFxCancelled &&/);
+});
