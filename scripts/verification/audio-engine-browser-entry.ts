@@ -144,9 +144,13 @@ async function run() {
     assert((nearEndDeck?.positionSec ?? 0) > naturalDuration - 1,
       `public seek must place the real source near its natural end (snapshot=${JSON.stringify(latest)})`);
     await wait(800);
-    const endedDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
-    assert(endedDeck?.isPlaying === false,
-      `natural demo-buffer end releases active deck playback (duration=${naturalDuration.toFixed(3)}s, context=${capturedContext?.state}, audioTime=${capturedContext?.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
+    const autoRestartDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
+    // With no queued next track, production intentionally restarts at the end
+    // instead of leaving the player stopped. The 60 ms ticker initiates this
+    // just before the native source's final samples, so verify the public
+    // playhead wrapped to the beginning and playback remains live.
+    assert(autoRestartDeck?.isPlaying === true && (autoRestartDeck?.positionSec ?? naturalDuration) < 2,
+      `end-of-track fallback restarts playback near zero (duration=${naturalDuration.toFixed(3)}s, context=${capturedContext?.state}, audioTime=${capturedContext?.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
 
     await engine.playTrack(track, 0);
     engine.seekActiveDeck(Math.max(0, naturalDuration - 0.45));
