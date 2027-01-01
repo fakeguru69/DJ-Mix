@@ -1825,3 +1825,10 @@ No production code has been changed for this issue. Next action is a real-browse
 Added a real Chromium/Web Audio characterization case in `scripts/verification/audio-engine-browser-entry.ts`: load a track with `gainTrim: 0.5`, verify the production deck programme GainNode is at 0.5, move the crossfader to that deck's endpoint, and verify the same AudioParam becomes 1.0. This captures the currently observed ownership collision on the actual engine-owned AudioContext, rather than relying only on static inspection.
 
 This test deliberately records the known defect as a passing reproduction, not as an acceptable product behaviour. It is not yet a rendered-PCM measurement; it proves the live AudioParam overwrite. The follow-up refactor must change the expected behaviour to preserve 0.5 while a separate crossfader stage moves to unity, then add rendered-PCM gain/continuity checks. Commit: `4a1c4c583823e935f6fa9e535e98e60a044434f4`. CI status for this commit has not yet been returned; do not count the new fixture as passing until the workflow completes.
+
+
+### Browser fixture correction — 1 January 2027
+
+The first run of the new browser fixture failed at its initial trim assertion because the test read `AudioParam.value` after the engine had scheduled automation with `setValueAtTime()`. That property is not a reliable readback of scheduled automation. This was a test instrumentation error; it does not invalidate the source-level gain-stage collision finding, but it means the first browser reproduction did not pass.
+
+Corrected the fixture to instrument the actual production GainNode AudioParam calls and record `setValueAtTime` / `setTargetAtTime` values. It now checks the sequence: trim schedules 0.5, then crossfader schedules 1.0 on the exact same AudioParam. Correction commit: `15a0136a5f32b2495e03bffd9a7f67d869df2895`. CI for this correction is pending; no pass is claimed yet.
