@@ -2801,8 +2801,8 @@ export class DjAudioEngine {
 
       this.emitSnapshot(true);
       },
-      (callback, delayMs) => window.setTimeout(callback, delayMs),
-      (timerId) => window.clearTimeout(timerId)
+      (callback: () => void, delayMs: number) => window.setTimeout(callback, delayMs),
+      (timerId: number) => window.clearTimeout(timerId)
     );
 
     this.emitSnapshot(true);
