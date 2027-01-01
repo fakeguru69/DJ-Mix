@@ -571,5 +571,7 @@ test('one-shot FX and scrub nodes disconnect after source completion', () => {
   assert.match(source, /private disconnectOnEnded\(source: AudioScheduledSourceNode, nodes: AudioNode\[\] = \[\]\)/);
   assert.match(source, /if \(this\.scrubSource === src\) this\.scrubSource = null/);
   assert.match(source, /if \(this\.scrubGain === g\) this\.scrubGain = null/);
+  assert.match(source, /private scrubFilter: BiquadFilterNode \| null = null/);
+  assert.match(source, /this\.scrubFilter\?\.disconnect\(\)/);
   assert.match(source, /this\.scrubGain = null;/);
 });
