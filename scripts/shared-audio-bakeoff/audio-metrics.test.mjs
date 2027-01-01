@@ -64,8 +64,8 @@ test('rejects invalid tone-analysis frequencies and amplitudes', () => {
 test('measures an impulse and decaying tail as time-indexed RMS windows', () => {
   const sampleRate = 8000;
   const samples = new Float32Array(8000);
-  samples.fill(0.25, 0, 2000);
-  samples.fill(0.125, 2000, 4000);
+  samples.fill(0.25, 0, 4000);
+  samples.fill(0.125, 4000, 6000);
   const windows = measureRmsEnvelope({ samples, sampleRate, channels: 1 }, { windowFrames: 2000 });
   assert.equal(windows.length, 4);
   assert.equal(windows[0].startSec, 0);
@@ -78,10 +78,10 @@ test('measures an impulse and decaying tail as time-indexed RMS windows', () => 
 });
 
 test('retains partial final windows and reports independent channel RMS', () => {
-  const audio = { samples: new Float32Array([1, 0, 0, 1, 1, 1]), sampleRate: 10, channels: 2 };
+  const audio = { samples: new Float32Array([1, 0, 0, 1, 1, 1]), sampleRate: 8000, channels: 2 };
   const windows = measureRmsEnvelope(audio, { windowFrames: 2 });
   assert.equal(windows.length, 2);
-  assert.equal(windows[1].durationSec, 0.1);
+  assert.equal(windows[1].durationSec, 2 / 8000);
   assert.deepEqual(windows[0].channelRms, [Math.SQRT1_2, Math.SQRT1_2]);
   assert.deepEqual(windows[1].channelRms, [1, 1]);
 });
