@@ -211,3 +211,25 @@ Artifact production-phrase-fade-pcm-and-trace (ID 18407199222) was downloaded an
 This confirms that a complete contiguous production PCM artifact can be generated. It does **not** resolve why the same implementation failed in run 53154396510 with one 512-frame gap. Treat the capture as intermittent until repeated controlled runs explain the discrepancy. It is not a fade-envelope or musical-quality acceptance result; technique PCM acceptance remains 0/7 first tranche and 0/24 overall.
 
 Please explicitly address how to interpret this pass/fail/pass sequence and recommend the next controlled experiment. Do not dismiss the failed run or claim the successful artifact proves tap transparency. No production DSP/routing changes without causal evidence.
+
+
+## Mandatory follow-up — repeated gap and minimal-baseline observations (CI run 53156122883)
+
+Review this new evidence as part of the same audit. Do not assume the earlier successful capture resolved the issue.
+
+- CI run [53156122883](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53156122883) on commit `460005021b2aca7a88fe4c18d228a0443df49f42` failed again at complete production phrase-fade PCM capture. All earlier workflow stages passed. Production transition lifecycle completed and exactly one deck handoff occurred.
+- PCM capture reported **384 dropped frames**, one gap **[31,104, 31,488)**, not truncated. At 44.1 kHz this is approximately **8.71 ms**.
+- In the same CI run's separate timeline-only invocation, the fresh-context minimal baseline reported **896 dropped frames** in one gap, and the same-context minimal baseline reported **512 dropped frames** in one gap. The later production-master timeline-only probe reported zero gaps over 6,367 callbacks / 814,976 frames with fixed 128-frame quanta. These measurements were sequential, not concurrent.
+- The two minimal-baseline results are logged as diagnostic details but are not continuity assertions. The `PASS` prefix in the runner output means the probe completed and returned a result; it does **not** mean its timeline was contiguous. Treat this as a reporting/interpretation hazard in addition to the unexplained PCM capture failure.
+- The capture and timeline processors both infer missing frames by comparing AudioWorklet global `currentFrame` with a prior processed end frame. The minimal baseline observations, later production timeline zero-gap observation, earlier 512-frame PCM failure, successful zero-gap artifact, and new 384-frame PCM failure form an inconsistent pass/fail sequence. They do not establish audible destination dropouts, but must not be waived.
+
+### Additional required audit questions
+
+1. Does a jump in global `currentFrame` between calls to one processor necessarily mean that the processor failed to receive/process audio quanta, or can graph pull/lifecycle/topology semantics legitimately create this observation? Explain using the Web Audio rendering model and the actual source/connection graph.
+2. Why do the minimal constant-source probes report gaps in both fresh and production contexts, while the production-master timeline observer can report none? Identify plausible test-design or scheduling explanations, and distinguish them from facts.
+3. The timeline-only run currently records baseline gap metrics without asserting or prominently classifying them. Propose a clearer diagnostic contract: probe completion, callback continuity, source/context state and destination-output evidence must be separate fields/statuses.
+4. Design the next experiment with one observer at a time: no observer, timeline-only, copy-disabled PCM topology, copy-enabled PCM topology. Specify exact connections, capture intervals, repetitions, and what each outcome proves or fails to prove.
+5. Specify an independent way to determine whether the unchanged direct master-to-destination path has a real rendered discontinuity. Do not use the observer's own gap counter as the sole ground truth.
+6. Recommend whether to change the current per-frame copy loop, buffer allocation, or silent output branch now. Prefer a controlled experiment over an unproven optimization. If recommending chunks or SharedArrayBuffer, address bounded queues, overflow evidence, browser cross-origin isolation and test repeatability.
+
+Update the report verdict if the evidence changes it. Keep confirmed facts, plausible hypotheses and missing evidence in separate categories. Do not implement or edit the repo. Continue to require exact current source line references. Stage 1 remains the priority; detection and technique intelligence remain blocked.
