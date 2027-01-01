@@ -67,7 +67,7 @@ const outgoing: Track = {
 const incoming: Track = { ...outgoing, id: 'pcm-transition-incoming', title: 'PCM Transition Incoming', demoKey: 'techhouse' };
 const plan: TransitionPlan = {
   fromTrackId: outgoing.id, toTrackId: incoming.id, technique: 'phrase_fade', bars: 1,
-  mixOutSec: 1.2, mixInSec: 0, syncRate: 1, punch: false, midCutDb: 0, showcase: false,
+  mixOutSec: 8, mixInSec: 0, syncRate: 1, punch: false, midCutDb: 0, showcase: false,
   scratchPattern: 'baby', entryPoint: 'auto',
   fx: { riserRoll: false, subBoom: false, reverseSwell: false },
   reason: 'first complete production PCM transition capture', isManualOverride: true,
@@ -218,7 +218,7 @@ async function run(): Promise<void> {
     }
     await wait(100);
     transitionCommandCtx = ctx!.currentTime;
-    await engine.executeTransition(incoming, plan, 1.2);
+    await engine.executeTransition(incoming, plan, 8.0);
     check(engine.getRunningMix() !== null && internal.isTransitioning,
       'phrase_fade schedules through production DjAudioEngine.executeTransition()');
     const transitionStartCtx = internal.transitionStartCtx;
@@ -239,8 +239,8 @@ async function run(): Promise<void> {
       `production engine completes exactly one handoff to incoming track (active=${activeId}, callbacks=${advanced})`);
 
     await wait(300);
-    observerStopCommandCtx = ctx!.currentTime;
     outputStop = readOutputPathSnapshot(ctx!, 'outputStop');
+    observerStopCommandCtx = ctx!.currentTime;
     const pcm = tap ? await tap.stop() : null;
     tap = null;
     const timeline = timelineNode && timelineComplete ? (timelineNode.port.postMessage({ type: 'stop' }), await timelineComplete) : null;
@@ -256,7 +256,7 @@ async function run(): Promise<void> {
         timelineGapCount: timeline.gapCount, timelineLargestGapFrames: timeline.largestGapFrames,
         timelineMinQuantumFrames: timeline.minQuantumFrames ?? 0, timelineMaxQuantumFrames: timeline.maxQuantumFrames,
         observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,
-        ...outputStart, ...outputStop,
+        requestedMixAtSec: 8, ...outputStart, ...outputStop,
         transitionStartCtx, transitionEndCtx,
       };
       check(timeline.callbackCount > 0 && timeline.droppedFrames === 0,

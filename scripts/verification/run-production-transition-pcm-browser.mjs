@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to installed Playwright');
 const { chromium } = await import(pathToFileURL(modulePath).href);
@@ -15,6 +16,37 @@ let serverOutput = '';
 server.stdout.on('data', (chunk) => { serverOutput += String(chunk); });
 server.stderr.on('data', (chunk) => { serverOutput += String(chunk); });
 let browser;
+
+function writeFloat32Wav(samples, sampleRate) {
+  const wav = Buffer.alloc(44 + samples.byteLength);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples.byteLength, 4); wav.write('WAVE', 8);
+  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(3, 20);
+  wav.writeUInt16LE(2, 22); wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 8, 28); wav.writeUInt16LE(8, 32); wav.writeUInt16LE(32, 34);
+  wav.write('data', 36); wav.writeUInt32LE(samples.byteLength, 40);
+  for (let i = 0; i < samples.length; i += 1) wav.writeFloatLE(samples[i], 44 + i * 4);
+  return wav;
+}
+function parseRanges(value) {
+  try { return typeof value === 'string' ? JSON.parse(value) : (value ?? []); } catch { return null; }
+}
+function windowMetrics(samples, sampleRate) {
+  let peak = 0, sumSquares = 0, leftSquares = 0, rightSquares = 0;
+  for (let i = 0; i < samples.length; i += 2) {
+    const left = samples[i], right = samples[i + 1];
+    peak = Math.max(peak, Math.abs(left), Math.abs(right));
+    sumSquares += left * left + right * right;
+    leftSquares += left * left;
+    rightSquares += right * right;
+  }
+  const frames = samples.length / 2;
+  return {
+    frames, durationSec: frames / sampleRate,
+    peak, rms: Math.sqrt(sumSquares / Math.max(1, samples.length)),
+    leftRms: Math.sqrt(leftSquares / Math.max(1, frames)),
+    rightRms: Math.sqrt(rightSquares / Math.max(1, frames)),
+  };
+}
 try {
   const url = 'http://127.0.0.1:' + port + '/scripts/verification/production-transition-pcm-browser.html';
   let ready = false;
@@ -41,8 +73,6 @@ try {
     else console.log('PASS: ' + detail);
   }
 
-  // Preserve failed captures too. Discontinuous samples are exported only as
-  // packed Float32 plus their absolute-frame gap map, never as a misleading WAV.
   if (!copyDisabled && !timelineOnly && Array.isArray(pcmSamples) && result?.metrics) {
     const artifactDir = process.env.DJ_PCM_ARTIFACT_DIR || 'artifacts/dj-pcm';
     await mkdir(artifactDir, { recursive: true });
@@ -54,25 +84,54 @@ try {
     if (contiguous) {
       audioPath = join(artifactDir, 'production-phrase-fade-f32.wav');
       audioKind = 'contiguous-stereo-f32-wav';
-      const wav = Buffer.alloc(44 + samples.byteLength);
-      wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples.byteLength, 4); wav.write('WAVE', 8);
-      wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(3, 20);
-      wav.writeUInt16LE(2, 22); wav.writeUInt32LE(m.sampleRate, 24);
-      wav.writeUInt32LE(m.sampleRate * 8, 28); wav.writeUInt16LE(8, 32); wav.writeUInt16LE(32, 34);
-      wav.write('data', 36); wav.writeUInt32LE(samples.byteLength, 40);
-      for (let i = 0; i < samples.length; i += 1) wav.writeFloatLE(samples[i], 44 + i * 4);
-      await writeFile(audioPath, wav);
+      await writeFile(audioPath, writeFloat32Wav(samples, m.sampleRate));
     } else {
       audioPath = join(artifactDir, 'production-phrase-fade-packed-f32.bin');
       audioKind = 'packed-stereo-f32-with-gaps-omitted';
       await writeFile(audioPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
     }
-    const parseRanges = (value) => {
-      try { return typeof value === 'string' ? JSON.parse(value) : (value ?? []); } catch { return null; }
+
+    // A gap outside the scheduled transition invalidates the full capture but
+    // need not destroy a separately frame-aligned, contiguous transition window.
+    const parsedRanges = parseRanges(m.gapRanges);
+    const gapRangesKnown = Array.isArray(parsedRanges) && m.gapRangesTruncated !== true;
+    const gapRanges = gapRangesKnown ? parsedRanges : [];
+    const transitionStartFrame = Math.round(m.transitionStartCtx * m.sampleRate);
+    const transitionEndFrame = Math.round(m.transitionEndCtx * m.sampleRate);
+    const transitionGaps = gapRanges.filter((g) => g.startFrame < transitionEndFrame && g.endFrame > transitionStartFrame);
+    const removedBeforeStart = gapRanges.filter((g) => g.endFrame <= transitionStartFrame).reduce((sum, g) => sum + g.endFrame - g.startFrame, 0);
+    const removedBeforeEnd = gapRanges.filter((g) => g.endFrame <= transitionEndFrame).reduce((sum, g) => sum + g.endFrame - g.startFrame, 0);
+    const transitionStartOffset = transitionStartFrame - m.firstFrame - removedBeforeStart;
+    const transitionEndOffset = transitionEndFrame - m.firstFrame - removedBeforeEnd;
+    const transitionWindowContiguous = gapRangesKnown &&
+      Number.isFinite(m.firstFrame) && Number.isFinite(m.lastFrameExclusive) &&
+      m.firstFrame <= transitionStartFrame && m.lastFrameExclusive >= transitionEndFrame &&
+      transitionGaps.length === 0 &&
+      transitionStartOffset >= 0 && transitionEndOffset > transitionStartOffset &&
+      transitionEndOffset <= samples.length / 2;
+    let transitionPath = null;
+    let transitionWindow = {
+      contiguous: transitionWindowContiguous,
+      startFrame: transitionStartFrame,
+      endFrameExclusive: transitionEndFrame,
+      gapRanges: transitionGaps,
+      removedGapFramesBeforeStart: removedBeforeStart,
+      sampleStartFrameOffset: transitionWindowContiguous ? transitionStartOffset : null,
+      sampleEndFrameOffset: transitionWindowContiguous ? transitionEndOffset : null,
+      file: null,
+      metrics: null,
     };
+    if (transitionWindowContiguous) {
+      const transitionSamples = samples.subarray(transitionStartOffset * 2, transitionEndOffset * 2);
+      transitionPath = join(artifactDir, 'production-phrase-fade-transition-window-f32.wav');
+      await writeFile(transitionPath, writeFloat32Wav(transitionSamples, m.sampleRate));
+      transitionWindow.file = transitionPath.split('/').pop();
+      transitionWindow.metrics = windowMetrics(transitionSamples, m.sampleRate);
+    }
+
     const frameEstimate = (time) => Number.isFinite(time) ? Math.round(time * m.sampleRate) : null;
     const trace = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       evidence: 'real DjAudioEngine.executeTransition phrase_fade; parallel post-master PCM tap; not a technique-quality verdict',
       sampleRate: m.sampleRate, channels: 2, format: 'IEEE_FLOAT32_LE',
       pcmStorage: {
@@ -81,16 +140,17 @@ try {
       },
       captureIntegrity: {
         contiguous: m.contiguous, droppedFrames: m.droppedFrames,
-        gapRanges: parseRanges(m.gapRanges), gapRangesTruncated: m.gapRangesTruncated,
-        limitExceeded: m.limitExceeded,
+        gapRanges: gapRangesKnown ? gapRanges : null, gapRangesTruncated: m.gapRangesTruncated,
+        limitExceeded: m.limitExceeded, transitionWindowContiguous,
       },
+      transitionWindow,
       events: [
         { type: 'observer_attached', contextTimeSec: m.observerAttachCtx, frameEstimate: frameEstimate(m.observerAttachCtx) },
         { type: 'capture_start_command', contextTimeSec: m.observerStartCommandCtx, frameEstimate: frameEstimate(m.observerStartCommandCtx) },
-        { type: 'transition_command', contextTimeSec: m.transitionCommandCtx, frameEstimate: frameEstimate(m.transitionCommandCtx) },
-        { type: 'transition_scheduled', contextTimeSec: m.transitionStartCtx, frameEstimate: frameEstimate(m.transitionStartCtx) },
-        { type: 'transition_end_scheduled', contextTimeSec: m.transitionEndCtx, frameEstimate: frameEstimate(m.transitionEndCtx) },
         { type: 'capture_first_sample', frame: m.firstFrame },
+        { type: 'transition_command', contextTimeSec: m.transitionCommandCtx, frameEstimate: frameEstimate(m.transitionCommandCtx) },
+        { type: 'transition_scheduled', contextTimeSec: m.transitionStartCtx, frameEstimate: transitionStartFrame },
+        { type: 'transition_end_scheduled', contextTimeSec: m.transitionEndCtx, frameEstimate: transitionEndFrame },
         { type: 'capture_stop_command', contextTimeSec: m.observerStopCommandCtx, frameEstimate: frameEstimate(m.observerStopCommandCtx) },
         { type: 'capture_last_sample_exclusive', frame: m.lastFrameExclusive },
       ],
@@ -102,8 +162,10 @@ try {
     const jsonPath = join(artifactDir, 'production-phrase-fade-trace.json');
     await writeFile(jsonPath, JSON.stringify(trace, null, 2) + '\n');
     console.log('PCM_ARTIFACT: ' + audioPath + ' (' + (samples.length / 2) + ' stereo frames; ' + audioKind + ')');
+    if (transitionPath) console.log('TRANSITION_WINDOW_ARTIFACT: ' + transitionPath + ' (' + transitionWindow.metrics.frames + ' frames)');
     console.log('TRACE_ARTIFACT: ' + jsonPath);
     console.log('METRICS: ' + JSON.stringify(m));
+    console.log('TRANSITION_WINDOW: ' + JSON.stringify(transitionWindow));
   }
 
   if (copyDisabled) {
