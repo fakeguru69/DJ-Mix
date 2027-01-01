@@ -5,23 +5,28 @@ export function isKeyLockRenderAborted(signal) {
 
 /**
  * Validate and bound the region that key-lock rendering will replace.
- * Returns null for invalid or too-short spans so callers can safely retain
- * the original decoded buffer instead of constructing an invalid offline context.
+ * The render origin is snapped DOWN to a decoded-buffer sample boundary.
+ * This keeps Signalsmith's input slice and its scheduled output timeline on
+ * the same sample clock, and ensures the final sample reaches the requested
+ * (clamped) end of the render window.
  */
 export function resolveKeyLockRenderWindow({ entrySec, rate, holdSec, glideSec, durationSec, sampleRate }) {
   if (![entrySec, rate, holdSec, glideSec, durationSec, sampleRate].every(Number.isFinite) ||
       entrySec < 0 || rate <= 0 || holdSec < 0 || glideSec < 0 ||
       durationSec <= 0 || sampleRate <= 0 || entrySec >= durationSec) return null;
-  const fromSec = Math.max(0, entrySec - 0.5);
+  const requestedFromSec = Math.max(0, entrySec - 0.5);
+  const firstSample = Math.floor(requestedFromSec * sampleRate);
+  const fromSec = firstSample / sampleRate;
   const holdEndSec = Math.min(durationSec, entrySec + holdSec * rate);
   const toSec = Math.min(durationSec, holdEndSec + (glideSec * (rate + 1)) / 2);
-  const lengthSamples = Math.ceil((toSec - fromSec) * sampleRate);
+  const endSample = Math.ceil(toSec * sampleRate);
+  const lengthSamples = endSample - firstSample;
   if (!Number.isFinite(lengthSamples) || lengthSamples <= sampleRate) return null;
   return {
     fromSec,
     holdEndSec,
     toSec,
-    firstSample: Math.floor(fromSec * sampleRate),
+    firstSample,
     lengthSamples,
   };
 }
@@ -73,6 +78,7 @@ export function isValidKeyLockRenderOutput(rendered, expectedChannels, expectedL
   }
   return true;
 }
+
 
 /**
  * Bound transition readiness so a stalled offline/worklet render cannot hold
