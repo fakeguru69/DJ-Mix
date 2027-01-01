@@ -60,3 +60,21 @@ The separate `repair/audio-engine-f1-f2` candidate includes outgoing-source recr
 The PR #5 Stage 1 runs have also passed the initial production PCM observer/topology and stable-readiness Phrase Fade steps; the repeated immediate-versus-readiness capture comparison remains in progress. Later PCM trace, engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU mobile-emulation checks remain outstanding.
 
 **Gate unchanged:** no merge, no change to `main`, and no Detection or DJ-technique-intelligence work until the full Stage 1 evidence is complete.
+
+
+## Test-coverage comparison — 2027-01-02 (follow-up)
+
+A direct comparison of the concurrent PR #6 browser harness against the separate candidate harness found that PR #6's current test file does not yet contain the delayed one-shot Pause/seek assertions, and its incoming-track deletion fixtures cover Phrase Fade and Vinyl Brake but not an outgoing source with a future `stop(when)`. This is a coverage gap even though PR #6's implementation contains transient-source cleanup.
+
+The candidate harness on this branch contains:
+- delayed Fakeout Cut one-shot cancellation on Pause, followed by a 1.35-second wait and assertions that the transient registry and active source set are empty;
+- delayed Fakeout Cut cancellation on seek, followed by the same wait and registry assertion;
+- Drop Swap incoming-track deletion just before its scheduled handoff/stop, asserting the outgoing source identity changes (recreated), outgoing track remains playing, and programme gain is restored.
+
+These are candidate assertions only. The candidate branch has not been CI-verified, and the tests must be reviewed for timing determinism and source-registry accounting before acceptance. PR #6 has been given review comments identifying these exact missing cases and asking for the tests to be ported/reviewed there.
+
+## CI status at this checkpoint
+
+The two PR #5 runs each have 14 of 22 steps successful and remain in the repeated immediate-versus-readiness PCM comparison. PR #6 has 13 of 22 steps successful and remains in stable-readiness Phrase Fade capture. No completed step has failed in these snapshots. The remaining PCM trace, lifecycle, 44.1 kHz, 48 kHz and 4× CPU mobile-emulation steps have not started.
+
+No result from these active runs establishes F1/F2 correctness or a Stage 1 pass. Keep all PRs draft/unmerged and `main` untouched.
