@@ -46,6 +46,12 @@ declare global {
       stereoRecorderPeak?: number;
       stereoRecorderPeak4x?: number;
       stereoRecorderAntiPhasePreserved?: boolean;
+      stereoRecorderAsymmetricPreserved?: boolean;
+      stereoRecorderMonoPreserved?: boolean;
+      stereoRecorderAsymmetricRms?: number;
+      stereoRecorderAsymmetricPeak?: number;
+      stereoRecorderMonoRms?: number;
+      stereoRecorderMonoPeak?: number;
       rms50?: number;
       rms150?: number;
       rms300?: number;
@@ -182,6 +188,51 @@ async function runAudioSmoke(): Promise<void> {
     recorderProbeKeepAlive.disconnect();
     if (!stereoRecorderAntiPhasePreserved) {
       throw new Error(`MixRecorder lost anti-phase stereo peak: sampled=${stereoRecorderPeak}, 4x=${stereoRecorderPeak4x}`);
+    }
+
+    // Check channel asymmetry and mono upmix separately. The stereo power
+    // average must retain a quiet right channel without discarding the left,
+    // and a mono source must remain measurable after the splitter.
+    const measureRecorderProbe = async (channels: number, leftAmplitude: number, rightAmplitude: number) => {
+      const buffer = ctx.createBuffer(channels, Math.floor(ctx.sampleRate * 0.8), ctx.sampleRate);
+      const left = buffer.getChannelData(0);
+      const right = channels > 1 ? buffer.getChannelData(1) : null;
+      for (let i = 0; i < left.length; i++) {
+        const phase = (2 * Math.PI * 100 * i) / ctx.sampleRate;
+        left[i] = leftAmplitude * Math.sin(phase);
+        if (right) right[i] = rightAmplitude * Math.sin(phase);
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const keepAlive = ctx.createGain();
+      keepAlive.gain.value = 0;
+      source.connect(keepAlive);
+      keepAlive.connect(ctx.destination);
+      const recorder = new MixRecorder(ctx, source);
+      source.start(ctx.currentTime + 0.05);
+      source.stop(ctx.currentTime + 0.55);
+      await wait(220);
+      recorder.sample();
+      const sample = (recorder as unknown as {
+        samples: Array<{ all: number; peakAll: number; peakAll4x: number }>;
+      }).samples.slice(-1)[0];
+      const result = {
+        rms: Math.sqrt(sample?.all ?? 0),
+        peak: sample?.peakAll ?? 0,
+        peak4x: sample?.peakAll4x ?? 0,
+      };
+      source.disconnect();
+      keepAlive.disconnect();
+      return result;
+    };
+    const asymmetricProbe = await measureRecorderProbe(2, 0.4, 0.1);
+    const monoProbe = await measureRecorderProbe(1, 0.4, 0);
+    const stereoRecorderAsymmetricPreserved = asymmetricProbe.rms > 0.1 &&
+      asymmetricProbe.peak > 0.35 && asymmetricProbe.peak < 0.45;
+    const stereoRecorderMonoPreserved = monoProbe.rms > 0.2 &&
+      monoProbe.peak > 0.35 && monoProbe.peak < 0.45;
+    if (!stereoRecorderAsymmetricPreserved || !stereoRecorderMonoPreserved) {
+      throw new Error(`MixRecorder asymmetric/mono regression: ${JSON.stringify({ asymmetricProbe, monoProbe })}`);
     }
 
     const analyser = ctx.createAnalyser();
@@ -760,7 +811,8 @@ async function runAudioSmoke(): Promise<void> {
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       Number.isFinite(peak4x) && peak4x > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
-      crossoverMaxDeviationDb < 3 && stereoRecorderAntiPhasePreserved;
+      crossoverMaxDeviationDb < 3 && stereoRecorderAntiPhasePreserved &&
+      stereoRecorderAsymmetricPreserved && stereoRecorderMonoPreserved;
 
     // Exercise a real natural source end independently of the longer demo track.
     const naturalEndDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
@@ -840,6 +892,12 @@ async function runAudioSmoke(): Promise<void> {
       stereoRecorderPeak,
       stereoRecorderPeak4x,
       stereoRecorderAntiPhasePreserved,
+      stereoRecorderAsymmetricPreserved,
+      stereoRecorderMonoPreserved,
+      stereoRecorderAsymmetricRms: asymmetricProbe.rms,
+      stereoRecorderAsymmetricPeak: asymmetricProbe.peak,
+      stereoRecorderMonoRms: monoProbe.rms,
+      stereoRecorderMonoPeak: monoProbe.peak,
       rms50,
       rms150,
       rms300,
