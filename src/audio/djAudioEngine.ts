@@ -1510,7 +1510,7 @@ export class DjAudioEngine {
       active.rampStartCtx = now;
       active.rampEndCtx = restoreEnd;
       active.rampRate = 1;
-      active.rateSegments = [{ startCtx: now, endCtx: restoreEnd, from: rate, to: 1 }];
+      active.rateSegments = [{ startCtx: now, endCtx: restoreEnd, from: rate, to: 1, curve: 'linear' }];
       for (const source of [active.source, active.bassSource]) {
         if (source) {
           source.playbackRate.cancelScheduledValues(now);
