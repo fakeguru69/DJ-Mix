@@ -139,7 +139,12 @@ async function runAudioSmoke(): Promise<void> {
       await wait(100);
     }
     if (!transitionCompleted) {
-      throw new Error(`Production phrase-cut transition did not complete: ${JSON.stringify(latestSnapshot)}`);
+      const debugContext = (engine as unknown as { ctx: AudioContext | null }).ctx;
+      throw new Error(`Production phrase-cut transition did not complete: ${JSON.stringify({
+        snapshot: latestSnapshot,
+        contextState: debugContext?.state,
+        contextTime: debugContext?.currentTime,
+      })}`);
     }
 
     const samples = new Float32Array(analyser.fftSize);
