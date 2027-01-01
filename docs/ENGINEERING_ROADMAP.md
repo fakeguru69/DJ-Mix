@@ -2373,3 +2373,21 @@ Added a real browser-fixture visibility lifecycle test in `scripts/verification/
 - The workflow for this exact diagnostic commit is [53137654469](https://github.com/fakeguru69/DJ-Mix/actions/runs/53137654469). TypeScript, unit tests and production build have passed; browser runner installation is in progress at this checkpoint. Do not infer the Chromium or mobile-emulation outcome until the workflow completes.
 - Once the per-position result is available, isolate whether the transient occurs at a particular coefficient/automation transition or is present in the baseline capture. Then reproduce using a deterministic rendered PCM fixture before modifying production crossfader code.
 - The 24/24 technique schedule probes remain exercised in Chromium, but PCM acceptance is 0/24. Stage 1 remains active; detection and technique intelligence remain blocked.
+
+
+## Current-source reconciliation — 1 January 2027, 21:05 Singapore
+
+A fresh source read of the current repair branch confirms the earlier programme-gain/crossfader ownership defect has already been addressed in production code:
+
+- Each deck has distinct `gain` (programme/trim/transition) and `crossfaderGain` nodes.
+- Production routing is `gain → crossfaderGain → chopperGate → liveFilter`.
+- `setCrossfaderStage()` writes only the dedicated crossfader AudioParams.
+- Echo/reverb sends remain tapped before programme gain, preserving the existing independent FX-tail routing.
+
+This is not a newly implemented change in this checkpoint. It is a reconciliation of the current source with older historical audit entries in this roadmap. The older entries correctly describe the defect before the gain-stage split; they must not be read as the current implementation state.
+
+Current residual acceptance work is rendered-output verification of the separated stages: both decks, fader positions -1/-0.5/0/0.5/1, unequal trims, successful transition in both orientations, fader policy during transition, abort/replacement, peak/discontinuity, and FX-tail behaviour. Existing schedule/analyser assertions are not a complete raw-PCM acceptance matrix.
+
+The shared PCM capture architecture remains undecided. The current harness has access to the real engine-owned AudioContext and production graph nodes; the master output has a clear pre-master/post-master observation point. A capture-only AudioWorklet tap is one candidate, but must be compared against other designs and proven not to alter the output. Browser sample-rate selection must be explicit and verified from the created AudioContext; recording the actual rate alone is not enough to prove the 44.1/48 kHz matrix.
+
+No production DSP change was made in this source-reconciliation step. Stage 1 remains open; Detection and DJ-technique phases remain gated.
