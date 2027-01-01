@@ -854,3 +854,20 @@ Source inspection explains the dominant Echo Freeze discrepancy: current ChatGPT
 - Do not copy Claude's Echo Freeze filter change solely to reduce the measured difference. That would be a product/sound-design choice, not a reliability fix.
 - Do not merge yet. The shared bake-off still lacks transition loudness/click tests, overlapping playback, effect decay profile, seeded fault injection, and device evidence.
 - Next work: extend the common harness to measure Echo Freeze decay at multiple time windows and exercise effect cancellation/cleanup; then add transition/overlap measurements and compare repair branch using the same pinned harness.
+
+## Echo Freeze tail-profile expansion in progress — 2027-01-01
+
+The previous common capture sampled Echo Freeze only once, 900 ms after activation. That was insufficient to characterize the feedback tail and could not distinguish a short transient difference from sustained decay behaviour.
+
+Created harness branch `verification/echo-tail-profile-20270101` from the frozen neutral harness and extended its browser runner to capture three distinct windows after Echo Freeze activation:
+- 0.9 s
+- 1.8 s
+- 3.0 s
+
+The existing 32,768-frame analyser window is approximately 0.743 s at 44.1 kHz. The first two windows are separated by 0.9 s and the third by 1.2 s; the 8-second source fixture remains active for the final capture. The runner now normalises the 1 kHz reference separately for each scenario and repetition, avoiding cross-scenario reference contamination. Comparator schema already validates the complete scenario × frequency × repetition matrix, so the new tail windows are represented as three independent scenarios without weakening duplicate/missing-cell checks.
+
+Harness runner change: `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`.
+Working-branch workflow now pins that exact harness commit: `d7031f09f043876c96efc865de7723c9c1de3838`.
+Current candidate source remains pinned to `2accb38c5303a20c0675fa613283fd663c4358a2`; frozen Claude and live main pins are unchanged.
+
+New current-vs-Claude-and-main bake-off run [53108671348](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108671348) and general audio-engine CI [53108671298](https://github.com/fakeguru69/DJ-Mix/actions/runs/53108671298) were queued when this report was written. No tail-profile result is claimed until all capture jobs and comparison finish.
