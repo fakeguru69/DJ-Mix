@@ -924,3 +924,8 @@ The existing source-structure regression in `scripts/check-crossover-response.mj
 
 
 A browser-test instrumentation correction was made before accepting the Pause/seek evidence: the engine has persistent per-deck ConstantSourceNode crossover controls, so the harness must not expect the total auxiliary-source set to become empty. It now snapshots those persistent graph sources and asserts they remain while the engine's transient-source registry empties and all started BufferSources disconnect. This distinguishes cleanup of one-shot effects from teardown of the live deck graph.
+
+
+## F1 follow-up — restore source playback rate on abort
+
+A further code-path review found that `vinyl_brake` and `dub_brake` schedule exponential automation directly on the outgoing `AudioBufferSourceNode.playbackRate`. Resetting deck gain/EQ alone would leave that source slowing towards 0.05 after cancellation. `abortTransition` now captures the outgoing deck's pre-transition rate with `rateAt`, cancels the source-rate automation, restores that rate at the current AudioContext time (including a bass source if present), and resets the deck's rate-ramp bookkeeping. A unit regression checks the AudioParam cancellation/restoration; a Chromium regression deletes the incoming track during a real Vinyl Brake and checks the outgoing source remains at its original speed. CI has not yet validated this latest addition.

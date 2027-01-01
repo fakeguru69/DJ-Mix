@@ -79,6 +79,7 @@ let auxSourcesDisconnected = 0;
 const createdGraphNodes = new Set<AudioNode>();
 const disconnectedGraphNodes = new Set<AudioNode>();
 const gainAutomationWrites: Array<{ param: AudioParam; method: 'setValueAtTime' | 'setTargetAtTime' | 'linearRampToValueAtTime' | 'exponentialRampToValueAtTime'; value: number; time: number }> = [];
+const playbackRateAutomationWrites: Array<{ param: AudioParam; method: 'cancelScheduledValues' | 'setValueAtTime' | 'exponentialRampToValueAtTime'; value?: number; time: number }> = [];
 const trackGraphNode = <T extends AudioNode>(node: T): T => {
   createdGraphNodes.add(node);
   const originalDisconnect = node.disconnect.bind(node);
@@ -127,6 +128,22 @@ const engine = new DjAudioEngine({
     createdGraphNodes.add(source);
     const originalStart = source.start.bind(source);
     const originalDisconnect = source.disconnect.bind(source);
+    const rateParam = source.playbackRate;
+    const originalRateCancel = rateParam.cancelScheduledValues.bind(rateParam);
+    const originalRateSet = rateParam.setValueAtTime.bind(rateParam);
+    const originalRateExp = rateParam.exponentialRampToValueAtTime.bind(rateParam);
+    rateParam.cancelScheduledValues = ((time: number) => {
+      playbackRateAutomationWrites.push({ param: rateParam, method: 'cancelScheduledValues', time });
+      return originalRateCancel(time);
+    }) as AudioParam['cancelScheduledValues'];
+    rateParam.setValueAtTime = ((value: number, time: number) => {
+      playbackRateAutomationWrites.push({ param: rateParam, method: 'setValueAtTime', value, time });
+      return originalRateSet(value, time);
+    }) as AudioParam['setValueAtTime'];
+    rateParam.exponentialRampToValueAtTime = ((value: number, time: number) => {
+      playbackRateAutomationWrites.push({ param: rateParam, method: 'exponentialRampToValueAtTime', value, time });
+      return originalRateExp(value, time);
+    }) as AudioParam['exponentialRampToValueAtTime'];
     source.start = ((...args: Parameters<AudioBufferSourceNode['start']>) => {
       originalStart(...args);
       activeSourceNodes.add(source);
@@ -1375,6 +1392,37 @@ async function run() {
       restoredGainWrite?.method === 'setValueAtTime' &&
       Math.abs(restoredGainWrite.value - (deleteState.levels.get(track.id) ?? track.gainTrim ?? 1)) < 0.001,
       'deleting incoming track restores the outgoing source and matched programme gain, and stops the incoming source');
+
+    // F1 also covers Vinyl Brake: its source playbackRate is automated directly,
+    // so cancellation must cancel that ramp and restore the pre-transition rate.
+    await engine.playTrack(track, 8);
+    const deleteBrakeIncoming: Track = {
+      ...nextTrack, id: 'browser-engine-delete-vinyl-brake-incoming',
+      title: 'Delete Vinyl Brake Incoming',
+    };
+    await engine.executeTransition(deleteBrakeIncoming,
+      { ...deletePlan, technique: 'vinyl_brake' as const, toTrackId: deleteBrakeIncoming.id }, 8.6);
+    const brakeState = engine as unknown as {
+      activeDeckId: 'A' | 'B';
+      deckA: { source: AudioBufferSourceNode | null; playbackRate: number; rampStartCtx: number; rampEndCtx: number };
+      deckB: { source: AudioBufferSourceNode | null; playbackRate: number; rampStartCtx: number; rampEndCtx: number };
+      transitionStartCtx: number;
+    };
+    const outgoingBrake = brakeState.activeDeckId === 'A' ? brakeState.deckA : brakeState.deckB;
+    const incomingBrake = brakeState.activeDeckId === 'A' ? brakeState.deckB : brakeState.deckA;
+    assert(outgoingBrake.source !== null && incomingBrake.source !== null,
+      'Vinyl Brake has both production deck sources before incoming-track deletion');
+    await wait(Math.max(0, (brakeState.transitionStartCtx - capturedContext!.currentTime + 0.12) * 1000));
+    const brakeSource = outgoingBrake.source!;
+    engine.removeTrackCache(deleteBrakeIncoming.id);
+    await wait(40);
+    const restoredRateWrite = playbackRateAutomationWrites.filter((write) =>
+      write.param === brakeSource.playbackRate && write.method === 'setValueAtTime').at(-1);
+    assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
+      outgoingBrake.source === brakeSource && incomingBrake.source === null &&
+      restoredRateWrite?.value !== undefined && Math.abs(restoredRateWrite.value - 1) < 0.001 &&
+      outgoingBrake.playbackRate > 0.99 && outgoingBrake.rampEndCtx === 0,
+      'deleting the incoming track during Vinyl Brake cancels the source-rate ramp and keeps the outgoing song at its pre-transition speed');
 
     // Also exercise the key-lock-owned cancellation path with a simulated
     // already-rendered copy, matching the audit's pre-existing-copy scenario.

@@ -611,3 +611,6 @@ The static source-contract assertion in `scripts/check-crossover-response.mjs` w
 
 
 The F2 browser test distinguishes persistent per-deck ConstantSourceNode crossover controls from one-shot FX. Do not assert the entire auxiliary-source set is empty after Pause/seek; assert persistent graph sources remain, while the engine's transient source registry empties and all started BufferSources disconnect.
+
+
+Additional F1 check: Vinyl Brake/Dub Brake automate the outgoing AudioBufferSourceNode.playbackRate directly. Verify abort captures the pre-transition rate before `resetDeckProcessing`, cancels source playbackRate events, restores the rate on the source (and bass source if present), and clears rate-ramp bookkeeping. The Chromium regression now deletes the incoming track during Vinyl Brake and checks the outgoing source rate remains at its pre-transition value.

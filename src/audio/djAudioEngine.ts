@@ -1227,10 +1227,31 @@ export class DjAudioEngine {
     }
     if (!this.deckA || !this.deckB) return;
     const active = this.getActiveDeck();
+    // Capture the outgoing deck's pre-transition playback rate before the
+    // processing reset. Vinyl/Dub Brake schedule a source playbackRate ramp
+    // directly; resetting only the deck gain/EQ would leave the song slowing
+    // towards silence after its incoming track was deleted.
+    const activeRate = this.ctx && active.source
+      ? this.rateAt(active, this.ctx.currentTime)
+      : active.playbackRate;
     // Transition automation may already have attenuated the outgoing deck or
     // altered its EQ/bass/filter. Restore the current song when a mix is cancelled.
     if (active.track && active.buffer && this.ctx) {
+      const now = this.ctx.currentTime;
       this.resetDeckProcessing(active, this.levelOf(active.track));
+      if (active.source && Number.isFinite(activeRate) && activeRate > 0) {
+        active.source.playbackRate.cancelScheduledValues(now);
+        active.source.playbackRate.setValueAtTime(activeRate, now);
+        if (active.bassSource) {
+          active.bassSource.playbackRate.cancelScheduledValues(now);
+          active.bassSource.playbackRate.setValueAtTime(activeRate, now);
+        }
+        active.playbackRate = activeRate;
+        active.rampRate = activeRate;
+        active.rampStartCtx = 0;
+        active.rampEndCtx = 0;
+        active.rateCurve = null;
+      }
       active.role = 'playing';
     }
     this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
