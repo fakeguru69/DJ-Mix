@@ -104,71 +104,82 @@ registerProcessor('dj-pcm-capture', DjPcmCaptureProcessor);
 class DjPcmTimelineProbe extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.running = false;
-    this.stopRequested = false;
-    this.callbackCount = 0;
-    this.renderedFrames = 0;
-    this.droppedFrames = 0;
-    this.firstFrame = null;
-    this.lastFrameExclusive = null;
-    this.firstGap = null;
-    this.lastGap = null;
-    this.gapCount = 0;
-    this.largestGapFrames = 0;
-    this.minQuantumFrames = null;
-    this.maxQuantumFrames = 0;
+    this.running = false; this.armPending = false; this.stopRequested = false;
+    this.callbackCount = 0; this.renderedFrames = 0; this.droppedFrames = 0;
+    this.firstFrame = null; this.lastFrameExclusive = null; this.firstGap = null; this.lastGap = null;
+    this.gapCount = 0; this.largestGapFrames = 0; this.minQuantumFrames = null; this.maxQuantumFrames = 0;
+    // Independent observer history begins on the first process() callback, before start is armed.
+    this.observedCallbackCount = 0; this.observedDroppedFrames = 0; this.observedGapCount = 0;
+    this.observedOverlapCount = 0; this.observedFirstFrame = null; this.observedLastFrameExclusive = null;
+    this.observedFirstGap = null; this.observedLastGap = null; this.observedLargestGapFrames = 0;
+    this.observedMinQuantumFrames = null; this.observedMaxQuantumFrames = 0;
+    this.armFrame = null; this.armCallbackIndex = -1;
     this.port.onmessage = (event) => {
-      if (event.data?.type === 'start') {
-        this.running = true;
-        this.stopRequested = false;
-      } else if (event.data?.type === 'stop') {
-        this.stopRequested = true;
-      }
+      if (event.data?.type === 'start') { this.armPending = true; this.stopRequested = false; }
+      else if (event.data?.type === 'stop') this.stopRequested = true;
     };
   }
 
   process(inputs, outputs) {
     const output = outputs[0];
     for (let channel = 0; channel < output.length; channel += 1) output[channel].fill(0);
+    const frames = outputs[0]?.[0]?.length ?? inputs[0]?.[0]?.length ?? 0;
+    const observedIndex = this.observedCallbackCount++;
+    if (this.armPending) {
+      this.running = true; this.armPending = false;
+      this.armFrame = currentFrame; this.armCallbackIndex = observedIndex;
+    }
+    const previousObservedEnd = this.observedLastFrameExclusive;
+    if (previousObservedEnd !== null) {
+      const delta = currentFrame - previousObservedEnd;
+      if (delta > 0) {
+        this.observedDroppedFrames += delta;
+        const gap = { startFrame: previousObservedEnd, endFrame: currentFrame };
+        if (this.observedFirstGap === null) this.observedFirstGap = gap;
+        this.observedLastGap = gap; this.observedGapCount += 1;
+        this.observedLargestGapFrames = Math.max(this.observedLargestGapFrames, delta);
+      } else if (delta < 0) this.observedOverlapCount += 1;
+    }
+    if (this.observedFirstFrame === null) this.observedFirstFrame = currentFrame;
+    this.observedLastFrameExclusive = currentFrame + frames;
+    this.observedMinQuantumFrames = this.observedMinQuantumFrames === null ? frames : Math.min(this.observedMinQuantumFrames, frames);
+    this.observedMaxQuantumFrames = Math.max(this.observedMaxQuantumFrames, frames);
+
     if (this.stopRequested) {
-      this.running = false;
-      this.stopRequested = false;
+      this.running = false; this.stopRequested = false;
       this.port.postMessage({
-        type: 'timeline-complete',
-        sampleRate,
-        callbackCount: this.callbackCount,
-        renderedFrames: this.renderedFrames,
-        droppedFrames: this.droppedFrames,
-        firstFrame: this.firstFrame,
-        lastFrameExclusive: this.lastFrameExclusive,
-        firstGap: this.firstGap,
-        lastGap: this.lastGap,
-        gapCount: this.gapCount,
-        largestGapFrames: this.largestGapFrames,
-        minQuantumFrames: this.minQuantumFrames,
-        maxQuantumFrames: this.maxQuantumFrames,
+        type: 'timeline-complete', sampleRate,
+        callbackCount: this.callbackCount, renderedFrames: this.renderedFrames, droppedFrames: this.droppedFrames,
+        firstFrame: this.firstFrame, lastFrameExclusive: this.lastFrameExclusive,
+        firstGap: this.firstGap, lastGap: this.lastGap, gapCount: this.gapCount,
+        largestGapFrames: this.largestGapFrames, minQuantumFrames: this.minQuantumFrames, maxQuantumFrames: this.maxQuantumFrames,
+        observedCallbackCount: this.observedCallbackCount, observedDroppedFrames: this.observedDroppedFrames,
+        observedGapCount: this.observedGapCount, observedOverlapCount: this.observedOverlapCount,
+        observedFirstFrame: this.observedFirstFrame, observedLastFrameExclusive: this.observedLastFrameExclusive,
+        observedFirstGap: this.observedFirstGap, observedLastGap: this.observedLastGap,
+        observedLargestGapFrames: this.observedLargestGapFrames,
+        observedMinQuantumFrames: this.observedMinQuantumFrames, observedMaxQuantumFrames: this.observedMaxQuantumFrames,
+        armFrame: this.armFrame, armCallbackIndex: this.armCallbackIndex,
       });
       return true;
     }
     if (!this.running) return true;
-    const frames = outputs[0]?.[0]?.length || inputs[0]?.[0]?.length || 128;
-    if (this.lastFrameExclusive !== null && currentFrame > this.lastFrameExclusive) {
-      const missing = currentFrame - this.lastFrameExclusive;
-      this.droppedFrames += missing;
-      const gap = { startFrame: this.lastFrameExclusive, endFrame: currentFrame };
-      if (this.firstGap === null) this.firstGap = gap;
-      this.lastGap = gap;
-      this.gapCount += 1;
-      this.largestGapFrames = Math.max(this.largestGapFrames, missing);
+    if (this.lastFrameExclusive !== null) {
+      const delta = currentFrame - this.lastFrameExclusive;
+      if (delta > 0) {
+        this.droppedFrames += delta;
+        const gap = { startFrame: this.lastFrameExclusive, endFrame: currentFrame };
+        if (this.firstGap === null) this.firstGap = gap;
+        this.lastGap = gap; this.gapCount += 1;
+        this.largestGapFrames = Math.max(this.largestGapFrames, delta);
+      }
     }
     this.minQuantumFrames = this.minQuantumFrames === null ? frames : Math.min(this.minQuantumFrames, frames);
     this.maxQuantumFrames = Math.max(this.maxQuantumFrames, frames);
     if (this.firstFrame === null) this.firstFrame = currentFrame;
     this.lastFrameExclusive = currentFrame + frames;
-    this.renderedFrames += frames;
-    this.callbackCount += 1;
+    this.renderedFrames += frames; this.callbackCount += 1;
     return true;
   }
 }
-
 registerProcessor('dj-pcm-timeline-probe', DjPcmTimelineProbe);

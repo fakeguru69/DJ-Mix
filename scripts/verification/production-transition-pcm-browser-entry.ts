@@ -98,6 +98,11 @@ type TimelineResult = {
   lastGap: { startFrame: number; endFrame: number } | null;
   gapCount: number; largestGapFrames: number;
   minQuantumFrames: number | null; maxQuantumFrames: number;
+  observedCallbackCount: number; observedDroppedFrames: number; observedGapCount: number; observedOverlapCount: number;
+  observedFirstFrame: number | null; observedLastFrameExclusive: number | null;
+  observedFirstGap: { startFrame: number; endFrame: number } | null; observedLastGap: { startFrame: number; endFrame: number } | null;
+  observedLargestGapFrames: number; observedMinQuantumFrames: number | null; observedMaxQuantumFrames: number;
+  armFrame: number | null; armCallbackIndex: number;
 };
 
 async function measureMinimalTimeline(ctx: AudioContext, durationMs: number): Promise<TimelineResult> {
@@ -153,7 +158,7 @@ async function run(): Promise<void> {
       try {
         await freshContext.resume();
         const fresh = await measureMinimalTimeline(freshContext, 1200);
-        details.push(`DIAGNOSTIC: fresh-context minimal baseline probe completed; continuity=${fresh.droppedFrames === 0 ? 'PASS' : 'FAIL'}; state=${freshContext.state}, rate=${freshContext.sampleRate}, callbacks=${fresh.callbackCount}, frames=${fresh.renderedFrames}, dropped=${fresh.droppedFrames}, gaps=${fresh.gapCount}, firstGap=${JSON.stringify(fresh.firstGap)}. Probe completion is not a continuity pass.`);
+        details.push(`DIAGNOSTIC: fresh-context minimal graph; armed dropped=${fresh.droppedFrames}, startup dropped=${fresh.observedDroppedFrames}, startup gaps=${fresh.observedGapCount}, startup overlaps=${fresh.observedOverlapCount}, callbacks before/after arm=${fresh.observedCallbackCount}/${fresh.callbackCount}, first startup gap=${JSON.stringify(fresh.observedFirstGap)}. Not physical output continuity.`);
       } finally {
         await freshContext.close();
       }
@@ -169,19 +174,12 @@ async function run(): Promise<void> {
     check(ctx!.state === 'running', `production AudioContext is running (state=${ctx!.state})`);
     check(snapshot?.isPlaying === true, 'production engine is playing the outgoing demo track');
 
-    let timelineComplete: Promise<{
-      callbackCount: number; renderedFrames: number; droppedFrames: number;
-      firstFrame: number | null; lastFrameExclusive: number | null;
-      firstGap: { startFrame: number; endFrame: number } | null;
-      lastGap: { startFrame: number; endFrame: number } | null;
-      gapCount: number; largestGapFrames: number;
-      minQuantumFrames: number | null; maxQuantumFrames: number;
-    }> | null = null;
+    let timelineComplete: Promise<TimelineResult> | null = null;
     if (timelineOnly) {
       // Compare the same minimal branch in the live production AudioContext.
       // This is a separate window from the fresh-context baseline above.
       const baseline = await measureMinimalTimeline(ctx!, 1200);
-      details.push(`DIAGNOSTIC: same-context minimal baseline probe completed; continuity=${baseline.droppedFrames === 0 ? 'PASS' : 'FAIL'}; callbacks=${baseline.callbackCount}, frames=${baseline.renderedFrames}, dropped=${baseline.droppedFrames}, gaps=${baseline.gapCount}, firstGap=${JSON.stringify(baseline.firstGap)}. Probe completion is not a continuity pass.`);
+      details.push(`DIAGNOSTIC: same production-context constant-source graph; armed dropped=${baseline.droppedFrames}, startup dropped=${baseline.observedDroppedFrames}, startup gaps=${baseline.observedGapCount}, startup overlaps=${baseline.observedOverlapCount}, first startup gap=${JSON.stringify(baseline.observedFirstGap)}.`);
       // Do not stop here on a baseline gap: collect the production-master
       // condition too, so this run can distinguish context-wide from branch
       // specific behaviour. The final production observer gate stays strict.
@@ -193,14 +191,7 @@ async function run(): Promise<void> {
       master!.connect(timelineNode);
       timelineNode.connect(ctx!.destination);
       observerAttachCtx = ctx!.currentTime;
-      timelineComplete = new Promise<{
-        callbackCount: number; renderedFrames: number; droppedFrames: number;
-        firstFrame: number | null; lastFrameExclusive: number | null;
-        firstGap: { startFrame: number; endFrame: number } | null;
-        lastGap: { startFrame: number; endFrame: number } | null;
-        gapCount: number; largestGapFrames: number;
-        minQuantumFrames: number | null; maxQuantumFrames: number;
-      }>((resolve, reject) => {
+      timelineComplete = new Promise<TimelineResult>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error('production timeline probe timed out')), 20000);
         timelineNode!.port.onmessage = (event: MessageEvent) => {
           if (event.data?.type !== 'timeline-complete') return;
@@ -264,13 +255,18 @@ async function run(): Promise<void> {
         timelineFirstGap: JSON.stringify(timeline.firstGap), timelineLastGap: JSON.stringify(timeline.lastGap),
         timelineGapCount: timeline.gapCount, timelineLargestGapFrames: timeline.largestGapFrames,
         timelineMinQuantumFrames: timeline.minQuantumFrames ?? 0, timelineMaxQuantumFrames: timeline.maxQuantumFrames,
+        timelineObservedCallbacks: timeline.observedCallbackCount, timelineObservedDroppedFrames: timeline.observedDroppedFrames,
+        timelineObservedGapCount: timeline.observedGapCount, timelineObservedOverlapCount: timeline.observedOverlapCount,
+        timelineObservedFirstGap: JSON.stringify(timeline.observedFirstGap), timelineArmFrame: timeline.armFrame,
+        timelineArmCallbackIndex: timeline.armCallbackIndex,
         observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,
         requestedMixAtSec: 8, ...outputStart, ...outputStop,
         transitionStartCtx, transitionEndCtx,
       };
       check(timeline.callbackCount > 0 && timeline.droppedFrames === 0,
         `production timeline-only probe is contiguous (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, gaps=${timeline.gapCount}, largestGap=${timeline.largestGapFrames}, quantum=${timeline.minQuantumFrames}-${timeline.maxQuantumFrames}, firstGap=${JSON.stringify(timeline.firstGap)}, lastGap=${JSON.stringify(timeline.lastGap)})`);
-      details.push('Evidence scope: production phrase_fade timeline-only run; no PCM copy tap attached and no audible-quality verdict.');
+      details.push(`DIAGNOSTIC: production-master observer startup history; observed callbacks=${timeline.observedCallbackCount}, pre-arm/observed gaps=${timeline.observedGapCount}, missing frames=${timeline.observedDroppedFrames}, overlaps=${timeline.observedOverlapCount}, first gap=${JSON.stringify(timeline.observedFirstGap)}.`);
+      details.push('Evidence scope: production phrase_fade timeline-only run; no PCM copy tap attached and no physical-output continuity verdict.');
       report('passed', timelineMetrics);
       return;
     }
