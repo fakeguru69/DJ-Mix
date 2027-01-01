@@ -11,6 +11,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     this.capturing = false;
     this.stopRequested = false;
     this.droppedFrames = 0;
+    this.limitExceeded = false;
     this.firstFrame = null;
     this.lastFrameExclusive = null;
     this.lastProcessedFrameExclusive = null;
@@ -40,6 +41,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
         sampleRate,
         frames: this.writeFrame,
         droppedFrames: this.droppedFrames,
+        limitExceeded: this.limitExceeded,
         firstFrame: this.firstFrame,
         lastFrameExclusive: this.lastFrameExclusive,
       }, [buffer]);
@@ -70,7 +72,10 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
       this.lastFrameExclusive = currentFrame + keepFrames;
       this.writeFrame += keepFrames;
     }
-    if (keepFrames !== frames) this.droppedFrames += frames - keepFrames;
+    if (keepFrames !== frames) {
+      this.limitExceeded = true;
+      this.droppedFrames += frames - keepFrames;
+    }
     this.lastProcessedFrameExclusive = currentFrame + frames;
     return true;
   }
