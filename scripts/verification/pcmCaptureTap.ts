@@ -63,7 +63,7 @@ export class PcmCaptureTap {
   static async attach(
     context: AudioContext,
     source: AudioNode,
-    options: { maxFrames?: number; timeoutMs?: number; copySamples?: boolean; maxTelemetryCallbacks?: number } = {},
+    options: { maxFrames?: number; timeoutMs?: number; copySamples?: boolean; maxTelemetryCallbacks?: number; readyWarmupMs?: number; readyConsecutiveCallbacks?: number } = {},
   ): Promise<PcmCaptureTap> {
     if (!context.audioWorklet) throw new Error('AudioWorklet is unavailable in this AudioContext');
     const maxFrames = options.maxFrames ?? context.sampleRate * 10;
@@ -86,7 +86,7 @@ export class PcmCaptureTap {
       channelCount: 2,
       channelCountMode: 'explicit',
       channelInterpretation: 'discrete',
-      processorOptions: { maxFrames, copySamples: options.copySamples ?? true, maxTelemetryCallbacks: options.maxTelemetryCallbacks ?? 8192 },
+      processorOptions: { maxFrames, copySamples: options.copySamples ?? true, maxTelemetryCallbacks: options.maxTelemetryCallbacks ?? 8192, readyWarmupMs: options.readyWarmupMs ?? 250, readyConsecutiveCallbacks: options.readyConsecutiveCallbacks ?? 32 },
     });
     const tap = new PcmCaptureTap(context, source, node);
     try {
