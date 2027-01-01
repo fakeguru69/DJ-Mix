@@ -2016,3 +2016,18 @@ Remaining audio-engine acceptance: fader automation click/discontinuity and true
 Workflow [53127124037](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127124037) on the current branch passed typecheck, unit tests, production build, browser-runner/Chromium installation and production crossover render, but the full real-engine lifecycle job FAILED. The failure report contains a large set of assertions that did not observe expected engine state (including playback start, AudioParam instrumentation, pause/seek, transition, recorder clock suspension, and handoff) and then failed the new Echo Freeze tail assertion (`dry=0.0002097`, `wet=0.014064`). These failures must be diagnosed as a group before interpreting them as multiple independent product regressions; likely test ordering/instrumentation/fixture interactions must be ruled out. Do not call the current gain-stage matrix accepted and do not claim the unavailable-track browser test passed: it was not reached successfully. Unit tests and production build pass, but browser integration remains red.
 
 The current active branch contains the unavailable-track registry/callback/queue filtering, failure-safe handoff, extracted queue selector and unit tests. Browser confirmation is still outstanding. Next action is to inspect the failing lifecycle test setup and exact run log around the first assertion, isolate instrumentation side effects, then rerun the complete browser suite. Only after a clean baseline should we add the Echo Freeze tail assertion and run the failed-track browser scenario independently. Keep detection phase gated.
+
+
+### Rapid fader click and inter-sample peak regression passed — 1 January 2027
+
+Full CI [53127620952](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127620952) passed on `e74f1b4fa9191b7163a3fa07c63cf0eef4c11451`, including the complete real-engine Chromium lifecycle.
+
+The new rapid-fader test uses a stable 1 kHz deck signal at 0.5 programme gain and moves the crossfader through nine positions at 20ms intervals. Measured:
+- Stationary baseline max sample delta: `0.00356`.
+- Rapid sweep max sample delta: `0.00356` (no increase in this deterministic fixture).
+- Sample peak: `0.02499`.
+- 4x cubic-interpolated inter-sample peak estimate: `0.02499`.
+
+This is a bounded click/discontinuity regression and an interpolated peak estimate, not a standards-compliant BS.1770 true-peak measurement. The engine also continues to pass two-deck centre blend, both-deck five-position fader law, both transition directions, and echo/reverb tail preservation under dry/crossfader cuts.
+
+Remaining before full audio-engine acceptance: full-band/representative-song listening and calibrated true-peak/oversampled analysis; smartphone/browser profiling for CPU, memory, output latency, and underruns on actual target devices. Do not advance to detection until those are completed.
