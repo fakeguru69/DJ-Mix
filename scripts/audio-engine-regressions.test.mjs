@@ -421,3 +421,13 @@ test('manual and transition slip-roll slices have short attack and release ramps
   assert.match(transition, /linearRampToValueAtTime\(sliceLevel, sliceStart \+ attack\)/);
   assert.match(transition, /linearRampToValueAtTime\(0\.0001, sliceEnd\)/);
 });
+
+test('live pad gain/send effects cancel prior automation and avoid hard cut starts', () => {
+  const start = source.indexOf('public async triggerLiveFxPad(');
+  const end = source.indexOf('public startScrub()', start);
+  assert.ok(start >= 0 && end > start);
+  const method = source.slice(start, end);
+  assert.match(method, /active\.nodes\.delaySend\.gain\.cancelAndHoldAtTime\(now\)/);
+  assert.match(method, /active\.nodes\.gain\.gain\.cancelAndHoldAtTime\(now\)/);
+  assert.match(method, /linearRampToValueAtTime\(0\.001, now \+ 0\.005\)/);
+});
