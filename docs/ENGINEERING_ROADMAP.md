@@ -2146,3 +2146,35 @@ Added [`docs/TECHNIQUE_ENVELOPE_ACCEPTANCE_MATRIX.md`](./TECHNIQUE_ENVELOPE_ACCE
 - At each scheduled start, midpoint/swap, end and abort, record outgoing/incoming programme gain, independent crossfader gain, bass/mid/vocal gain, low-cut offset, filter-sweep branch gains, delay send and source lifecycle. Assert no pre-start change, intended monotonic fades, no accidental full-bass double-hit at bass swap, no stale automation after abort, correct final deck ownership, and no FX-tail truncation. For techniques whose intent is a deliberate cut, scratch or effect gesture, assert that technique-specific shape—not a generic fade.
 - Render the captured graph to PCM and retain the raw fixture plus measurements. AudioParam call logs alone are diagnostic, not audible-output proof. Include both transition directions, non-unity trims, normal and constrained overlap duration, pause/seek/replacement aborts, and mobile-emulated browser execution.
 - After that matrix: implement a documented oversampled true-peak method with test vectors and calibrated reference comparisons; then blind-listen representative full-length commercial-pop and dance tracks; then profile physical iOS/Android devices. Browser emulation does not satisfy the device gate. Detection and DJ-technique phases remain blocked.
+
+
+## Continuation checkpoint — Claude audit fixes, CI status and next implementation (1 January 2027)
+
+### Claude's six findings
+
+The six findings from Claude's first audit remain the immediate regression checklist. Current code/test coverage recorded in this branch:
+
+1. **Premature transition fade:** direct AudioParam instrumentation verifies Phrase Cut anchors the outgoing programme gain at the matched level at transition start. This is not yet proof for every technique.
+2. **Outgoing source ends during overlap:** browser test forcibly ends the outgoing source during a live Phrase Cut and checks transition ownership/global playback plus incoming handoff.
+3. **Unreadable local track:** reports once, is not retried, and does not replace the active track or emit a false handoff.
+4. **Mix Now after pause:** selected track resumes and a real transition is scheduled.
+5. **Manual brake playhead drift:** playhead integrates the same piecewise-linear playback-rate curve as the source; measured advance 0.672s desktop / 0.664s under 4× CPU emulation versus ~0.69s expected.
+6. **Stale incoming loop:** inactive deck loop state and the newly installed AudioBufferSource loop flag are cleared.
+
+The six items have regression coverage; this is not an independent Claude sign-off. Request Claude's second review against the exact current PR head before calling the audit independently closed.
+
+### Test hardening and CI truth
+
+- Test-only commit `fde4bd1316900fcd60d7eabe7fbf672beabd07cc` changed pause-abort and replacement-race handoff assertions to use scenario-local baseline counts rather than hard-coded cumulative totals.
+- The CI attempts associated with the subsequent rapidly updated heads were reported as **cancelled**, not passed. The earlier full pass [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761) predates this test-only hardening. Therefore the new baseline assertions are **not yet CI-verified**; do not represent the latest test tree as green until a non-cancelled full run completes.
+- Recent Vercel deployment comments report the free daily deployment limit. This is a preview-deployment quota issue, separate from GitHub Actions test status.
+
+### Next execution order — Stage 1 only
+
+1. Trigger and complete full CI on the exact current code/test head; first resolve any failure, and avoid a subsequent commit cancelling the run.
+2. Implement the real-engine rendered technique-envelope matrix in `docs/TECHNIQUE_ENVELOPE_ACCEPTANCE_MATRIX.md`, incrementally by family. The 24-technique register remains a specification: Phrase Cut has a partial gain-anchor assertion; the other techniques are not directly measured by a complete envelope matrix. Capture actual AudioParams and rendered PCM at pre-start, start, first audible incoming sample, bass swap, midpoint, outgoing end, handoff and abort. Preserve per-technique intent; do not force unlike techniques into one generic fade assertion.
+3. Validate the synthetic true-peak claim with a documented oversampling method, calibrated reference vectors and clipping/inter-sample tests. Do not label the existing cubic estimate or bounded synthetic 192 kHz result as full BS.1770 certification.
+4. Blind-listen representative full-length tracks (including commercial pop with short/no intros and dance tracks), with a repeatable reference protocol and logged defects.
+5. Run the documented physical iOS/Android device matrix for CPU, memory, end-to-end output latency, underruns, background/audio-focus interruptions and sustained playback. Browser CPU throttling is not a substitute.
+
+**Gate:** Stage 1 is not accepted. Detection is not started; DJ-technique work remains gated behind Detection. PR #5 stays draft/unmerged and `main` untouched.
