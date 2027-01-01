@@ -16,6 +16,9 @@ declare global {
       outgoingPosition?: number;
       snapshotPosition?: number;
       outgoingRateAtTransition?: number;
+      stereoBassRmsLeft?: number;
+      stereoBassRmsRight?: number;
+      stereoBassCorrelation?: number;
       fitLocalBeatMs?: number;
       error?: string;
     };
@@ -119,6 +122,8 @@ async function runAudioSmoke(): Promise<void> {
       activeDeckId: 'A' | 'B';
       rateAt: (deck: unknown, at: number) => number;
       getDeckPosition: (deck: unknown) => number;
+      resetDeckProcessing: (deck: unknown, targetGain: number) => void;
+      masterGain: GainNode;
       bufferCache: Map<string, AudioBuffer>;
     };
     const outgoingDeckState = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
@@ -193,6 +198,68 @@ async function runAudioSmoke(): Promise<void> {
       })}`);
     }
 
+    // Inject a stereo anti-phase 100 Hz signal directly into the production bass crossover.
+    // A mono fold-down would cancel this signal; the production stereo path must retain both sides.
+    engine.pause();
+    const activeDeckForStereo = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    engineInternals.resetDeckProcessing(activeDeckForStereo, 1);
+    const stereoNodes = (activeDeckForStereo as {
+      nodes: { crossover: BiquadFilterNode; bass: GainNode; gain: GainNode };
+    }).nodes;
+    stereoNodes.bass.gain.setValueAtTime(1, transitionContext!.currentTime);
+    stereoNodes.gain.gain.setValueAtTime(1, transitionContext!.currentTime);
+    const stereoBuffer = transitionContext!.createBuffer(2, Math.floor(transitionContext!.sampleRate * 1.5), transitionContext!.sampleRate);
+    const leftInput = stereoBuffer.getChannelData(0);
+    const rightInput = stereoBuffer.getChannelData(1);
+    for (let i = 0; i < leftInput.length; i++) {
+      const value = 0.2 * Math.sin((2 * Math.PI * 100 * i) / transitionContext!.sampleRate);
+      leftInput[i] = value;
+      rightInput[i] = -value;
+    }
+    const stereoSource = transitionContext!.createBufferSource();
+    stereoSource.buffer = stereoBuffer;
+    stereoSource.connect(stereoNodes.crossover);
+    const splitter = transitionContext!.createChannelSplitter(2);
+    const leftAnalyser = transitionContext!.createAnalyser();
+    const rightAnalyser = transitionContext!.createAnalyser();
+    leftAnalyser.fftSize = 4096;
+    rightAnalyser.fftSize = 4096;
+    const leftSilence = transitionContext!.createGain();
+    const rightSilence = transitionContext!.createGain();
+    leftSilence.gain.value = 0;
+    rightSilence.gain.value = 0;
+    engineInternals.masterGain.connect(splitter);
+    splitter.connect(leftAnalyser, 0);
+    splitter.connect(rightAnalyser, 1);
+    leftAnalyser.connect(leftSilence);
+    rightAnalyser.connect(rightSilence);
+    leftSilence.connect(transitionContext!.destination);
+    rightSilence.connect(transitionContext!.destination);
+    stereoSource.start(transitionContext!.currentTime + 0.05);
+    stereoSource.stop(transitionContext!.currentTime + 1.2);
+    await wait(250);
+    const leftSamples = new Float32Array(leftAnalyser.fftSize);
+    const rightSamples = new Float32Array(rightAnalyser.fftSize);
+    leftAnalyser.getFloatTimeDomainData(leftSamples);
+    rightAnalyser.getFloatTimeDomainData(rightSamples);
+    let leftEnergy = 0;
+    let rightEnergy = 0;
+    let crossEnergy = 0;
+    for (let i = 0; i < leftSamples.length; i++) {
+      leftEnergy += leftSamples[i] * leftSamples[i];
+      rightEnergy += rightSamples[i] * rightSamples[i];
+      crossEnergy += leftSamples[i] * rightSamples[i];
+    }
+    const stereoBassRmsLeft = Math.sqrt(leftEnergy / leftSamples.length);
+    const stereoBassRmsRight = Math.sqrt(rightEnergy / rightSamples.length);
+    const stereoBassCorrelation = crossEnergy / Math.sqrt(leftEnergy * rightEnergy);
+    stereoSource.stop(transitionContext!.currentTime + 0.02);
+    stereoSource.disconnect();
+    await wait(100);
+    await engine.togglePlay(null);
+    await transitionContext!.resume();
+    await wait(180);
+
     const samples = new Float32Array(analyser.fftSize);
     let peak = 0;
     for (let i = 0; i < 5; i++) {
@@ -202,7 +269,8 @@ async function runAudioSmoke(): Promise<void> {
     }
     const contextState = ctx.state;
     const snapshot = latestSnapshot;
-    const ok = transitionCompleted && contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6;
+    const ok = transitionCompleted && contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
+      stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8;
     window.__audioSmokeResult = {
       ok,
       contextState,
@@ -215,6 +283,9 @@ async function runAudioSmoke(): Promise<void> {
       outgoingPosition,
       snapshotPosition,
       outgoingRateAtTransition,
+      stereoBassRmsLeft,
+      stereoBassRmsRight,
+      stereoBassCorrelation,
     };
     if (output) output.textContent = JSON.stringify(window.__audioSmokeResult, null, 2);
   } catch (error) {
