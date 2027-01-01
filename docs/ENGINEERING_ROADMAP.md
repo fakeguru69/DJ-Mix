@@ -1106,3 +1106,13 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The complete production deck graph still needs deeper verification beyond the crossover response. Phone-class device tests/listening and key-lock cancellation/latency under pause, track removal, timeout and immediate retry remain open.
 - Current next action remains Stage 1: audit all production source/effect routes and state recovery; improve real transition fixture coverage and device/performance evidence. Do not begin Stage 2 detection until Stage 1 P0 acceptance is demonstrated. Do not merge to `main`.
 
+
+
+### Playback wake-lock lifecycle race closed — 1 January 2027
+
+- Production audit found an asynchronous lifecycle race in `requestWakeLock()`: if the user stopped playback while `navigator.wakeLock.request('screen')` was pending, `stopLoopTicker()` could release only an already-assigned lock. The pending promise could then resolve and retain a screen wake lock after playback had stopped. A stop/restart overlap could also allow an old request to overwrite the newer session's lock.
+- Added a monotonically increasing playback-generation token. Every ticker stop invalidates outstanding requests; a request may be retained only if its captured generation is still current. A stale result is explicitly released.
+- Added deterministic tests for current/stale/invalid generations and production wiring guards for invalidation and stale-lock release.
+- This is a concrete resource-lifecycle fix, not evidence of complete mobile lifecycle correctness. Browser visibility changes, OS-level lock revocation, device-specific wake-lock behaviour and audio-context suspend/resume remain to be tested.
+- Code commits: `18bff2e7` (pure generation guard), `cf5f127d` (engine integration), `5287e829` (regression tests). Full CI has been triggered by the final commit and must pass before this fix is marked verified.
+- Stage 1 remains open; Stage 2 detection and Stage 3 technique work remain blocked. PR #5 stays draft/unmerged and `main` is untouched.
