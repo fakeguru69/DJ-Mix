@@ -298,3 +298,7 @@ Live-pad entry points now cancel prior deck-gain or delay-send automation before
 Live pads now take exclusive ownership of the deck's gain and delay-send automation. Starting a new pad cancels prior scheduled gain/send events; starting a non-brake pad also cancels any in-flight manual playback-rate ramp while preserving the current playhead/rate. This prevents overlapping pad timers from fighting over the same AudioParams.
 
 Loop phase wrapping is now a shared pure helper with numeric tests for exact boundaries, multiple cycles, negative offsets and invalid loop lengths. The deck position model calls this helper directly, so the tested modulo behavior is the production path.
+
+## Chopper completion timing
+
+The chopper's 64-bar gate pattern already schedules its gain changes on the AudioContext clock, but its UI completion timer could mark it inactive while the AudioContext was suspended. Completion now rechecks the scheduled audio end and retries while audio time is still ahead. A monotonically increasing token prevents an old timer from ending a newer chopper activation. This also handles a context closing during the pattern.
