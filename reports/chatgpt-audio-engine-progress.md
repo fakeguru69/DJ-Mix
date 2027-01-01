@@ -260,3 +260,7 @@ GitHub Actions run `53076805581` at commit `6d2808274b531acd84f6ebd41f22f5422a33
 ## Loop phase preservation on pause/resume
 
 The deck now stores the actual loop start/end independently of the current playhead. Pausing and resuming a loop restarts the source at the saved playhead while retaining the original loop boundary, rather than silently moving the loop start to the pause position. Transition-start normalization also preserves the loop phase when it resets outgoing deck processing. Added regression guards.
+
+## Closed-context recovery preserves the active track
+
+When the loop ticker detects a browser-closed AudioContext, it now routes through `ensureContext()` instead of discarding the engine state outright. Before rebuilding, the engine captures the active track, decoded buffer, current position and heard-from position; it restores that track into the new deck graph in a paused state. Play/pause now obtains the context before taking a deck reference, avoiding stale-deck use during recovery. Loop state is deliberately released after a hard context close; normal pause/resume retains the original loop boundaries.
