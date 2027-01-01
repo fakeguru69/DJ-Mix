@@ -308,3 +308,5 @@ Starting any new live pad now clears the prior pad's pending UI/completion timer
 Non-chopper pad completion timers now carry a live-pad activation token. A callback already queued when a new pad starts cannot clear the newer pad's active UI state; transition/disposal cleanup invalidates all outstanding pad tokens.
 
 Vinyl-brake pad completion now follows the AudioContext clock as well: if the context suspends mid-brake, the UI timer waits for the scheduled 1.1-second audio-rate curve to finish before rebasing playback position/rate and clearing the pad state. A live-pad token prevents a stale brake callback from overwriting a newer pad.
+
+The loop-toggle control now routes through the same closed-context recovery path before reading or restarting a deck.
