@@ -340,3 +340,16 @@ If another pad interrupts a vinyl brake, the current playhead is rebased and pla
 ## Mix recorder peak diagnostics
 
 The transition recorder now samples 4096-frame analyser windows (overlapping at the existing 60 ms sampling cadence) and stores per-second all-band and bass-band sampled peak levels in dBFS alongside RMS levels. New fields are optional for backward compatibility with existing localStorage mix logs. These are sampled time-domain peaks, explicitly **not true-peak measurements**; they improve transient/clipping diagnostics but do not replace oversampled true-peak analysis.
+
+## Chromium transition validation now passes
+
+The browser smoke now obtains the outgoing position directly from the engine's live deck clock before requesting the phrase-cut transition. The previous harness used a UI snapshot that could be stale; that made the engine correctly reject the passed mix point and schedule the next safe block, outside the test's original wait window. With a live position, the production phrase-cut transition completes.
+
+GitHub Actions run `53080487682` at commit `f66ecbb8687b75eab84a1ebd28c5e6462d2105cd` passed:
+- Node regression suite: **49/49 passed**.
+- Lint and production build: passed.
+- Chromium production-engine smoke: passed, including a completed phrase-cut transition.
+- Transition preparation: **42.7 ms** in this run; local beat fit: **9.8 ms**.
+- Master-output sampled peak: **0.5056**; AudioContext remained running and the engine was playing at completion.
+
+These measurements are from a synthetic demo track in headless Chromium, not a real-song benchmark or true-peak certification.
