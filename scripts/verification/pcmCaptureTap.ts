@@ -7,6 +7,7 @@ export interface PcmCaptureResult {
   lastFrameExclusive: number | null;
   chunkCount: number;
   contiguous: boolean;
+  frameGaps: Array<{ expectedFrame: number; actualFrame: number }>;
   limitExceeded: boolean;
 }
 
@@ -164,9 +165,13 @@ export class PcmCaptureTap {
       const samples = new Float32Array(this.storedFrames * 2);
       let offset = 0;
       let expectedFrame: number | null = null;
+      const frameGaps: Array<{ expectedFrame: number; actualFrame: number }> = [];
       let contiguous = this.droppedFrames === 0;
       for (const chunk of this.chunks) {
-        if (expectedFrame !== null && chunk.startFrame !== expectedFrame) contiguous = false;
+        if (expectedFrame !== null && chunk.startFrame !== expectedFrame) {
+          contiguous = false;
+          frameGaps.push({ expectedFrame, actualFrame: chunk.startFrame });
+        }
         samples.set(chunk.samples, offset);
         offset += chunk.samples.length;
         expectedFrame = chunk.startFrame + chunk.samples.length / 2;
@@ -180,6 +185,7 @@ export class PcmCaptureTap {
         lastFrameExclusive: this.lastFrameExclusive,
         chunkCount: this.chunkCount,
         contiguous,
+        frameGaps,
         limitExceeded: this.limitExceeded,
       });
       this.dispose();
