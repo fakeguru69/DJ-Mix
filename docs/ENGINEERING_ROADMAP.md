@@ -1818,3 +1818,10 @@ Source-level audit confirmed that `setCrossfader()` writes equal-power coefficie
 Proposed minimal architecture: retain the existing deck programme gain for trim/transition automation, add a separate crossfader gain stage in series before the chopper gate, and explicitly define how crossfader coefficients are bypassed/composed during transitions and restored on handoff/abort/pause/seek/replacement. Keep the current post-filter FX send taps unchanged so effect-tail behaviour is not altered as collateral.
 
 No production code has been changed for this issue. Next action is a real-browser reproduction using non-unity trim and rendered PCM, followed by the staged refactor and regression matrix. Do not claim fixed until PCM proves trim remains multiplicative through crossfader moves and transition/interruption cases.
+
+
+## Browser reproduction fixture added — 1 January 2027
+
+Added a real Chromium/Web Audio characterization case in `scripts/verification/audio-engine-browser-entry.ts`: load a track with `gainTrim: 0.5`, verify the production deck programme GainNode is at 0.5, move the crossfader to that deck's endpoint, and verify the same AudioParam becomes 1.0. This captures the currently observed ownership collision on the actual engine-owned AudioContext, rather than relying only on static inspection.
+
+This test deliberately records the known defect as a passing reproduction, not as an acceptable product behaviour. It is not yet a rendered-PCM measurement; it proves the live AudioParam overwrite. The follow-up refactor must change the expected behaviour to preserve 0.5 while a separate crossfader stage moves to unity, then add rendered-PCM gain/continuity checks. Commit: `4a1c4c583823e935f6fa9e535e98e60a044434f4`. CI status for this commit has not yet been returned; do not count the new fixture as passing until the workflow completes.
