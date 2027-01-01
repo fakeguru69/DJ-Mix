@@ -91,3 +91,10 @@ The independent branch now contains the Q correction plus stereo/bass routing, t
 - **EQ path:** the deck's pre-crossover low-shelf node is reset but no gain automation was found in the inspected audio engine. Confirm whether this is a dormant EQ stage or an intended control before deleting or wiring it.
 
 These are audit findings, not fixes. The next code change should address sweep topology only after its complete node graph and all consumers of the deck filter have been mapped; avoid a local patch that changes the sound of unrelated techniques.
+
+## Follow-up repairs (2027-01-01, continued)
+
+- **Shared noise-riser compile defect:** a previous routing edit connected the shared riser to an undefined `deckGain` identifier even though the method had no such parameter. Corrected the shared transition riser to connect to the master FX path. This is deliberately not described as deck-owned ducking: the current three call sites do not identify a single deck owner. Added a regression guard that rejects an out-of-scope `deckGain` reference.
+- **Transition slip-roll level overlap:** the repeated slice was mixed over the outgoing deck at full dry level. The dry deck now ramps to 12% of its outgoing level at the start of the roll, remains ducked during the repeats, then fades out at the hit. Added a source-level regression guard for this schedule. This is a bounded mitigation, not a rendered loudness/peak validation.
+
+The sweep topology, sample-accurate loop activation, FX routing ownership, and rendered DSP acceptance remain open. No test, build, lint, or listening result is claimed from these source changes.
