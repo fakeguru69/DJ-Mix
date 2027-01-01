@@ -41,14 +41,14 @@ The regression test is a source-level guard plus a numeric constant check. It is
 
 The active draft PR #5 describes a corrected crossover Q, but the inspected `repair/audio-engine-stage-1` version of `src/audio/djAudioEngine.ts` still contained the same `20 * Math.log10(Math.SQRT1_2)` expression. This discrepancy needs to be resolved against the exact current PR head before any merge decision. No changes were made to that branch or PR.
 
-The separate `fix/audio-engine-staged-repair` branch was not used or modified.
+The separate `fix/audio-engine-staged-repair` branch was not used or modified. It remains 64 commits ahead and 25 behind `main`; this branch was only inspected through read-only comparison metadata. The other draft PR #5 branch, `repair/audio-engine-stage-1`, is 393 commits ahead of `main`; its inspected `src/audio/djAudioEngine.ts` also still contained the incorrect Q expression despite the PR description and roadmap claiming it was corrected.
 
 ## Verification status
 
 - [x] Source defect identified on `main`.
 - [x] Corrected Q constant on this branch.
 - [x] Added a regression test and wired `npm test`.
-- [ ] Execute tests in a clean checkout / CI and record exact output.
+- [ ] Execute tests in a clean checkout / CI and record exact output. A dedicated GitHub Actions workflow was added, but GitHub has not returned a workflow run for the push commit; no CI pass is claimed.
 - [ ] Render and measure the production LP4/HP4 graph in Chromium, including phase and summed response.
 - [ ] Trace every deck, loop, roll, teaser, backspin, send/return and master route.
 - [ ] Render gain matching, true peak, clipping, FX tails, loop boundaries and automation under load.
@@ -58,3 +58,8 @@ The separate `fix/audio-engine-staged-repair` branch was not used or modified.
 ## Stage gates
 
 Stage 2 must not become the active implementation stage until the Stage 1 audio P0 gates above have reproducible evidence. Stage 3 remains blocked until detection is validated. No merge to `main` is authorised by this progress record.
+
+
+## CI wiring
+
+Added `.github/workflows/audio-engine-checks.yml` to run `npm ci`, `npm test`, `npm run lint`, and `npm run build` on pushes to this isolated branch and pull requests to `main`. No workflow run has yet been returned for the push commit, so the checks remain unexecuted/unverified.
