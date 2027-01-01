@@ -758,7 +758,7 @@ async function runAudioSmoke(): Promise<void> {
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       Number.isFinite(peak4x) && peak4x > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
-      crossoverMaxDeviationDb < 3;
+      crossoverMaxDeviationDb < 3 && stereoRecorderAntiPhasePreserved;
 
     // Exercise a real natural source end independently of the longer demo track.
     const naturalEndDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
