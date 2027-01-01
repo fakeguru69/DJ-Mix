@@ -52,7 +52,20 @@ let sourceNodesDisconnected = 0;
 const activeAuxSources = new Set<AudioScheduledSourceNode>();
 let auxSourcesStarted = 0;
 let auxSourcesDisconnected = 0;
+const createdGraphNodes = new Set<AudioNode>();
+const disconnectedGraphNodes = new Set<AudioNode>();
+const trackGraphNode = <T extends AudioNode>(node: T): T => {
+  createdGraphNodes.add(node);
+  const originalDisconnect = node.disconnect.bind(node);
+  node.disconnect = ((...args: Parameters<T['disconnect']>) => {
+    const result = originalDisconnect(...args);
+    disconnectedGraphNodes.add(node);
+    return result;
+  }) as T['disconnect'];
+  return node;
+};
 const trackAuxSource = <T extends AudioScheduledSourceNode>(source: T): T => {
+  createdGraphNodes.add(source);
   const originalStart = source.start.bind(source);
   const originalDisconnect = source.disconnect.bind(source);
   source.start = ((when?: number) => {
@@ -62,6 +75,7 @@ const trackAuxSource = <T extends AudioScheduledSourceNode>(source: T): T => {
   }) as T['start'];
   source.disconnect = (() => {
     const result = originalDisconnect();
+    disconnectedGraphNodes.add(source);
     if (activeAuxSources.delete(source)) auxSourcesDisconnected += 1;
     return result;
   }) as T['disconnect'];
@@ -79,6 +93,7 @@ const engine = new DjAudioEngine({
   const originalCreateBufferSource = capturedContext.createBufferSource.bind(capturedContext);
   capturedContext.createBufferSource = (() => {
     const source = originalCreateBufferSource();
+    createdGraphNodes.add(source);
     const originalStart = source.start.bind(source);
     const originalDisconnect = source.disconnect.bind(source);
     source.start = ((...args: Parameters<AudioBufferSourceNode['start']>) => {
@@ -88,6 +103,7 @@ const engine = new DjAudioEngine({
     }) as AudioBufferSourceNode['start'];
     source.disconnect = ((...args: Parameters<AudioBufferSourceNode['disconnect']>) => {
       const result = originalDisconnect(...args);
+      disconnectedGraphNodes.add(source);
       if (activeSourceNodes.delete(source)) sourceNodesDisconnected += 1;
       return result;
     }) as AudioBufferSourceNode['disconnect'];
@@ -97,6 +113,20 @@ const engine = new DjAudioEngine({
   capturedContext.createOscillator = (() => trackAuxSource(originalCreateOscillator())) as AudioContext['createOscillator'];
   const originalCreateConstantSource = capturedContext.createConstantSource.bind(capturedContext);
   capturedContext.createConstantSource = (() => trackAuxSource(originalCreateConstantSource())) as AudioContext['createConstantSource'];
+  const originalCreateGain = capturedContext.createGain.bind(capturedContext);
+  capturedContext.createGain = (() => trackGraphNode(originalCreateGain())) as AudioContext['createGain'];
+  const originalCreateBiquad = capturedContext.createBiquadFilter.bind(capturedContext);
+  capturedContext.createBiquadFilter = (() => trackGraphNode(originalCreateBiquad())) as AudioContext['createBiquadFilter'];
+  const originalCreateCompressor = capturedContext.createDynamicsCompressor.bind(capturedContext);
+  capturedContext.createDynamicsCompressor = (() => trackGraphNode(originalCreateCompressor())) as AudioContext['createDynamicsCompressor'];
+  const originalCreateWaveShaper = capturedContext.createWaveShaper.bind(capturedContext);
+  capturedContext.createWaveShaper = (() => trackGraphNode(originalCreateWaveShaper())) as AudioContext['createWaveShaper'];
+  const originalCreateDelay = capturedContext.createDelay.bind(capturedContext);
+  capturedContext.createDelay = ((maxDelayTime?: number) => trackGraphNode(originalCreateDelay(maxDelayTime))) as AudioContext['createDelay'];
+  const originalCreateConvolver = capturedContext.createConvolver.bind(capturedContext);
+  capturedContext.createConvolver = (() => trackGraphNode(originalCreateConvolver())) as AudioContext['createConvolver'];
+  const originalCreateAnalyser = capturedContext.createAnalyser.bind(capturedContext);
+  capturedContext.createAnalyser = (() => trackGraphNode(originalCreateAnalyser())) as AudioContext['createAnalyser'];
   return capturedContext;
 });
 
@@ -223,6 +253,11 @@ async function run() {
         `resume creates only the expected bounded playback sources after cycle ${cycle + 1} (active=${activeSourceNodes.size})`);
     }
 
+    // Leave an actual scrub source active at disposal to exercise its short-lived graph.
+    engine.startScrub();
+    engine.scrubMove(1.1);
+    assert(activeSourceNodes.size > 0, 'scrub fixture starts a real short-lived source before disposal');
+
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
@@ -239,6 +274,10 @@ async function run() {
       `dispose disconnects all started oscillator/constant sources (active=${activeAuxSources.size}, started=${auxSourcesStarted}, disconnected=${auxSourcesDisconnected})`);
     assert(auxSourcesStarted === auxSourcesDisconnected,
       `all started oscillator/constant sources are disconnected exactly once (started=${auxSourcesStarted}, disconnected=${auxSourcesDisconnected})`);
+    assert(createdGraphNodes.size === disconnectedGraphNodes.size,
+      `all created Web Audio graph nodes are disconnected on disposal (created=${createdGraphNodes.size}, disconnected=${disconnectedGraphNodes.size})`);
+    assert(capturedContext?.state === 'closed',
+      `engine-owned AudioContext closes on disposal (state=${capturedContext?.state})`);
     report('passed');
   } catch (error) {
     report('failed', error instanceof Error ? error.stack ?? error.message : String(error));
