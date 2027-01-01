@@ -904,3 +904,14 @@ The engine already tracked one-shot sources and their private processing nodes i
 Regression tests cover deletion without a key-locked copy, deletion during preparation, restoration of outgoing deck state on abort, and one-shot source/node cleanup. The new test file is added to `npm test`. These tests and browser PCM checks must pass before this repair is accepted. Mocked lifecycle tests alone do not prove actual output silence or absence of clicks.
 
 No detection or DJ technique work was started. PR #6 is draft and targets the validation branch, not main.
+
+
+## 2027-01-02 — Browser-level F1/F2 regression coverage added
+
+The Chromium production-engine harness `scripts/verification/audio-engine-browser-entry.ts` now exercises the cancellation paths with the real `DjAudioEngine` and instrumented browser Web Audio nodes:
+
+- F2: start a live Slip Roll (multiple scheduled one-shot BufferSources), press Pause, and assert all started buffer/auxiliary sources are disconnected before playback resumes.
+- F1 without key lock: schedule a real Phrase Fade, wait until after its transition start, delete the incoming track, and assert the outgoing deck remains the active playing track, the incoming source is stopped, and the outgoing matched programme gain is restored.
+- F1 with key-lock state: repeat deletion with a simulated pre-rendered key-lock job and assert its AbortController is aborted and the current song remains playing.
+
+The existing browser harness is run by the CI workflow at desktop, 44.1 kHz, 48 kHz and 4× CPU-throttled mobile-emulation profiles when the job completes. These new browser assertions have been added but have not yet been observed passing in CI. The lifecycle unit tests remain complementary, not a substitute for this rendered-browser evidence.

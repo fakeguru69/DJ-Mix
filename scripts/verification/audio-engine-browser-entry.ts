@@ -1218,7 +1218,16 @@ async function run() {
     // have not arrived yet.
     await engine.triggerLiveFxPad('slip_roll');
     assert(activeSourceNodes.size > 2,
-      `Slip Roll leaves scheduled transient sources active for disposal coverage (active=${activeSourceNodes.size})`);
+      `Slip Roll leaves scheduled transient sources active for cancellation coverage (active=${activeSourceNodes.size})`);
+    engine.pause();
+    await wait(40);
+    assert(activeSourceNodes.size === 0 && activeAuxSources.size === 0,
+      `Pause stops and disconnects already-scheduled one-shot FX sources (bufferSources=${activeSourceNodes.size}, auxiliarySources=${activeAuxSources.size})`);
+    assert(sourceNodesStarted === sourceNodesDisconnected && auxSourcesStarted === auxSourcesDisconnected,
+      'Pause leaves no started one-shot source connected after cancellation');
+    await engine.togglePlay(null);
+    await wait(40);
+    assert(latest?.isPlaying === true, 'playback resumes after the one-shot cancellation fixture');
 
     // An unreadable local file must be reported once, excluded from future
     // automatic selection by the app callback, and never reported as a handoff.
@@ -1313,6 +1322,56 @@ async function run() {
     assert(pausedMixState.preparing === false && pausedMixState.isTransitioning === false,
       'Mix Now while paused cannot strand the engine in preparing/transitioning state');
     await engine.playTrack(track, 8);
+
+    // F1: delete the incoming track during a real, already-started Phrase Fade.
+    // This fixture deliberately has no key-locked copy; cancellation must not
+    // depend on pitch correction being present.
+    const deleteIncomingNoKeyLock: Track = {
+      ...nextTrack, id: 'browser-engine-delete-incoming-no-key-lock',
+      title: 'Delete Incoming Without Key Lock',
+    };
+    const deletePlan = { ...transitionPlan, technique: 'phrase_fade' as const, toTrackId: deleteIncomingNoKeyLock.id };
+    await engine.executeTransition(deleteIncomingNoKeyLock, deletePlan, 8.6);
+    const deleteState = engine as unknown as {
+      activeDeckId: 'A' | 'B'; deckA: { track: Track | null; source: AudioBufferSourceNode | null; nodes: { gain: GainNode } };
+      deckB: { track: Track | null; source: AudioBufferSourceNode | null; nodes: { gain: GainNode } };
+      transitionStartCtx: number; transitionTargetTrackId: string | null; levels: Map<string, number>;
+    };
+    const outgoingBeforeDelete = deleteState.activeDeckId === 'A' ? deleteState.deckA : deleteState.deckB;
+    const incomingBeforeDelete = deleteState.activeDeckId === 'A' ? deleteState.deckB : deleteState.deckA;
+    assert(deleteState.transitionTargetTrackId === deleteIncomingNoKeyLock.id,
+      'transition records the incoming track identity before scheduled playback begins');
+    await wait(Math.max(0, (deleteState.transitionStartCtx - capturedContext!.currentTime + 0.12) * 1000));
+    engine.removeTrackCache(deleteIncomingNoKeyLock.id);
+    await wait(40);
+    const restoredGainWrite = gainAutomationWrites.filter((write) => write.param === outgoingBeforeDelete.nodes.gain.gain).at(-1);
+    assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
+      (latest?.activeDeck === 'A' ? latest?.deckA.trackId : latest?.deckB.trackId) === track.id,
+      'deleting an incoming track without key lock cancels the active mix and keeps the outgoing song playing');
+    assert(outgoingBeforeDelete.source !== null && incomingBeforeDelete.source === null &&
+      restoredGainWrite?.method === 'setValueAtTime' &&
+      Math.abs(restoredGainWrite.value - (deleteState.levels.get(track.id) ?? track.gainTrim ?? 1)) < 0.001,
+      'deleting incoming track restores the outgoing source and matched programme gain, and stops the incoming source');
+
+    // Also exercise the key-lock-owned cancellation path with a simulated
+    // already-rendered copy, matching the audit's pre-existing-copy scenario.
+    await engine.playTrack(track, 8);
+    const deleteIncomingWithKeyLock: Track = {
+      ...nextTrack, id: 'browser-engine-delete-incoming-with-key-lock',
+      title: 'Delete Incoming With Key Lock',
+    };
+    await engine.executeTransition(deleteIncomingWithKeyLock,
+      { ...deletePlan, toTrackId: deleteIncomingWithKeyLock.id }, 8.6);
+    const keyLockController = new AbortController();
+    (engine as unknown as { keyLocked: unknown }).keyLocked = {
+      key: 'verification-key', trackId: deleteIncomingWithKeyLock.id, rate: 1.02,
+      buffer: {} as AudioBuffer, promise: null, controller: keyLockController,
+    };
+    engine.removeTrackCache(deleteIncomingWithKeyLock.id);
+    await wait(30);
+    assert(keyLockController.signal.aborted &&
+      latest?.isPlaying === true && latest?.isTransitioning === false,
+      'deleting an incoming track with a key-locked copy aborts the render and restores the current song');
 
     // Force a setup failure through the public transition wrapper and verify
     // that its cleanup path restores a usable transport state.

@@ -598,3 +598,8 @@ Review draft PR #6, branch `fix/f1-f2-transition-cancel-effects`, including `src
 3. F2: verify every one-shot source that can outlive a transport interruption is registered through `trackTransient` or otherwise explicitly stopped. Confirm abort cleanup covers Pause, seek/restart, deletion cancellation and transition setup failure. Distinguish one-shot FX from shared echo/reverb tails and the deliberate sub-boom triggered by skip itself.
 4. Identify missing tests, especially actual browser PCM output after Pause/seek/delete at multiple offsets (before and during techniques), and whether abrupt stop produces clicks. Do not call the fix passed based only on mocked lifecycle tests.
 5. Report exact defects and minimal reproductions; do not expand into detection or DJ-technique intelligence.
+
+
+## Browser-level cancellation checks added (2027-01-02)
+
+Inspect the new F1/F2 cases in `scripts/verification/audio-engine-browser-entry.ts` as well as the unit tests. The browser harness starts real production engine sources and instruments their start/disconnect lifecycle. F2 starts Slip Roll and pauses, then checks that all started one-shot sources are disconnected. F1 schedules a real Phrase Fade, waits until after its scheduled start, removes the incoming track without key-lock, and checks the outgoing track/source/gain restoration. A second case injects a simulated pre-rendered key-lock job and checks AbortController cancellation. Review timing assumptions, test isolation, source accounting, and whether the assertions actually prove no audible residual output. Do not treat tests as passed until CI runs at all configured profiles.
