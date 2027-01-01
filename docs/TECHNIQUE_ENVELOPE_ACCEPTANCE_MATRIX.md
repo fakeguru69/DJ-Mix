@@ -125,13 +125,22 @@ Next increment: add direct schedule tests in coherent groups (drop/cut; loop; FX
 ## Next acceptance increment — 1 January 2027
 
 Before expanding the matrix, keep the evidence categories separate:
-- 24/24 is the declared technique inventory, not test execution.
-- 7/24 is direct production-engine schedule-level regression coverage.
+- 24/24 is the declared technique inventory and all 24 now have direct production-engine schedule probes in the browser harness.
+- The 17 added cases were executed successfully in the Chromium real-engine lifecycle step of CI run `53137100874`; the complete workflow is not green because the later 4× CPU rapid-fader click-bound test failed.
 - 0/24 should be treated as full per-technique rendered-PCM acceptance until the shared production graph is captured and metrics are evaluated.
 
-Add the remaining 17 direct schedule cases in families. For each, define technique-specific AudioParam targets and timing, assert no early handoff, then abort and prove ownership and callbacks are cleared. Only after these schedule tests pass, capture PCM through the same production graph for both deck directions and the supported sample rates. Measure loudness, bass transfer, first audible sample, discontinuity, peak and FX tail. No stage sign-off from schedule tests alone.
+The 17 additional direct schedule cases were added in commit `0ef1f91efd26c6cb126bb00b1030f2cd7b719b52`. Chromium executed the added cases successfully, including technique-specific AudioParam/source/loop checks, no-early-handoff assertions and abort cleanup. The subsequent 4× CPU mobile-emulation step failed the existing rapid-fader click-bound assertion (baselineDelta=0.00520, rapidDelta=0.07326, samplePeak=0.08407, interpolatedPeak=0.08639). Treat schedule coverage as 24/24 exercised, but keep CI red and investigate the fader result before claiming a passing tranche. Next: reproduce and diagnose the rapid-fader transient, then capture PCM through the same production graph for both deck directions and supported sample rates. Measure loudness, bass transfer, first audible sample, discontinuity, peak and FX tail. No stage sign-off from schedule tests alone.
 
 
 ## CI checkpoint — 1 January 2027
 
 The corrected lifecycle fixture passed full CI on commit `bc82e3b9648f7f61c918b8b4061dcd0e92d4d10b`, run [53135061932](https://github.com/fakeguru69/DJ-Mix/actions/runs/53135061932), including Chromium real-engine lifecycle and 4× CPU mobile-emulated lifecycle. This verifies the fixture and regression checks, not the technique-envelope acceptance matrix. Direct schedule-level technique coverage remains 7/24; rendered-PCM acceptance remains 0/24. Physical-device, real-track listening and complete production-graph measurements remain outstanding.
+
+
+## CI result for expanded schedule coverage — 1 January 2027
+
+- Commit: `0ef1f91efd26c6cb126bb00b1030f2cd7b719b52`.
+- Workflow: [53137100874](https://github.com/fakeguru69/DJ-Mix/actions/runs/53137100874).
+- Typecheck, unit tests, production build, production crossover render and Chromium real-engine lifecycle all passed. All 17 new schedule cases executed and their assertions passed.
+- The final 4× CPU mobile-emulation lifecycle step failed at the rapid-fader click-bound assertion. This is a real unresolved test result, not a pass. The run did not complete successfully.
+- Physical-device, real-track listening and full rendered-PCM acceptance remain outstanding.
