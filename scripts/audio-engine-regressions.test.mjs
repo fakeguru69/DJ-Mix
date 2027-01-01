@@ -1049,3 +1049,21 @@ test('Chromium smoke verifies MixRecorder retains an anti-phase stereo peak', ()
   assert.match(smoke, /stereoRecorderRms > 0\.2 && stereoRecorderPeak > 0\.3 && stereoRecorderPeak4x > 0\.3/);
   assert.match(smoke, /crossoverMaxDeviationDb < 3 && stereoRecorderAntiPhasePreserved/);
 });
+
+
+test('transition ownership rejects controls that would replace scheduled deck automation', () => {
+  const skipStart = source.indexOf('public skipToDrop(): void');
+  const loopStart = source.indexOf('public toggleLoop(');
+  const crossStart = source.indexOf('public setCrossfader(');
+  const filterStart = source.indexOf('public setLiveFilter(');
+  const scrubStart = source.indexOf('public startScrub(): void');
+  const scrubEnd = source.indexOf('public scrubMove(', scrubStart);
+  assert.ok(skipStart >= 0 && loopStart > skipStart && crossStart > loopStart && filterStart > crossStart);
+  assert.match(source.slice(skipStart, loopStart), /if \(this\.isTransitioning\) return/);
+  assert.match(source.slice(loopStart, crossStart), /if \(this\.isTransitioning\) return/);
+  assert.match(source.slice(crossStart, filterStart), /if \(this\.isTransitioning\) return;[\s\S]*?this\.crossfader = Math\.max/);
+  assert.match(source.slice(scrubStart, scrubEnd), /if \(this\.isTransitioning\) return/);
+  const panel = readFileSync(new URL('../src/components/PerformancePanel.tsx', import.meta.url), 'utf8');
+  assert.ok((panel.match(/disabled=\{snapshot\.isTransitioning\}/g) || []).length >= 9,
+    'all transition-incompatible performance pads, loop, skip and crossfader controls are disabled');
+});
