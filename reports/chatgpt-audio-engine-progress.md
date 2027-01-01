@@ -1030,3 +1030,14 @@ The newly added live-pad/chopper invalidation change did not materially alter th
 Artifacts: repair comparison ID `18389562087`; consolidated current-vs-repair/main/Claude comparison ID `18389691928`; capture artifacts are listed in run `53110026325`. The independent full CI for the same branch head is green in run [53110026338](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110026338).
 
 **Stage 1 decision remains unchanged:** retain this branch as the current audio lifecycle/robustness candidate, but do not declare it superior or merge it. Next acceptance work must exercise actual transition families, overlap/abort/loop handoff and concurrent FX with common fixtures, then add programme-material peak/headroom and device/listening evidence. Detection and DJ-technique stages remain blocked; `main` remains untouched.
+
+
+## Interrupted one-shot FX cleanup repair — 2027-01-01, continued
+
+A transition/abort lifecycle audit found a concrete gap not covered by the earlier source ownership checks. One-shot sources (noise riser, reverse swell, snare roll, sub boom, scratch strokes and other FX using `disconnectOnEnded`) were disconnected when their natural scheduled end arrived, but were not centrally tracked. If a transition was aborted, paused, sought, or replaced before a future-scheduled FX source began, the source could still fire after the interruption; it could also continue its tail after a new transition started. The outgoing deck was restored, but these master-routed one-shots were not cancelled with it.
+
+Implemented a central `Set<AudioScheduledSourceNode>` in `disconnectOnEnded`: sources are registered at scheduling time and removed on `ended`. Added `stopTransientSources()` to stop and disconnect all remaining one-shots. It is called at transition start, from `abortTransition()`, and during `dispose()`. This also covers sources scheduled with a future AudioContext start time, not only currently audible sources. Added regression guards for registration/removal and all three cancellation entry points.
+
+Commits: engine `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`; regression `682053f6015b9852c8049ae1247db7d1c954c1d4`; bake-off source pin update `75f4e0d5e60489d9116fcae8690b7afb9a6e5226` (candidate source SHA `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`).
+
+**Validation pending:** full Audio engine CI run [53110481088](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110481088) and fresh four-candidate bake-off [53110481134](https://github.com/fakeguru69/DJ-Mix/actions/runs/53110481134) were triggered from the regression commit. Do not rely on the earlier static bake-off to validate this new lifecycle change. The comparison is still measurement-only and cannot test cancellation behaviour itself; browser transition-abort coverage must be extended to exercise a future-scheduled one-shot and verify it does not fire after abort.
