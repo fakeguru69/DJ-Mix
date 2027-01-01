@@ -1251,7 +1251,7 @@ export class DjAudioEngine {
 
     src.connect(bp);
     bp.connect(g);
-    g.connect(this.liveFilter);
+    g.connect(deckGain);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
