@@ -390,6 +390,61 @@ async function run() {
     bTone.stop();
     bTone.disconnect();
     bToneGain.disconnect();
+
+    // Verify the two independent deck signals sum correctly at the shared
+    // pre-master bus with both programme trims at 0.5 and the fader centred.
+    // Distinct integer-cycle tones keep the RMS contributions orthogonal.
+    const graph = engine as unknown as { liveFilter: BiquadFilterNode };
+    const mixNow = capturedContext!.currentTime;
+    for (const deck of [gainState.deckA, gainState.deckB]) {
+      deck.nodes.gain.gain.cancelScheduledValues(mixNow);
+      deck.nodes.gain.gain.setValueAtTime(0.5, mixNow);
+    }
+    engine.setCrossfader(0);
+    const mixToneA = capturedContext!.createOscillator();
+    const mixToneB = capturedContext!.createOscillator();
+    const mixGainA = trackGraphNode(capturedContext!.createGain());
+    const mixGainB = trackGraphNode(capturedContext!.createGain());
+    const mixTap = trackGraphNode(capturedContext!.createAnalyser());
+    mixTap.fftSize = 8192;
+    mixToneA.type = 'sine';
+    mixToneB.type = 'sine';
+    mixToneA.frequency.value = capturedContext!.sampleRate * 128 / mixTap.fftSize;
+    mixToneB.frequency.value = capturedContext!.sampleRate * 192 / mixTap.fftSize;
+    mixGainA.gain.value = 0.05;
+    mixGainB.gain.value = 0.05;
+    mixToneA.connect(mixGainA);
+    mixToneB.connect(mixGainB);
+    mixGainA.connect(gainState.deckA.nodes.body);
+    mixGainB.connect(gainState.deckB.nodes.body);
+    graph.liveFilter.connect(mixTap);
+    mixToneA.start();
+    mixToneB.start();
+    await wait(250);
+    const mixSamples = new Float32Array(mixTap.fftSize);
+    let mixPower = 0;
+    let mixPeak = 0;
+    for (let i = 0; i < 10; i += 1) {
+      await wait(35);
+      mixTap.getFloatTimeDomainData(mixSamples);
+      let sum = 0;
+      for (const sample of mixSamples) {
+        sum += sample * sample;
+        mixPeak = Math.max(mixPeak, Math.abs(sample));
+      }
+      mixPower += sum / mixSamples.length;
+    }
+    const combinedDeckRms = Math.sqrt(mixPower / 10);
+    const expectedCombinedRms = 0.05 * 0.5 * Math.SQRT1_2;
+    assert(Math.abs(combinedDeckRms / expectedCombinedRms - 1) < 0.12 && mixPeak < 0.045,
+      `two-deck centre blend sums both 0.5-trim signals without excess peak (RMS=${combinedDeckRms.toFixed(5)}, expected=${expectedCombinedRms.toFixed(5)}, peak=${mixPeak.toFixed(5)})`);
+    mixTap.disconnect();
+    mixToneA.stop();
+    mixToneB.stop();
+    mixToneA.disconnect();
+    mixToneB.disconnect();
+    mixGainA.disconnect();
+    mixGainB.disconnect();
     await engine.playTrack(nextTrack);
 
     // A seek during a second transition must abort the scheduled handoff.
