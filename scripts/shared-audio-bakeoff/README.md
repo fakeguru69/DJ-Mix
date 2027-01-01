@@ -36,3 +36,13 @@ node scripts/shared-audio-bakeoff/run-scenarios.mjs ./adapters/my-engine.mjs --j
 ```
 
 The adapter module exports a default adapter object (or `adapter`) with candidate metadata and `create(options)`, or exports an async `createAdapter()` factory. The runner imports no candidate-private production helpers. The current runner is deliberately only a transport smoke layer; it is not yet the full scenario matrix, browser audio capture, or lifecycle/FX/fault-injection suite. A candidate adapter must report missing operations as UNSUPPORTED in later scenario expansions rather than emulate them.
+
+
+## Outcome classification
+
+When a scenario cannot be executed, adapters must throw an error with a stable `code`:
+- `error.code = 'UNSUPPORTED'`: the candidate does not expose or support the operation. This is not a candidate failure.
+- `error.code = 'INCONCLUSIVE'`: the operation could not be judged because of an environmental, measurement or fixture limitation. This is not a candidate failure.
+- Any other thrown error is recorded as FAIL.
+
+The runner preserves these statuses independently in each result row and in the summary. Unsupported and inconclusive outcomes do not make the process exit non-zero; genuine FAIL outcomes do. Do not use either non-failure code to hide a known defect or an adapter bug.
