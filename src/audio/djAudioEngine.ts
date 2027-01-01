@@ -2802,6 +2802,7 @@ export class DjAudioEngine {
     this.generation += 1;
     this.keyLocked = null;
     this.stopLoopTicker();
+    this.stopChopper();
     this.clearScheduledTimers();
     this.stopLoopSources();
     if (this.deckA) this.stopDeckSource(this.deckA);
