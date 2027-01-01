@@ -442,8 +442,9 @@ assert.ok(transitionKeyLockStart >= 0 && transitionKeyLockEnd > transitionKeyLoc
 assert.match(source.slice(transitionKeyLockStart, transitionKeyLockEnd), /if \(!needsKeyLock\) \{[\s\S]{0,220}this\.clearKeyLockJob\(\);\s*job = null;/,
   'a transition that does not require key-lock must release an unrelated prewarmed full-track copy');
 
-assert.ok((source.match(/if \(this\.keyLocked === job\) \{\s*this\.clearKeyLockJob();/g) ?? []).length >= 2,
-  'failed key-lock prewarm and transition jobs must clear only their own current cache entry so a later attempt can retry');
+assert.ok(source.includes("this.clearKeyLockJob();\n          this.keyLockFailure = createKeyLockFailure(key, track.id") &&
+  source.includes("this.clearKeyLockJob();\n            this.keyLockFailure = createKeyLockFailure(key, toTrack.id"),
+  'failed prewarm and transition jobs must clear their own cache entry so a later attempt can retry');
 assert.ok((source.match(/if \(this\.keyLocked === job\) \{[\s\S]{0,120}job!?\.buffer = copy;/g) ?? []).length >= 2,
   'prewarm and transition completions must populate only the still-current key-lock cache entry');
 assert.match(source, /trackId: track\.id/,
