@@ -57,8 +57,8 @@ const disconnectedGraphNodes = new Set<AudioNode>();
 const trackGraphNode = <T extends AudioNode>(node: T): T => {
   createdGraphNodes.add(node);
   const originalDisconnect = node.disconnect.bind(node);
-  node.disconnect = ((...args: Parameters<T['disconnect']>) => {
-    const result = originalDisconnect(...args);
+  node.disconnect = (() => {
+    const result = originalDisconnect();
     disconnectedGraphNodes.add(node);
     return result;
   }) as T['disconnect'];
