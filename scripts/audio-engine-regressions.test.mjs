@@ -441,3 +441,15 @@ test('loop phase wrapping is stable across positive and negative offsets', () =>
   assert.equal(wrapLoopPosition(9, 10, 4), 13);
   assert.equal(wrapLoopPosition(9, 10, 0), 9);
 });
+
+test('chopper completion waits for audio time and ignores stale timer generations', () => {
+  assert.match(source, /private chopperToken = 0/);
+  const start = source.indexOf('const chopperEnd = start + steps \* stepSec;');
+  const end = source.indexOf("this.setBanner('Trans Chopper 1/16 engaged')", start);
+  assert.ok(start >= 0 && end > start, 'chopper completion scheduler boundaries exist');
+  const block = source.slice(start, end);
+  assert.match(block, /chopperToken !== this\.chopperToken/);
+  assert.match(block, /const remaining = chopperEnd - ctx\.currentTime/);
+  assert.match(block, /if \(remaining > 0\.02\)/);
+  assert.match(block, /window\.setTimeout\(finishChopper, retryMs\)/);
+});
