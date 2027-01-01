@@ -1994,3 +1994,18 @@ PR workflow [53127308124](https://github.com/fakeguru69/DJ-Mix/actions/runs/5312
 The browser fixture injects a deterministic 1 kHz signal into Deck B's production graph, observes the dry deck tap and shared pre-master bus, and hard-cuts Deck B with the crossfader. The dry tap measured `0.0000000` while the Echo Freeze shared-bus tail measured RMS `0.014450`. After stopping new delay feedback and allowing the delay line to flush, the same test drove the production convolution-reverb send then removed the send; dry remained `0.0000000` and the reverb tail measured RMS `0.002311`. This verifies both FX tails remain audible after the deck's dry output is cut by the crossfader, in the deterministic Chromium graph.
 
 This does not yet validate tails through every automated handoff/abort, real music, mobile browsers or long-duration stability. Remaining audio-engine gates: gain continuity/click/true-peak under concurrent decks and FX, FX tails through automated transition/handoff and abort, and representative music listening plus phone-class performance. Detection remains blocked.
+
+
+### Echo and reverb tails verified through crossfader/dry cuts — 1 January 2027
+
+Full CI [53127308124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127308124) passed on `bb6a46811509c0acd41a64abcb505111871b0a0e`, including typecheck, unit tests, build, production Chromium render and real engine lifecycle.
+
+The real Web Audio graph test now confirms:
+- Echo Freeze: after Deck B's dry output is hard-cut, dry analyser RMS = `0.0000000`; shared-bus echo tail RMS = `0.014450`.
+- Convolution reverb: after the same dry/crossfader cut, dry RMS = `0.0000000`; shared-bus reverb tail RMS = `0.002311`.
+- Existing post-filter echo test also survives dry-gain mute, pause and crossfader movement: tail RMS `2.62e-4` before and `2.45e-4` after.
+- The two-deck centre blend, both five-position fader sweeps and both handoff directions continue to pass.
+
+The first echo-tail attempt sampled too soon after the crossfader's 20ms exponential target and saw a small residual dry level. The fixture now waits for the automation and analyser window to settle before measuring; the production fader law was not weakened.
+
+Remaining audio-engine acceptance: fader automation click/discontinuity and true-peak measurements; representative-song blind listening; ordinary smartphone CPU, memory, latency and underrun profiling. Detection remains gated.
