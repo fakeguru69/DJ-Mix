@@ -49,6 +49,10 @@ export class PcmCaptureTap {
     this.chunkFrames = chunkFrames;
     this.maxFrames = maxFrames;
     this.node.port.onmessage = (event: MessageEvent) => this.onMessage(event.data);
+    this.node.onprocessorerror = () => {
+      this.rejectComplete?.(new Error('PCM capture worklet processor failed'));
+      this.dispose();
+    };
   }
 
   static async attach(
@@ -188,6 +192,7 @@ export class PcmCaptureTap {
     try { this.source.disconnect(this.node); } catch { /* tap may already be detached */ }
     try { this.node.disconnect(); } catch { /* context may already be closing */ }
     this.node.port.onmessage = null;
+    this.node.onprocessorerror = null;
     this.node.port.close();
   }
 }
