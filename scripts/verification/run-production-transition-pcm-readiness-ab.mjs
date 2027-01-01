@@ -9,7 +9,7 @@ const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to installed Playwright');
 const artifactRoot = 'artifacts/dj-pcm-readiness-ab';
-const order = ['immediate','gated','delayed','gated','gated','immediate','delayed','gated','gated','delayed','immediate','gated','gated','delayed','gated','immediate','gated','delayed','gated','gated'];
+const order = ['immediate','gated','delayed','gated','gated','immediate','delayed','gated','gated','delayed','immediate','gated','gated','delayed','gated','immediate','gated','delayed','immediate','gated'];
 await mkdir(artifactRoot,{recursive:true});
 function execute(condition,rep,port) {
   return new Promise((resolve,reject)=>{
