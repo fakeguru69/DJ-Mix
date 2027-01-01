@@ -2429,6 +2429,7 @@ export class DjAudioEngine {
       tease.buffer = inBuf;
       tease.connect(inDeck.nodes.low);
       tease.connect(inDeck.nodes.crossover);
+      this.disconnectOnEnded(tease);
       tease.start(now, entrySec);
       tease.stop(now + beatSec * 4 + 0.05);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
