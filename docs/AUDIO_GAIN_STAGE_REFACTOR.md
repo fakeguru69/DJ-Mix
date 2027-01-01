@@ -90,3 +90,16 @@ If this reproduction passes, extend to both deck identities and multiple fader p
 CI run [53124307384](https://github.com/fakeguru69/DJ-Mix/actions/runs/53124307384) passed the full PR job. The live deck analyser tap measured RMS `0.031964` before crossfader movement and `0.066133` after; ratio `2.069x`, approximately +6.31 dB. The source trace confirms that the crossfader schedules unity on the same AudioParam previously set to the 0.5 programme trim. This is a measured rendered-level defect on the deterministic browser fixture, not just static source suspicion.
 
 Still not a complete acceptance matrix: only one trim value, one deck/fader endpoint path and deterministic demo material were measured. Keep the refactor pending until both decks and all five normalized fader positions are tested, including transitions, interruption, gain automation continuity, peak behaviour and FX tails. Post-refactor regression must assert programme gain stays at 0.5 independently of crossfader changes and rendered RMS follows the intended composed gain law.
+
+
+## Additional transition-semantics audit — 1 January 2027
+
+A source trace found an important integration constraint for the proposed separate crossfader stage:
+
+- The crossfader defaults to `-1` (Deck A). Initial deck gain values are currently A=1/B=0.
+- During an automated transition, `setCrossfader()` updates the stored fader value but returns without scheduling gain writes because `isTransitioning` is true. The existing programme GainNodes are then deliberately automated by each DJ technique to perform fades, cuts and handoffs.
+- On successful handoff, the engine changes `activeDeckId` and stores the new hard-pan value (`-1` for A or `+1` for B), then clears `isTransitioning`. It does not separately restore a fader coefficient; the existing programme gains already embody the outgoing/incoming transition result.
+- Therefore a naïve new crossfader GainNode left at the pre-transition hard-pan value would mute the incoming deck throughout its transition. The new node must be made neutral (unity on both decks) while automated transition envelopes run, then be set to the completed active-deck hard-pan after handoff. On abort/interruption it must restore the pre-transition active deck's hard-pan. Manual fader movement outside transitions changes only this separate node.
+- Track loading/resume must also synchronize the separate stage to the active deck hard-pan while programme gain is reset from `levelOf(track)`. Do not set programme gain to unity as a workaround; it owns trim and transition envelopes.
+
+This is now a required part of the implementation and regression matrix. Test manual fader moves, transition start (both crossfader stages unity), crossfader input during transition (stored for the post-transition state, no mid-transition interruption), successful handoff (new active deck hard-panned), and abort (old active deck restored). Verify FX sends remain tapped before programme/crossfader/chopper gain as currently wired so existing tails are not inadvertently gated or attenuated. The refactor is still not implemented.
