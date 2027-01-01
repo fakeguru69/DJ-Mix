@@ -596,3 +596,10 @@ test('loop-build handoff fades the original playhead and remains abortable', () 
   const abort = source.slice(abortStart, abortEnd);
   assert.match(abort, /active\.nodes\.sourceGain\.gain\.setValueAtTime\(1, now\)/);
 });
+
+test('browser crossover probes wait for each source to end before the next frequency', async () => {
+  const smoke = await readFile(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /const sourceEnded = new Promise<void>/);
+  assert.match(smoke, /source\.onended = \(\) => \{\s*source\.disconnect\(\);\s*resolveEnded\(\);\s*\}/);
+  assert.match(smoke, /source\.stop\(transitionContext!\.currentTime \+ 0\.02\);\s*await sourceEnded/);
+});
