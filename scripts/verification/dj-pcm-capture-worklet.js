@@ -28,7 +28,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     this.lastObservedFrameExclusive = null;
     this.armPending = false; this.armCallbackIndex = -1; this.armFrame = -1;
     this.firstObservedFrame = null; this.readyConsecutiveCallbacks = 0;
-    this.ready = false; this.readyCallbackIndex = -1; this.readyFrame = -1; this.readyElapsedFrames = 0;
+    this.ready = false; this.readyCallbackIndex = -1; this.readyFrame = -1; this.readyElapsedFrames = 0; this.readyConsecutiveCallbacksAtReady = 0;
     this.readyWarmupFrames = Math.round(sampleRate * 0.25);
     this.port.onmessage = (event) => {
       const message = event.data;
@@ -51,7 +51,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     const elapsedFrames = currentFrame + frames - this.firstObservedFrame;
     if (!this.ready && elapsedFrames >= this.readyWarmupFrames && this.readyConsecutiveCallbacks >= 32) {
       this.ready = true; this.readyCallbackIndex = index; this.readyFrame = currentFrame;
-      this.readyElapsedFrames = elapsedFrames;
+      this.readyElapsedFrames = elapsedFrames; this.readyConsecutiveCallbacksAtReady = this.readyConsecutiveCallbacks;
       this.port.postMessage({ type: 'ready', callbackIndex: index, frame: currentFrame, elapsedFrames, consecutiveCallbacks: this.readyConsecutiveCallbacks });
     }
     const flags = (this.capturing ? 1 : 0) | (index === this.armCallbackIndex ? 2 : 0) | (delta > 0 ? 4 : 0) | (delta < 0 ? 8 : 0);
@@ -73,7 +73,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
         callbackCount:Math.min(this.callbackCount,this.maxTelemetryCallbacks), totalCallbackCount:this.callbackCount,
         telemetryOverflow:this.telemetryOverflow, armCallbackIndex:this.armCallbackIndex, armFrame:this.armFrame,
         ready:this.ready, readyCallbackIndex:this.readyCallbackIndex, readyFrame:this.readyFrame,
-        readyElapsedFrames:this.readyElapsedFrames, readyConsecutiveCallbacks:this.readyConsecutiveCallbacks,
+        readyElapsedFrames:this.readyElapsedFrames, readyConsecutiveCallbacks:this.readyConsecutiveCallbacksAtReady,
       },[buffer,telemetryBuffer]);
       return true;
     }

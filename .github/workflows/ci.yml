@@ -74,12 +74,19 @@ jobs:
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_TRANSITION_PCM_TEST_PORT: '4184'
+      - name: Compare immediate and readiness-gated PCM capture (5 fresh contexts each)
+        if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-readiness-ab.mjs') != '' }}
+        run: node scripts/verification/run-production-transition-pcm-readiness-ab.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
       - name: Upload production transition PCM and event trace
         if: always() && hashFiles('artifacts/dj-pcm/*') != ''
         uses: actions/upload-artifact@v4
         with:
           name: production-phrase-fade-pcm-and-trace
-          path: artifacts/dj-pcm/
+          path: |
+            artifacts/dj-pcm/
+            artifacts/dj-pcm-readiness-ab/
           if-no-files-found: error
           retention-days: 14
       - name: Exercise real audio engine lifecycle in Chromium

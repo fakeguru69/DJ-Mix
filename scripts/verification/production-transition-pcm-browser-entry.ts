@@ -315,7 +315,7 @@ async function run(): Promise<void> {
       telemetryOverflow: pcm.telemetryOverflow, armCallbackIndex: pcm.armCallbackIndex, armFrame: pcm.armFrame,
       readinessGated, workletReady: pcm.ready, readyCallbackIndex: pcm.readyCallbackIndex,
       readyFrame: pcm.readyFrame, readyElapsedFrames: pcm.readyElapsedFrames,
-      readyConsecutiveCallbacks: pcm.readyConsecutiveCallbacks,
+      readyConsecutiveCallbacksAtReady: pcm.readyConsecutiveCallbacks,
       observerAttachCtx, observerStartCommandCtx, transitionCommandCtx, observerStopCommandCtx,
         ...outputStart, ...outputStop, transitionStartCtx, transitionEndCtx, preRollMs, postRollMs,
     };
