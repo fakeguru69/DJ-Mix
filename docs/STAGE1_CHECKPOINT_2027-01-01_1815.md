@@ -56,3 +56,11 @@ These assertions are present in source. Do not call them CI-passed until the exa
 - Test commit: `d36d22976161d396b2c282ea1b0b88f9d55e67d9`.
 - The previous CI run `53133914018` had TypeScript, unit tests, production build and Chromium crossover render pass; real-engine lifecycle was still in progress at the last observed status. The new test commit requires its own CI run; no result is claimed yet.
 - Next: inspect the new run, fix any failing assertion or type issue, then continue the all-24 technique schedule matrix and rendered-PCM work. Stage 1 remains open.
+
+
+## CI status correction — latest observed
+
+- Previous run `53133914018` completed with the Chromium real-engine lifecycle step **passed**. The subsequent 4× mobile CPU-emulation step was **cancelled**, so that run is not a full green acceptance run.
+- Wake-lock foreground-return regression commit: `d36d22976161d396b2c282ea1b0b88f9d55e67d9`.
+- CI run for that test commit: PR run `53134159042` (run 1707) was in progress at the latest check; setup was still running and no test result is yet available.
+- Earlier TypeScript, unit tests, production build and Chromium crossover render passed on run `53133914018`; its real-engine lifecycle also passed. Do not count the cancelled mobile-emulation step as passed.
