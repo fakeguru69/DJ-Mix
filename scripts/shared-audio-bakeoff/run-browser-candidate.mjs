@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
-import { pathToFileURL } from 'node:url';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createToneFixture, encodeFloat32Wav } from './fixtures.mjs';
 import { measurePcm, measureToneAmplitude, measureResponseErrorDb } from './audio-metrics.mjs';
 
@@ -28,12 +28,19 @@ if (!arg('--candidate-root') || !sha(candidateSourceSha) || !sha(candidateChecko
   process.exit(2);
 }
 assert.ok(candidateRoot && candidateRoot !== resolve('/'), 'candidate root must be a concrete directory');
+const harnessRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const actualHarnessSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: harnessRoot, encoding: 'utf8' }).trim();
+const actualCandidateCheckoutSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: candidateRoot, encoding: 'utf8' }).trim();
+const actualCandidateSourceSha = execFileSync('git', ['log', '-1', '--format=%H', '--', 'src/audio/djAudioEngine.ts'], { cwd: candidateRoot, encoding: 'utf8' }).trim();
+assert.equal(actualHarnessSha, harnessSha, 'harness checkout SHA does not match --harness-sha');
+assert.equal(actualCandidateCheckoutSha, candidateCheckoutSha, 'candidate checkout SHA does not match --candidate-checkout-sha');
+assert.equal(actualCandidateSourceSha, candidateSourceSha, 'candidate engine source SHA does not match --candidate-source-sha');
 const { chromium } = await import(pathToFileURL(resolve(playwrightPath)).href);
 const frequencies = [80, 250, 1000, 4000, 10000];
 const amplitude = 0.08;
 const sampleRate = 48000;
 const durationSec = 2;
-const tempDir = mkdtempSync(join(candidateRoot, 'scripts', 'verification', '.shared-audio-candidate-'));
+const tempDir = mkdtempSync(join(candidateRoot, 'scripts', 'verification', 'shared-audio-candidate-'));
 const port = Number(process.env.SHARED_AUDIO_BAKEOFF_PORT ?? 4187);
 const fixtures = frequencies.map((frequencyHz) => {
   const fixture = createToneFixture({ id: candidateName + '-tone-' + frequencyHz, frequencyHz, amplitude,
@@ -42,10 +49,10 @@ const fixtures = frequencies.map((frequencyHz) => {
   writeFileSync(join(tempDir, filename), Buffer.from(encodeFloat32Wav(fixture)));
   return { id: fixture.id, frequencyHz, filename, inputSha256: createHash('sha256').update(Buffer.from(fixture.samples.buffer)).digest('hex') };
 });
-const entry = `import { DjAudioEngine } from '../../src/audio/djAudioEngine';
-import { saveAudioBlob, deleteAudioBlob } from '../../src/audio/audioStorage';
-import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
-import type { Track } from '../../src/types/dj';
+const entry = `import { DjAudioEngine } from '../../../src/audio/djAudioEngine';
+import { saveAudioBlob, deleteAudioBlob } from '../../../src/audio/audioStorage';
+import { ANALYSIS_VERSION } from '../../../src/audio/audioAnalyzer';
+import type { Track } from '../../../src/types/dj';
 
 declare global { interface Window { __SHARED_BAKEOFF_RESULT__?: any; __SHARED_BAKEOFF_CAPTURE__?: any; } }
 const fixtures = ${JSON.stringify(fixtures)};
@@ -132,7 +139,8 @@ server.stdout.on('data', chunk => { serverOutput += String(chunk); });
 server.stderr.on('data', chunk => { serverOutput += String(chunk); });
 let browser;
 try {
-  const url = `http://127.0.0.1:${port}/${tempDir.slice(candidateRoot.length + 1).replaceAll('\\\\', '/')}/index.html`;
+  const tempUrlPath = relative(candidateRoot, tempDir).split(sep).join('/');
+  const url = `http://127.0.0.1:${port}/${tempUrlPath}/index.html`;
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt++) {
     if (server.exitCode !== null) throw new Error('Vite server exited: ' + serverOutput);
@@ -154,10 +162,11 @@ try {
     const samples = Float32Array.from(result.samples);
     const audio = { samples, sampleRate: result.sampleRate, channels: result.channels };
     const metrics = measurePcm(audio);
+    if (metrics.rms < 1e-6) throw new Error('captured output is silent for ' + result.frequencyHz + ' Hz');
     const tone = measureToneAmplitude(audio, result.frequencyHz);
     const rawPath = join(outputDir, candidateName + '-' + result.frequencyHz + 'Hz.f32');
     writeFileSync(rawPath, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
-    measurements.push({ id: result.id, frequencyHz: result.frequencyHz, sampleRate: result.sampleRate,
+    measurements.push({ id: result.id, frequencyHz: result.frequencyHz, inputSha256: fixtures.find(f => f.id === result.id)?.inputSha256 ?? null, sampleRate: result.sampleRate,
       channels: result.channels, inputAmplitude: amplitude, tone, responseErrorDb: measureResponseErrorDb(tone.meanAmplitude, amplitude),
       metrics, outputSha256: createHash('sha256').update(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)).digest('hex'),
       rawPcmPath: rawPath, status: 'MEASURED_ONLY' });
