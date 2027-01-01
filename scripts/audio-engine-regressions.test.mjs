@@ -551,3 +551,16 @@ test('loop sources use boundary alignment and short start/stop envelopes on both
   assert.match(method, /envelope\.connect\(into\)/);
   assert.match(method, /if \(bassInto\) envelope\.connect\(bassInto\)/);
 });
+
+test('scheduled filter sweeps use fixed high-pass/low-pass nodes and gain crossfades', () => {
+  const start = source.indexOf('const sweep = (deck: ActiveDeckState');
+  const end = source.indexOf('/** Loops a stretch of a song', start);
+  assert.ok(start >= 0 && end > start, 'sweep helper boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /const target = type === 'highpass' \? deck\.nodes\.filterHighpass : deck\.nodes\.filterLowpass/);
+  assert.match(method, /target\.frequency\.setValueAtTime\(from, t0\)/);
+  assert.match(method, /target\.frequency\.exponentialRampToValueAtTime\(to,/);
+  assert.match(method, /cancelAndHoldAtTime\(t0\)/);
+  assert.match(method, /targetGain\.gain\.linearRampToValueAtTime\(1, t0 \+ handoff\)/);
+  assert.doesNotMatch(method, /deck\.nodes\.filter\.type\s*=/);
+});
