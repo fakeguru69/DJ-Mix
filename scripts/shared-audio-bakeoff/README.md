@@ -56,3 +56,8 @@ The synthetic runner tests also verify that an ordinary adapter error is recorde
 `fixture-registry.mjs` freezes the first four byte-level reference fixtures: a 1 kHz tone, impulse, seeded broadband noise and anti-phase stereo tone. The SHA-256 is calculated over the raw Float32Array bytes in interleaved PCM order (little-endian on supported Node/browser platforms). `fixtures.test.mjs` regenerates each fixture and checks the exact hash; changing any parameter or sample generation algorithm therefore fails the test until a deliberate corpus version change is made.
 
 The hashes identify generated PCM bytes, not only fixture labels or metadata. Candidate adapters must consume the same bytes rather than synthesising their own approximations.
+
+
+## Candidate PCM isolation
+
+The canonical fixture buffers are the frozen reference corpus. Typed arrays cannot be made immutable portably, so the runner gives each candidate adapter a fresh `Float32Array` copy via `cloneFixture()`. Adapter-side mutation therefore cannot alter the canonical samples or contaminate another candidate's run. The isolation test mutates one copy and verifies the canonical fixture and a second copy retain the original byte hash.
