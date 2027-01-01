@@ -1202,3 +1202,11 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - The existing CI job runs TypeScript, `npm test`, production build, and the Chromium crossover render harness when present. This commit should allow subsequent pushes on the working branch to trigger those checks. The workflow run for this commit must still be inspected; no pass is claimed here.
 - Gap remains: the current Chromium harness is focused on crossover and synthetic audio checks. It does not yet exercise a live `djAudioEngine` transition through AudioContext suspend/resume, abort, natural end and restart. Add that integration harness as a distinct Stage 1 acceptance item; do not treat source-text assertions as a substitute.
 - Stage order unchanged: complete Stage 1 audio-engine gates before beginning Stage 2 detection, then Stage 3 DJ technique. No merge to `main` until validation and branch comparison are complete.
+
+
+### Audio-clock scheduler extracted and deterministically exercised — 1 January 2027
+
+- Refactored transition completion to use `scheduleAudioClockTask()`, an injectable scheduler that repeatedly checks `AudioContext.currentTime`. The engine now retains a cancellable task handle; abort and disposal clear it through the existing timer-cleanup path.
+- Added deterministic fake-timer coverage for a stalled/suspended clock, partial resume, reaching the target, exactly-once completion, and cancellation. This tests the scheduler used by production rather than relying only on source-text assertions.
+- Validation scope: scheduler-level deterministic regression only. This is not a live `DjAudioEngine` browser integration test or physical-device evidence. Full CI/typecheck/build and Chromium workflow status must still be checked on the resulting head.
+- Remaining Stage 1 priority: instrument a real engine transition in browser context, then verify the production deck graph, source lifecycle, interruption recovery, gain/true-peak and phone resource limits. Stage 2/3 remain blocked.
