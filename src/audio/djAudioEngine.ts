@@ -270,10 +270,14 @@ export class DjAudioEngine {
 
   private ensureContext(): AudioContext {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
+      if (this.ctx.state === 'closed') {
+        this.dispose();
+      } else {
+        if (this.ctx.state === 'suspended') {
+          void this.ctx.resume().catch(() => undefined);
+        }
+        return this.ctx;
       }
-      return this.ctx;
     }
 
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -663,7 +667,7 @@ export class DjAudioEngine {
     }
     this.pendingTimers.forEach((id) => window.clearTimeout(id));
     this.pendingTimers = [];
-    if (this.chopperActive && this.ctx) {
+    if (this.chopperActive && this.ctx?.state === 'running') {
       const deck = this.chopperDeckId === 'A' ? this.deckA : this.chopperDeckId === 'B' ? this.deckB : null;
       if (deck) {
         const now = this.ctx.currentTime;
