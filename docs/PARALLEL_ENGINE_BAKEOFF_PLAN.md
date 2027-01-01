@@ -209,3 +209,13 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Browser evidence: all 25 seeks passed; active BufferSourceNodes remained bounded and start/disconnect accounting balanced; periodic and final pause left zero active sources. Full disposal check passed with 81/81 started BufferSourceNodes and 156/156 created graph nodes disconnected.
 - Physical-device checklist is written but **not executed**. Audio Stage 1 remains open until supported-device interruptions, screen-off, long soak and representative listening are recorded or explicitly scoped out with evidence.
 - Next: perform device/listening validation when physical devices are available; continue browser stress where possible. Do not start detection until Audio Stage 1 is compared and gated. No merge to `main` without explicit approval.
+
+
+## Latest audio gate checkpoint — 1 January 2027
+
+- 25-seek stress was added to the real-engine Chromium lifecycle test. All seek cycles passed with bounded active source count and balanced start/disconnect accounting; periodic pause/resume and final pause left no active playback source.
+- Added manual device validation plan `docs/AUDIO_STAGE_1_DEVICE_VALIDATION.md`. It is a checklist, not evidence of execution.
+- CI [53095451124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095451124) passed typecheck, unit tests, build, crossover render and real-engine lifecycle. Disposal evidence: 81/81 started BufferSourceNodes and 156/156 created graph nodes disconnected; AudioContext closed.
+- Current source/checklist commit: `00eb832a036812e4bc60a01ac8dd9e4714449db8`.
+- Audio Stage 1 remains open solely in part because real-device interruption, screen-off, cross-browser/device and representative listening gates are not yet evidenced. These must be executed on supported physical devices or explicitly scoped out with reasons and user decision.
+- Next: execute the device checklist when devices are available; in parallel, continue candidate-neutral bake-off adapter and fixture work. Detection remains queued until audio comparison and gate are complete. No merge to `main` without explicit user approval.
