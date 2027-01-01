@@ -109,7 +109,7 @@ async function run(): Promise<void> {
     const postRollMs = ((pcm.lastFrameExclusive ?? 0) - transitionEndCtx * pcm.sampleRate) * 1000 / pcm.sampleRate;
     const metrics = {
       sampleRate: pcm.sampleRate, frames: pcm.frames, durationSec: pcm.frames / pcm.sampleRate,
-      droppedFrames: pcm.droppedFrames, gapRanges: pcm.gapRanges,
+      droppedFrames: pcm.droppedFrames, gapRanges: JSON.stringify(pcm.gapRanges),
       gapRangesTruncated: pcm.gapRangesTruncated, contiguous: pcm.contiguous, limitExceeded: pcm.limitExceeded,
       peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
       captureStartCtx, captureStopCtx, transitionStartCtx, transitionEndCtx, preRollMs, postRollMs,
