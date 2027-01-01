@@ -639,3 +639,8 @@ CI on `f2c09ad` stopped at Node tests (75 passed, one failed) because the source
 ### Typed natural-end diagnostics
 
 Added the diagnostic object to the browser smoke result's declared TypeScript shape, so CI can validate the expanded failure report under the same strict typecheck. Commit: `4f27322`. The current full workflow is still running on the preceding regression-sync commit; this latest type-only change will have its own run.
+
+
+### Validation checkpoint — typed diagnostic build
+
+On commit `4f27322`, CI has passed all 77 Node regression tests, TypeScript lint, and the production build. Chromium dependencies are installing; production browser smoke is still pending. This run includes the bounded natural-end wait and typed diagnostics. Do not treat it as full validation until Chromium completes.
