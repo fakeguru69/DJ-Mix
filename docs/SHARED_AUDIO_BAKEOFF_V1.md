@@ -115,3 +115,11 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - No candidate-neutral browser capture adapter exists yet. There is no completed Claude adapter, ChatGPT adapter or cross-suite matrix. The fixture generators are deterministic, but the frozen binary corpus and published fixture SHA-256 registry are still absent.
 - Current next steps: (1) freeze and hash fixture outputs; (2) define the browser capture/report contract; (3) build candidate adapters only after the exact candidate SHAs and supported APIs are known; (4) run the cross-matrix without altering original suite assertions; (5) produce separate engine and test-suite scorecards.
 - The shared harness is not yet ready to declare an engine winner. Do not infer a comparative result from synthetic adapter tests or candidate-specific CI.
+
+
+### Runner failure semantics test — 1 January 2027
+
+- Added a fourth synthetic adapter contract test: an ordinary adapter error (not coded UNSUPPORTED/INCONCLUSIVE) is reported as FAIL and causes process exit code 1.
+- Commit: `0506ed9b5eb40abb4b519cec92ab4aa23133ef06`.
+- CI for this new commit is pending. The prior successful run [53095426735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095426735) predates this additional test and is not evidence for it.
+- This validates the runner's status semantics only; it remains synthetic, not candidate-engine evidence.
