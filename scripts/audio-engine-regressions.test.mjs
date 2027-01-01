@@ -735,3 +735,10 @@ test('drop-tease one-shot source disconnects after its scheduled stop', () => {
   assert.match(block, /this\.disconnectOnEnded\(tease\)/);
   assert.ok(block.indexOf('this.disconnectOnEnded(tease)') < block.indexOf('tease.start('));
 });
+
+
+test('Chromium smoke runs the drop-tease transition and requires it to complete', () => {
+  const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /runSweepTransition\(teaseTrack, dubTrack\.id, 'drop_tease'\)/);
+  assert.match(smoke, /dropTeaseCompleted &&/);
+});
