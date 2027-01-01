@@ -87,3 +87,11 @@ The production master output has a clear observation point, and the browser harn
 Added explicit sample-rate request support to the real-engine browser runner: `DJ_ENGINE_SAMPLE_RATE=44100` or `48000`. The browser creates the engine-owned AudioContext with the requested rate and asserts exact equality, failing on unsupported/mismatched rates. Browser default behaviour is unchanged when unset.
 
 This enables deliberate 44.1/48 kHz test runs but does not itself execute or pass either rate. Raw PCM capture and the seven-technique acceptance matrix remain outstanding. The two code commits are not yet backed by a returned CI run; treat this feature as implemented but unverified pending CI.
+
+
+## Sample-rate harness CI result — 1 January 2027, 21:35 Singapore
+
+- CI run [53140666421](https://github.com/fakeguru69/DJ-Mix/actions/runs/53140666421) completed successfully after the runner and browser-entry sample-rate support commits. Typecheck, unit tests, production build, Chromium crossover render, real-engine lifecycle, and 4× CPU mobile-emulation lifecycle all passed.
+- This run used the workflow's default browser-selected sample rate. It validates that the harness changes did not regress the existing suite; it does **not** yet prove the explicit 44.1 kHz and 48 kHz paths.
+- Next change: add dedicated CI invocations for each explicit rate. These run the existing real-engine browser suite with `DJ_ENGINE_SAMPLE_RATE=44100` and `48000`; they prove requested-rate creation and exact-rate assertion, not raw-PCM technique acceptance.
+- Raw PCM capture remains unimplemented; first-seven technique PCM acceptance remains 0/7 (and full-inventory PCM acceptance 0/24). Stage 1 remains open.
