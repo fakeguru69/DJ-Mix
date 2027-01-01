@@ -54,6 +54,7 @@ let auxSourcesStarted = 0;
 let auxSourcesDisconnected = 0;
 const createdGraphNodes = new Set<AudioNode>();
 const disconnectedGraphNodes = new Set<AudioNode>();
+const gainAutomationWrites: Array<{ param: AudioParam; method: 'setValueAtTime' | 'setTargetAtTime'; value: number }> = [];
 const trackGraphNode = <T extends AudioNode>(node: T): T => {
   createdGraphNodes.add(node);
   const originalDisconnect = node.disconnect.bind(node);
@@ -114,7 +115,21 @@ const engine = new DjAudioEngine({
   const originalCreateConstantSource = capturedContext.createConstantSource.bind(capturedContext);
   capturedContext.createConstantSource = (() => trackAuxSource(originalCreateConstantSource())) as AudioContext['createConstantSource'];
   const originalCreateGain = capturedContext.createGain.bind(capturedContext);
-  capturedContext.createGain = (() => trackGraphNode(originalCreateGain())) as AudioContext['createGain'];
+  capturedContext.createGain = (() => {
+    const gainNode = trackGraphNode(originalCreateGain());
+    const param = gainNode.gain;
+    const originalSetValueAtTime = param.setValueAtTime.bind(param);
+    const originalSetTargetAtTime = param.setTargetAtTime.bind(param);
+    param.setValueAtTime = ((value: number, time: number) => {
+      gainAutomationWrites.push({ param, method: 'setValueAtTime', value });
+      return originalSetValueAtTime(value, time);
+    }) as AudioParam['setValueAtTime'];
+    param.setTargetAtTime = ((value: number, time: number, constant: number) => {
+      gainAutomationWrites.push({ param, method: 'setTargetAtTime', value });
+      return originalSetTargetAtTime(value, time, constant);
+    }) as AudioParam['setTargetAtTime'];
+    return gainNode;
+  }) as AudioContext['createGain'];
   const originalCreateBiquad = capturedContext.createBiquadFilter.bind(capturedContext);
   capturedContext.createBiquadFilter = (() => trackGraphNode(originalCreateBiquad())) as AudioContext['createBiquadFilter'];
   const originalCreateCompressor = capturedContext.createDynamicsCompressor.bind(capturedContext);
@@ -149,11 +164,15 @@ async function run() {
     const trimFixture: Track = { ...track, id: 'browser-engine-trim-fixture', gainTrim: 0.5 };
     await engine.playTrack(trimFixture);
     const trimDeck = latest?.activeDeck === 'A' ? gainState.deckA : gainState.deckB;
-    assert(Math.abs(trimDeck.nodes.gain.gain.value - 0.5) < 0.001,
-      'non-unity track trim is applied to the production deck programme GainNode');
+    const trimParam = trimDeck.nodes.gain.gain;
+    const trimWrites = gainAutomationWrites.filter((write) => write.param === trimParam);
+    assert(Math.abs((trimWrites[trimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
+      'non-unity track trim is scheduled on the production deck programme GainNode');
     engine.setCrossfader(latest?.activeDeck === 'A' ? -1 : 1);
-    assert(Math.abs(trimDeck.nodes.gain.gain.value - 1) < 0.001,
-      'KNOWN DEFECT reproduced: crossfader endpoint overwrites the same programme-gain AudioParam');
+    const writesAfterFader = gainAutomationWrites.filter((write) => write.param === trimParam);
+    const lastFaderWrite = writesAfterFader[writesAfterFader.length - 1];
+    assert(lastFaderWrite?.method === 'setTargetAtTime' && Math.abs(lastFaderWrite.value - 1) < 0.001,
+      'KNOWN DEFECT reproduced: crossfader endpoint schedules unity on the same programme-gain AudioParam');
     await engine.playTrack(track);
 
     engine.pause();
