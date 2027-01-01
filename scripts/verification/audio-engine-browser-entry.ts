@@ -377,9 +377,9 @@ async function run() {
         const hitCtx = startCtx + (engine as unknown as { transitionDurSec: number }).transitionDurSec;
         const expectedInLevel = envelopeState.levels.get(nextTrack.id) ?? nextTrack.gainTrim ?? 1;
         assert(caseWrites.some((write) => write.param === incoming.nodes.gain.gain &&
-          write.method === 'setValueAtTime' && Math.abs(write.time - hitCtx) < 0.001 &&
+          write.method === 'linearRampToValueAtTime' && Math.abs(write.time - hitCtx) < 0.001 &&
           Math.abs(write.value - expectedInLevel) < 0.001),
-          'phrase_cut lands the incoming programme gain exactly at the scheduled cut point');
+          'phrase_cut ramps the incoming programme gain to its matched level exactly at the scheduled cut point');
       }
       assert(advancedCount === handoffsBeforeCase,
         `${envelopeCase.technique} does not emit a handoff before its scheduled start`);
