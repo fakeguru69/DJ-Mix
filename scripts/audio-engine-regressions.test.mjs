@@ -795,3 +795,12 @@ test('deck playback source disconnects and clears active state on natural end', 
   assert.match(method, /this\.isPlaying = false;\s*this\.emitSnapshot\(true\)/);
   assert.ok(method.indexOf('src.onended =') < method.indexOf('src.start('));
 });
+
+
+test('Chromium smoke executes a short natural deck-source end and checks stopped state', () => {
+  const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /naturalEndBuffer = ctx\.createBuffer\(1, Math\.ceil\(ctx\.sampleRate \* 0\.12\), ctx\.sampleRate\)/);
+  assert.match(smoke, /startDeckPlayback\(naturalEndDeck, naturalEndBuffer, naturalEndTrack, 0\)/);
+  assert.match(smoke, /naturalEndState\.source === null && naturalEndState\.isPlaying === false && latestSnapshot\?\.isPlaying === false/);
+  assert.match(smoke, /mainPlaybackHealthy && naturalEndCleanup/);
+});
