@@ -1549,3 +1549,14 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - **Commits:** helper `88b7122800809f585c1d25f4b4b682f39281c4de`; test `f85b30d032f9631f495cd986cc76bfa9c01f7294`; production guard `a74fb0fd0527adfedf09ef46aad6bcef56d6881f`; npm test wiring `b48088a85a331607bafb1eac1c9998745d64e228`.
 - **CI:** run [53094475701](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094475701) is queued for the latest commit at this checkpoint. No test result is claimed yet.
 - **Scope:** this closes the duplicate-sample growth path by source-level reasoning and adds a pure regression test. It does not yet prove recorder graph lifecycle under browser disposal or storage failures. A browser-level recorder stress test remains open.
+
+
+## Recorder and wake-lock race verification — 1 January 2027
+
+- **Production change:** `MixRecorder.sample()` now appends only finite, strictly advancing `AudioContext.currentTime` values. This prevents repeated wall-clock callbacks during AudioContext suspension from accumulating duplicate samples. Sampling and starting a mix log are inert after recorder disposal.
+- **Unit coverage:** `mixRecorderSchedule.test.mjs` covers initial, advancing, repeated, regressing and non-finite timestamps. `mixRecorder.test.ts` exercises 10,000 repeated samples at a fixed audio time, verifies the sample count stays at one, verifies sampling resumes when audio time advances, and verifies disposal disconnects its analysis graph exactly once.
+- **Wake-lock race:** the Chromium lifecycle test now holds a real engine wake-lock request unresolved, pauses playback, then resolves the request. It verifies the stale lock is released exactly once and is not retained by the stopped engine. Playback is resumed before the subsequent disposal-race fixture.
+- **CI:** [run 53094824735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094824735) passed typecheck, unit tests, production build, Chromium setup, production crossover render and real-engine Chromium lifecycle. This is the first successful end-to-end CI run containing both the recorder tests and deferred wake-lock race.
+- **Test-debug history:** run 53094538358 first exposed an incomplete low-pass mock in the new recorder unit test. Run 53094692849 passed typecheck/unit/build/crossover but exposed that the wake-lock race fixture left playback paused before the next transition-disposal scenario. Both were test-fixture issues; mocks and playback restoration were corrected. The passing run above is the current evidence.
+- **Current production branch head:** `f1668ef485f865bb93b016e20155af524d90471c`.
+- **Remaining:** browser-level recorder storage/save/cancel stress, interruption/device tests, extended transport/seek/FX soak, representative listening and cross-browser/device checks remain open. Audio Stage 1 is not signed off.
