@@ -338,3 +338,13 @@ To protect both candidates from subsequent work, created immutable-by-convention
   - Live/main: `benchmark/live-frozen-20270101` → `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
 - The frozen refs are preserved for testing; no merges or cherry-picks have occurred. The native Claude suite remains unchanged and is kept separate from the candidate-neutral harness.
 - Immediate next engineering work: expand the shared harness beyond transport smoke into browser-render capture and common FX/transition/lifecycle scenarios, then create thin adapters for each frozen candidate. Only after that can the first fair cross-run happen. The user plans to have Claude resume at 6pm; use the frozen Claude ref and request adversarial findings against the frozen ChatGPT engine SHA, not a competing rewrite.
+
+
+## Audio Stage 1 CI refresh — 1 January 2027
+
+- Latest production branch head: `0b7ed856fee9423cab0a7a38c64e65d83617bf09` (documentation checkpoint; production source remains `055acc49bf151a99df5404722b8bfe2af41197bd`, and the frozen ChatGPT candidate remains separately pinned).
+- CI [53097877642](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097877642) passed on the exact latest branch head: typecheck, unit tests, production build, Chromium crossover render and real-engine lifecycle.
+- Crossover evidence: production deck summed response worst deviation 0.000 dB against ±0.35 dB; cascaded LP4+HP4 theoretical/rendered sum deviation 0.000 dB. A dual-deck + delay/reverb-tail render measured 48 kHz sample peak −1.12 dBFS and 4x windowed-sinc true-peak estimate −1.12 dBTP; 192 kHz oversampled peak −1.20 dBFS. The stress-render assertion passed its configured −0.92 dBFS ceiling.
+- Lifecycle evidence: 5 repeated play/pause cycles and 25 repeated seeks with bounded playback sources; pause-during-transition abort and no delayed handoff; FX/loop/chopper cleanup; deferred wake-lock completion after pause is released; completed FX timers removed; disposal with 17 pending Slip Roll sources plus transition/scrub sources active. Disposal disconnected 99/99 BufferSourceNodes, 9/9 oscillator/ConstantSourceNodes and 200/200 created graph nodes; AudioContext closed.
+- This is a stronger automated CI gate, not a 60-minute soak or physical-device sign-off. Phone screen-off, incoming-call/audio-focus, real device interruption, cross-browser/device and representative listening remain open.
+- Detection and DJ-technique work remain blocked until Stage 1's remaining external/manual gates are completed or explicitly accepted with documented limits. No merge to `main` without explicit user approval.
