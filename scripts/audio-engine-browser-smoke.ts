@@ -460,7 +460,12 @@ async function runAudioSmoke(): Promise<void> {
       const source = transitionContext!.createBufferSource();
       source.buffer = buffer;
       source.connect(stereoNodes.sourceGain);
-      source.onended = () => source.disconnect();
+      let resolveEnded!: () => void;
+      const sourceEnded = new Promise<void>((resolve) => { resolveEnded = resolve; });
+      source.onended = () => {
+        source.disconnect();
+        resolveEnded();
+      };
       source.start(transitionContext!.currentTime + 0.05);
       source.stop(transitionContext!.currentTime + 0.5);
       await wait(180);
@@ -469,7 +474,8 @@ async function runAudioSmoke(): Promise<void> {
       let energy = 0;
       for (const value of data) energy += value * value;
       source.stop(transitionContext!.currentTime + 0.02);
-      await wait(80);
+      await sourceEnded;
+      await wait(20);
       return Math.sqrt(energy / data.length);
     };
     const rms50 = await measureDeckRms(50);
