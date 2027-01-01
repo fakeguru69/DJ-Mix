@@ -27,6 +27,10 @@ declare global {
       stereoBassRmsLeft?: number;
       stereoBassRmsRight?: number;
       stereoBassCorrelation?: number;
+      crossover50Db?: number;
+      crossover150Db?: number;
+      crossover300Db?: number;
+      crossoverMaxDeviationDb?: number;
       fitLocalBeatMs?: number;
       error?: string;
     };
@@ -345,7 +349,7 @@ async function runAudioSmoke(): Promise<void> {
     const activeDeckForStereo = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
     engineInternals.resetDeckProcessing(activeDeckForStereo, 1);
     const stereoNodes = (activeDeckForStereo as {
-      nodes: { crossover: BiquadFilterNode; bass: GainNode; gain: GainNode };
+      nodes: { crossover: BiquadFilterNode; sourceGain: GainNode; bass: GainNode; gain: GainNode };
     }).nodes;
     stereoNodes.bass.gain.setValueAtTime(1, transitionContext!.currentTime);
     stereoNodes.gain.gain.setValueAtTime(1, transitionContext!.currentTime);
@@ -397,6 +401,39 @@ async function runAudioSmoke(): Promise<void> {
     stereoSource.stop(transitionContext!.currentTime + 0.02);
     stereoSource.disconnect();
     await wait(100);
+    const measureDeckRms = async (frequency: number) => {
+      const buffer = transitionContext!.createBuffer(2, Math.floor(transitionContext!.sampleRate * 0.8), transitionContext!.sampleRate);
+      const left = buffer.getChannelData(0);
+      const right = buffer.getChannelData(1);
+      for (let i = 0; i < left.length; i++) {
+        const value = 0.2 * Math.sin((2 * Math.PI * frequency * i) / transitionContext!.sampleRate);
+        left[i] = value;
+        right[i] = value;
+      }
+      const source = transitionContext!.createBufferSource();
+      source.buffer = buffer;
+      source.connect(stereoNodes.sourceGain);
+      source.onended = () => source.disconnect();
+      source.start(transitionContext!.currentTime + 0.05);
+      source.stop(transitionContext!.currentTime + 0.5);
+      await wait(180);
+      const data = new Float32Array(leftAnalyser.fftSize);
+      leftAnalyser.getFloatTimeDomainData(data);
+      let energy = 0;
+      for (const value of data) energy += value * value;
+      source.stop(transitionContext!.currentTime + 0.02);
+      await wait(80);
+      return Math.sqrt(energy / data.length);
+    };
+    const rms50 = await measureDeckRms(50);
+    const rms150 = await measureDeckRms(150);
+    const rms300 = await measureDeckRms(300);
+    const rms1000 = await measureDeckRms(1000);
+    const responseDb = (rms: number) => 20 * Math.log10((rms + 1e-12) / (rms1000 + 1e-12));
+    const crossover50Db = responseDb(rms50);
+    const crossover150Db = responseDb(rms150);
+    const crossover300Db = responseDb(rms300);
+    const crossoverMaxDeviationDb = Math.max(Math.abs(crossover50Db), Math.abs(crossover150Db), Math.abs(crossover300Db));
     await engine.togglePlay(null);
     await transitionContext!.resume();
     await wait(180);
@@ -438,7 +475,8 @@ async function runAudioSmoke(): Promise<void> {
     const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted &&
       contextRecovered && scrubNodesCleaned && contextState === 'running' &&
       Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
-      stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8;
+      stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8 &&
+      crossoverMaxDeviationDb < 3;
     window.__audioSmokeResult = {
       ok,
       contextState,
@@ -462,6 +500,10 @@ async function runAudioSmoke(): Promise<void> {
       stereoBassRmsLeft,
       stereoBassRmsRight,
       stereoBassCorrelation,
+      crossover50Db,
+      crossover150Db,
+      crossover300Db,
+      crossoverMaxDeviationDb,
     };
     if (output) output.textContent = JSON.stringify(window.__audioSmokeResult, null, 2);
   } catch (error) {
