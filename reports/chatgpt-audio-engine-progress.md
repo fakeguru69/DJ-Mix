@@ -144,3 +144,7 @@ Because the run checked out the earlier `d6f1f065` commit, it did not include th
 **Caveat:** this is an audio-clock source handoff, not yet a verified click-free handoff. The source switches to the chosen drum-safe loop point; actual rendered boundary discontinuity and phase must still be measured. The global loop source list also needs stress/cancellation tests. The source-level test suite now guards these handoffs and cleanup.
 
 - Follow-up edge-case review: when a one-bar loop-roll had no tightening phase, the first scheduled loop source would have stopped at the hit while the fade continued for another beat. Changed its stop time to the release point when the second phase is omitted, and added a regression assertion for that case.
+
+## Loop-handoff CI follow-up
+
+A later Actions run at `64f9183` installed dependencies successfully and executed 14 source-level tests: 12 passed, 2 failed because two assertions did not match the implementation's actual grouped filter-reset loop and the `nodes.sourceGain` property path. These were test selector defects, not runtime failures. Corrected the loop-roll release edge case and the assertions in commits `3e4ba5d`, `a2bbcbdd`, `8b07ecc`, and `3818f7e`. A fresh CI run for the corrected head is still required; no green result is claimed.
