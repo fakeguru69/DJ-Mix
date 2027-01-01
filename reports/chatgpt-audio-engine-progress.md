@@ -284,3 +284,7 @@ GitHub Actions run `53077464574` at commit `55d08ec6ec0347eaa0c133345493d9bb8aed
 This includes the fixed parallel master-filter paths and gain-crossfade regression checks. It is still source/unit validation, not rendered audio or listening acceptance.
 
 The engine also reapplies a stored non-neutral live-filter setting when a new audio graph is created, covering the case where the control is moved before the first AudioContext exists.
+
+## Slip-roll transient smoothing
+
+Both manual and transition slip-roll repeats now use short AudioContext-clock attack/release ramps on each slice, rather than starting each source at full gain and abruptly ending it. The manual dry-deck duck/restore also has 5 ms ramps. These changes reduce the risk of clicks at arbitrary waveform cut points; rendered peak/click measurements remain required.
