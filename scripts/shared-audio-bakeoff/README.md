@@ -141,3 +141,17 @@ Fixture isolation now also asserts that each previous engine's AudioContext reac
 The first filter/FX capture pass used 2-second source fixtures and 500 ms state waits. Because the analyser reads 32,768 frames (about 0.743 s at the 44.1 kHz output rate), those later windows included samples from the previous state and could extend beyond the end of the source track. The candidate workflow itself passed, but **its filter and Echo Freeze measurements are invalid and must not be used for comparison**. The flat-only result remains a separate earlier smoke measurement.
 
 Corrected corpus v2 adds five 8-second stereo tones with new immutable SHA-256 hashes. The runner now waits 900 ms after each filter/FX state change, so the complete analyser window is after the new state has settled and the source track remains playing. A fixture test regenerates and verifies all five v2 hashes. The new candidate capture and general CI runs are pending; no corrected filter/FX result is claimed yet.
+
+
+## Time-domain FX tail measurement primitive
+
+`audio-metrics.mjs` exports `measureRmsEnvelope(audio, { windowFrames, startFrame, endFrame })`. It returns consecutive non-overlapping windows with frame/time boundaries, RMS/dBFS, peak/dBFS and per-channel RMS. A partial final window is retained. For example, at 48 kHz, 4096 frames represent about 85.3 ms per window:
+
+```js
+const envelope = measureRmsEnvelope(
+  { samples: capturedFloat32Pcm, sampleRate: 48000, channels: 2 },
+  { windowFrames: 4096 },
+);
+```
+
+This is a candidate-neutral time-domain measurement primitive. It is not yet wired into the frozen browser capture workflow and does not prove feedback stability, freeze/hold, or sound quality. RMS envelope is not LUFS or a standards-certified loudness measure.
