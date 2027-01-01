@@ -1466,3 +1466,37 @@ The successful candidate jobs each produced a full 91-file capture artifact (90 
 All four candidate capture jobs in [53113704177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177) have now completed successfully: ChatGPT current, frozen Claude, repair and live `main`. Each generated its 91-file capture artifact. The comparator job has started and successfully downloaded the ChatGPT and Claude artifacts; it is still downloading main and repair at the latest poll. Pairwise comparison output is pending.
 
 Capture completion is not a quality verdict. It confirms each candidate completed the same 90-cell measurement matrix without a capture/format/teardown error. The comparator must still verify matching fixture hashes, candidate/harness pins and matrix completeness before reporting deltas. The measured metrics remain a narrow tone/filter/Echo Freeze characterisation, not full programme-mix validation.
+
+
+### Four-way bake-off results — 2027-01-01, 17:00 Singapore time
+
+The comparison job in [53113704177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177) completed successfully. All three pairwise matrices contain 90 measurements each (6 scenarios × 5 frequencies × 3 repetitions), and the comparator accepted the matching fixture hashes, sample rates, channel counts and harness pin.
+
+Candidate pins:
+- ChatGPT current engine source: `918ec636cbd13231d59fda5ff1f01e9ac1b3badc`; checkout: `20b23bd6a027bf171e5b257883cd9d6778facbe7`.
+- Claude frozen engine source: `69cfb1d6529a89c34924a0a179d4378aada26171`; checkout: `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`.
+- Repair candidate: `055acc49bf151a99df5404722b8bfe2af41197bd`.
+- Main engine source: `34c4215ea81e552e700dd298a86f335e74d1e578`; checkout: `3b2a3175ed2c73969bb083c9700ed04278aa222b`.
+- Shared harness: `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`.
+
+Measurement deltas (maximum absolute per-row difference across the 90-cell matrix):
+| Comparison | Max absolute gain difference | Max response-curve difference |
+|---|---:|---:|
+| ChatGPT vs repair | 0.0702 dB | 0.0706 dB |
+| ChatGPT vs live main | 0.0470 dB | 0.0487 dB |
+| ChatGPT vs Claude | 2.5199 dB | 3.5250 dB |
+
+Interpretation:
+- ChatGPT and repair are very close on this limited synthetic response test; ChatGPT and live main are even closer.
+- Claude has a clearly different measured response, concentrated in the Echo Freeze behaviour; this reproduces the earlier narrow test finding (previous run was about 2.51 dB gain / 3.58 dB response-curve maximum difference).
+- This does **not** establish that ChatGPT/repair/main sound better than Claude. A different response may be intentional voicing or a defect; this test cannot decide. The comparator applies no quality thresholds and does not choose a winner.
+- The close ChatGPT/main/repair deltas are not proof of equivalent transition performance, headroom, FX behaviour on music, lifecycle stability or device performance.
+
+**Important follow-up audit item:** the capture JSON already stores per-capture PCM metrics (RMS, peak, 4x linear-interpolation peak estimate, DC, channel RMS, stereo correlation and adjacent-sample step metrics), but the current comparison script's summary primarily compares single-tone amplitude and response shape. We should surface those stored PCM metrics in the next scorecard rather than discard them, while preserving a measurement-only/no-winner status until the programme-material suite and calibrated thresholds exist.
+
+Artifacts:
+- [Full four-way capture and comparison workflow](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177)
+- [Current vs repair comparison artifact](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177/artifacts/18390873538)
+- [Current vs Claude and main comparison artifact bundle](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177/artifacts/18391477929)
+
+**Stage 1 remains open.** The next work is to turn the stored PCM measurements into a transparent per-dimension scorecard and, more importantly, add production-graph programme tests for two-deck summation, crossfader positions, transients, peak/headroom and overlapping FX. Mobile and listening checks remain outstanding. Detection does not start yet.
