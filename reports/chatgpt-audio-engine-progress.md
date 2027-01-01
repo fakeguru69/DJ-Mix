@@ -550,3 +550,14 @@ The first CI run on `8f25c94` failed because the engine file had not imported `d
 The next pass through `loadBuffer()` found a second stale-context side-effect: `analyzeIfNeeded()` awaited `measureSong()` and then mutated the `Track` and called `onTrackAnalyzed()` without rechecking whether its originating engine context had been disposed. Added an optional context-generation guard to `analyzeIfNeeded()` and passed the captured generation from all three `loadBuffer()` paths (cached, synthesized demo, and stored local audio). Standalone/offline `analyzeTrack()` remains independent of the live engine generation. Added regression coverage to ensure the generation check occurs after analysis and before metadata mutation/callback.
 
 Commits: `06911fe` (missing import compile correction), `9fc86ad` (CI status note), `152e537` (stale analysis guard), `bca02a3` (regression). The `06911fe` CI run is still the first run after the missing-import correction; the later async-analysis changes require a fresh complete CI run. No validation claim for these latest changes yet.
+
+
+### Offline analysis callback disposal guard
+
+The next audit found that `analyzeTrack()` uses an `OfflineAudioContext` but still calls application callbacks. If the engine was disposed while a local file was being loaded/decoded or measured, it could publish waveform/analysis metadata after disposal. Added an engine-generation capture, checks before the waveform callback and before analysis, and passed the generation through `analyzeIfNeeded()` so its post-measurement guard also applies. Added a regression assertion for the cancellation checks and generation propagation.
+
+Commits: `58a42a4` (engine guard), `d4e4f2b` (regression). Full CI is pending for these changes.
+
+### CI notes
+
+The previous missing-import correction (`06911fe`) passed Node regressions, lint, production build and Chromium smoke. The stale analysis guard at `152e537` passed Node regressions, lint and build; its Chromium step was still running at the last status check. The follow-on regression commit (`bca02a3`) also passed Node regressions, lint and build; Chromium was installing/running. The latest commits above require their own full CI result. Do not treat an in-progress browser step as a pass.
