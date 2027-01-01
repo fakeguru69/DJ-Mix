@@ -1,0 +1,67 @@
+# Candidate Adapter Contract v1
+
+## Required boundary
+
+A candidate adapter is glue only. It must not implement or repair mixing, DSP, scheduling, recovery or policy on behalf of the candidate.
+
+~~~ts
+export interface AudioBakeoffAdapter {
+  readonly candidate: {
+    name: string;
+    branch: string;
+    commit: string;
+    adapterVersion: string;
+  };
+  create(options: { sampleRate: number; channels: 1 | 2 }): Promise<EngineHandle>;
+}
+export interface EngineHandle {
+  loadTrack(slot: 'A' | 'B', fixture: AudioFixture): Promise<void>;
+  play(slot?: 'A' | 'B'): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  seek(slot: 'A' | 'B', seconds: number): Promise<void>;
+  startTransition(plan: CommonTransitionPlan): Promise<void>;
+  cancelTransition(): Promise<void>;
+  setControl(control: CommonControl, value: number | string | boolean): Promise<void>;
+  render?(request: RenderRequest): Promise<AudioRender>;
+  snapshot(): Promise<CommonSnapshot>;
+  dispose(): Promise<void>;
+}
+~~~
+
+The harness supplies immutable fixture data. Normalised objects:
+- AudioFixture: PCM, sample rate, channel count, duration, deterministic ID and labels.
+- CommonTransitionPlan: source/destination fixture IDs, duration, beat grid, phrase start, target gain, technique ID and explicit FX settings.
+- CommonControl: bass, mid, high, crossfader, masterGain, echoMix, echoFeedback, reverbMix, loopBars, loopRollRate, keyLock and stereoBass.
+- CommonSnapshot: transport state, active fixture IDs, positions, transition state, context state, resource counts where available and error state.
+- AudioRender: interleaved Float32 PCM, sample rate and channel count.
+
+An unavailable operation is UNSUPPORTED, never silently skipped. The adapter may observe and normalise; it may not emulate missing candidate functionality.
+
+## Common scenario matrix
+
+1. Transport: load, play, pause, resume, seek, natural end and replay.
+2. Transition: normal mix, pause during mix, seek during mix, pause while next track loads, pause while first track loads, manual mix while paused, double trigger, cancel and loop activation during mix.
+3. Interruption: simulated AudioContext suspend/resume; physical visibility/background/audio-focus tests.
+4. Fault recovery: unreadable next track, decode failure, setup exception, stale async completion and cancellation during key-lock preparation.
+5. FX: EQ, echo divisions/feedback/tail, reverb decay, loop/roll, chopper, filter sweep, scrub/brake/backspin and FX interruption.
+6. Signal: untouched transparency, frequency response, stereo/anti-phase, bass swap, gain matching, correlated overlap, peak/true-peak, click/discontinuity, DC and noise floor.
+7. Resource: repeated play/pause/seek/transition, dispose while active, recorder start/stop, pending wake-lock resolution and 60-minute soak.
+
+## Provisional frozen thresholds
+
+Freeze and review these before running candidates; do not tune them after seeing candidate results.
+- Untouched-path RMS deviation <= 0.10 dB.
+- EQ response absolute error <= 1.5 dB against a declared target curve.
+- Transition loudness jump <= 3 dB for level-matched fixtures.
+- Protected output true peak <= -1.0 dBTP. Report unprotected sample peak and crest factor too.
+- Click test reports max adjacent-sample delta and 99.9th percentile; use fixture-specific limits.
+- Stereo reports channel RMS, correlation and mid/side energy; preserve anti-phase content unless mono is explicitly selected.
+- Echo/reverb report beat-window RMS and decay slope. Loudness preference is a separate listening judgement.
+- Deterministic beat/transition boundary error target <= 10 ms.
+- No retained active source after stop/dispose; owned graph nodes disconnected exactly once or documented as persistent until disposal.
+- Run each scenario at least 3 times; report every outcome.
+
+## Result row
+
+Candidate, branch, SHA, harness SHA, scenario ID, fixture IDs, run index, status, raw measurements, assertions, duration, browser/OS and notes. Keep PASS/FAIL/UNSUPPORTED/INCONCLUSIVE separate.
