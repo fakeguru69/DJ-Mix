@@ -142,7 +142,7 @@ async function runAudioSmoke(): Promise<void> {
       toTrackId: nextTrack.id,
       technique: 'phrase_cut',
       bars: 1,
-      mixOutSec: outgoingPosition + 0.4,
+      mixOutSec: outgoingPosition + 2.0,
       mixInSec: 0,
       syncRate: 1,
       punch: false,
@@ -165,7 +165,7 @@ async function runAudioSmoke(): Promise<void> {
     const outgoingRateAtTransition = transitionContext ? engineInternals.rateAt(outgoingDeckState, contextTimeAtTransition) : 1;
     const generationAtTransition = engineInternals.generation;
     const executionStartedAt = performance.now();
-    await engine.executeTransition(nextTrack, plan, outgoingPosition + 0.4);
+    await engine.executeTransition(nextTrack, plan, outgoingPosition + 2.0);
     const transitionExecutionMs = performance.now() - executionStartedAt;
     if (transitionContext) await transitionContext.resume();
     let transitionCompleted = false;
