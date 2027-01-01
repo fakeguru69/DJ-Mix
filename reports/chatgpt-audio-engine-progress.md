@@ -498,3 +498,10 @@ Commits: `db1ce2b` (storage cleanup), `ca76a4c` (regression).
 GitHub Actions run `53101218375` completed successfully on commit `1245509` (`124550999c9ac8c38082fd24fdbcf52686d9ccc0`). Node regressions, lint/TypeScript, production build, Chromium dependency installation and the production audio-engine browser smoke all passed, including the previously added transition-cancellation/outgoing-source continuity scenario. This validates the code present at `1245509`; it does **not** validate subsequent regression-count or IndexedDB cleanup commits.
 
 The storage cleanup commit `db1ce2b` has passed Node regressions, lint and production build; its Chromium smoke is still pending in run `53101318563`. The added storage-connection regression at `ca76a4c` has also passed Node regressions and lint; production build and browser smoke are still pending in run `53101327393`. The latest progress-report-only commit is `fd0c709`; its workflow is still running. No later code changes are treated as fully validated until their complete CI run passes.
+
+
+### IndexedDB browser-level round-trip coverage
+
+Extended the production Chromium smoke to exercise the IndexedDB audio-storage path used by local imports: write a small binary payload, read it back byte-for-byte, verify missing-local-track detection distinguishes a present and absent key, then delete the probe. The smoke now includes `storageRoundTrip` in its overall pass condition. Added a Node source regression to ensure these operations remain in the browser smoke.
+
+Commits: `26c5a44` (browser smoke), `597019c` (regression). Validation pending a fresh full Actions run; earlier storage-helper unit/source checks passed Node tests, lint and production build, but do not validate this new browser scenario.
