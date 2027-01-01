@@ -202,7 +202,15 @@ export class DjAudioEngine {
   private delayFilter: BiquadFilterNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private reverbWet: GainNode | null = null;
-  private liveFilter: BiquadFilterNode | null = null;
+  /** Input bus for all deck and master FX sources. */
+  private liveFilter: GainNode | null = null;
+  private liveFilterDry: BiquadFilterNode | null = null;
+  private liveFilterLowpass: BiquadFilterNode | null = null;
+  private liveFilterHighpass: BiquadFilterNode | null = null;
+  private liveFilterDryGain: GainNode | null = null;
+  private liveFilterLowpassGain: GainNode | null = null;
+  private liveFilterHighpassGain: GainNode | null = null;
+  private liveFilterMix: GainNode | null = null;
 
   private deckA: ActiveDeckState | null = null;
   private deckB: ActiveDeckState | null = null;
@@ -300,10 +308,36 @@ export class DjAudioEngine {
     this.ctx = ctx;
 
     // Master chain: Live tension filter -> Soft Compressor/Limiter -> Master Gain -> Output
-    const liveFilter = ctx.createBiquadFilter();
-    liveFilter.type = 'allpass';
-    liveFilter.frequency.value = 1000;
-    liveFilter.Q.value = 0.7;
+    // Master live filter uses fixed parallel paths; only gains are automated.
+    const liveFilter = ctx.createGain();
+    const liveFilterDry = ctx.createBiquadFilter();
+    liveFilterDry.type = 'allpass';
+    liveFilterDry.frequency.value = 1000;
+    liveFilterDry.Q.value = 0.7;
+    const liveFilterLowpass = ctx.createBiquadFilter();
+    liveFilterLowpass.type = 'lowpass';
+    liveFilterLowpass.frequency.value = 20000;
+    liveFilterLowpass.Q.value = FLAT_Q;
+    const liveFilterHighpass = ctx.createBiquadFilter();
+    liveFilterHighpass.type = 'highpass';
+    liveFilterHighpass.frequency.value = 20;
+    liveFilterHighpass.Q.value = FLAT_Q;
+    const liveFilterDryGain = ctx.createGain();
+    liveFilterDryGain.gain.value = 1;
+    const liveFilterLowpassGain = ctx.createGain();
+    liveFilterLowpassGain.gain.value = 0;
+    const liveFilterHighpassGain = ctx.createGain();
+    liveFilterHighpassGain.gain.value = 0;
+    const liveFilterMix = ctx.createGain();
+    liveFilter.connect(liveFilterDry);
+    liveFilter.connect(liveFilterLowpass);
+    liveFilter.connect(liveFilterHighpass);
+    liveFilterDry.connect(liveFilterDryGain);
+    liveFilterLowpass.connect(liveFilterLowpassGain);
+    liveFilterHighpass.connect(liveFilterHighpassGain);
+    liveFilterDryGain.connect(liveFilterMix);
+    liveFilterLowpassGain.connect(liveFilterMix);
+    liveFilterHighpassGain.connect(liveFilterMix);
 
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -4;
@@ -344,13 +378,20 @@ export class DjAudioEngine {
     // Leave headroom so overlapping songs do not make the limiter pump
     const headroom = ctx.createGain();
     headroom.gain.value = 0.75;
-    liveFilter.connect(headroom);
+    liveFilterMix.connect(headroom);
     headroom.connect(compressor);
     compressor.connect(masterGain);
     masterGain.connect(ctx.destination);
     this.recorder = new MixRecorder(ctx, masterGain);
 
     this.liveFilter = liveFilter;
+    this.liveFilterDry = liveFilterDry;
+    this.liveFilterLowpass = liveFilterLowpass;
+    this.liveFilterHighpass = liveFilterHighpass;
+    this.liveFilterDryGain = liveFilterDryGain;
+    this.liveFilterLowpassGain = liveFilterLowpassGain;
+    this.liveFilterHighpassGain = liveFilterHighpassGain;
+    this.liveFilterMix = liveFilterMix;
     this.compressor = compressor;
     this.masterGain = masterGain;
     this.delayNode = delayNode;
