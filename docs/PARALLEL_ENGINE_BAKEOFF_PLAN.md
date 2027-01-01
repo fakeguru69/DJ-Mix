@@ -1,0 +1,100 @@
+# Parallel Engine Development and Comparative Bake-off Plan
+
+Date: 1 January 2027
+
+## Objective
+
+Develop the audio engine, its verification/test engine, and competing AI-authored implementations in parallel without branch collisions. Do not decide which implementation becomes the app's engine based on authorship, code volume, or a single CI result. At the end of each stage, run all viable candidates through a common, independently maintained test and measurement suite, compare evidence, and combine the strongest parts into an integration candidate.
+
+The same process is repeated for:
+1. Audio engine.
+2. Detection engine.
+3. DJ technique engine.
+
+## Branch isolation
+
+- This workstream's branch: `repair/audio-engine-stage-1`.
+- Keep every competing implementation on its own named branch (for example, `chatgpt/audio-engine-stage-1-20270101` or the existing `fix/*` branches).
+- Never push this workstream's commits to another AI's branch, and never ask another workstream to use this branch as its development base.
+- Keep `main` unchanged during parallel development and bake-off.
+- Each candidate must record its branch name, exact commit SHA, implementation scope, known limitations, and CI evidence.
+- Avoid shared mutable files during simultaneous work. If a shared test contract or fixture needs to change, make the change on the dedicated verification branch and communicate the exact commit; candidates should not silently fork the acceptance criteria.
+
+## Shared test engine and fair comparison
+
+The verification engine is a separate deliverable, not merely tests written to prove one candidate. It must:
+- Exercise production/public interfaces where possible, not private implementation details.
+- Use identical fixtures, test inputs, browser/runtime versions, timeouts, and measurement definitions for every candidate.
+- Separate deterministic unit/invariant tests, browser integration tests, rendered-audio measurements, resource/lifecycle stress, and subjective listening.
+- Record raw outputs and failures, including flaky or inconclusive results.
+- Include negative cases, invalid inputs, cancellation, restart, disposal, and competing operations.
+- Report which tests are common and which require candidate-specific adapters. Candidate-specific adapters must not weaken or redefine the common assertions.
+- Distinguish "test passed" from "feature exists"; do not count assertions as independent product features.
+
+### Audio engine bake-off
+
+Compare at minimum:
+- Playback correctness and stability: start, pause, resume, seek, stop, natural end, replacement, transition and cancellation.
+- Audio clock correctness, scheduling jitter and transition handoff timing.
+- Signal path: channel/stereo preservation, gain/loudness continuity, phase, crossover, EQ, filters, FX sends/returns, peak/headroom and clipping.
+- Loop-roll, echo, Chopper, scrub, key-lock and FX interruption/recovery.
+- Source and graph cleanup, memory/resource growth, recorder and wake-lock lifecycle.
+- CPU, memory, latency and long-session behaviour on representative desktop and phone-class targets.
+- Rendered output metrics on shared synthetic fixtures plus representative real-song listening.
+
+Publish a scorecard with exact test version, candidate SHA, pass/fail/inconclusive counts, numerical measurements, regressions, and limitations. Do not collapse materially different dimensions into one opaque score. If an aggregate is useful, publish its weights and retain the dimension-level results.
+
+## Selection and integration
+
+After the bake-off:
+1. Compare all viable candidate branches against the same test suite and baseline.
+2. Identify which candidate is best by capability, not necessarily one overall winner.
+3. Inspect code quality, maintainability, dependency/runtime cost, integration risk and licensing.
+4. Select the strongest implementation per subsystem; cherry-pick, adapt or combine parts into a new integration candidate branch.
+5. Re-run the complete common suite against the combined candidate. Integration regressions must be reported, not waived.
+6. Present the comparison and recommended integration plan to the user.
+7. Do not merge into `main` until the user explicitly approves.
+
+## Detection engine stage
+
+After the audio engine bake-off and integration are complete, repeat the parallel branch process and shared-suite comparison for detection. Use a labelled corpus and report at least precision/recall, beat/downbeat timing error, tempo/key/section accuracy, confidence calibration, unknown/reject behaviour, CPU, memory and latency. Do not use unlabelled examples as proof of accuracy.
+
+## DJ technique stage
+
+After detection is accepted, repeat the process for DJ technique. Compare generated cue/transition candidates on shared track pairs and fixtures, render them, and evaluate timing, phrase alignment, harmonic compatibility, vocal/bass conflict, energy/loudness continuity, FX overlap, robustness and fallback behaviour. Include blind or controlled listening where feasible.
+
+## Stage gates and current progress
+
+### Audio engine — active
+- Our implementation and verification harness are being developed on `repair/audio-engine-stage-1`, isolated from the other candidate branches.
+- Existing work includes real-engine Chromium lifecycle coverage, AudioContext suspend/resume handoff, cancellation, source/graph disposal, and a new FX/loop/echo stress sequence.
+- The FX/loop/echo sequence is awaiting CI at the time of this update; do not report it as passed until the browser job finishes.
+- Recorder/wake-lock runtime stress, longer-duration stress, representative listening, and cross-browser/device checks remain open.
+- No common bake-off scorecard has been produced yet. No candidate has been selected.
+
+### Detection engine — queued
+- Not started in this workstream. Begin only after the audio bake-off and selection/integration decision.
+
+### DJ technique — queued
+- Not started in this workstream. Begin only after detection bake-off and selection/integration decision.
+
+## Branch inventory observed on 1 January 2027
+
+The repository currently contains separate branches including:
+- `repair/audio-engine-stage-1` — this workstream.
+- `chatgpt/audio-engine-stage-1-20270101`.
+- `fix/audio-engine-detection-technique-staged`.
+- `fix/audio-engine-stage-1-crossover`.
+- `fix/audio-engine-staged-repair`.
+- `fix/audio-engine-stage-2-verification`.
+- `main`.
+
+Branch names alone do not establish who authored a branch or whether it is a valid candidate. Refresh branch heads and inspect actual diffs before comparison.
+
+## Non-negotiable safeguards
+
+- No merging during development or before the common bake-off.
+- No overwriting or force-pushing another workstream's branch.
+- No candidate-specific weakening of shared acceptance criteria.
+- No claiming a winner without comparable test evidence.
+- Preserve a rollback path and keep the final integration candidate separate until approved.
