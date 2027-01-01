@@ -16,6 +16,7 @@ declare global {
     __DJ_TRANSITION_PCM_COPY_DISABLED__?: boolean;
     __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
     __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
+    __DJ_TRANSITION_PCM_OBSERVER_ORDER__?: 'timeline-first' | 'capture-first';
   }
 }
 const details: string[] = [];
@@ -166,9 +167,9 @@ async function measureTimelineOnSource(ctx: AudioContext, source: AudioNode, dur
   }
 }
 
-async function measureNoCopyCapture(ctx: AudioContext, source: AudioNode, durationMs: number) {
+async function measureCaptureProbe(ctx: AudioContext, source: AudioNode, durationMs: number, copySamples = false) {
   const probeTap = await PcmCaptureTap.attach(ctx, source, {
-    maxFrames: ctx.sampleRate * 30, timeoutMs: 10000, copySamples: false, maxTelemetryCallbacks: 2048,
+    maxFrames: ctx.sampleRate * 30, timeoutMs: 10000, copySamples, maxTelemetryCallbacks: 2048,
   });
   try {
     probeTap.start();
@@ -180,7 +181,7 @@ async function measureNoCopyCapture(ctx: AudioContext, source: AudioNode, durati
   }
 }
 
-function summarizeCaptureProbe(result: Awaited<ReturnType<typeof measureNoCopyCapture>>) {
+function summarizeCaptureProbe(result: Awaited<ReturnType<typeof measureCaptureProbe>>) {
   let preArmGapFrames = 0, armedGapFrames = 0, preArmOverlapCallbacks = 0, armedOverlapCallbacks = 0;
   for (let i = 0; i < result.callbackCount && (i + 1) * 6 <= result.callbackTelemetry.length; i += 1) {
     const delta = result.callbackTelemetry[i * 6 + 4];
@@ -268,7 +269,7 @@ async function run(): Promise<void> {
             armedDroppedFrames: timelineProbe.droppedFrames,
             armCallbackIndex: timelineProbe.armCallbackIndex,
           };
-          captureSummary = summarizeCaptureProbe(await measureNoCopyCapture(ctx!, master!, 500));
+          captureSummary = summarizeCaptureProbe(await measureCaptureProbe(ctx!, master!, 500, false));
         } else {
           captureSummary = summarizeCaptureProbe(await measureNoCopyCapture(ctx!, master!, 500));
           const timelineProbe = await measureTimelineOnSource(ctx!, master!, 500);
