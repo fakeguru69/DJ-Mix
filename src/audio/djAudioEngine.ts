@@ -27,6 +27,7 @@ import { buildMasterPeakGuardCurve, MASTER_OUTPUT_CONFIG } from './masterOutput.
 import { createKeyLockFailure, isKeyLockRetryBlocked } from './keyLockRetry.js';
 import { isCurrentWakeLockRequest } from './wakeLockSchedule.js';
 import { measureChannelLoudness } from './channelLoudness.js';
+import { resolveAudioClockDelayMs } from './audioClockSchedule.js';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -2727,9 +2728,19 @@ export class DjAudioEngine {
       this.transitionStartCtx + endAfter
     );
 
-    const swapIn = Math.max(0.05, this.transitionStartCtx + endAfter - ctx.currentTime);
+    const finishAtCtx = this.transitionStartCtx + endAfter;
+    const swapIn = Math.max(0.05, finishAtCtx - ctx.currentTime);
     this.transitionDurSec = endAfter;
-    this.transitionTimer = window.setTimeout(() => {
+    // A wall-clock timeout can fire while the AudioContext is suspended (or
+    // before its clock catches up after a device interruption). Re-check the
+    // audio clock before mutating deck ownership or releasing the outgoing deck.
+    const finishTransition = () => {
+      const remainingMs = resolveAudioClockDelayMs(finishAtCtx, ctx.currentTime);
+      if (remainingMs > 0) {
+        this.transitionTimer = window.setTimeout(finishTransition, remainingMs);
+        return;
+      }
+      this.transitionTimer = null;
       this.stopDeckSource(outDeck);
       // The scheduled source now owns the AudioBuffer reference; the engine cache must not pin a second full-track copy.
       if (job && this.keyLocked === job) this.clearKeyLockJob();
@@ -2794,7 +2805,8 @@ export class DjAudioEngine {
       }
 
       this.emitSnapshot(true);
-    }, swapIn * 1000 + 40);
+    };
+    this.transitionTimer = window.setTimeout(finishTransition, swapIn * 1000 + 40);
 
     this.emitSnapshot(true);
   }
