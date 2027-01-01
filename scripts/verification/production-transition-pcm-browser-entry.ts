@@ -88,7 +88,14 @@ async function run(): Promise<void> {
       });
       master!.connect(timelineNode);
       timelineNode.connect(ctx!.destination);
-      timelineComplete = new Promise((resolve, reject) => {
+      timelineComplete = new Promise<{
+        callbackCount: number; renderedFrames: number; droppedFrames: number;
+        firstFrame: number | null; lastFrameExclusive: number | null;
+        firstGap: { startFrame: number; endFrame: number } | null;
+        lastGap: { startFrame: number; endFrame: number } | null;
+        gapCount: number; largestGapFrames: number;
+        minQuantumFrames: number | null; maxQuantumFrames: number;
+      }>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error('production timeline probe timed out')), 20000);
         timelineNode!.port.onmessage = (event: MessageEvent) => {
           if (event.data?.type !== 'timeline-complete') return;
@@ -147,6 +154,7 @@ async function run(): Promise<void> {
       report('passed', timelineMetrics);
       return;
     }
+    if (!pcm) throw new Error('production PCM capture did not return a buffer');
     let peak = 0, sumSquares = 0, leftSquares = 0, rightSquares = 0, finite = true;
     for (let i = 0; i < pcm.samples.length; i += 2) {
       const left = pcm.samples[i], right = pcm.samples[i + 1];
