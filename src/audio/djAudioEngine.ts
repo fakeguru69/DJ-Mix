@@ -273,6 +273,8 @@ export class DjAudioEngine {
   // Virtual platter scrub state
   /** Extra loop players used during a mix */
   private loopSources: AudioBufferSourceNode[] = [];
+  /** One-shot sources are tracked so interrupted transitions cannot leak scheduled FX into the next mix. */
+  private transientSources = new Set<AudioScheduledSourceNode>();
 
   private scrubSource: AudioBufferSourceNode | null = null;
   private scrubGain: GainNode | null = null;
@@ -1082,6 +1084,7 @@ export class DjAudioEngine {
     this.preparing = false;
     this.stopLoopSources();
     this.clearScheduledTimers();
+    this.stopTransientSources();
     if (!this.deckA || !this.deckB) return;
     // A loop handoff may have ducked the active source. On cancellation,
     // stop its scheduled automation and restore the original playhead path.
@@ -1323,7 +1326,9 @@ export class DjAudioEngine {
   // ---------- PROCEDURAL FX SYNTHESIZERS ----------
 
   private disconnectOnEnded(source: AudioScheduledSourceNode, nodes: AudioNode[] = []): void {
+    this.transientSources.add(source);
     source.onended = () => {
+      this.transientSources.delete(source);
       try {
         source.disconnect();
       } catch {
@@ -1337,6 +1342,23 @@ export class DjAudioEngine {
         }
       }
     };
+  }
+
+  /** Stop every tracked one-shot, including FX scheduled to start in the future. */
+  private stopTransientSources(): void {
+    for (const source of this.transientSources) {
+      try {
+        source.stop();
+      } catch {
+        // A one-shot may already have ended or its context may be closing.
+      }
+      try {
+        source.disconnect();
+      } catch {
+        // The source may already be disconnected.
+      }
+    }
+    this.transientSources.clear();
   }
 
   private triggerSubBoom(volume = 0.65, whenOffset = 0): void {
@@ -2022,6 +2044,7 @@ export class DjAudioEngine {
     const outBuffer = outDeck.buffer!;
 
     this.clearScheduledTimers();
+    this.stopTransientSources();
     // A transition takes ownership of the active deck's automation. Invalidate
     // live-pad completion callbacks and clear the chopper toggle state as well
     // as cancelling their scheduled gain events below.
@@ -2941,6 +2964,7 @@ export class DjAudioEngine {
     this.stopLoopTicker();
     this.clearScheduledTimers();
     this.stopLoopSources();
+    this.stopTransientSources();
     if (this.scrubSource) {
       try {
         this.scrubSource.stop();
