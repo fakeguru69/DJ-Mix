@@ -647,9 +647,16 @@ async function runAudioSmoke(): Promise<void> {
       startDeckPlayback: (deck: unknown, buffer: AudioBuffer, track: Track, offsetSec: number) => void;
     }).startDeckPlayback.bind(engine);
     startDeckPlayback(naturalEndDeck, naturalEndBuffer, naturalEndTrack, 0);
-    await wait(260);
     const naturalEndState = naturalEndDeck as { source?: AudioBufferSourceNode | null; isPlaying?: boolean };
-    const naturalEndCleanup = naturalEndState.source === null && naturalEndState.isPlaying === false && Boolean(latestSnapshot?.isPlaying) === false;
+    // Allow browser scheduling jitter, but bound the probe so a missing onended
+    // callback cannot hang CI indefinitely.
+    const naturalEndDeadline = performance.now() + 1800;
+    while (naturalEndState.source !== null && performance.now() < naturalEndDeadline) {
+      await wait(50);
+    }
+    const naturalEndCleanup = naturalEndState.source === null &&
+      naturalEndState.isPlaying === false &&
+      Boolean(latestSnapshot?.isPlaying) === false;
     const ok = mainPlaybackHealthy && naturalEndCleanup;
     window.__audioSmokeResult = {
       ok,
