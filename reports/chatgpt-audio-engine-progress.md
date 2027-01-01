@@ -1113,3 +1113,9 @@ The 4x inter-sample peak estimator already had tests for a quarter-cycle sinusoi
 4. Complete side-by-side candidate evaluation with programme material and transition captures; only then make an evidence-based Stage 1 acceptance/merge recommendation.
 
 Detection engine and DJ technique phases remain blocked pending Stage 1 acceptance. `main` remains untouched.
+
+### Expanded transition-family smoke coverage committed (2027-01-01)
+
+Added production-browser transition executions for four additional families: `spiral_riser`, `backspin` (with reverse-swell and sub FX), `vinyl_brake` (playback-rate ramp), and `echo_out` (including its extended echo tail). Existing fakeout-drop, slip-roll, space-drop, dub-brake, drop-tease, loop-build, phrase-cut and cancellation paths remain in the smoke. The browser result now records each added transition completion separately and includes them in the overall health gate.
+
+Also made cancellation recovery assert against the actual outgoing deck track ID captured immediately before abort, rather than a fixed earlier fixture name; this keeps the assertion valid as the transition sequence grows. A Node regression guard covers the new scenarios and identity assertion. These additions are committed but require a fresh full CI/Chromium run; no claim of validation until that run passes.
