@@ -1500,3 +1500,19 @@ Artifacts:
 - [Current vs Claude and main comparison artifact bundle](https://github.com/fakeguru69/DJ-Mix/actions/runs/53113704177/artifacts/18391477929)
 
 **Stage 1 remains open.** The next work is to turn the stored PCM measurements into a transparent per-dimension scorecard and, more importantly, add production-graph programme tests for two-deck summation, crossfader positions, transients, peak/headroom and overlapping FX. Mobile and listening checks remain outstanding. Detection does not start yet.
+
+
+### Independent verification and PCM-metric audit — 2027-01-01
+
+I re-queried the completed GitHub Actions jobs and downloaded the comparison and current-candidate capture artifacts. The full CI run **53113704228** is completed/successful, and all five jobs in four-way bake-off **53113704177** are completed/successful, including the comparator. All four capture artifacts and all three pairwise comparison outputs are present. This supersedes the earlier pending/partial status entries above.
+
+The comparison JSON confirms 90 rows per pair (6 scenarios × 5 frequencies × 3 repetitions), schema 1.1, fixture agreement, and the shared harness pin. Its judgement remains `MEASUREMENT_ONLY_NO_WINNER_OR_QUALITY_THRESHOLD`. Exact maxima:
+- ChatGPT vs repair: 0.070223 dB absolute-gain delta; 0.070642 dB response-curve delta.
+- ChatGPT vs live main: 0.046979 dB; 0.048711 dB.
+- ChatGPT vs frozen Claude: 2.519929 dB; 3.525038 dB.
+
+I inspected the 90-row ChatGPT capture JSON rather than relying only on the comparator summary. It does already contain per-capture RMS, sample peak, 4x interpolated peak estimate, DC, per-channel RMS, stereo correlation and adjacent-sample step metrics. Across these 90 low-level single-tone captures, peak ranges 0.000016–0.140334, RMS 0.000010–0.072107, stereo correlation 0.9513–1.0000 and max adjacent-sample step 0.0000036–0.112533. These are descriptive observations, **not acceptance limits**: the fixtures are 0.08-amplitude tones and do not exercise programme-level dual-deck summation or worst-case transients. Also, the field named `truePeak4x` is a 4x linear-interpolation estimate, not a standards-certified true-peak measurement.
+
+This confirms the next test-engine improvement: the current comparator discards much of the useful PCM metric detail when producing its summary. The next comparison layer should report per-scenario distributions and candidate-to-candidate deltas for these existing metrics, with no winner score until thresholds are independently justified. Then expand fixtures to representative programme material and the actual two-deck/FX output path. The narrow response bake-off is now reproducibly complete; it is not the Stage 1 exit gate.
+
+No engine source was changed in this verification step. `main` remains untouched; Detection remains gated behind Stage 1 acceptance.
