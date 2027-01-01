@@ -104,3 +104,18 @@ The two PR #5 workflow runs for this comparison were cancelled before the full m
 A later poll of PR #6 workflow run `53216302625` shows the full planned immediate/readiness comparison step has now completed successfully, and the PCM/transition-trace artifact upload is in progress. TypeScript, unit tests, production build, Chromium crossover render, PCM calibration, observer comparison, no-copy topology and stable-readiness Phrase Fade capture also remain successful. The real-engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU mobile-emulation steps are still pending.
 
 The active job log endpoint was unavailable during this poll, so the trial-level 5/10/5 counts and metrics have not yet been independently extracted for PR #6. Do not infer the PR #6 matrix results from PR #5's cancelled-run partial data. The run is not complete and no Stage 1 pass is claimed.
+
+
+## PR #6 lifecycle matrix result — 2027-01-02
+
+Workflow run `53216302625` has completed with failure. The immediate/readiness comparison and PCM artifact upload completed successfully, but the following four acceptance steps failed:
+- default Chromium real-engine lifecycle;
+- explicit 44.1 kHz real-engine lifecycle;
+- explicit 48 kHz real-engine lifecycle;
+- 4× CPU mobile-emulation lifecycle.
+
+All four stop at the same assertion: `moving the crossfader across all positions leaves the 0.5 programme trim AudioParam untouched`. The five assertions immediately before it pass, confirming that both deck crossfader GainNodes receive the expected equal-power coefficients at -1, -0.5, 0, 0.5 and 1. Source review of `setCrossfader()` and `setCrossfaderStage()` shows the production method writes the dedicated `crossfaderGain` AudioParams, not the deck programme `gain` AudioParam.
+
+This is therefore a test/instrumentation investigation, not yet proof of a product defect. The current assertion compares the total number of writes to the programme Gain AudioParam before and after a time window that includes analyser capture and asynchronous engine activity. It does not report the unexpected write(s), their timestamps, or the call site. The PR has been given a review comment requesting diagnostic write records/call-source attribution before changing the assertion. Do not weaken the check or label it a product fix without identifying the writes.
+
+The four failures block lifecycle, sample-rate and mobile-emulation acceptance. The run's successful readiness/PCM steps do not override them. PR #6 remains unmerged; Stage 1 remains not passed.
