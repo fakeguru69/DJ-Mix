@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { integrateRateSegments, rateAtSegments, wrapLoopPosition } from '../src/audio/rateMath.mjs';
+import { estimatePeak4x } from '../src/audio/peakMath.mjs';
 
 const source = readFileSync(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 const recorderSource = readFileSync(new URL('../src/audio/mixRecorder.ts', import.meta.url), 'utf8');
@@ -610,4 +611,27 @@ test('deck crossover high-pass cutoff is scheduled directly on both filter Audio
   assert.doesNotMatch(source, /createConstantSource\(\)[\s\S]{0,220}body\.frequency/);
   assert.match(source, /deck\.nodes\.body\.frequency\.exponentialRampToValueAtTime\(240, b\);\s*deck\.nodes\.body2\.frequency\.exponentialRampToValueAtTime\(240, b\)/);
   assert.match(source, /inDeck\.nodes\.body\.frequency\.exponentialRampToValueAtTime\(BASS_HZ, swap\);\s*inDeck\.nodes\.body2\.frequency\.exponentialRampToValueAtTime\(BASS_HZ, swap\)/);
+});
+
+test('4x inter-sample peak estimator detects a sinusoidal peak between samples', () => {
+  const samples = new Float32Array(256);
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = Math.sin((2 * Math.PI * 0.25 * i) + Math.PI / 4);
+  }
+  const sampledPeak = Math.max(...samples.map(Math.abs));
+  const peak4x = estimatePeak4x(samples);
+  assert.ok(sampledPeak < 0.72, `sampled peak was unexpectedly high: ${sampledPeak}`);
+  assert.ok(peak4x > 0.98, `4x estimate missed the inter-sample peak: ${peak4x}`);
+  assert.ok(peak4x > sampledPeak * 1.3);
+});
+
+test('4x inter-sample peak estimator preserves constant full-scale signals', () => {
+  const samples = new Float32Array(128).fill(1);
+  assert.ok(Math.abs(estimatePeak4x(samples) - 1) < 1e-6);
+});
+
+test('mix recorder stores sampled and 4x inter-sample peak diagnostics', () => {
+  assert.match(recorderSource, /peakAll4xDbfsEstimate/);
+  assert.match(recorderSource, /peakBass4xDbfsEstimate/);
+  assert.match(recorderSource, /estimatePeak4x\(this\.data\)/);
 });
