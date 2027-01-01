@@ -16,6 +16,7 @@ import { fitLocalBeat } from './alignment';
 import { BLEND_TECHNIQUES, phraseBoundaries } from './transitionEngine';
 import { keyLockedCopy } from './keyLock';
 import { integrateRateSegments, rateAtSegments, wrapLoopPosition } from './rateMath.mjs';
+import { findBestLoopOffset } from './loopMath.mjs';
 
 /** Decoded songs are large; phones run out of memory if all of them are kept */
 const MAX_CACHED_SONGS = 3;
@@ -2181,18 +2182,32 @@ export class DjAudioEngine {
       bassInto?: AudioNode
     ) => {
       const src = ctx.createBufferSource();
+      const loopEndBase = Math.min(buffer.duration, fromSec + lengthSec);
+      const loopLength = Math.max(0, loopEndBase - fromSec);
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
+      const offset = findBestLoopOffset(channels, buffer.sampleRate, fromSec, loopLength, 0.005);
+      const loopStart = Math.max(0, Math.min(buffer.duration - loopLength, fromSec + offset));
+      const loopEnd = loopStart + loopLength;
+      const envelope = ctx.createGain();
+      const fade = Math.min(0.005, Math.max(0.001, (t1 - t0) * 0.1));
+      envelope.gain.setValueAtTime(0.0001, t0);
+      envelope.gain.linearRampToValueAtTime(1, t0 + fade);
+      envelope.gain.setValueAtTime(1, Math.max(t0 + fade, t1 - fade));
+      envelope.gain.linearRampToValueAtTime(0.0001, t1);
       src.buffer = buffer;
       src.playbackRate.value = rate;
       src.loop = true;
-      src.loopStart = fromSec;
-      src.loopEnd = Math.min(buffer.duration, fromSec + lengthSec);
-      src.connect(into);
-      if (bassInto) src.connect(bassInto);
-      src.start(t0, fromSec);
+      src.loopStart = loopStart;
+      src.loopEnd = loopEnd;
+      src.connect(envelope);
+      envelope.connect(into);
+      if (bassInto) envelope.connect(bassInto);
+      src.start(t0, loopStart);
       src.stop(t1);
       src.onended = () => {
         try {
           src.disconnect();
+          envelope.disconnect();
         } catch {
           // context may already be closed
         }
