@@ -538,3 +538,8 @@ GitHub Actions run `53101482999` completed successfully on `f0010de`; it ran the
 A further lifecycle review found a narrower race after the earlier import guards: if disposal occurred while `saveAudioBlob()` was in flight, the stale import correctly avoided caching the old `AudioBuffer`, but still returned the `Track` as successfully created and left the persisted blob behind. Updated the post-persistence guard to delete that just-written blob, add the filename to `failed`, and skip publishing/caching the track. Added a regression assertion that checks the stale guard, blob deletion, failure result and that cache/publish happen only after the guard.
 
 Commits: `8f25c94` (engine fix), `87385f1` (regression). Full CI is pending for these newest changes. Do not count the latest stale-import fix as validated until Node tests, lint, build and Chromium all pass.
+
+
+### Stale-import fix: CI correction
+
+The first CI run on `8f25c94` failed because the engine file had not imported `deleteAudioBlob`; this was a compile-time integration omission, not a runtime test failure. The next run on `87385f1` passed all 70 Node regression tests but failed TypeScript for that missing import. Added the missing import in `06911fe`. A fresh full CI run is required; until it passes, the stale-import cleanup remains unvalidated. This failure and correction are recorded rather than treating the earlier partial pass as a successful build.
