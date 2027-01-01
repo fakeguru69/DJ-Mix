@@ -40,7 +40,6 @@ declare global {
         body2Q: number;
         bodyFrequencyBase: number;
         body2FrequencyBase: number;
-        lowCutOffset: number;
         crossoverFrequency: number;
         bassLpFrequency: number;
         crossoverQ: number;
@@ -376,7 +375,7 @@ async function runAudioSmoke(): Promise<void> {
     const activeDeckForStereo = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
     engineInternals.resetDeckProcessing(activeDeckForStereo, 1);
     const stereoNodes = (activeDeckForStereo as {
-      nodes: { body: BiquadFilterNode; body2: BiquadFilterNode; lowCut: ConstantSourceNode; crossover: BiquadFilterNode; bassLp: BiquadFilterNode; sourceGain: GainNode; bass: GainNode; vocal: GainNode; gain: GainNode; filterMix: GainNode; delaySend: GainNode; reverbSend: GainNode };
+      nodes: { body: BiquadFilterNode; body2: BiquadFilterNode; crossover: BiquadFilterNode; bassLp: BiquadFilterNode; sourceGain: GainNode; bass: GainNode; vocal: GainNode; gain: GainNode; filterMix: GainNode; delaySend: GainNode; reverbSend: GainNode };
     }).nodes;
     // Measure the production deck crossover before the master compressor and
     // master FX. Their time-varying gain reduction must not masquerade as a
@@ -578,7 +577,6 @@ async function runAudioSmoke(): Promise<void> {
         body2Q: stereoNodes.body2.Q.value,
         bodyFrequencyBase: stereoNodes.body.frequency.value,
         body2FrequencyBase: stereoNodes.body2.frequency.value,
-        lowCutOffset: stereoNodes.lowCut.offset.value,
         crossoverFrequency: stereoNodes.crossover.frequency.value,
         bassLpFrequency: stereoNodes.bassLp.frequency.value,
         crossoverQ: stereoNodes.crossover.Q.value,
