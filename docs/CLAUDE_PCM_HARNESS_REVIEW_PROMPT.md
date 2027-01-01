@@ -497,3 +497,16 @@ Across six paired push/PR batches (120 contexts): immediate-arm armed-window int
 Push strict PCM capture passed (4,211 callbacks, zero gaps/overlaps) despite a non-gating no-copy diagnostic gap. PR timeline-only observer failed with a 128-frame gap, which caused no-copy and strict PCM steps to be skipped. The workflow conditions are now changed to !cancelled() so later diagnostics run despite earlier failures, without changing the overall failure status.
 
 Please review the new workflow conditions, especially that later tests still run after a failed diagnostic but are skipped on cancellation. Do not conflate a single clean strict capture with a fix; keep the 120-trial variability and 59/60 gated armed pass / 7/60 full-timeline pass distinction. Next: same-context same-graph one-observer-at-a-time comparison, idle and transition-loaded. No production DSP/routing changes; Stage 1 remains open and technique PCM acceptance 0/24.
+
+## New review: same-context observer comparison and delayed attach — ef7afb7
+
+The A/B runner now includes five immediate, five readiness-gated and five 3-second delayed-attach trials per CI event. The trial-count assertion was fixed to use the 15-entry schedule, and startup/armed gap classification now uses callback index (the arm callback is armed). Please inspect both details.
+
+Across nine push/PR pairs (180 immediate/gated contexts): immediate 15/90 armed-window passes; gated 88/90; gated full observed timeline 13/90; 76/90 gated traces have pre-arm gaps. Delayed attach passed 2/10 armed/full-timeline trials, no better than immediate in that pair.
+
+Commit 297e1c8 adds a same-context/same-master-graph observer comparison:
+- Idle: five alternating-order pairs per event; minimal timeline and no-copy capture were both clean in all 10/10 pairs.
+- Transition-loaded: timeline observer and no-copy capture observer on sequential production transitions in the same context; both clean in both CI events.
+- But separate no-copy capture diagnostics still showed gaps in both runs, and strict copy-enabled capture also failed in both (512 and 384 frames respectively).
+
+Please challenge the interpretation and test equivalence. Why can the no-copy capture pass during one same-context transition while a separate no-copy run fails? Does the extra engine restart / second transition alter graph or scheduler state? Does the copy loop add enough load to matter? The delayed attach condition does not help. Next: same-context transition-loaded copy-enabled capture pass alongside no-copy and timeline passes, one observer at a time. Do not infer physical output dropout from currentFrame gaps. Keep strict gates and Stage 1 open; technique PCM acceptance 0/24.

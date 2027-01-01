@@ -363,3 +363,20 @@ Cumulative across six push/PR batches, 120 fresh contexts: immediate 10/60 armed
 Push [53184284195] completed successfully: strict PCM capture 4,211 callbacks, zero dropped frames/gaps/overlaps. Its no-copy diagnostic still had a 384-frame gap. PR [53184289055] failed the timeline-only observer with one 128-frame gap, so no-copy and strict capture were skipped by implicit GitHub Actions success() behaviour. Both artifacts uploaded; the A/B diagnostic completed in both.
 
 This commit changes the no-copy and strict PCM step conditions to !cancelled(), so later diagnostic evidence runs even if the timeline-only step fails. The workflow still fails on the earlier diagnostic; this is not a waiver. Artifact upload also now includes readiness-only artifacts (1357537). Keep Stage 1 open, no production DSP/routing changes, technique PCM acceptance 0/24. Next: controlled same-context, same-graph, single-observer capture-vs-timeline comparison, idle and transition-loaded.
+
+## 180-trial A/B and same-context observer comparison — 2 January 2027
+
+The ef7afb7 pair adds ten immediate, ten gated and ten delayed-attach trials:
+- Push [53187916494](https://github.com/fakeguru69/DJ-Mix/actions/runs/53187916494): immediate 0/5; gated 5/5 armed but 0/5 full-timeline; delayed 1/5 armed/full.
+- PR [53187922284](https://github.com/fakeguru69/DJ-Mix/actions/runs/53187922284): immediate 1/5; gated 5/5 armed but 0/5 full-timeline; delayed 1/5 armed/full.
+The 3-second pre-attachment delay passed 2/10, no better than immediate in this pair.
+
+Cumulative across nine pairs (180 immediate/gated trials): immediate 15/90 armed passes; gated 88/90 armed passes; gated full-timeline passes 13/90; 76/90 gated traces contain pre-arm gaps. Delayed condition: 2/10 armed passes and 2/10 full-timeline passes. The A/B trial-count assertion now checks all 15 conditions; gap classification uses callback index so the arm callback is armed.
+
+Same-context same-master-graph comparison:
+- Idle: five alternating-order pairs per event; both timeline and no-copy capture clean in 10/10 pairs.
+- Transition-loaded: timeline observer and no-copy capture observer, one at a time on sequential identical transitions in the same context, both clean in both events.
+- Separate no-copy diagnostics still failed (push 512, PR 384 gap frames), and strict copy-enabled captures failed too (push 512, PR 384).
+- Fresh-context minimal graph startup gap: 10/10; same-context baseline: one gap in push, none in PR.
+
+The result shows intermittent behaviour; it does not prove the capture processor or physical output is defective. Delayed attachment does not fix it. Next compare copy-enabled capture with no-copy capture and timeline observer in the same context under the same transition schedule. Keep strict gates and no production DSP/routing changes. Stage 1 remains open; technique PCM acceptance 0/24.

@@ -728,3 +728,27 @@ The latest push workflow [53184284195] completed successfully, including strict 
 CI correction in this commit: the no-copy and strict PCM steps now use !cancelled() so they still execute after a preceding diagnostic step fails. The workflow remains failed if the timeline-only step fails; this change only ensures later evidence is collected rather than silently skipped. The artifact upload step also has an always() condition that recognises readiness-only artifacts (commit 1357537).
 
 Interpretation: a clean strict push capture is encouraging but not a stable fix, because the paired PR run's timeline-only observer failed and the A/B results remain highly variable. Keep the strict gates and do not declare Stage 1 complete. Next run the controlled same-context, same-graph, one-observer-at-a-time capture-vs-timeline processor comparison in idle and transition-loaded conditions. No production DSP/routing changes; technique-specific PCM acceptance remains 0/24.
+
+## 180-trial A/B and same-context observer comparison — 2 January 2027
+
+The latest pair on commit ef7afb7 adds ten immediate and ten readiness-gated trials, plus ten delayed-attach trials:
+- Push [53187916494](https://github.com/fakeguru69/DJ-Mix/actions/runs/53187916494): immediate 0/5 armed-window passes; gated 5/5 armed passes but 0/5 full-timeline passes (2,176 pre-arm gap frames); delayed attach 1/5 armed/full-timeline pass, with 1,536 armed-gap frames.
+- PR [53187922284](https://github.com/fakeguru69/DJ-Mix/actions/runs/53187922284): immediate 1/5; gated 5/5 armed but 0/5 full-timeline (2,304 pre-arm gap frames); delayed attach 1/5 armed/full-timeline pass, with 1,664 armed-gap frames.
+- Three-second delay before attaching the capture worklet did not improve the armed-window result: delayed condition passed 2/10, the same as the immediate condition in this pair.
+
+Cumulative readiness A/B across nine paired push/PR batches (180 immediate/gated contexts):
+- Immediate arm: 15/90 armed-window integrity passes.
+- Readiness-gated arm: 88/90 armed-window integrity passes.
+- Readiness-gated full observed timeline: 13/90 gap-free.
+- 76/90 gated traces contain pre-arm gaps.
+The additional delayed-attach condition has 2/10 armed-window passes and 2/10 full observed-timeline passes. The A/B trial-count assertion was corrected to compare against the 15-entry order rather than the former ten-trial constant; the arm boundary now classifies gaps by callback index, including the arm callback.
+
+The same-context same-master-graph observer experiment ran in both CI events:
+- Idle programme: five alternating-order pairs per event; minimal timeline and no-copy capture were both clean in all 10/10 pairs (20 observer runs), with no gaps, overlaps or telemetry overflow.
+- Transition-loaded: timeline observer on one production transition and no-copy capture on a second production transition, sequentially in the same running AudioContext/master graph. Both observers were clean in both CI events (one clean timeline transition and one clean no-copy capture transition per event).
+- Yet the separate no-copy PCM diagnostic step still failed in both events (push 512 gap frames [43,392,43,904), PR 384 [34,688,35,072)), and strict copy-enabled capture failed in both (push 512 [44,672,45,184), PR 384 [35,072,35,456)).
+- The five fresh-context minimal probes had the same 896-frame startup gap in all 10/10 contexts. Same-context baseline observers had one gap in push and zero in PR. Production-master timeline observer was clean in both.
+
+This result is intentionally not over-interpreted. A no-copy capture and timeline observer can both be clean in a same-context transition-loaded diagnostic, while separate capture runs still show gaps. The gap is intermittent and dependent on the exact run/graph schedule. The 3-second pre-attachment delay does not fix it. The current evidence cannot distinguish test-runner scheduling, graph complexity, AudioWorklet processor differences, or output-device underruns; playback-stats underrun counters are unsupported. It does not prove physical output dropout.
+
+Next: add a same-context transition-loaded copy-enabled capture pass alongside the no-copy capture and timeline pass, using the same track pair and schedule, one observer at a time. This tests sample-copy cost directly in the same warmed context. Keep strict PCM and timeline gates. No production DSP/routing changes; Stage 1 remains open and technique-specific PCM acceptance remains 0/24.
