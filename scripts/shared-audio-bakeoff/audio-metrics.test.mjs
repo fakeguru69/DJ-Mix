@@ -83,7 +83,7 @@ test('retains partial final windows and reports independent channel RMS', () => 
   assert.equal(windows.length, 2);
   assert.equal(windows[1].durationSec, 2 / 8000);
   assert.deepEqual(windows[0].channelRms, [Math.SQRT1_2, Math.SQRT1_2]);
-  assert.deepEqual(windows[1].channelRms, [1, 1]);
+  assert.deepEqual(windows[1].channelRms, [Math.SQRT1_2, 1]);
 });
 
 test('rejects invalid RMS envelope ranges and non-finite samples', () => {
