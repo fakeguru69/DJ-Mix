@@ -204,7 +204,7 @@ async function runAudioSmoke(): Promise<void> {
       ...track,
       id: 'browser-audio-smoke-loop',
       title: 'Browser Audio Smoke Loop',
-      demoKey: 'breakbeat',
+      demoKey: 'dnb',
       bpm: 120,
       createdAt: Date.now() + 2,
     };
