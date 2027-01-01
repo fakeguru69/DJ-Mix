@@ -918,9 +918,12 @@ export class DjAudioEngine {
       glideSec: (8 * 240) / track.bpm,
     }).then(
       (copy) => {
-        job.buffer = copy;
+        if (this.keyLocked === job) job.buffer = copy;
       },
-      (err) => console.warn('Key lock unavailable', err)
+      (err) => {
+        if (this.keyLocked === job) this.keyLocked = null;
+        console.warn('Key lock unavailable', err);
+      }
     );
   }
 
@@ -2064,8 +2067,9 @@ export class DjAudioEngine {
     }
     // Beatmatch with the pitch fader. If the corrected copy is ready, the next song plays from it and keeps its key.
     const job = this.keyLocked;
+    const expectedKey = `${toTrack.id} ${plan.syncRate.toFixed(3)} ${plan.mixInSec.toFixed(1)} ${plan.bars}`;
     const lockedBuf =
-      overlaps && job?.buffer && job.key.startsWith(`${toTrack.id} `) && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
+      overlaps && job?.buffer && job.key === expectedKey && Math.abs(job.rate - syncRate) < 0.012 ? job.buffer : null;
     const inPlayBuf = lockedBuf ?? inBuf;
     const inPlayAt = entrySec;
     const inPlayRate = syncRate;
