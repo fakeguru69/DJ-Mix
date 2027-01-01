@@ -436,3 +436,9 @@ A new numerical browser assertion initially failed: the measured 150 Hz level wa
 The first measurement tapped `masterGain`, which is downstream of the master dynamics compressor and shared FX mix. That is not an isolated measurement of the deck crossover and can conflate crossover response with master-stage behaviour. Changed the response measurement tap to the production deck's `filterMix` output, before deck gain, master filter, compressor and FX. The separate master-output peak and stereo-routing tests remain in place.
 
 **Not yet resolved:** the 7.22 dB reading is not being dismissed as a test issue. The isolated measurement must run before deciding whether the production crossover itself needs redesign. The next Chromium run will determine whether the response error persists at the deck output.
+
+## Loop-build handoff cancellation and click-risk correction
+
+A further audit of the `loop_build` / `loop_tighten` helper found that it stopped the original deck source at the first loop boundary. That stop could not be cancelled if the user aborted the transition, despite the later abort path restoring the source gain. Replaced the immediate stop with a 6 ms AudioContext-clock source-gain fade while the loop source fades in. The original playhead remains alive but silent until normal transition completion stops the outgoing deck; abort can restore its gain and continue the original track. Added a regression that checks both the scheduled fade and the absence of premature source stops.
+
+This is a safer handoff state machine. The browser smoke must still confirm that the loop-build transition completes and that source cleanup remains correct.
