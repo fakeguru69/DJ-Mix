@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { integrateRateSegments, rateAtSegments } from '../src/audio/rateMath.mjs';
 
 const source = readFileSync(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 
@@ -176,15 +177,31 @@ test('chopper automation is restored on cancellation and when another pad takes 
   assert.match(source.slice(start, end), /this\.activePad = null/);
 });
 
-test('deck position integrates exponential playback-rate segments', () => {
+test('deck position delegates playback-rate integration to pure rate helpers', () => {
   const start = source.indexOf('private playedSeconds(');
   const end = source.indexOf('private rateAt(', start);
   assert.ok(start >= 0 && end > start, 'playedSeconds method boundaries exist');
-  const method = source.slice(start, end);
-  assert.match(method, /deck\.rateSegments\.length/);
-  assert.match(method, /Math\.log\(segment\.to \/ segment\.from\)/);
-  assert.match(method, /Math\.exp\(k \* u1\) - Math\.exp\(k \* u0\)/);
-  assert.match(method, /if \(now < segment\.startCtx\)/);
+  assert.match(source.slice(start, end), /integrateRateSegments\(deck\.playbackRate, deck\.startedAtCtx, deck\.rateSegments, now\)/);
+  const rateStart = source.indexOf('private rateAt(', end);
+  const rateEnd = source.indexOf('private resetDeckProcessing(', rateStart);
+  assert.match(source.slice(rateStart, rateEnd), /rateAtSegments\(deck\.playbackRate, deck\.rateSegments, now\)/);
+});
+
+test('exponential playback-rate integration and instantaneous rate are numerically correct', () => {
+  const segment = { startCtx: 1, endCtx: 3, from: 1, to: 4, curve: 'exponential' };
+  assert.ok(Math.abs(integrateRateSegments(1, 0, [segment], 2) - (1 + 2 / Math.log(4))) < 1e-10);
+  assert.ok(Math.abs(rateAtSegments(1, [segment], 2) - 2) < 1e-10);
+  assert.ok(Math.abs(integrateRateSegments(1, 0, [segment], 0.5) - 0.5) < 1e-10);
+});
+
+test('linear and sequential playback-rate segments integrate across gaps', () => {
+  const segments = [
+    { startCtx: 1, endCtx: 3, from: 1, to: 3, curve: 'linear' },
+    { startCtx: 4, endCtx: 5, from: 3, to: 1, curve: 'linear' },
+  ];
+  assert.ok(Math.abs(integrateRateSegments(1, 0, segments, 2) - 2.5) < 1e-10);
+  assert.ok(Math.abs(integrateRateSegments(1, 0, segments, 4.5) - 8.5) < 1e-10);
+  assert.ok(Math.abs(rateAtSegments(1, segments, 4.5) - 2) < 1e-10);
 });
 
 test('vinyl brake pad records its two exponential speed phases', () => {
