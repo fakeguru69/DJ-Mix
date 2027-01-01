@@ -109,14 +109,15 @@ async function run(): Promise<void> {
     const postRollMs = ((pcm.lastFrameExclusive ?? 0) - transitionEndCtx * pcm.sampleRate) * 1000 / pcm.sampleRate;
     const metrics = {
       sampleRate: pcm.sampleRate, frames: pcm.frames, durationSec: pcm.frames / pcm.sampleRate,
-      droppedFrames: pcm.droppedFrames, contiguous: pcm.contiguous, limitExceeded: pcm.limitExceeded,
+      droppedFrames: pcm.droppedFrames, gapRanges: pcm.gapRanges,
+      gapRangesTruncated: pcm.gapRangesTruncated, contiguous: pcm.contiguous, limitExceeded: pcm.limitExceeded,
       peak, rms, leftRms, rightRms, firstFrame: pcm.firstFrame, lastFrameExclusive: pcm.lastFrameExclusive,
       captureStartCtx, captureStopCtx, transitionStartCtx, transitionEndCtx, preRollMs, postRollMs,
     };
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
     check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
-      `production PCM capture has no gaps or overflow (dropped=${pcm.droppedFrames})`);
+      `production PCM capture has no gaps or overflow (dropped=${pcm.droppedFrames}, ranges=${JSON.stringify(pcm.gapRanges)}, truncated=${pcm.gapRangesTruncated})`);
     check(finite, 'all captured production PCM samples are finite');
     check(peak > 0.01 && peak < 1.2 && rms > 0.001,
       `production master output is non-silent and bounded (peak=${peak.toFixed(4)}, rms=${rms.toFixed(4)})`);
