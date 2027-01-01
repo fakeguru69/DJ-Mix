@@ -36,7 +36,14 @@ interface DeckNodes {
   high: BiquadFilterNode;
   /** Vocal and melody. Held at zero on the incoming deck until the handoff. */
   vocal: GainNode;
+  /** Default all-pass path plus fixed-type paths for sample-clocked sweeps. */
   filter: BiquadFilterNode;
+  filterHighpass: BiquadFilterNode;
+  filterLowpass: BiquadFilterNode;
+  filterDryGain: GainNode;
+  filterHighpassGain: GainNode;
+  filterLowpassGain: GainNode;
+  filterMix: GainNode;
   gain: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
   bass: GainNode;
@@ -360,10 +367,30 @@ export class DjAudioEngine {
     high.frequency.value = 4600;
     high.gain.value = 0;
 
+    // BiquadFilterNode.type is not an AudioParam. Keep each sweep topology
+    // fixed and crossfade its output with the all-pass path on the audio clock.
     const filter = ctx.createBiquadFilter();
     filter.type = 'allpass';
     filter.frequency.value = 1000;
     filter.Q.value = 0.9;
+
+    const filterHighpass = ctx.createBiquadFilter();
+    filterHighpass.type = 'highpass';
+    filterHighpass.frequency.value = 80;
+    filterHighpass.Q.value = FLAT_Q;
+
+    const filterLowpass = ctx.createBiquadFilter();
+    filterLowpass.type = 'lowpass';
+    filterLowpass.frequency.value = 20000;
+    filterLowpass.Q.value = FLAT_Q;
+
+    const filterDryGain = ctx.createGain();
+    filterDryGain.gain.value = 1;
+    const filterHighpassGain = ctx.createGain();
+    filterHighpassGain.gain.value = 0;
+    const filterLowpassGain = ctx.createGain();
+    filterLowpassGain.gain.value = 0;
+    const filterMix = ctx.createGain();
 
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
@@ -388,18 +415,29 @@ export class DjAudioEngine {
     high.connect(vocal);
     vocal.connect(filter);
     bass.connect(filter);
-    filter.connect(gain);
+    vocal.connect(filterHighpass);
+    bass.connect(filterHighpass);
+    vocal.connect(filterLowpass);
+    bass.connect(filterLowpass);
+
+    filter.connect(filterDryGain);
+    filterHighpass.connect(filterHighpassGain);
+    filterLowpass.connect(filterLowpassGain);
+    filterDryGain.connect(filterMix);
+    filterHighpassGain.connect(filterMix);
+    filterLowpassGain.connect(filterMix);
+    filterMix.connect(gain);
     gain.connect(this.liveFilter!);
 
-    // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
-    filter.connect(delaySend);
+    // Post-filter FX sends receive the summed filter paths.
+    filterMix.connect(delaySend);
     delaySend.connect(this.delayNode!);
-    filter.connect(reverbSend);
+    filterMix.connect(reverbSend);
     reverbSend.connect(this.reverbNode!);
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, gain, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, filterHighpass, filterLowpass, filterDryGain, filterHighpassGain, filterLowpassGain, filterMix, gain, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -477,6 +515,14 @@ export class DjAudioEngine {
     deck.nodes.filter.type = 'allpass';
     deck.nodes.filter.frequency.cancelScheduledValues(now);
     deck.nodes.filter.Q.value = 0.9;
+    for (const path of [deck.nodes.filterDryGain, deck.nodes.filterHighpassGain, deck.nodes.filterLowpassGain]) {
+      path.gain.cancelScheduledValues(now);
+    }
+    deck.nodes.filterDryGain.gain.setValueAtTime(1, now);
+    deck.nodes.filterHighpassGain.gain.setValueAtTime(0, now);
+    deck.nodes.filterLowpassGain.gain.setValueAtTime(0, now);
+    deck.nodes.filterHighpass.frequency.cancelScheduledValues(now);
+    deck.nodes.filterLowpass.frequency.cancelScheduledValues(now);
     deck.nodes.bass.gain.setValueAtTime(1, now);
     deck.nodes.lowCut.offset.cancelScheduledValues(now);
     deck.nodes.lowCut.offset.setValueAtTime(BASS_HZ, now);
@@ -1704,12 +1750,24 @@ export class DjAudioEngine {
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, ctxNow);
       inDeck.nodes.gain.gain.setValueAtTime(0.0001, now);
     };
-    /** Sweeps a deck filter; `from` must be a setting that is inaudible or intended */
+    /** Audio-clocked sweep using fixed filter types and a short equal-power-style handoff. */
     const sweep = (deck: ActiveDeckState, type: BiquadFilterType, from: number, to: number, t0: number, t1: number) => {
-      deck.nodes.filter.type = type;
-      deck.nodes.filter.frequency.setValueAtTime(from, ctxNow);
-      deck.nodes.filter.frequency.setValueAtTime(from, t0);
-      deck.nodes.filter.frequency.exponentialRampToValueAtTime(to, t1);
+      if (type !== 'highpass' && type !== 'lowpass') return;
+      const target = type === 'highpass' ? deck.nodes.filterHighpass : deck.nodes.filterLowpass;
+      const targetGain = type === 'highpass' ? deck.nodes.filterHighpassGain : deck.nodes.filterLowpassGain;
+      const otherGain = type === 'highpass' ? deck.nodes.filterLowpassGain : deck.nodes.filterHighpassGain;
+      const handoff = Math.min(0.02, Math.max(0.005, (t1 - t0) * 0.02));
+      for (const path of [deck.nodes.filterDryGain, deck.nodes.filterHighpassGain, deck.nodes.filterLowpassGain]) {
+        path.gain.cancelScheduledValues(ctxNow);
+      }
+      target.frequency.cancelScheduledValues(ctxNow);
+      target.frequency.setValueAtTime(from, t0);
+      target.frequency.exponentialRampToValueAtTime(to, Math.max(t0 + 0.001, t1));
+      targetGain.gain.setValueAtTime(0, t0);
+      targetGain.gain.linearRampToValueAtTime(1, t0 + handoff);
+      deck.nodes.filterDryGain.gain.setValueAtTime(1, t0);
+      deck.nodes.filterDryGain.gain.linearRampToValueAtTime(0, t0 + handoff);
+      otherGain.gain.setValueAtTime(0, t0);
     };
     /** Loops a stretch of a song from one moment to another */
     const loopPlay = (
@@ -2182,6 +2240,14 @@ export class DjAudioEngine {
       }
       inDeck.nodes.filter.type = 'allpass';
       inDeck.nodes.filter.frequency.cancelScheduledValues(t);
+      for (const path of [inDeck.nodes.filterDryGain, inDeck.nodes.filterHighpassGain, inDeck.nodes.filterLowpassGain]) {
+        path.gain.cancelScheduledValues(t);
+      }
+      inDeck.nodes.filterDryGain.gain.setValueAtTime(1, t);
+      inDeck.nodes.filterHighpassGain.gain.setValueAtTime(0, t);
+      inDeck.nodes.filterLowpassGain.gain.setValueAtTime(0, t);
+      inDeck.nodes.filterHighpass.frequency.cancelScheduledValues(t);
+      inDeck.nodes.filterLowpass.frequency.cancelScheduledValues(t);
       inDeck.nodes.vocal.gain.cancelScheduledValues(t);
       inDeck.nodes.vocal.gain.setValueAtTime(1, t);
       inDeck.nodes.crossover.frequency.cancelScheduledValues(t);
