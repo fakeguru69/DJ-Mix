@@ -1,6 +1,6 @@
 # Transition Technique Envelope Acceptance Matrix
 
-Status: specification and test plan only. No technique is marked accepted by this document.
+Status: partial automated schedule-level coverage is now implemented for six techniques; no technique is accepted by this document until rendered PCM and the full acceptance assertions pass.
 
 ## Purpose
 
@@ -34,23 +34,23 @@ All 24 techniques currently declared in `TransitionTechnique` must have their ow
 | `drop_swap` | Not yet directly measured |
 | `drop_tease` | Not yet directly measured |
 | `double_drop` | Not yet directly measured |
-| `bass_swap` | Not yet directly measured |
+| `bass_swap` | Schedule-level AudioParam regression passes; rendered PCM envelope pending |
 | `echo_out` | Not yet directly measured |
 | `vinyl_brake` | Not yet directly measured |
 | `spiral_riser` | Not yet directly measured |
 | `space_drop` | Not yet directly measured |
 | `dub_brake` | Not yet directly measured |
 | `loop_bridge` | Not yet directly measured |
-| `harmonic_fade` | Not yet directly measured |
-| `filter_blend` | Not yet directly measured |
+| `harmonic_fade` | Schedule-level AudioParam regression passes; rendered PCM envelope pending |
+| `filter_blend` | Schedule-level AudioParam regression passes; filter-frequency and rendered PCM evidence pending |
 | `phrase_cut` | Partial: matched outgoing programme gain is anchored at transition start; complete envelope remains unmeasured |
 | `loop_build` | Not yet directly measured |
 | `loop_tighten` | Not yet directly measured |
 | `intro_loop` | Not yet directly measured |
-| `breakdown_swap` | Not yet directly measured |
+| `breakdown_swap` | Schedule-level AudioParam regression passes; rendered PCM envelope pending |
 | `loop_roll` | Not yet directly measured |
-| `long_eq_blend` | Not yet directly measured |
-| `phrase_fade` | Not yet directly measured |
+| `long_eq_blend` | Schedule-level AudioParam regression passes; rendered PCM envelope pending |
+| `phrase_fade` | Schedule-level AudioParam regression passes; rendered PCM envelope pending |
 
 ## Acceptance assertions
 
@@ -79,3 +79,16 @@ All 24 techniques currently declared in `TransitionTechnique` must have their ow
 The current Phrase Cut regression checks the outgoing programme-gain anchor at transition start. Existing browser tests cover several other engine behaviours (crossfader law, both handoff directions, overlap source end, FX-tail persistence, loop/FX lifecycle and rapid fader movement), but they do not constitute this complete technique-by-technique envelope matrix.
 
 Implement the matrix incrementally, starting with the highest-risk envelope families: long/phrase fades; bass swaps and EQ blends; hard cuts/drop techniques; then loop/scratch/brake/echo/FX techniques. Do not claim complete technique coverage until all 24 rows have direct rendered evidence. Stage 2 detection remains blocked until the broader Stage 1 acceptance gates also pass.
+
+
+## First automated schedule slice — 1 January 2027
+
+Commit `c157efa8add3f6fcb05efc73197c32ce7203e5ef` added direct instrumentation for GainNode and BiquadFilter gain AudioParams and invokes the real `DjAudioEngine.executeTransition()` for Phrase Fade, Bass Swap, Filter Blend, Long EQ Blend, Breakdown Swap and Harmonic Fade. The regression checks:
+
+- outgoing programme gain is explicitly anchored to the matched level at the scheduled transition start;
+- the expected programme, bass and mid ramp controls are scheduled on the actual outgoing/incoming deck nodes for that technique family;
+- no handoff is emitted before the scheduled start;
+- abort clears transition ownership and prevents a stale handoff callback.
+
+Full desktop and 4× CPU-emulated CI passed on commit `f9cc31324cbc551faf9069d08fbd406942135300` in [run 53131567002](https://github.com/fakeguru69/DJ-Mix/actions/runs/53131567002). The matrix is still only **schedule-level** for these six techniques. It does not yet capture per-technique rendered PCM trajectories, first-audible-sample timing, filter-frequency curves, or actual bass spectral handoff. The remaining 18 techniques have no direct matrix entry test yet. The browser 4× profile is not a physical-device result.
+
