@@ -13,6 +13,7 @@ import { awaitKeyLockReady, buildKeyLockCacheKey, isKeyLockRenderAborted, isVali
 import { createKeyLockFailure, isKeyLockRetryBlocked } from '../src/audio/keyLockRetry.js';
 import { isCurrentWakeLockRequest } from '../src/audio/wakeLockSchedule.js';
 import { measureChannelLoudness } from '../src/audio/channelLoudness.js';
+import { resolveAudioClockDelayMs } from '../src/audio/audioClockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from '../src/audio/echoDivision.js';
 import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
@@ -21,6 +22,17 @@ import { DJ_LOOP_LENGTHS, formatLoopLength, isSupportedLoopLength, resolveLoopWi
 
 
 
+
+assert.equal(resolveAudioClockDelayMs(12, 10), 2000,
+  'transition cleanup must wait for the remaining AudioContext-clock duration');
+assert.equal(resolveAudioClockDelayMs(12, 12), 0,
+  'transition cleanup may run once the audio clock reaches its target');
+assert.equal(resolveAudioClockDelayMs(12, 12.1), 0,
+  'a late wall-clock callback must not be delayed again after the audio target');
+assert.equal(resolveAudioClockDelayMs(12, 11.999, 25), 25,
+  'near-target callbacks must use a bounded poll rather than a zero-delay timer');
+assert.equal(resolveAudioClockDelayMs(12, 10, 0), 0,
+  'invalid polling intervals must not schedule a timer');
 
 assert.equal(isCurrentWakeLockRequest(4, 4), true,
   'a wake-lock request from the active playback generation may be retained');
