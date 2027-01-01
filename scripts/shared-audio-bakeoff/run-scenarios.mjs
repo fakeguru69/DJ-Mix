@@ -10,8 +10,9 @@ import { createToneFixture, createImpulseFixture, createNoiseFixture, createSter
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const adapterPath = process.argv[2];
-if (!adapterPath) {
-  process.stderr.write('Usage: node scripts/shared-audio-bakeoff/run-scenarios.mjs <adapter-module> [--json result.json]\n');
+const harnessSha = arg('--harness-sha');
+if (!adapterPath || !/^[a-f0-9]{40}$/i.test(harnessSha ?? '')) {
+  process.stderr.write('Usage: node scripts/shared-audio-bakeoff/run-scenarios.mjs <adapter-module> --harness-sha <40-char-sha> [--json result.json]\n');
   process.exitCode = 2;
 } else {
   const startedAt = new Date().toISOString();
