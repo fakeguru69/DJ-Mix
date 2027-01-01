@@ -51,19 +51,20 @@ The separate `fix/audio-engine-staged-repair` branch was not used or modified. I
 ## Verification status
 
 - [x] Source defect identified on `main`.
-- [x] Corrected Q constant on this branch.
-- [x] Added a regression test and wired `npm test`.
-- [ ] Execute tests in a clean checkout / CI and record exact output. A dedicated GitHub Actions workflow was added, but GitHub has not returned a workflow run for the push commit; no CI pass is claimed.
+- [x] Corrected the Web Audio Q constant on this branch.
+- [x] Added and wired regression tests into `npm test`.
+- [x] Added GitHub Actions checks for clean install, tests, lint and build.
+- [x] Latest completed full CI run at the time of this update: `53076750242`, commit `48c3774`; `npm ci`, **36/36 tests**, lint and build all passed.
+- [x] Replaced immediate filter-type mutation with fixed parallel filter paths and AudioContext-clock gain crossfades (source-level verified).
+- [x] Removed forced mono bass fold-down and routed loop/teaser sources through both crossover branches.
+- [x] Replaced loop-roll/loop-bridge wall-clock loop-property mutation with scheduled loop-source handoffs; cancellation preserves the original playhead.
+- [x] Replaced chopper interval gating with scheduled AudioParam events.
+- [x] Added playback-rate segment modelling for exponential and linear ramps, with numeric unit tests.
+- [x] Added transition abort restoration, AudioContext closed/suspended recovery, source teardown and disposal guards.
 - [ ] Render and measure the production LP4/HP4 graph in Chromium, including phase and summed response.
-- [x] Removed the forced mono fold-down from the bass crossover path.
-- [x] Routed `loop_build`/`loop_tighten` loop sources, `intro_loop`, and `drop_tease` through both the full-band and bass crossover inputs.
-- [x] Made `echo_out` feedback automation explicit so the generic 0.2 feedback setup no longer overwrites its throw envelope.
-- [x] Routed backspin FX through the outgoing deck gain so transition ducking applies.
-- [x] Made generated reverb noise deterministic and stereo-decorrelated.
-- [ ] Complete the route audit for scratch/roll/one-shot FX, all sends/returns, and master output.
-- [ ] Render gain matching, true peak, clipping, FX tails, loop boundaries and automation under load.
-- [ ] Fix/validate the slip-roll dry-signal overlap and scheduled filter-sweep topology; source review shows both remain open.
-- [ ] Test AudioContext lifecycle, cancellation, restart and phone-class performance.
+- [ ] Render and measure true peak, clipping, gain matching, FX tails, loop boundaries and automation under load.
+- [ ] Validate click-free loop and filter handoffs with real audio and stereo material.
+- [ ] Test AudioContext lifecycle/reinitialization and mobile-class performance in a real browser.
 - [ ] Compare exact candidate SHAs against `main`, `console-tools`, `repair/audio-engine-stage-1`, and all relevant unmerged branches before recommending integration.
 
 ## Stage gates
@@ -73,24 +74,22 @@ Stage 2 must not become the active implementation stage until the Stage 1 audio 
 
 ## CI wiring
 
-Added `.github/workflows/audio-engine-checks.yml` to run `npm ci`, `npm test`, `npm run lint`, and `npm run build` on pushes to this isolated branch and pull requests to `main`. No workflow run has yet been returned for the push commit, so the checks remain unexecuted/unverified.
-
+Added `.github/workflows/audio-engine-checks.yml` to run `npm ci`, `npm test`, `npm run lint`, and `npm run build` on pushes to this isolated branch and pull requests to `main`. The workflow has now completed multiple green runs; the latest recorded full pass at this point is run `53076750242` with 36/36 tests passing.
 
 ## Latest audio-engine work (2027-01-01)
 
-The independent branch now contains the Q correction plus stereo/bass routing, transition-loop/teaser routing, echo feedback ownership, backspin gain routing, and deterministic reverb generation. Regression tests currently guard source-level invariants only. They do not establish rendered audio correctness. GitHub Actions has not yet returned a workflow run, so no tests/build are represented as passing.
+The independent branch now contains the Q correction, stereo-preserving crossover routing, fixed parallel filter-sweep topology, audio-clock loop handoffs, chopper scheduling, playback-rate position tracking, FX trim matching, cancellation-safe transition setup, and AudioContext/disposal cleanup. The regression suite includes both source-level guards and executable numeric tests for playback-rate math.
 
-**Latest code commit:** `7b5f4bad004b71eb66837c2894d4ada128211c61` (audio engine). The progress document itself is being updated separately.
+**Latest full green CI at this point:** `53076750242` — 36/36 tests, lint and build passed. The subsequent AudioContext-clock transition-completion changes are being validated in newer runs. Rendered DSP and listening validation remain outstanding.
 
-## Additional code-audit findings still open
+## Remaining audio-engine audit items
 
-- **Sweep scheduling:** the transition helper assigns `BiquadFilterNode.type` immediately even when its requested sweep begins in the future. The type mutation is not an AudioParam and cannot be scheduled. Replace with fixed parallel filter branches and scheduled gain crossfades, then render-test the result.
-- **Slip roll:** the transition's repeated slice is layered over the still-playing outgoing deck. This is not a true slip-roll replacement and can create a transient level increase. Correct it with an audio-clock-scheduled source handoff/duck and a phase-continuous resume, then measure the rendered peak.
-- **Wall-clock transition cleanup:** transition completion and several loop/FX state changes still depend on `window.setTimeout`. Audible boundaries must be AudioContext-clock scheduled; UI/state cleanup may remain wall-clock based if it cannot alter sound.
-- **FX routing audit:** several scratch/noise/one-shot effects intentionally or otherwise connect directly to the master live filter. Their intended gain ownership, headroom and stop/cleanup behaviour still need a per-source trace.
-- **EQ path:** the deck's pre-crossover low-shelf node is reset but no gain automation was found in the inspected audio engine. Confirm whether this is a dormant EQ stage or an intended control before deleting or wiring it.
-
-These are audit findings, not fixes. The next code change should address sweep topology only after its complete node graph and all consumers of the deck filter have been mapped; avoid a local patch that changes the sound of unrelated techniques.
+- **Rendered crossover response:** fixed parallel LP/HP topology exists, but phase, summed magnitude and handoff transient have not yet been rendered or measured.
+- **Gain staging / true peak:** the master DynamicsCompressorNode is not a true-peak limiter. No production mix corpus has yet been rendered to quantify peak overshoot, clipping or loudness jumps.
+- **Loop boundary quality:** loop-roll/loop-bridge now use audio-clock source handoffs and the source position model accounts for clipped loops, but no waveform discontinuity/click measurement or listening validation exists.
+- **FX ownership/headroom:** backspin and scratch/slip-roll gain paths have been corrected; noise riser, reverse swell, snare roll and sub-boom remain master-FX sources by design. Their combined headroom and tail behavior still need rendered measurement.
+- **EQ path:** the low shelf is explicitly reset to 0 dB and remains a dormant/unity stage in the inspected engine; no separate active low-shelf control was found.
+- **Browser stress:** source-level guards cover disposal, context recovery and cancellation, but real-browser stress and mobile performance are still unverified.
 
 ## Follow-up repairs (2027-01-01, continued)
 
