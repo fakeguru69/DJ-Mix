@@ -238,14 +238,18 @@ async function run() {
     const trimDeck = activeDeckId === 'A' ? gainState.deckA : gainState.deckB;
     const trimParam = trimDeck.nodes.gain.gain;
     const crossfaderParam = trimDeck.nodes.crossfaderGain.gain;
-    const trimWrites = gainAutomationWrites.filter((write) => write.param === trimParam);
-    assert(Math.abs((trimWrites[trimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
+    const initialTrimWrites = gainAutomationWrites.filter((write) => write.param === trimParam);
+    assert(Math.abs((initialTrimWrites[initialTrimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
       'non-unity track trim is scheduled on the independent programme GainNode');
 
     // Inject a stable, known-amplitude test tone into the actual production
     // deck processing/gain graph, isolated from the demo track's source.
     // This isolates the fader coefficient from musical phrase dynamics.
     engine.pause();
+    // Pause aborts/reset the active deck and legitimately writes programme gain.
+    // Take the isolation baseline after that reset so the fader-sweep assertion
+    // measures only writes caused during the crossfader sweep itself.
+    const programmeWritesBeforeSweep = gainAutomationWrites.filter((write) => write.param === trimParam);
     // createOscillator is already instrumented by the AudioContext factory above.
     const testTone = capturedContext!.createOscillator();
     const testToneGain = trackGraphNode(capturedContext!.createGain());
@@ -299,7 +303,7 @@ async function run() {
       }
     }
     const programmeWritesAfterSweep = gainAutomationWrites.filter((write) => write.param === trimParam);
-    assert(programmeWritesAfterSweep.length === trimWrites.length &&
+    assert(programmeWritesAfterSweep.length === programmeWritesBeforeSweep.length &&
       Math.abs((programmeWritesAfterSweep[programmeWritesAfterSweep.length - 1]?.value ?? 0) - 0.5) < 0.001,
       'moving the crossfader across all positions leaves the 0.5 programme trim AudioParam untouched');
     const activeEndpoint = activeDeckId === 'A' ? -1 : 1;
