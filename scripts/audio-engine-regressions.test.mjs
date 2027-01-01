@@ -454,3 +454,13 @@ test('chopper completion waits for audio time and ignores stale timer generation
   assert.match(block, /if \(remaining > 0\.02\)/);
   assert.match(block, /window\.setTimeout\(finishChopper, retryMs\)/);
 });
+
+test('live-pad completion timers cannot clear a newer pad activation', () => {
+  assert.match(source, /private livePadToken = 0/);
+  const start = source.indexOf('public async triggerLiveFxPad(');
+  const end = source.indexOf('public startScrub()', start);
+  assert.ok(start >= 0 && end > start);
+  const method = source.slice(start, end);
+  assert.match(method, /const padToken = \+\+this\.livePadToken/);
+  assert.match(method, /if \(this\.livePadToken !== padToken\) return/);
+});
