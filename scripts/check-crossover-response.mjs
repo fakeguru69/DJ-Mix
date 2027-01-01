@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
 import { awaitKeyLockReady, buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
 import { createKeyLockFailure, isKeyLockRetryBlocked } from '../src/audio/keyLockRetry.js';
+import { isCurrentWakeLockRequest } from '../src/audio/wakeLockSchedule.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from '../src/audio/echoDivision.js';
 import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
@@ -19,6 +20,22 @@ import { DJ_LOOP_LENGTHS, formatLoopLength, isSupportedLoopLength, resolveLoopWi
 
 
 
+
+assert.equal(isCurrentWakeLockRequest(4, 4), true,
+  'a wake-lock request from the active playback generation may be retained');
+assert.equal(isCurrentWakeLockRequest(3, 4), false,
+  'a late wake-lock request from a stopped playback generation must be rejected');
+assert.equal(isCurrentWakeLockRequest(Number.NaN, 4), false,
+  'invalid wake-lock generations must never be treated as current');
+assert.equal(isCurrentWakeLockRequest(4, Number.NaN), false,
+  'an invalid current wake-lock generation must reject pending requests');
+const wakeLockEngineSource = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
+assert.match(wakeLockEngineSource, /private wakeLockGeneration = 0/);
+assert.match(wakeLockEngineSource, /this\.wakeLockGeneration\+\+/,
+  'stopping the playback ticker must invalidate every pending screen-wake-lock request');
+assert.match(wakeLockEngineSource, /if \(!isCurrentWakeLockRequest\(requestGeneration, this\.wakeLockGeneration\)\)[\\s\\S]{0,220}await lock\?\.release\(\)/,
+  'a screen lock resolving after stop must be immediately released instead of retained');
+console.log('PASS: stale asynchronous screen-wake-lock requests are rejected and released.');
 
 const chopper = resolveChopperModulation(0.5);
 assert.deepEqual(chopper, {
