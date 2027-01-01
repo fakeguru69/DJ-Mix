@@ -35,6 +35,17 @@ declare global {
       crossover150Db?: number;
       crossover300Db?: number;
       crossoverMaxDeviationDb?: number;
+      crossoverDiagnostics?: {
+        bodyQ: number;
+        body2Q: number;
+        bodyFrequencyBase: number;
+        body2FrequencyBase: number;
+        lowCutOffset: number;
+        crossoverFrequency: number;
+        bassLpFrequency: number;
+        crossoverQ: number;
+        bassLpQ: number;
+      };
       bassOnly50?: number;
       bassOnly150?: number;
       bassOnly300?: number;
