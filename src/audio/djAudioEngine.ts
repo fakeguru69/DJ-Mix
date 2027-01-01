@@ -680,6 +680,16 @@ export class DjAudioEngine {
     if (this.activePad === 'chopper') this.activePad = null;
   }
 
+  private schedulePendingTimer(callback: () => void, delayMs: number): void {
+    let timerId: number;
+    timerId = window.setTimeout(() => {
+      this.pendingTimers = this.pendingTimers.filter((pendingId) => pendingId !== timerId);
+      if (!this.ctx) return;
+      callback();
+    }, delayMs);
+    this.pendingTimers.push(timerId);
+  }
+
   private clearScheduledTimers(): void {
     if (this.transitionTimer !== null) {
       this.transitionTimer.cancel();
@@ -1177,7 +1187,7 @@ export class DjAudioEngine {
     // Pre-warm next track waveform & buffer silently
     const nextInfo = this.callbacks.getNextTransitionPlan(track);
     if (nextInfo) {
-      window.setTimeout(() => {
+      this.schedulePendingTimer(() => {
         if (this.getActiveDeck()?.track?.id === track.id) void this.ensureBuffer(nextInfo.nextTrack);
       }, 600);
     }
@@ -1607,12 +1617,10 @@ export class DjAudioEngine {
       active.nodes.delaySend.gain.setValueAtTime(0.95, now);
       active.nodes.delaySend.gain.exponentialRampToValueAtTime(0.001, now + beat * 4);
       this.setBanner('Echo Freeze active');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, beat * 4000)
-      );
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, beat * 4000);
     } else if (pad === 'fakeout_cut') {
       this.activePad = 'fakeout_cut';
       active.nodes.gain.gain.cancelScheduledValues(now);
@@ -1621,12 +1629,10 @@ export class DjAudioEngine {
       active.nodes.gain.gain.linearRampToValueAtTime(level, now + beat * 1.3);
       this.triggerSubBoom(0.85, beat * 1.25);
       this.setBanner('Fake-Out blackout → slam!');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, beat * 1600)
-      );
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, beat * 1600);
     } else if (pad === 'slip_roll') {
       const firstSliceSec = resolveLoopRollSubdivisionSec(beat, this.loopRollRate);
       if (firstSliceSec === null) {
@@ -1662,22 +1668,18 @@ export class DjAudioEngine {
       // gain step at the end of the roll.
       active.nodes.gain.gain.linearRampToValueAtTime(level, now + dur + 0.012);
       this.setBanner(`Slip Roll ${this.loopRollRate} → half → quarter`);
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, dur * 1000)
-      );
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, dur * 1000);
     } else if (pad === 'stab') {
       this.activePad = 'stab';
       this.fireScratchPattern(active.buffer, Math.max(0, active.track.dropSec), active.track.bpm, 'stab', beat * 2);
       this.setBanner('Scratch Stab hit');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, 480)
-      );
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, 480);
     } else if (pad === 'chopper') {
       if (this.chopperModulator) {
         if (this.chopperModulator.stopping) {
@@ -1726,12 +1728,10 @@ export class DjAudioEngine {
         }
       }
       this.setBanner('Turntable brake dip');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, 1150)
-      );
+      this.schedulePendingTimer(() => {
+        this.activePad = null;
+        this.emitSnapshot(true);
+      }, 1150);
     }
     this.emitSnapshot(true);
   }
@@ -2825,7 +2825,7 @@ export class DjAudioEngine {
       // Load and analyse the song after this one before it is needed
       const following = this.callbacks.getNextTransitionPlan(toTrack);
       if (following) {
-        window.setTimeout(() => {
+        this.schedulePendingTimer(() => {
           if (this.getActiveDeck()?.track?.id === toTrack.id) void this.ensureBuffer(following.nextTrack);
         }, 600);
       }
