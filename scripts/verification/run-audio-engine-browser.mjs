@@ -23,8 +23,17 @@ server.stderr.on('data', (chunk) => { serverOutput += String(chunk); });
 let browser;
 try {
   const mobileProfile = process.env.DJ_ENGINE_MOBILE_PROFILE === '1';
+  const requestedSampleRate = process.env.DJ_ENGINE_SAMPLE_RATE;
+  if (requestedSampleRate !== undefined) {
+    assert.ok(['44100', '48000'].includes(requestedSampleRate),
+      `DJ_ENGINE_SAMPLE_RATE must be 44100 or 48000, received ${requestedSampleRate}`);
+  }
   const cpuThrottleRate = Math.max(1, Number(process.env.DJ_ENGINE_CPU_THROTTLE_RATE || '1'));
-  const url = `http://127.0.0.1:${port}/scripts/verification/audio-engine-browser.html${mobileProfile ? '?profile=mobile' : ''}`;
+  const params = new URLSearchParams();
+  if (mobileProfile) params.set('profile', 'mobile');
+  if (requestedSampleRate) params.set('sampleRate', requestedSampleRate);
+  const query = params.size ? `?${params.toString()}` : '';
+  const url = `http://127.0.0.1:${port}/scripts/verification/audio-engine-browser.html${query}`;
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     if (server.exitCode !== null) throw new Error(`Vite test server exited: ${serverOutput}`);
@@ -48,7 +57,7 @@ try {
     cdpSession = await page.context().newCDPSession(page);
     await cdpSession.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottleRate });
   }
-  console.log(`PROFILE: ${mobileProfile ? 'mobile-emulated 390x844 @3x' : 'desktop'}; CPU throttle ${cpuThrottleRate}x`);
+  console.log(`PROFILE: ${mobileProfile ? 'mobile-emulated 390x844 @3x' : 'desktop'}; CPU throttle ${cpuThrottleRate}x; requested sample rate ${requestedSampleRate ?? 'browser default'}`);
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => { serverOutput += `\nPAGE ERROR: ${error.stack || error.message}`; });
   await page.goto(url, { waitUntil: 'networkidle' });
