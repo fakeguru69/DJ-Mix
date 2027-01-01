@@ -35,11 +35,25 @@ try {
   assert.ok(ready, `Vite test server did not become ready: ${serverOutput}`);
 
   browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage();
+  const mobileProfile = process.env.DJ_ENGINE_MOBILE_PROFILE === '1';
+  const cpuThrottleRate = Math.max(1, Number(process.env.DJ_ENGINE_CPU_THROTTLE_RATE || '1'));
+  const page = await browser.newPage(mobileProfile ? {
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+  } : {});
+  let cdpSession;
+  if (cpuThrottleRate > 1) {
+    cdpSession = await page.context().newCDPSession(page);
+    await cdpSession.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottleRate });
+  }
+  console.log(`PROFILE: ${mobileProfile ? 'mobile-emulated 390x844 @3x' : 'desktop'}; CPU throttle ${cpuThrottleRate}x`);
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => { serverOutput += `\nPAGE ERROR: ${error.stack || error.message}`; });
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.__DJ_ENGINE_TEST__?.status === 'passed' || window.__DJ_ENGINE_TEST__?.status === 'failed', null, { timeout: 45000 });
+  const testTimeoutMs = Number(process.env.DJ_ENGINE_TEST_TIMEOUT_MS || '45000');
+  await page.waitForFunction(() => window.__DJ_ENGINE_TEST__?.status === 'passed' || window.__DJ_ENGINE_TEST__?.status === 'failed', null, { timeout: testTimeoutMs });
   const result = await page.evaluate(() => window.__DJ_ENGINE_TEST__);
   assert.equal(result?.status, 'passed', `real DjAudioEngine lifecycle failed: ${JSON.stringify(result)}\n${serverOutput}`);
   for (const detail of result.details) console.log(`PASS: ${detail}`);
