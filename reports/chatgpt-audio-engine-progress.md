@@ -596,3 +596,10 @@ The first TypeScript correction fixed the source, but the accompanying source-te
 A further asynchronous lifecycle pass found that `playTrack()` schedules a 600 ms next-track buffer pre-warm. Unlike the main load path, this timer was not generation-scoped. If the engine was disposed/reinitialized before it fired, the callback could run in the new engine generation and initiate unnecessary stale pre-warm work (in particular if the same track remained active). Added a generation check and deck-presence guard before consulting the active deck or calling `ensureBuffer()`. Added a regression assertion for both guards.
 
 Commits: `b4fb135` (guard), `b13a336` (regression). Full CI pending.
+
+
+### Natural-end Chromium smoke: runtime fixture correction
+
+The first full browser run of the new natural-end probe failed, despite 75/75 Node regressions, TypeScript, and production build passing. Runtime diagnostics showed `naturalEndCleanup:false`; inspection found the probe allocated its short test buffer from the original AudioContext (`ctx`) even though the scenario had already exercised context recovery and the engine was playing through `recoveredContext`. Corrected the fixture to allocate and fill the buffer using `recoveredContext`, matching the context used by `startDeckPlayback()`. This is a test-harness correction, not yet evidence that the production natural-end behavior passes; rerun browser smoke before signing off.
+
+Commits: `5e92b7b` (correct context fixture).
