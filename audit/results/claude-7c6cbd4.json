@@ -1,0 +1,374 @@
+{
+ "label": "claude-7c6cbd4",
+ "commit": "7c6cbd4",
+ "kit": "ac891062",
+ "chromium": "159.0.8154.112",
+ "results": {
+  "controls": [
+   {
+    "name": "a deck with nothing touched is flat",
+    "result": "pass",
+    "detail": "0, 0, 0, 0 dB",
+    "limit": "within 1 dB at 50, 300, 1000, 8000 Hz"
+   },
+   {
+    "name": "bass control removes bass",
+    "result": "pass",
+    "detail": "-35 dB",
+    "limit": "-20 dB or lower at 50 Hz"
+   },
+   {
+    "name": "mid control cuts the middle",
+    "result": "pass",
+    "detail": "-26 dB",
+    "limit": "-20 dB or lower at 1000 Hz"
+   },
+   {
+    "name": "mid control cuts the lower middle",
+    "result": "pass",
+    "detail": "-10 dB",
+    "limit": "-8 dB or lower at 300 Hz"
+   },
+   {
+    "name": "high control cuts the top",
+    "result": "pass",
+    "detail": "-22 dB",
+    "limit": "-15 dB or lower at 8000 Hz"
+   },
+   {
+    "name": "echo is still heard on the 4th beat",
+    "result": "pass",
+    "detail": "-3, -7, -11, -14, -18 dB",
+    "limit": "-20 dB or louder"
+   },
+   {
+    "name": "reverb is still heard after 1.5 seconds",
+    "result": "pass",
+    "detail": "-9, -14, -16, -26, -41 dB",
+    "limit": "-24 dB or louder (partly taste)"
+   },
+   {
+    "name": "manual brake leaves the position right",
+    "result": "pass",
+    "detail": "app believes 9.30 s, true 9.31 s",
+    "limit": "within 0.1 s"
+   },
+   {
+    "name": "manual loop starts on a beat",
+    "result": "pass",
+    "detail": "loop starts at 3.00 s (beats every 0.5 s)",
+    "limit": "within 0.02 s of a beat"
+   },
+   {
+    "name": "two loud songs together do not distort",
+    "result": "pass",
+    "detail": "0.982",
+    "limit": "peak below 1.0"
+   },
+   {
+    "name": "key lock keeps the note",
+    "result": "pass",
+    "detail": "441.0 Hz",
+    "limit": "440 Hz within 3 Hz when played 6% faster"
+   }
+  ],
+  "sound": [
+   {
+    "name": "Cant Touch This and Mortal Kombat: matched loudness",
+    "result": "pass",
+    "detail": "-0.1 dB between their loudest parts",
+    "limit": "within 3 dB"
+   },
+   {
+    "name": "bass_swap, Cant Touch This to Mortal Kombat: no bulge",
+    "result": "pass",
+    "detail": "loudest bar +0.8 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "bass_swap, Cant Touch This to Mortal Kombat: no hole",
+    "result": "pass",
+    "detail": "quietest bar +2.0 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "bass_swap, Cant Touch This to Mortal Kombat: peak",
+    "result": "pass",
+    "detail": "0.833",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "bass_swap, Cant Touch This to Mortal Kombat: no click",
+    "result": "pass",
+    "detail": "largest step on a smooth note 0.084, 0.01 s into a 8.1 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   },
+   {
+    "name": "filter_blend, Cant Touch This to Mortal Kombat: no bulge",
+    "result": "pass",
+    "detail": "loudest bar +0.8 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "filter_blend, Cant Touch This to Mortal Kombat: no hole",
+    "result": "pass",
+    "detail": "quietest bar +2.4 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "filter_blend, Cant Touch This to Mortal Kombat: peak",
+    "result": "pass",
+    "detail": "0.829",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "filter_blend, Cant Touch This to Mortal Kombat: no click",
+    "result": "pass",
+    "detail": "largest step on a smooth note 0.087, 0.01 s into a 8.1 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   },
+   {
+    "name": "echo_out, Cant Touch This to Mortal Kombat: no bulge",
+    "result": "pass",
+    "detail": "loudest bar -1.6 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "echo_out, Cant Touch This to Mortal Kombat: no hole",
+    "result": "pass",
+    "detail": "quietest bar +2.5 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "echo_out, Cant Touch This to Mortal Kombat: peak",
+    "result": "pass",
+    "detail": "0.940",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "echo_out, Cant Touch This to Mortal Kombat: no click",
+    "result": "pass",
+    "detail": "largest step on a smooth note 0.098, 0.01 s into a 3.6 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   },
+   {
+    "name": "Be My Lover and Scatman: matched loudness",
+    "result": "pass",
+    "detail": "-0.3 dB between their loudest parts",
+    "limit": "within 3 dB"
+   },
+   {
+    "name": "bass_swap, Be My Lover to Scatman: no bulge",
+    "result": "pass",
+    "detail": "loudest bar +1.0 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "bass_swap, Be My Lover to Scatman: no hole",
+    "result": "pass",
+    "detail": "quietest bar +3.8 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "bass_swap, Be My Lover to Scatman: peak",
+    "result": "pass",
+    "detail": "0.865",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "bass_swap, Be My Lover to Scatman: no click",
+    "result": "fail",
+    "detail": "largest step on a smooth note 0.268, 0.01 s into a 8.0 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   },
+   {
+    "name": "filter_blend, Be My Lover to Scatman: no bulge",
+    "result": "pass",
+    "detail": "loudest bar +1.0 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "filter_blend, Be My Lover to Scatman: no hole",
+    "result": "pass",
+    "detail": "quietest bar +3.8 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "filter_blend, Be My Lover to Scatman: peak",
+    "result": "pass",
+    "detail": "0.879",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "filter_blend, Be My Lover to Scatman: no click",
+    "result": "pass",
+    "detail": "largest step on a smooth note 0.150, 0.01 s into a 8.0 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   },
+   {
+    "name": "echo_out, Be My Lover to Scatman: no bulge",
+    "result": "pass",
+    "detail": "loudest bar -1.3 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "echo_out, Be My Lover to Scatman: no hole",
+    "result": "pass",
+    "detail": "quietest bar +4.4 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "echo_out, Be My Lover to Scatman: peak",
+    "result": "pass",
+    "detail": "0.715",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "echo_out, Be My Lover to Scatman: no click",
+    "result": "pass",
+    "detail": "largest step on a smooth note 0.187, 0.01 s into a 3.5 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   },
+   {
+    "name": "Sweat and Show Me Love: matched loudness",
+    "result": "pass",
+    "detail": "-0.1 dB between their loudest parts",
+    "limit": "within 3 dB"
+   },
+   {
+    "name": "bass_swap, Sweat to Show Me Love: no bulge",
+    "result": "pass",
+    "detail": "loudest bar +0.5 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "bass_swap, Sweat to Show Me Love: no hole",
+    "result": "pass",
+    "detail": "quietest bar +3.4 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "bass_swap, Sweat to Show Me Love: peak",
+    "result": "pass",
+    "detail": "0.808",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "bass_swap, Sweat to Show Me Love: no click",
+    "result": "fail",
+    "detail": "largest step on a smooth note 0.222, 0.01 s into a 9.4 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   },
+   {
+    "name": "filter_blend, Sweat to Show Me Love: no bulge",
+    "result": "pass",
+    "detail": "loudest bar +0.5 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "filter_blend, Sweat to Show Me Love: no hole",
+    "result": "pass",
+    "detail": "quietest bar +3.4 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "filter_blend, Sweat to Show Me Love: peak",
+    "result": "pass",
+    "detail": "0.808",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "filter_blend, Sweat to Show Me Love: no click",
+    "result": "pass",
+    "detail": "largest step on a smooth note 0.078, 10.44 s into a 9.4 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   },
+   {
+    "name": "echo_out, Sweat to Show Me Love: no bulge",
+    "result": "pass",
+    "detail": "loudest bar -0.6 dB",
+    "limit": "no bar 3 dB above the louder song"
+   },
+   {
+    "name": "echo_out, Sweat to Show Me Love: no hole",
+    "result": "pass",
+    "detail": "quietest bar +5.9 dB",
+    "limit": "no bar 6 dB below the quieter song"
+   },
+   {
+    "name": "echo_out, Sweat to Show Me Love: peak",
+    "result": "pass",
+    "detail": "0.933",
+    "limit": "below 0.97"
+   },
+   {
+    "name": "echo_out, Sweat to Show Me Love: no click",
+    "result": "pass",
+    "detail": "largest step on a smooth note 0.191, 0.01 s into a 4.0 s mix",
+    "limit": "below 0.2 (a clean note is about 0.1)"
+   }
+  ],
+  "awkward": [
+   {
+    "name": "a mix runs and hands over",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "pause during a mix, then play",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "seek during a mix",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "pause while the next song is loading",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "\"Mix now\" while paused",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "pause while the first song is loading",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "\"Mix now\" pressed twice",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "loop button during a mix",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "phone call during a mix (audio stopped, app timers running)",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "audio suspended by the phone while playing",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "the next song file cannot be read",
+    "result": "pass",
+    "detail": ""
+   },
+   {
+    "name": "an audio error while a mix is being set up",
+    "result": "pass",
+    "detail": ""
+   }
+  ]
+ }
+}
