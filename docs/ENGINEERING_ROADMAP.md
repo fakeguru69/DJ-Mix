@@ -1369,3 +1369,6 @@ These ranges are planning estimates only. Stage 2 and Stage 3 have not yet had a
 - **Next validation action:** inspect the Chromium job output for the new head and correct any timing/fixture assumptions revealed by the actual browser. The natural-end test uses the known demo render length, but the browser run must confirm that the source reaches its tail and that snapshots reflect the callback as expected.
 - Stage 1 still requires: green real-engine cancellation and natural-end race tests; explicit output graph/resource checks; repeated start/stop/seek stress; representative listening and regression. Do not mark Stage 1 accepted based on the scheduler or a single transition integration test.
 - Stage 2 and Stage 3 remain blocked. Do not start branch comparison or merge; PR #5 remains draft and `main` remains untouched.
+
+
+- Follow-up refinement: tightened the restart-race fixture to start only about 0.14 seconds before the generated buffer's natural end, then issue replacement playback after 0.10 seconds. This narrows the race window so the old source is close to completion when replacement occurs. Commit: `61f4dfafe94d4ca55313528ae5a2a9c2f68bf4bc`. This remains a browser-timing test, not a deterministic unit test; its actual Chromium outcome must be inspected.
