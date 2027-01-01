@@ -238,3 +238,11 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - Latest CI is pending for the broader transient ownership/test commits. The passing 53096203812 result must not be represented as validation of the newer code.
 - Current production branch head at this checkpoint: `14442b850928ea740033e8324958d5d31f9831f4`.
 - Next: verify latest CI; then expand FX interruption/abort and transport soak. Physical-device checks and representative listening remain unexecuted. Audio Stage 1 remains active, detection/DJ techniques queued, and no merge to `main` without explicit approval.
+
+
+## Transient FX refactor follow-up — 1 January 2027
+
+- Shared `trackTransient()` now owns short-lived synth/FX sources and their companion nodes until natural end or engine disposal. The pending Slip Roll test exercises disposal while future one-shots remain scheduled.
+- The first source-level guard run failed because it expected inline `onended` callbacks; the guard was updated to check the shared helper. A follow-up correctly identified that scrub has a separate lifecycle and drop-tease still needed to be moved to the helper. Both have been addressed.
+- Latest production head: `055acc49bf151a99df5404722b8bfe2af41197bd`. CI for the exact head is not yet confirmed. The prior passing sub-boom-only CI does not validate the broader refactor.
+- Continue from this exact head; wait for full CI and review Chromium disposal counts. Audio stage remains open; no merge to main.
