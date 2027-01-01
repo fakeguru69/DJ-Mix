@@ -43,3 +43,14 @@ test('shared noise riser does not reference an out-of-scope deck gain', () => {
   assert.match(method, /g\.connect\(this\.liveFilter\);/);
   assert.doesNotMatch(method, /\bdeckGain\b/);
 });
+
+test('transition slip roll ducks dry programme before layered repeats', () => {
+  const start = source.indexOf("} else if (tech === 'slip_roll') {");
+  const end = source.indexOf("} else if (tech === 'fakeout_drop')", start);
+  assert.ok(start >= 0 && end > start, 'transition slip-roll branch boundaries exist');
+  const branch = source.slice(start, end);
+  assert.match(branch, /setValueAtTime\(outLevel, rollFrom\)/);
+  assert.match(branch, /linearRampToValueAtTime\(outLevel \* 0\.12, rollFrom \+ 0\.02\)/);
+  assert.match(branch, /setValueAtTime\(outLevel \* 0\.12, hitCtx - 0\.03\)/);
+  assert.match(branch, /linearRampToValueAtTime\(0\.0001, hitCtx\)/);
+});
