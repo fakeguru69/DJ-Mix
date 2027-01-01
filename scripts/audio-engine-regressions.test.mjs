@@ -597,11 +597,12 @@ test('loop-build handoff fades the original playhead and remains abortable', () 
   assert.match(abort, /active\.nodes\.sourceGain\.gain\.setValueAtTime\(1, now\)/);
 });
 
-test('browser crossover probes wait for each source to end before the next frequency', async () => {
+test('browser crossover probes use bounded sources and allow each to end before the next frequency', () => {
   const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
-  assert.match(smoke, /const sourceEnded = new Promise<void>/);
-  assert.match(smoke, /source\.onended = \(\) => \{\s*source\.disconnect\(\);\s*resolveEnded\(\);\s*\}/);
-  assert.match(smoke, /source\.stop\(transitionContext!\.currentTime \+ 0\.02\);\s*await sourceEnded/);
+  assert.match(smoke, /source\.stop\(transitionContext!\.currentTime \+ 0\.25\)/);
+  assert.match(smoke, /source\.onended = \(\) => source\.disconnect\(\)/);
+  assert.match(smoke, /await wait\(180\)[\s\S]*await wait\(120\)/);
+  assert.doesNotMatch(smoke, /await sourceEnded/);
 });
 
 test('deck crossover high-pass cutoff is scheduled directly on both filter AudioParams', () => {
