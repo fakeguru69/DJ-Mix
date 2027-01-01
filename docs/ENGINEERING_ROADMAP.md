@@ -1605,3 +1605,14 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - CI [run 53095451124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095451124) passed typecheck, unit tests, production build, Chromium setup, production crossover render and real-engine lifecycle. The browser log confirms all 25 seek cycles passed; at cycle 25 active source count was 1, started/disconnected accounting was 56/55, periodic pause reduced active sources to zero, and final pause left zero active sources. The complete lifecycle also passed Chopper, wake-lock race, disposal and graph cleanup assertions (81/81 BufferSourceNodes and 156/156 graph nodes disconnected on disposal).
 - Remaining Stage 1 gates: physical-device matrix not yet run; extended 60-minute device soak and representative listening not yet evidenced; cross-browser/device checks remain open. Chromium CI is not a substitute for these.
 - Current branch head at this checkpoint: `00eb832a036812e4bc60a01ac8dd9e4714449db8`.
+
+
+## 25-seek stress and physical-device checklist — CI passed (1 January 2027)
+
+- Browser lifecycle stress now performs 25 consecutive public-API seeks, checks active BufferSourceNode bounds and verifies started-minus-disconnected accounting after each seek. Every fifth seek includes pause/resume; the final pause must leave zero active sources.
+- Physical-device validation checklist created at `docs/AUDIO_STAGE_1_DEVICE_VALIDATION.md`. It covers a 60-minute playback/FX soak, background/screen lock, call/audio-focus interruptions, output-route changes and low-power/app lifecycle, with evidence fields and explicit pass criteria.
+- Commit containing the tested source and checklist: `00eb832a036812e4bc60a01ac8dd9e4714449db8`.
+- CI [run 53095451124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095451124) passed every step: typecheck, unit tests, production build, Chromium setup, production crossover render and real-engine lifecycle.
+- Lifecycle log confirms all 25 seeks passed. At cycle 25: active sources=1, started=56, disconnected=55; periodic pause reduced active sources to zero; final stress pause left zero. Chopper, deferred wake-lock resolution, transition cancellation and disposal all passed. Disposal disconnected 81/81 started BufferSourceNodes and 156/156 created graph nodes; AudioContext closed.
+- **Still open:** physical-device checklist is written but not run; representative listening, actual screen-off/call/audio-focus tests, 60-minute physical-device soak and cross-browser/device matrix remain unverified. Do not sign off Audio Stage 1 on Chromium evidence alone.
+- Current production branch head at this checkpoint: `00eb832a036812e4bc60a01ac8dd9e4714449db8`.
