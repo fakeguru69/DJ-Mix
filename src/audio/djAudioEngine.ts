@@ -91,6 +91,8 @@ interface ActiveDeckState {
   rampStartCtx: number;
   rampEndCtx: number;
   rampRate: number;
+  /** Piecewise-linear rate curve used by the manual turntable brake; keeps the playhead on the audible source. */
+  rateCurve: { startCtx: number; segments: Array<{ durationSec: number; from: number; to: number }> } | null;
 }
 
 export interface EngineCallbacks {
@@ -542,6 +544,7 @@ export class DjAudioEngine {
       rampStartCtx: 0,
       rampEndCtx: 0,
       rampRate: 1,
+      rateCurve: null,
     };
   }
 
@@ -586,6 +589,19 @@ export class DjAudioEngine {
   }
 
   private playedSeconds(deck: ActiveDeckState, now: number): number {
+    if (deck.rateCurve) {
+      let remaining = Math.max(0, now - deck.rateCurve.startCtx);
+      let played = 0;
+      for (const segment of deck.rateCurve.segments) {
+        const duration = Math.max(0.000001, segment.durationSec);
+        const x = Math.min(remaining, duration);
+        played += segment.from * x + ((segment.to - segment.from) * x * x) / (2 * duration);
+        remaining -= x;
+        if (remaining <= 0) return played;
+      }
+      const finalRate = deck.rateCurve.segments.at(-1)?.to ?? deck.playbackRate;
+      return played + remaining * finalRate;
+    }
     const t = Math.max(0, now - deck.startedAtCtx);
     const a = Math.max(0, deck.rampStartCtx - deck.startedAtCtx);
     const b = Math.max(a, deck.rampEndCtx - deck.startedAtCtx);
@@ -598,6 +614,17 @@ export class DjAudioEngine {
   }
 
   private rateAt(deck: ActiveDeckState, now: number): number {
+    if (deck.rateCurve) {
+      let elapsed = Math.max(0, now - deck.rateCurve.startCtx);
+      for (const segment of deck.rateCurve.segments) {
+        if (elapsed <= segment.durationSec) {
+          const x = elapsed / Math.max(0.000001, segment.durationSec);
+          return segment.from + (segment.to - segment.from) * x;
+        }
+        elapsed -= segment.durationSec;
+      }
+      return deck.rateCurve.segments.at(-1)?.to ?? deck.playbackRate;
+    }
     if (deck.rampEndCtx <= deck.rampStartCtx || now <= deck.rampStartCtx) return deck.playbackRate;
     const x = Math.min(1, (now - deck.rampStartCtx) / (deck.rampEndCtx - deck.rampStartCtx));
     return deck.playbackRate + (deck.rampRate - deck.playbackRate) * x;
@@ -1051,6 +1078,7 @@ export class DjAudioEngine {
     deck.playbackRate = rate;
     deck.rampStartCtx = 0;
     deck.rampEndCtx = 0;
+    deck.rateCurve = null;
     deck.isPlaying = true;
     deck.isLooping = loop;
     deck.loopBars = loopBars;
@@ -1764,15 +1792,32 @@ export class DjAudioEngine {
     } else if (pad === 'vinyl_brake_hold') {
       this.activePad = 'vinyl_brake_hold';
       if (active.source) {
+        // Rebase the playhead before replacing any previous tempo-match ramp.
+        // The same piecewise-linear curve is used by Web Audio and getDeckPosition,
+        // so the UI/auto-mix clock follows the audible slowed record instead of
+        // continuing to advance at 1x while the source is braking.
+        active.startOffset = this.getDeckPosition(active);
+        active.startedAtCtx = now;
+        active.playbackRate = 1;
+        active.rampStartCtx = 0;
+        active.rampEndCtx = 0;
+        active.rampRate = 1;
+        active.rateCurve = {
+          startCtx: now,
+          segments: [
+            { durationSec: 0.65, from: 1, to: 0.08 },
+            { durationSec: 0.45, from: 0.08, to: 1 },
+          ],
+        };
         active.source.playbackRate.cancelScheduledValues(now);
         active.source.playbackRate.setValueAtTime(1, now);
-        active.source.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
-        active.source.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
+        active.source.playbackRate.linearRampToValueAtTime(0.08, now + 0.65);
+        active.source.playbackRate.linearRampToValueAtTime(1, now + 1.1);
         if (active.bassSource) {
           active.bassSource.playbackRate.cancelScheduledValues(now);
           active.bassSource.playbackRate.setValueAtTime(1, now);
-          active.bassSource.playbackRate.exponentialRampToValueAtTime(0.08, now + 0.65);
-          active.bassSource.playbackRate.exponentialRampToValueAtTime(1, now + 1.1);
+          active.bassSource.playbackRate.linearRampToValueAtTime(0.08, now + 0.65);
+          active.bassSource.playbackRate.linearRampToValueAtTime(1, now + 1.1);
         }
       }
       this.setBanner('Turntable brake dip');
