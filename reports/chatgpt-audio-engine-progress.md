@@ -264,3 +264,5 @@ The deck now stores the actual loop start/end independently of the current playh
 ## Closed-context recovery preserves the active track
 
 When the loop ticker detects a browser-closed AudioContext, it now routes through `ensureContext()` instead of discarding the engine state outright. Before rebuilding, the engine captures the active track, decoded buffer, current position and heard-from position; it restores that track into the new deck graph in a paused state. Play/pause now obtains the context before taking a deck reference, avoiding stale-deck use during recovery. Loop state is deliberately released after a hard context close; normal pause/resume retains the original loop boundaries.
+
+Pause, seek, crossfader and live-filter entry points now also route through closed-context recovery before touching stale AudioNodes. This preserves the current track in a paused state and avoids stale deck references when a user action races the ticker's context-state check.
