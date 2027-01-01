@@ -441,3 +441,20 @@ The browser smoke's cancellation scenario and its source assertions were added a
 ### Crossover issue resolved by production render
 
 The earlier +7.22 dB finding is superseded by the subsequent Chromium measurements: the 150 Hz response was `+0.016 dB`, and the maximum deviation across the 50/150/300 Hz probes was `0.112 dB` in the passing production smoke. The direct filter transfer-function probes reported each second-order section at `0.7071068` magnitude at its 150 Hz cutoff, consistent with the intended Linkwitz–Riley split. The old +7.22 dB result remains in the audit history because it exposed a real measurement-path problem that took several iterations to isolate; it is no longer an open crossover defect.
+
+
+## Local-import disposal race hardening (2027-01-01, continued)
+
+Audited the asynchronous local-file import path after validating the deck-load generation guards. `importLocalFiles()` held an `AudioContext` across `file.arrayBuffer()` and `decodeSong()` awaits without checking whether the engine had been disposed/recreated. A late completion could therefore repopulate the disposed engine's buffer cache, and the stale import could overwrite the new engine's loading UI state.
+
+Changes on this branch:
+- Capture the context generation when import begins.
+- Check generation, context identity and closed state before starting each decode and after file-read/decode/analysis awaits.
+- Persist the imported file before caching its decoded buffer.
+- Cache only if the original context is still the live context; a save that completes after disposal may remain persisted, but cannot repopulate the old engine cache.
+- Do not clear or emit loading UI state from a stale import operation.
+- Added a source regression covering these guards.
+
+Commits: `7f07b42` (engine guard), `6b0d1c8` (regression test).
+
+**Validation status:** pending GitHub Actions for `6b0d1c8`. Do not count this change as validated until Node regressions, TypeScript, production build and Chromium smoke pass. The previous head `eba0989` did pass all CI steps and the browser smoke, including transition cancellation, AudioContext recovery, transient cleanup, and crossover response (maximum deviation 0.112 dB across 50/150/300 Hz). That previous result does not validate the new import-race change.
