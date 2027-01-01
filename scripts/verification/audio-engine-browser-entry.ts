@@ -337,6 +337,7 @@ async function run() {
       technique: TransitionPlan['technique'];
       requiredRamps: Array<'outGain' | 'inGain' | 'outBass' | 'inBass' | 'outMid' | 'inMid'>;
     }> = [
+      { technique: 'phrase_cut', requiredRamps: ['outGain'] },
       { technique: 'phrase_fade', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass'] },
       { technique: 'bass_swap', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
       { technique: 'filter_blend', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
@@ -371,6 +372,14 @@ async function run() {
         assert(caseWrites.some((write) => write.param === params[key] &&
           (write.method === 'linearRampToValueAtTime' || write.method === 'exponentialRampToValueAtTime')),
           `${envelopeCase.technique} schedules its expected ${key} ramp on the production AudioParam`);
+      }
+      if (envelopeCase.technique === 'phrase_cut') {
+        const hitCtx = startCtx + (engine as unknown as { transitionDurSec: number }).transitionDurSec;
+        const expectedInLevel = envelopeState.levels.get(nextTrack.id) ?? nextTrack.gainTrim ?? 1;
+        assert(caseWrites.some((write) => write.param === incoming.nodes.gain.gain &&
+          write.method === 'setValueAtTime' && Math.abs(write.time - hitCtx) < 0.001 &&
+          Math.abs(write.value - expectedInLevel) < 0.001),
+          'phrase_cut lands the incoming programme gain exactly at the scheduled cut point');
       }
       assert(advancedCount === handoffsBeforeCase,
         `${envelopeCase.technique} does not emit a handoff before its scheduled start`);
