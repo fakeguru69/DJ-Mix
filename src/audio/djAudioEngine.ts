@@ -1460,6 +1460,31 @@ export class DjAudioEngine {
     const now = ctx.currentTime;
     const beat = 60 / active.track.bpm;
 
+    // Each live pad takes clean ownership of the deck gain and delay send.
+    active.nodes.gain.gain.cancelAndHoldAtTime(now);
+    active.nodes.gain.gain.setValueAtTime(level, now);
+    if (pad !== 'echo_freeze') {
+      active.nodes.delaySend.gain.cancelAndHoldAtTime(now);
+      active.nodes.delaySend.gain.setValueAtTime(0.0001, now);
+    }
+    if (pad !== 'vinyl_brake_hold' && active.source && (active.rateSegments.length || active.rampEndCtx > active.rampStartCtx)) {
+      const position = this.getDeckPosition(active);
+      const rate = this.rateAt(active, now);
+      active.startOffset = position;
+      active.startedAtCtx = now;
+      active.playbackRate = rate;
+      active.rampStartCtx = 0;
+      active.rampEndCtx = 0;
+      active.rampRate = rate;
+      active.rateSegments = [];
+      for (const source of [active.source, active.bassSource]) {
+        if (source) {
+          source.playbackRate.cancelScheduledValues(now);
+          source.playbackRate.setValueAtTime(rate, now);
+        }
+      }
+    }
+
     // A different live pad takes ownership of the deck gain automation.
     if (this.chopperActive && pad !== 'chopper') {
       const chopperDeck = this.chopperDeckId === 'A' ? this.deckA : this.chopperDeckId === 'B' ? this.deckB : null;
