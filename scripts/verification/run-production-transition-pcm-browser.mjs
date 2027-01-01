@@ -34,7 +34,10 @@ try {
   await page.waitForFunction(() => window.__DJ_TRANSITION_PCM_TEST__?.status === 'passed' || window.__DJ_TRANSITION_PCM_TEST__?.status === 'failed', null, { timeout: 30000 });
   const result = await page.evaluate(() => window.__DJ_TRANSITION_PCM_TEST__);
   assert.equal(result?.status, 'passed', `production PCM transition failed: ${JSON.stringify(result)}\n${serverOutput}`);
-  for (const detail of result.details) console.log(`PASS: ${detail}`);
+  for (const detail of result.details) {
+    if (detail.startsWith('DIAGNOSTIC:')) console.log(detail);
+    else console.log(`PASS: ${detail}`);
+  }
   if (timelineOnly) {
     console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
     console.log('PASS: production phrase_fade timeline-only diagnostic (no PCM capture tap attached).');

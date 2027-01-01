@@ -110,7 +110,7 @@ async function run(): Promise<void> {
       try {
         await freshContext.resume();
         const fresh = await measureMinimalTimeline(freshContext, 1200);
-        details.push(`fresh-context minimal baseline: state=${freshContext.state}, rate=${freshContext.sampleRate}, callbacks=${fresh.callbackCount}, frames=${fresh.renderedFrames}, dropped=${fresh.droppedFrames}, gaps=${fresh.gapCount}, firstGap=${JSON.stringify(fresh.firstGap)}`);
+        details.push(`DIAGNOSTIC: fresh-context minimal baseline probe completed; continuity=${fresh.droppedFrames === 0 ? 'PASS' : 'FAIL'}; state=${freshContext.state}, rate=${freshContext.sampleRate}, callbacks=${fresh.callbackCount}, frames=${fresh.renderedFrames}, dropped=${fresh.droppedFrames}, gaps=${fresh.gapCount}, firstGap=${JSON.stringify(fresh.firstGap)}. Probe completion is not a continuity pass.`);
       } finally {
         await freshContext.close();
       }
@@ -138,7 +138,7 @@ async function run(): Promise<void> {
       // Compare the same minimal branch in the live production AudioContext.
       // This is a separate window from the fresh-context baseline above.
       const baseline = await measureMinimalTimeline(ctx!, 1200);
-      details.push(`same-context minimal baseline: callbacks=${baseline.callbackCount}, frames=${baseline.renderedFrames}, dropped=${baseline.droppedFrames}, gaps=${baseline.gapCount}, firstGap=${JSON.stringify(baseline.firstGap)}`);
+      details.push(`DIAGNOSTIC: same-context minimal baseline probe completed; continuity=${baseline.droppedFrames === 0 ? 'PASS' : 'FAIL'}; callbacks=${baseline.callbackCount}, frames=${baseline.renderedFrames}, dropped=${baseline.droppedFrames}, gaps=${baseline.gapCount}, firstGap=${JSON.stringify(baseline.firstGap)}. Probe completion is not a continuity pass.`);
       // Do not stop here on a baseline gap: collect the production-master
       // condition too, so this run can distinguish context-wide from branch
       // specific behaviour. The final production observer gate stays strict.
