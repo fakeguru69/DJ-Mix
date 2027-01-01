@@ -232,3 +232,6 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - Comparator checks the full scenario × frequency × repetition matrix, including duplicates and missing cells; per-scenario response spans are kept separate.
 - The current capture/CI runs are pending. This increment is not validated until both workflows pass and the raw response/FX measurements have been inspected.
 - Remaining: FX decay/termination and cleanup, transitions and overlapping playback, seeded failure injection, interruption/recovery, physical-device checks and cross-run native suites.
+
+
+Each fixture now uses a fresh engine/AudioContext after its Echo Freeze capture. This is deliberate isolation: the delay feedback tail can outlive the send envelope, so reusing the same context for the next fixture could contaminate its flat/filter measurement. The runner disposes the engine, waits briefly for context teardown, and constructs a clean engine before continuing. Browser completion timeout is 120 seconds to accommodate the longer matrix.
