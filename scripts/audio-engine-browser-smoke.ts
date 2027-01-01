@@ -132,6 +132,7 @@ async function runAudioSmoke(): Promise<void> {
     const transitionContext = (engine as unknown as { ctx: AudioContext | null }).ctx;
     const contextTimeAtTransition = transitionContext?.currentTime ?? 0;
     await engine.executeTransition(nextTrack, plan, outgoingPosition + 0.4);
+    if (transitionContext) await transitionContext.resume();
     let transitionCompleted = false;
     for (let i = 0; i < 80; i++) {
       const snapshot = latestSnapshot;
