@@ -918,6 +918,15 @@ export class DjAudioEngine {
     // One playhead. The filters, not a second copy of the file, split the bass.
     src.connect(deck.nodes.low);
     src.connect(deck.nodes.crossover);
+    src.onended = () => {
+      // A naturally completed deck source must release its node and must not
+      // clear a newer source installed by an immediate restart.
+      src.disconnect();
+      if (deck.source === src) {
+        deck.source = null;
+        if (!this.isTransitioning) deck.isPlaying = false;
+      }
+    };
     src.start(startAt, safeOffset);
 
     deck.source = src;
