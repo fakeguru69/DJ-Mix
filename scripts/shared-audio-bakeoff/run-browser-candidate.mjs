@@ -154,6 +154,10 @@ async function run() {
       results.push({ id: fixture.id, scenario: 'highpass', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
         sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
       engine.setLiveFilter(0);
+      await engine.triggerLiveFxPad('echo_freeze');
+      await wait(500);
+      results.push({ id: fixture.id, scenario: 'echo_freeze', frequencyHz: fixture.frequencyHz, repetition: fixture.repetition,
+        sampleRate: capture.sampleRate, channels: 2, capturePositionSec: positionOf(), samples: Array.from(captureSamples()) });
     }
     window.__SHARED_BAKEOFF_RESULT__ = { status: 'passed', results };
   } catch (error: any) {
@@ -222,7 +226,7 @@ try {
     candidate: { name: candidateName, branch: candidateBranch, commit: candidateSourceSha, checkoutSha: candidateCheckoutSha },
     harness: { name: 'shared-audio-bakeoff', commit: harnessSha },
     environment: { node: process.version, platform: process.platform, arch: process.arch, browser: browser.version() },
-    fixture: { sampleRate, durationSec, amplitude, frequencies, scenarios: ['flat', 'lowpass', 'highpass'], repetitionCount: repeatCount },
+    fixture: { sampleRate, durationSec, amplitude, frequencies, scenarios: ['flat', 'lowpass', 'highpass', 'echo_freeze'], repetitionCount: repeatCount },
     results: measurements,
   };
   const reportPath = join(outputDir, candidateName + '-browser-capture.json');
