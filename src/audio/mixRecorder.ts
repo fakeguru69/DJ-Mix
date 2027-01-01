@@ -51,25 +51,18 @@ export function onMixLogged(listener: () => void): () => void {
 }
 
 export class MixRecorder {
-  private all: AnalyserNode;
-  private bass: AnalyserNode;
   private allSplitter: ChannelSplitterNode;
   private bassSplitter: ChannelSplitterNode;
   private allLeftPeak: AnalyserNode;
   private allRightPeak: AnalyserNode;
   private bassLeftPeak: AnalyserNode;
   private bassRightPeak: AnalyserNode;
-  private data = new Float32Array(4096);
   private peakLeftData = new Float32Array(4096);
   private peakRightData = new Float32Array(4096);
   private samples: Sample[] = [];
   private pending: { meta: Meta; from: number; to: number } | null = null;
 
   constructor(private ctx: BaseAudioContext, source: AudioNode) {
-    this.all = ctx.createAnalyser();
-    this.all.fftSize = 4096;
-    this.bass = ctx.createAnalyser();
-    this.bass.fftSize = 4096;
     this.allSplitter = ctx.createChannelSplitter(2);
     this.bassSplitter = ctx.createChannelSplitter(2);
     const makePeakAnalyser = () => {
@@ -85,32 +78,32 @@ export class MixRecorder {
     const low = ctx.createBiquadFilter();
     low.type = 'lowpass';
     low.frequency.value = 150;
-    source.connect(this.all);
     source.connect(this.allSplitter);
     this.allSplitter.connect(this.allLeftPeak, 0);
     this.allSplitter.connect(this.allRightPeak, 1);
     source.connect(low);
-    low.connect(this.bass);
     low.connect(this.bassSplitter);
     this.bassSplitter.connect(this.bassLeftPeak, 0);
     this.bassSplitter.connect(this.bassRightPeak, 1);
   }
 
-  private power(node: AnalyserNode): number {
-    node.getFloatTimeDomainData(this.data);
-    let sum = 0;
-    for (const v of this.data) sum += v * v;
-    return sum / this.data.length;
-  }
-
-  private samplePeak(left: AnalyserNode, right: AnalyserNode): { sampled: number; oversampled4x: number } {
+  private measureStereo(left: AnalyserNode, right: AnalyserNode): {
+    power: number;
+    sampled: number;
+    oversampled4x: number;
+  } {
     left.getFloatTimeDomainData(this.peakLeftData);
     right.getFloatTimeDomainData(this.peakRightData);
+    let power = 0;
     let sampled = 0;
     for (let i = 0; i < this.peakLeftData.length; i++) {
-      sampled = Math.max(sampled, Math.abs(this.peakLeftData[i]), Math.abs(this.peakRightData[i]));
+      const leftSample = this.peakLeftData[i];
+      const rightSample = this.peakRightData[i];
+      power += (leftSample * leftSample + rightSample * rightSample) * 0.5;
+      sampled = Math.max(sampled, Math.abs(leftSample), Math.abs(rightSample));
     }
     return {
+      power: power / this.peakLeftData.length,
       sampled,
       oversampled4x: Math.max(
         estimatePeak4x(this.peakLeftData),
@@ -122,18 +115,16 @@ export class MixRecorder {
   /** Call often while music plays */
   sample(): void {
     const t = this.ctx.currentTime;
-    const all = this.power(this.all);
-    const bass = this.power(this.bass);
-    const peakAll = this.samplePeak(this.allLeftPeak, this.allRightPeak);
-    const peakBass = this.samplePeak(this.bassLeftPeak, this.bassRightPeak);
+    const all = this.measureStereo(this.allLeftPeak, this.allRightPeak);
+    const bass = this.measureStereo(this.bassLeftPeak, this.bassRightPeak);
     this.samples.push({
       t,
-      all,
-      bass,
-      peakAll: peakAll.sampled,
-      peakBass: peakBass.sampled,
-      peakAll4x: peakAll.oversampled4x,
-      peakBass4x: peakBass.oversampled4x,
+      all: all.power,
+      bass: bass.power,
+      peakAll: all.sampled,
+      peakBass: bass.sampled,
+      peakAll4x: all.oversampled4x,
+      peakBass4x: bass.oversampled4x,
     });
     const keepFrom = this.pending ? this.pending.from - AROUND : t - AROUND - 4;
     while (this.samples.length && this.samples[0].t < keepFrom) this.samples.shift();
