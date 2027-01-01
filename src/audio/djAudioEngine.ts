@@ -1728,23 +1728,24 @@ export class DjAudioEngine {
     const outBuffer = outDeck.buffer!;
 
     this.clearScheduledTimers();
-    // If a manual brake is still running, rebase the playhead at its current
-    // audio-clock position and cancel the old rate curve before planning a mix.
-    if (outDeck.rateSegments.length || outDeck.rampEndCtx > outDeck.rampStartCtx) {
-      const t = ctx.currentTime;
-      const position = this.getDeckPosition(outDeck);
-      const rate = this.rateAt(outDeck, t);
-      outDeck.startOffset = position;
-      outDeck.startedAtCtx = t;
-      outDeck.playbackRate = rate;
-      outDeck.rateSegments = [];
-      outDeck.rampStartCtx = 0;
-      outDeck.rampEndCtx = 0;
-      outDeck.rampRate = rate;
-      if (outDeck.source) {
-        outDeck.source.playbackRate.cancelScheduledValues(t);
-        outDeck.source.playbackRate.setValueAtTime(rate, t);
-      }
+    // Cancel leftover live-pad/EQ/send automation before planning a transition,
+    // while preserving the outgoing source's exact position and current speed.
+    const transitionCtx = ctx.currentTime;
+    const transitionPos = this.getDeckPosition(outDeck);
+    const transitionRate = this.rateAt(outDeck, transitionCtx);
+    const loopStart = outDeck.source?.loopStart ?? outDeck.startOffset;
+    this.resetDeckProcessing(outDeck, this.levelOf(outDeck.track!));
+    outDeck.startOffset = outDeck.isLooping ? loopStart : transitionPos;
+    outDeck.startedAtCtx = outDeck.isLooping
+      ? transitionCtx - Math.max(0, transitionPos - loopStart) / Math.max(0.05, transitionRate)
+      : transitionCtx;
+    outDeck.playbackRate = transitionRate;
+    outDeck.rampStartCtx = 0;
+    outDeck.rampEndCtx = 0;
+    outDeck.rampRate = transitionRate;
+    outDeck.rateSegments = [];
+    for (const source of [outDeck.source, outDeck.bassSource]) {
+      if (source) source.playbackRate.setValueAtTime(transitionRate, transitionCtx);
     }
     this.stopLoopSources();
     this.isTransitioning = true;
