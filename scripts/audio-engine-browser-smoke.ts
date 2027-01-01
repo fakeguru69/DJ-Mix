@@ -256,8 +256,10 @@ async function runAudioSmoke(): Promise<void> {
       })}`);
     }
 
+    const audioEngine = engine;
+    if (!audioEngine) throw new Error('Audio engine unavailable for sweep smoke');
     const runSweepTransition = async (targetTrack: Track, fromTrackId: string, technique: TransitionPlan['technique']) => {
-      await engine.ensureBuffer(targetTrack);
+      await audioEngine.ensureBuffer(targetTrack);
       const outgoingDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
       const position = engineInternals.getDeckPosition(outgoingDeck);
       const sweepPlan: TransitionPlan = {
@@ -283,7 +285,7 @@ async function runAudioSmoke(): Promise<void> {
         inShift: { applied: 0, canEarlier: false, canLater: false },
         alternatives: [],
       };
-      await engine.executeTransition(targetTrack, sweepPlan, position + 2.0);
+      await audioEngine.executeTransition(targetTrack, sweepPlan, position + 2.0);
       for (let i = 0; i < 100; i++) {
         const snapshot = latestSnapshot;
         const active = snapshot?.activeDeck === 'A' ? snapshot.deckA : snapshot?.deckB;
@@ -297,7 +299,7 @@ async function runAudioSmoke(): Promise<void> {
       ...track,
       id: 'browser-audio-smoke-space',
       title: 'Browser Audio Smoke Space',
-      demoKey: 'trance',
+      demoKey: 'festival',
       bpm: 120,
       createdAt: Date.now() + 3,
     };
