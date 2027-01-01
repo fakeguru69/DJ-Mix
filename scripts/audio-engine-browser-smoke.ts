@@ -654,13 +654,21 @@ async function runAudioSmoke(): Promise<void> {
     while (naturalEndState.source !== null && performance.now() < naturalEndDeadline) {
       await wait(50);
     }
-    const naturalEndCleanup = naturalEndState.source === null &&
-      naturalEndState.isPlaying === false &&
-      Boolean(latestSnapshot?.isPlaying) === false;
+    const naturalEndDiagnostics = {
+      sourceCleared: naturalEndState.source === null,
+      deckStopped: naturalEndState.isPlaying === false,
+      activeDeckMatches: naturalEndDeck === (engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB),
+      snapshotStopped: Boolean(latestSnapshot?.isPlaying) === false,
+      contextTime: recoveredContext.currentTime,
+    };
+    const naturalEndCleanup = naturalEndDiagnostics.sourceCleared &&
+      naturalEndDiagnostics.deckStopped &&
+      naturalEndDiagnostics.snapshotStopped;
     const ok = mainPlaybackHealthy && naturalEndCleanup;
     window.__audioSmokeResult = {
       ok,
       naturalEndCleanup,
+      naturalEndDiagnostics,
       contextState,
       isPlaying: Boolean(snapshot?.isPlaying),
       peak,
