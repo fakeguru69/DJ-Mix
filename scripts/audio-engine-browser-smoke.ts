@@ -14,6 +14,7 @@ declare global {
       transitionCompleted?: boolean;
       transitionExecutionMs?: number;
       outgoingPosition?: number;
+      snapshotPosition?: number;
       outgoingRateAtTransition?: number;
       fitLocalBeatMs?: number;
       error?: string;
@@ -110,10 +111,22 @@ async function runAudioSmoke(): Promise<void> {
     await engine.ensureBuffer(nextTrack);
     const beforeTransition = latestSnapshot;
     if (!beforeTransition) throw new Error('No engine snapshot before transition');
-    const outgoingPosition = beforeTransition.activeDeck === 'A'
+    const engineInternals = engine as unknown as {
+      ctx: AudioContext | null;
+      generation: number;
+      deckA: unknown;
+      deckB: unknown;
+      activeDeckId: 'A' | 'B';
+      rateAt: (deck: unknown, at: number) => number;
+      getDeckPosition: (deck: unknown) => number;
+      bufferCache: Map<string, AudioBuffer>;
+    };
+    const outgoingDeckState = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    const outgoingPosition = engineInternals.getDeckPosition(outgoingDeckState);
+    const snapshotPosition = beforeTransition.activeDeck === 'A'
       ? beforeTransition.deckA.positionSec
       : beforeTransition.deckB.positionSec;
-    const cache = (engine as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache;
+    const cache = engineInternals.bufferCache;
     const outgoingBuffer = cache.get(track.id);
     if (!outgoingBuffer) throw new Error('Outgoing demo buffer missing from cache');
     const fitStartedAt = performance.now();
@@ -142,17 +155,8 @@ async function runAudioSmoke(): Promise<void> {
       inShift: { applied: 0, canEarlier: false, canLater: false },
       alternatives: [],
     };
-    const engineInternals = engine as unknown as {
-      ctx: AudioContext | null;
-      generation: number;
-      deckA: unknown;
-      deckB: unknown;
-      activeDeckId: 'A' | 'B';
-      rateAt: (deck: unknown, at: number) => number;
-    };
     const transitionContext = engineInternals.ctx;
     const contextTimeAtTransition = transitionContext?.currentTime ?? 0;
-    const outgoingDeckState = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
     const outgoingRateAtTransition = transitionContext ? engineInternals.rateAt(outgoingDeckState, contextTimeAtTransition) : 1;
     const generationAtTransition = engineInternals.generation;
     const executionStartedAt = performance.now();
@@ -179,6 +183,7 @@ async function runAudioSmoke(): Promise<void> {
         transitionExecutionMs,
         fitLocalBeatMs,
         outgoingPosition,
+        snapshotPosition,
         outgoingRateAtTransition,
         transitionStartCtx: (engine as unknown as { transitionStartCtx: number }).transitionStartCtx,
         transitionDurSec: (engine as unknown as { transitionDurSec: number }).transitionDurSec,
