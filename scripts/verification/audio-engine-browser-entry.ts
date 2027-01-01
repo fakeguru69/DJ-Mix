@@ -977,6 +977,53 @@ async function run() {
     assert(Boolean(latest?.isPlaying),
       'playback is restored after the deferred wake-lock race fixture');
 
+    // Simulate the browser releasing its screen lock while the page is hidden,
+    // then returning to the foreground. The engine must request a fresh lock
+    // only after visibility is restored.
+    engine.pause();
+    const visibilityNavDescriptor = Object.getOwnPropertyDescriptor(nav, 'wakeLock');
+    const priorVisibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    let visibilityWakeLockRequests = 0;
+    const visibilityReleaseListeners: Array<() => void> = [];
+    Object.defineProperty(nav, 'wakeLock', {
+      configurable: true,
+      value: {
+        request: async () => {
+          visibilityWakeLockRequests += 1;
+          return {
+            release: async () => {},
+            addEventListener: (_type: 'release', listener: () => void) => {
+              visibilityReleaseListeners.push(listener);
+            },
+          };
+        },
+      },
+    });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    await engine.playTrack(track, 3);
+    await wait(20);
+    assert(visibilityWakeLockRequests === 1,
+      'foreground lifecycle fixture obtains its initial screen wake lock');
+    visibilityReleaseListeners[0]?.();
+    assert((engine as unknown as { wakeLock: unknown }).wakeLock === null,
+      'browser wake-lock release while hidden clears the stale lock reference');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(30);
+    assert(visibilityWakeLockRequests === 2,
+      'returning to the foreground requests a fresh screen wake lock');
+    engine.pause();
+    if (visibilityNavDescriptor) {
+      Object.defineProperty(nav, 'wakeLock', visibilityNavDescriptor);
+    } else {
+      Reflect.deleteProperty(nav, 'wakeLock');
+    }
+    if (priorVisibilityDescriptor) {
+      Object.defineProperty(document, 'visibilityState', priorVisibilityDescriptor);
+    } else {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
+
     // Repeated FX completion timers must remove themselves from the engine's
     // registry instead of accumulating stale timeout IDs during long sessions.
     for (let cycle = 0; cycle < 5; cycle += 1) {
