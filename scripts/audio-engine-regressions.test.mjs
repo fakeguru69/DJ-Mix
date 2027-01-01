@@ -715,3 +715,13 @@ test('IndexedDB storage helpers close connections after both success and failure
   }
   assert.match(storage, /tx\.onabort = \(\) => reject\(tx\.error \?\? new Error\('IndexedDB transaction aborted'\)\)/);
 });
+
+
+test('Chromium smoke exercises IndexedDB audio save, load, missing detection and deletion', () => {
+  const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /saveAudioBlob\(storageProbeId, storageBytes/);
+  assert.match(smoke, /loadAudioBlob\(storageProbeId\)/);
+  assert.match(smoke, /findMissingLocalTracks\(/);
+  assert.match(smoke, /deleteAudioBlob\(storageProbeId\)/);
+  assert.match(smoke, /storageRoundTrip && contextState === 'running'/);
+});
