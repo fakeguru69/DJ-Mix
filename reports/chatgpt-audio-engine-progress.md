@@ -237,3 +237,5 @@ Deck position previously assumed a requested loop always contained the full requ
 Closed-context handling is now applied at the loop ticker and live interaction entry points as well: a browser-closed context triggers teardown/recreation instead of allowing the next FX/scrub action to touch stale nodes, and scrub gain automation is only scheduled while the context is running.
 
 Scheduled-timer cleanup now also clears stale `activePad` UI state whenever a transition starts, a transition is aborted, or the engine is disposed; this prevents an expired live pad from remaining marked active after its timer was cancelled.
+
+Transition startup now normalizes the outgoing deck's pending live-pad, EQ, filter, send and playback-rate automation before applying the new transition. It first captures the current audio-clock playhead and rate, then restores a clean deck graph and re-anchors the source (preserving loop phase when looping). This prevents stale manual FX automation from contaminating the next mix while keeping the current musical position and speed.
