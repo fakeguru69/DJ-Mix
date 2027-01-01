@@ -644,6 +644,16 @@ async function runAudioSmoke(): Promise<void> {
     const naturalEndSamples = naturalEndBuffer.getChannelData(0);
     for (let i = 0; i < naturalEndSamples.length; i++) naturalEndSamples[i] = Math.sin(2 * Math.PI * 220 * i / recoveredContext.sampleRate) * 0.1;
     const naturalEndTrack: Track = { ...track, id: 'natural-end-probe', title: 'Natural End Probe', duration: naturalEndBuffer.duration };
+    // Keep a minimal render-graph source alive during the probe. Headless Chromium
+    // can report AudioContext.state === 'running' while its output clock is idle
+    // after the main deck graph becomes silent; a connected oscillator makes the
+    // browser advance the real-time rendering clock without affecting the deck.
+    const clockKeepAlive = recoveredContext.createOscillator();
+    const clockKeepAliveGain = recoveredContext.createGain();
+    clockKeepAliveGain.gain.value = 0.0001;
+    clockKeepAlive.connect(clockKeepAliveGain);
+    clockKeepAliveGain.connect(recoveredContext.destination);
+    clockKeepAlive.start();
     const startDeckPlayback = (engine as unknown as {
       startDeckPlayback: (deck: unknown, buffer: AudioBuffer, track: Track, offsetSec: number) => void;
     }).startDeckPlayback.bind(engine);
@@ -668,6 +678,9 @@ async function runAudioSmoke(): Promise<void> {
       deckStartOffset: (naturalEndDeck as { startOffset?: number }).startOffset ?? null,
       deckStartedAt: (naturalEndDeck as { startedAtCtx?: number }).startedAtCtx ?? null,
     };
+    clockKeepAlive.stop();
+    clockKeepAlive.disconnect();
+    clockKeepAliveGain.disconnect();
     const naturalEndCleanup = naturalEndDiagnostics.sourceCleared &&
       naturalEndDiagnostics.deckStopped &&
       naturalEndDiagnostics.snapshotStopped;
