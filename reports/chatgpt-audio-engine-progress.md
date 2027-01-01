@@ -1299,3 +1299,14 @@ The Chromium anti-phase fixture now requires **RMS > 0.2**, sampled peak > 0.3 a
 Implementation commit: `d86da96a7f8eaf3aef1e81846fb486c51b25d82b`. Test and smoke updates: `0706777357a992eed08aa79db7b11030feb8198d`, `202ea05d1bf9fc26bfd522ce5328dff0efe7d0e2`, `09b57ca8839379192468b8117ff254653bab4378`. The bake-off workflow source pin is updated to `d86da96...` in `3c7a5782a9dc0cb257f03a8184d8c4f72f3b52b3`.
 
 **Validation:** no CI run yet includes this final RMS+peak implementation and expanded browser assertion. Earlier passing Node tests and pending Chromium jobs apply to earlier versions only. A new full CI and bake-off run are required.
+
+
+### Final stereo RMS+peak CI and candidate comparison queued
+
+The latest implementation and workflow pin triggered:
+- Full audio CI [53112974075](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112974075).
+- Four-candidate neutral bake-off [53112974169](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112974169).
+
+Both were queued at the time of this update. Older full CI [53112788512](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112788512) and [53112838396](https://github.com/fakeguru69/DJ-Mix/actions/runs/53112838396) had reached their Chromium smoke steps but predate the final RMS+peak refactor and its expanded anti-phase assertion. Do not substitute those older browser runs for the latest run.
+
+The latest neutral comparison will pin the stereo recorder implementation at `d86da96a7f8eaf3aef1e81846fb486c51b25d82b`, while checking out the current branch at the workflow-triggering SHA. The comparator output must confirm these pins and complete all four captures before results are recorded.
