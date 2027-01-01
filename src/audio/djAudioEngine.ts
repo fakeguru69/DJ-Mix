@@ -2729,7 +2729,6 @@ export class DjAudioEngine {
     );
 
     const finishAtCtx = this.transitionStartCtx + endAfter;
-    const swapIn = Math.max(0.05, finishAtCtx - ctx.currentTime);
     this.transitionDurSec = endAfter;
     // Completion is gated only by AudioContext.currentTime. The task's
     // cancellable polling handle is cleared by abortTransition() and dispose().
