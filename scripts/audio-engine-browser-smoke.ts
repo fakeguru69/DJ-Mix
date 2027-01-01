@@ -1024,8 +1024,8 @@ async function runAudioSmoke(): Promise<void> {
       throw new Error(`Combined production FX probe failed: ${JSON.stringify({ fxDry, fxDelay, fxReverb, fxCombined })}`);
     }
     for (const deck of [engineInternals.deckA, engineInternals.deckB] as Array<{ nodes: { delaySend: GainNode; reverbSend: GainNode } }>) {
-      deck.nodes.delaySend.setValueAtTime(0, transitionContext!.currentTime);
-      deck.nodes.reverbSend.setValueAtTime(0, transitionContext!.currentTime);
+      deck.nodes.delaySend.gain.setValueAtTime(0, transitionContext!.currentTime);
+      deck.nodes.reverbSend.gain.setValueAtTime(0, transitionContext!.currentTime);
     }
     engineInternals.delayFeedback.gain.setValueAtTime(0, transitionContext!.currentTime);
     engineInternals.reverbWet.gain.setValueAtTime(0, transitionContext!.currentTime);
