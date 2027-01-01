@@ -17,6 +17,7 @@ declare global {
       spaceDropCompleted?: boolean;
       dubBrakeCompleted?: boolean;
       contextRecovered?: boolean;
+      scrubNodesCleaned?: boolean;
       positionBeforeRecovery?: number;
       positionAfterRecovery?: number;
       transitionExecutionMs?: number;
@@ -322,6 +323,22 @@ async function runAudioSmoke(): Promise<void> {
     const dubBrakeCompleted = await runSweepTransition(dubTrack, spaceTrack.id, 'dub_brake');
     if (!dubBrakeCompleted) throw new Error('Production low-pass dub-brake sweep did not complete');
 
+    audioEngine.startScrub();
+    audioEngine.scrubMove(0.8);
+    await wait(60);
+    audioEngine.scrubMove(-0.8);
+    await wait(60);
+    audioEngine.endScrub();
+    await wait(220);
+    const scrubInternals = engine as unknown as {
+      scrubSource: AudioBufferSourceNode | null;
+      scrubGain: GainNode | null;
+      scrubFilter: BiquadFilterNode | null;
+    };
+    const scrubNodesCleaned = scrubInternals.scrubSource === null &&
+      scrubInternals.scrubGain === null && scrubInternals.scrubFilter === null;
+    if (!scrubNodesCleaned) throw new Error('Scrub source/filter/gain nodes were not cleaned up');
+
     // Inject a stereo anti-phase 100 Hz signal directly into the production bass crossover.
     // A mono fold-down would cancel this signal; the production stereo path must retain both sides.
     engine.pause();
@@ -419,7 +436,8 @@ async function runAudioSmoke(): Promise<void> {
     const contextState = recoveredContext.state;
     const snapshot = latestSnapshot;
     const ok = transitionCompleted && loopBuildCompleted && loopSourcesCleaned && spaceDropCompleted && dubBrakeCompleted &&
-      contextRecovered && contextState === 'running' && Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
+      contextRecovered && scrubNodesCleaned && contextState === 'running' &&
+      Boolean(snapshot?.isPlaying) && Number.isFinite(peak) && peak > 1e-6 &&
       stereoBassRmsLeft > 1e-4 && stereoBassRmsRight > 1e-4 && stereoBassCorrelation < -0.8;
     window.__audioSmokeResult = {
       ok,
@@ -433,6 +451,7 @@ async function runAudioSmoke(): Promise<void> {
       spaceDropCompleted,
       dubBrakeCompleted,
       contextRecovered,
+      scrubNodesCleaned,
       positionBeforeRecovery,
       positionAfterRecovery,
       transitionExecutionMs,
