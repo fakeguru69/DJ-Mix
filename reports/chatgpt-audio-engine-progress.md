@@ -81,3 +81,13 @@ Added `.github/workflows/audio-engine-checks.yml` to run `npm ci`, `npm test`, `
 The independent branch now contains the Q correction plus stereo/bass routing, transition-loop/teaser routing, echo feedback ownership, backspin gain routing, and deterministic reverb generation. Regression tests currently guard source-level invariants only. They do not establish rendered audio correctness. GitHub Actions has not yet returned a workflow run, so no tests/build are represented as passing.
 
 **Latest code commit:** `7b5f4bad004b71eb66837c2894d4ada128211c61` (audio engine). The progress document itself is being updated separately.
+
+## Additional code-audit findings still open
+
+- **Sweep scheduling:** the transition helper assigns `BiquadFilterNode.type` immediately even when its requested sweep begins in the future. The type mutation is not an AudioParam and cannot be scheduled. Replace with fixed parallel filter branches and scheduled gain crossfades, then render-test the result.
+- **Slip roll:** the transition's repeated slice is layered over the still-playing outgoing deck. This is not a true slip-roll replacement and can create a transient level increase. Correct it with an audio-clock-scheduled source handoff/duck and a phase-continuous resume, then measure the rendered peak.
+- **Wall-clock transition cleanup:** transition completion and several loop/FX state changes still depend on `window.setTimeout`. Audible boundaries must be AudioContext-clock scheduled; UI/state cleanup may remain wall-clock based if it cannot alter sound.
+- **FX routing audit:** several scratch/noise/one-shot effects intentionally or otherwise connect directly to the master live filter. Their intended gain ownership, headroom and stop/cleanup behaviour still need a per-source trace.
+- **EQ path:** the deck's pre-crossover low-shelf node is reset but no gain automation was found in the inspected audio engine. Confirm whether this is a dormant EQ stage or an intended control before deleting or wiring it.
+
+These are audit findings, not fixes. The next code change should address sweep topology only after its complete node graph and all consumers of the deck filter have been mapped; avoid a local patch that changes the sound of unrelated techniques.
