@@ -579,3 +579,6 @@ Report any defect with file/line, concrete failure mode, and a minimal reproduci
 ## Additional audit question — three-band EQ evidence
 
 Distinguish the actual production graph controls: `low` is a lowshelf BiquadFilterNode at 200 Hz, `mid` is a peaking filter at 1 kHz, `high` is a highshelf at 4.6 kHz, and `bass` is a separate gain on the dedicated low-frequency path. Do not conflate the bass-path gain with the low-shelf EQ band. Inspect `bass_swap` and `filter_blend`: the production code schedules an incoming high-shelf gain ramp, but the current `envelopeCases` assertions do not require it. Identify the missing assertion and propose a deterministic rendered multi-tone test for low/mid/high frequency response plus a separate bass crossover/handoff test. Confirm whether the product can accurately claim a full three-band EQ swap today; distinguish source scheduling, AudioParam traces, rendered response and physical listening. Do not change DSP unless the evidence proves a production defect.
+
+
+The isolated follow-up test patch now adds an `inHigh` schedule assertion for `bass_swap` and `filter_blend`. Review whether this is the correct minimum assertion for the production code's incoming high-shelf ramp, and separately require a rendered frequency-response test. Do not overstate this schedule check as proof of full 3-band EQ operation.
