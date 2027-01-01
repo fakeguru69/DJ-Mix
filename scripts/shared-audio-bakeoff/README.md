@@ -155,3 +155,10 @@ const envelope = measureRmsEnvelope(
 ```
 
 This is a candidate-neutral time-domain measurement primitive. It is not yet wired into the frozen browser capture workflow and does not prove feedback stability, freeze/hold, or sound quality. RMS envelope is not LUFS or a standards-certified loudness measure.
+
+
+## Isolated Echo Freeze tail capture
+
+The browser runner now captures the normal `echo_freeze` response window, then pauses the dry deck programme and samples the still-running delay feedback bus in four further 32,768-frame analyser windows at approximately 1.6, 2.3, 3.0 and 3.7 seconds after pad activation. Each window is retained as raw PCM and measured with `measureRmsEnvelope()` (RMS/dBFS, peak, channel RMS). The comparison report aligns those windows by elapsed time and reports per-window tail RMS difference plus a maximum absolute difference.
+
+This is intended to isolate the audible delay tail: the dry source is stopped after the pad has seeded the delay, while the shared delay feedback graph remains connected. If the tail is silent, that is recorded as a measured zero rather than silently discarded. This is still a synthetic single-tone test and is not a true-freeze quality verdict; add broadband/impulse, longer hold/release and listening checks before drawing product conclusions. The first 900 ms echo snapshot remains a mixed dry-plus-wet response for frequency-response comparison; only the later post-pause windows represent isolated tail output.
