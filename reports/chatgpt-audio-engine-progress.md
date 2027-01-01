@@ -362,3 +362,15 @@ The Chromium smoke now pauses the deck after a completed phrase-cut transition, 
 - Left/right correlation: **−0.9999999999998**
 
 This confirms the production bass crossover preserves the opposite-polarity stereo channels instead of folding them to mono and cancelling them. The same run passed **49/49** Node regressions, lint, build and the Chromium phrase-cut smoke. Master-output sampled peak was **0.5466**.
+
+## Loop-build transition and cleanup passed in Chromium
+
+The production browser smoke now performs a second real transition using `loop_build` after the phrase-cut transition. It verifies the incoming track becomes active and that all transition loop sources are stopped and removed at handover. GitHub Actions run `53080849903` passed:
+- **49/49** Node regressions, lint and production build.
+- Phrase-cut transition completed.
+- Loop-build transition completed.
+- Loop-source cleanup confirmed (`loopSources.length === 0`).
+- Stereo anti-phase bass check passed again (correlation approximately **−1.0**).
+- Master-output sampled peak: **0.1094** during this sequence.
+
+This is runtime coverage of the loop-build source routing and teardown, but not yet a click/discontinuity measurement at every repeated loop boundary.
