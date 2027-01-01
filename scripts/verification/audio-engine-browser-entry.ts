@@ -213,10 +213,18 @@ async function run() {
       // Allow both the 20ms AudioParam smoothing and the full analyser window to settle.
       await wait(150);
       measuredFaderRms.push({ position, rms: await captureDeckRms() });
+      const angle = ((position + 1) / 2) * (Math.PI / 2);
+      const expectedA = Math.cos(angle);
+      const expectedB = Math.sin(angle);
+      const writeA = gainAutomationWrites.filter((write) => write.param === gainState.deckA.nodes.crossfaderGain.gain).slice(-1)[0];
+      const writeB = gainAutomationWrites.filter((write) => write.param === gainState.deckB.nodes.crossfaderGain.gain).slice(-1)[0];
+      assert(writeA?.method === 'setTargetAtTime' && Math.abs(writeA.value - expectedA) < 0.002 &&
+        writeB?.method === 'setTargetAtTime' && Math.abs(writeB.value - expectedB) < 0.002,
+        `both decks receive the equal-power crossfader coefficients at position ${position} (A=${writeA?.value}, B=${writeB?.value})`);
       if (position === 0) {
-        const centreWrite = gainAutomationWrites.filter((write) => write.param === crossfaderParam).slice(-1)[0];
-        assert(centreWrite?.method === 'setTargetAtTime' && Math.abs(centreWrite.value - Math.SQRT1_2) < 0.002,
-          'centre crossfader coefficient is scheduled on the dedicated crossfader GainNode');
+        assert(Math.abs((writeA?.value ?? 0) - Math.SQRT1_2) < 0.002 &&
+          Math.abs((writeB?.value ?? 0) - Math.SQRT1_2) < 0.002,
+          'centre crossfader coefficients are scheduled on both dedicated deck GainNodes');
       }
     }
     const programmeWritesAfterSweep = gainAutomationWrites.filter((write) => write.param === trimParam);
@@ -242,31 +250,6 @@ async function run() {
       sweepErrors.every((error, index) => index === (activeDeckId === 'A' ? 4 : 0) ? error < 0.03 : error < 0.06),
       `rendered PCM follows equal-power law at -1,-0.5,0,0.5,1 (max coefficient error=${Math.max(...sweepErrors).toFixed(3)}, endpoint repeat=${endpointRepeatRatio.toFixed(3)})`);
 
-    // Exercise the full equal-power law at all five canonical fader positions.
-    // Check both deck AudioParams, and compare active-deck rendered RMS against
-    // the endpoint reference for each coefficient.
-    const faderPositions = [-1, -0.5, 0, 0.5, 1] as const;
-    const activeEndpoint = activeDeckId === 'A' ? -1 : 1;
-    for (const position of faderPositions) {
-      engine.setCrossfader(position);
-      await wait(150);
-      const angle = ((position + 1) / 2) * (Math.PI / 2);
-      const expectedA = Math.cos(angle);
-      const expectedB = Math.sin(angle);
-      const writeA = gainAutomationWrites.filter((write) => write.param === gainState.deckA.nodes.crossfaderGain.gain).slice(-1)[0];
-      const writeB = gainAutomationWrites.filter((write) => write.param === gainState.deckB.nodes.crossfaderGain.gain).slice(-1)[0];
-      assert(writeA?.method === 'setTargetAtTime' && Math.abs(writeA.value - expectedA) < 0.002 &&
-        writeB?.method === 'setTargetAtTime' && Math.abs(writeB.value - expectedB) < 0.002,
-        `both decks receive the equal-power crossfader coefficients at position ${position} (A=${writeA?.value}, B=${writeB?.value})`);
-      const measured = await captureDeckRms();
-      const expectedActive = activeDeckId === 'A' ? expectedA : expectedB;
-      const expectedRatio = expectedActive;
-      const measuredRatio = measured / Math.max(rmsAtEndpointAgain, 1e-9);
-      assert(Math.abs(measuredRatio - expectedRatio) < 0.10,
-        `active-deck rendered RMS follows crossfader position ${position} (measured=${measuredRatio.toFixed(3)}, expected=${expectedRatio.toFixed(3)})`);
-    }
-    engine.setCrossfader(activeEndpoint);
-    await wait(150);
     outputTap.disconnect();
     testTone.stop();
     testTone.disconnect();
