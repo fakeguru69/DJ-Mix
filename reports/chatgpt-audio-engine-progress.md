@@ -2008,3 +2008,17 @@ The delayed-state test passed. Inspection explains why: loop restart goes throug
 This verifies the tested synthetic Chromium interaction and output path; it does not establish subjective FX quality or performance on phones.
 
 Stage 1 remains open. The manual three-band EQ API/UI gap and real-device performance evidence remain outstanding.
+
+
+### Rapid track replacement and pause/resume test added — validation pending
+
+Code commit **2c6dd450a59a01499c3055f26223f78266c1d163** extends each of the three lifecycle soak iterations to:
+- issue two overlapping public `playTrack()` requests for different track IDs;
+- verify the newest requested track is the active programme;
+- pause and verify the playhead remains stable;
+- resume and verify the same replacement track continues advancing;
+- dispose and verify AudioContext closure and graph-reference clearing.
+
+The exact-SHA CI run **53120438862** has passed unit tests (**92/92**), lint and production build. Chromium dependency installation is in progress and the production browser smoke test has not yet run. Do not count the new rapid-replacement/pause-resume checks as passed until that browser step completes.
+
+This adds direct coverage for a high-risk asynchronous race (overlapping track replacement) and public pause/resume behaviour to the existing lifecycle soak. Stage 1 remains open.
