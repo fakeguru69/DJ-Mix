@@ -33,7 +33,7 @@ const wakeLockEngineSource = await readFile(new URL('../src/audio/djAudioEngine.
 assert.match(wakeLockEngineSource, /private wakeLockGeneration = 0/);
 assert.match(wakeLockEngineSource, /this\.wakeLockGeneration\+\+/,
   'stopping the playback ticker must invalidate every pending screen-wake-lock request');
-assert.match(wakeLockEngineSource, /if \(!isCurrentWakeLockRequest\(requestGeneration, this\.wakeLockGeneration\)\)[\\s\\S]{0,220}await lock\?\.release\(\)/,
+assert.match(wakeLockEngineSource, /if \(!isCurrentWakeLockRequest\(requestGeneration, this\.wakeLockGeneration\)\)[\s\S]{0,220}await lock\?\.release\(\)/,
   'a screen lock resolving after stop must be immediately released instead of retained');
 console.log('PASS: stale asynchronous screen-wake-lock requests are rejected and released.');
 
