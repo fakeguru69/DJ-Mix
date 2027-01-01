@@ -13,7 +13,7 @@
     "cap:android": "npm run build && npx cap sync android && npx cap open android",
     "cap:ios": "npm run build && npx cap sync ios && npx cap open ios",
     "test": "node scripts/check-crossover-response.mjs && npm run test:shared-audio",
-    "test:shared-audio": "node --test scripts/shared-audio-bakeoff/audio-metrics.test.mjs scripts/shared-audio-bakeoff/fixtures.test.mjs scripts/shared-audio-bakeoff/runner.test.mjs"
+    "test:shared-audio": "node --test scripts/shared-audio-bakeoff/audio-metrics.test.mjs scripts/shared-audio-bakeoff/fixtures.test.mjs scripts/shared-audio-bakeoff/runner.test.mjs scripts/shared-audio-bakeoff/compare-browser-captures.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
