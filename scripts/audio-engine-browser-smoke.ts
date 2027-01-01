@@ -470,6 +470,8 @@ async function runAudioSmoke(): Promise<void> {
     const crossover150Db = responseDb(rms150);
     const crossover300Db = responseDb(rms300);
     const crossoverMaxDeviationDb = Math.max(Math.abs(crossover50Db), Math.abs(crossover150Db), Math.abs(crossover300Db));
+    stereoNodes.bass.gain.setValueAtTime(1, transitionContext!.currentTime);
+    stereoNodes.vocal.gain.setValueAtTime(1, transitionContext!.currentTime);
     await engine.togglePlay(null);
     await transitionContext!.resume();
     await wait(180);
