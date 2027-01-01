@@ -612,6 +612,7 @@ export class DjAudioEngine {
     deck.playbackRate = 1;
     deck.rampEndCtx = 0;
     deck.rampStartCtx = 0;
+    deck.rateSegments = [];
   }
 
   private stopDeckSource(deck: ActiveDeckState): void {
@@ -875,6 +876,7 @@ export class DjAudioEngine {
     deck.playbackRate = rate;
     deck.rampStartCtx = 0;
     deck.rampEndCtx = 0;
+    deck.rateSegments = [];
     deck.isPlaying = true;
     deck.isLooping = loop;
     deck.loopBars = loopBars;
