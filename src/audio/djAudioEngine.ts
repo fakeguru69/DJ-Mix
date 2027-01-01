@@ -1476,7 +1476,7 @@ export class DjAudioEngine {
       this.activePad = 'echo_freeze';
       this.delayNode!.delayTime.setValueAtTime(beat * 0.75, now);
       this.delayFeedback!.gain.setValueAtTime(0.72, now);
-      active.nodes.delaySend.gain.cancelScheduledValues(now);
+      active.nodes.delaySend.gain.cancelAndHoldAtTime(now);
       active.nodes.delaySend.gain.setValueAtTime(0.95, now);
       active.nodes.delaySend.gain.exponentialRampToValueAtTime(0.001, now + beat * 4);
       this.setBanner('Echo Freeze active');
@@ -1488,7 +1488,7 @@ export class DjAudioEngine {
       );
     } else if (pad === 'fakeout_cut') {
       this.activePad = 'fakeout_cut';
-      active.nodes.gain.gain.cancelScheduledValues(now);
+      active.nodes.gain.gain.cancelAndHoldAtTime(now);
       active.nodes.gain.gain.setValueAtTime(0.001, now);
       active.nodes.gain.gain.setValueAtTime(0.001, now + beat * 1.25);
       active.nodes.gain.gain.linearRampToValueAtTime(level, now + beat * 1.3);
@@ -1505,6 +1505,7 @@ export class DjAudioEngine {
       const pos = this.getDeckPosition(active);
       const slice = createForwardSlice(ctx, active.buffer, pos, beat * 0.5);
       const dur = beat * 2;
+      active.nodes.gain.gain.cancelAndHoldAtTime(now);
       let cursor = 0;
       while (cursor < dur) {
         const div = cursor < dur * 0.4 ? beat / 2 : cursor < dur * 0.75 ? beat / 4 : beat / 8;
