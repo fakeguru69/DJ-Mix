@@ -644,3 +644,8 @@ Added the diagnostic object to the browser smoke result's declared TypeScript sh
 ### Validation checkpoint — typed diagnostic build
 
 On commit `4f27322`, CI has passed all 77 Node regression tests, TypeScript lint, and the production build. Chromium dependencies are installing; production browser smoke is still pending. This run includes the bounded natural-end wait and typed diagnostics. Do not treat it as full validation until Chromium completes.
+
+
+### Chromium natural-end failure: evidence and next diagnostic pass
+
+The bounded-wait Chromium run completed and confirmed a reproducible failure: after 1.8 s, the probe still reported `sourceCleared=false`, `deckStopped=false`, and `snapshotStopped=false`; `activeDeckMatches=true`, AudioContext remained running, and all other smoke checks (transition, loop cleanup, effects, cancellation/context recovery, IndexedDB, peaks, stereo bass and crossover) passed. This is not a mere fixed-wait timing issue. The new diagnostic payload now captures buffer duration, source buffer duration, loop flag, playback rate, deck start offset and scheduled start time to determine why the 120 ms one-shot source is not ending. Commits `aaac62f` and `8e2be85`. Full validation remains blocked on this specific Chromium failure; do not sign off audio yet.
