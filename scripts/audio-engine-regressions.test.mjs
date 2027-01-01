@@ -522,9 +522,9 @@ test('buffer loading errors resolve as null and clear the loading label', () => 
 });
 
 test('mix recorder captures overlapping RMS and sampled peak diagnostics', () => {
-  assert.match(recorderSource, /this\.all\.fftSize = 4096/);
-  assert.match(recorderSource, /this\.bass\.fftSize = 4096/);
-  assert.match(recorderSource, /private samplePeak\(left: AnalyserNode, right: AnalyserNode\)/);
+  assert.match(recorderSource, /this\.allLeftPeak = makePeakAnalyser\(\)/);
+  assert.match(recorderSource, /this\.bassLeftPeak = makePeakAnalyser\(\)/);
+  assert.match(recorderSource, /private measureStereo\(left: AnalyserNode, right: AnalyserNode\)/);
   assert.match(recorderSource, /peakAllDbfs: peakLevel\('peakAll'\)/);
   assert.match(recorderSource, /peakBassDbfs: peakLevel\('peakBass'\)/);
   assert.match(recorderSource, /not true peak/);
