@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /** Complete production phrase_fade PCM probe; not full technique acceptance. */
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -31,8 +33,39 @@ try {
   const result = await page.evaluate(() => window.__DJ_TRANSITION_PCM_TEST__);
   assert.equal(result?.status, 'passed', `production PCM transition failed: ${JSON.stringify(result)}\n${serverOutput}`);
   for (const detail of result.details) console.log(`PASS: ${detail}`);
+  assert.ok(Array.isArray(result.pcmSamples) && result.pcmSamples.length === result.metrics.frames * 2,
+    'browser did not return the complete interleaved stereo PCM payload');
+  const artifactDir = process.env.DJ_PCM_ARTIFACT_DIR || 'artifacts/dj-pcm';
+  await mkdir(artifactDir, { recursive: true });
+  const wavPath = join(artifactDir, 'production-phrase-fade-f32.wav');
+  const jsonPath = join(artifactDir, 'production-phrase-fade-trace.json');
+  const samples = Float32Array.from(result.pcmSamples);
+  const wav = Buffer.alloc(44 + samples.byteLength);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples.byteLength, 4); wav.write('WAVE', 8);
+  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(3, 20);
+  wav.writeUInt16LE(2, 22); wav.writeUInt32LE(result.metrics.sampleRate, 24);
+  wav.writeUInt32LE(result.metrics.sampleRate * 8, 28); wav.writeUInt16LE(8, 32); wav.writeUInt16LE(32, 34);
+  wav.write('data', 36); wav.writeUInt32LE(samples.byteLength, 40);
+  for (let i = 0; i < samples.length; i += 1) wav.writeFloatLE(samples[i], 44 + i * 4);
+  await writeFile(wavPath, wav);
+  const m = result.metrics;
+  const trace = {
+    schemaVersion: 1, evidence: 'real DjAudioEngine.executeTransition phrase_fade; parallel post-master PCM tap; not a technique-quality verdict',
+    sampleRate: m.sampleRate, channels: 2, format: 'IEEE_FLOAT32_LE',
+    events: [
+      { type: 'capture_start', contextTimeSec: m.captureStartCtx, frame: m.firstFrame },
+      { type: 'transition_scheduled', contextTimeSec: m.transitionStartCtx, frame: Math.round(m.transitionStartCtx * m.sampleRate) },
+      { type: 'transition_end_scheduled', contextTimeSec: m.transitionEndCtx, frame: Math.round(m.transitionEndCtx * m.sampleRate) },
+      { type: 'capture_stop', contextTimeSec: m.captureStopCtx, frame: m.lastFrameExclusive },
+    ],
+    metrics: Object.fromEntries(Object.entries(m).filter(([key]) => key !== 'firstFrame' && key !== 'lastFrameExclusive')),
+    firstFrame: m.firstFrame, lastFrameExclusive: m.lastFrameExclusive,
+  };
+  await writeFile(jsonPath, JSON.stringify(trace, null, 2) + '\\n');
+  console.log(`PCM_ARTIFACT: ${wavPath} (${samples.length / 2} stereo frames)`);
+  console.log(`TRACE_ARTIFACT: ${jsonPath}`);
   console.log(`METRICS: ${JSON.stringify(result.metrics)}`);
-  console.log('PASS: complete production phrase_fade PCM capture (not full technique acceptance).');
+  console.log('PASS: complete production phrase_fade PCM capture and artifact export (not full technique acceptance).');
 } finally {
   await browser?.close();
   server.kill('SIGTERM');
