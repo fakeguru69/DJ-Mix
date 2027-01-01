@@ -383,3 +383,14 @@ The flat and static filter probes are effectively equivalent within this headles
 Metric caveat: `firstResponseSpanDbByScenario` and `secondResponseSpanDbByScenario` measure each candidate's own response span, not candidate-to-candidate error. Large highpass/lowpass spans are expected stopband attenuation. Cross-candidate metrics are row-level `responseCurveDifferenceDb` and `absoluteGainDifferenceDb`.
 
 Next matrix: Echo Freeze time-domain decay/freeze stability and broadband response; then transitions, loops, fader/trim coupling, FX tails and full programme material. Add calibrated loudness/true-peak, stereo/phase, phone-resource, long-soak and listening gates. No winner selection and no production merge.
+
+
+## Echo Freeze differential — static source comparison
+
+Following the first common capture, the frozen source implementations were inspected at the exact candidate SHAs. Both pads set feedback to 0.72, send to 0.95, ramp the send down over four beats, and use the same default dotted-eighth delay timing (ChatGPT resolves the default `1/8D`; Claude uses `beat * 0.75`). However, their shared delay-bus tone-shaping differs:
+- ChatGPT candidate: delay filter is a band-pass at 1,100 Hz, Q 0.4.
+- Claude candidate: delay filter is a high-pass at 250 Hz, Q = `FLAT_Q`.
+
+This is a strong, testable explanation for the repeatable Echo Freeze spectral divergence, especially the much lower Claude attenuation at 4–10 kHz. It is not proof of which response is musically correct. Do not "fix" either candidate just to make the graphs match. First establish intended Echo Freeze behaviour using a documented reference response, broadband/impulse captures, tail decay and blind listening. Keep the candidates frozen for this comparison.
+
+Also note the ChatGPT candidate guards unsupported delay divisions with `resolveEchoDelaySeconds()`; Claude hardcodes the dotted-eighth value. The common benchmark currently exercises only the default setting and therefore does not cover division selection or invalid-range handling.
