@@ -283,6 +283,7 @@ export class DjAudioEngine {
 
   private scrubSource: AudioBufferSourceNode | null = null;
   private scrubGain: GainNode | null = null;
+  private scrubFilter: BiquadFilterNode | null = null;
   private scrubFwdBuf: AudioBuffer | null = null;
   private scrubRevBuf: AudioBuffer | null = null;
 
@@ -1790,6 +1791,7 @@ export class DjAudioEngine {
       if (this.scrubSource === src) {
         this.scrubSource = null;
         this.scrubGain = null;
+        this.scrubFilter = null;
       }
     };
     src.start(now);
@@ -1797,6 +1799,7 @@ export class DjAudioEngine {
 
     this.scrubSource = src;
     this.scrubGain = g;
+    this.scrubFilter = bp;
   }
 
   public endScrub(): void {
@@ -1807,7 +1810,6 @@ export class DjAudioEngine {
     if (this.scrubGain && this.ctx) {
       this.scrubGain.gain.setTargetAtTime(0.001, this.ctx.currentTime, 0.02);
     }
-    this.scrubSource = null;
   }
 
   /** Do not mix out until the song just started has actually been heard. Two phrases, about half a minute.
@@ -2933,6 +2935,10 @@ export class DjAudioEngine {
     if (this.scrubGain) {
       try { this.scrubGain.disconnect(); } catch { /* already disconnected */ }
       this.scrubGain = null;
+    }
+    if (this.scrubFilter) {
+      try { this.scrubFilter.disconnect(); } catch { /* already disconnected */ }
+      this.scrubFilter = null;
     }
     this.scrubFwdBuf = null;
     this.scrubRevBuf = null;
