@@ -340,20 +340,20 @@ async function run() {
     // Capture actual AudioParam automation, then abort each future transition
     // before its scheduled start so the matrix remains deterministic.
     const envelopeState = engine as unknown as {
-      deckA: { nodes: { gain: GainNode; bass: GainNode; mid: BiquadFilterNode } };
-      deckB: { nodes: { gain: GainNode; bass: GainNode; mid: BiquadFilterNode } };
+      deckA: { nodes: { gain: GainNode; bass: GainNode; mid: BiquadFilterNode; high: BiquadFilterNode } };
+      deckB: { nodes: { gain: GainNode; bass: GainNode; mid: BiquadFilterNode; high: BiquadFilterNode } };
       transitionStartCtx: number;
       abortTransition: () => void;
       levels: Map<string, number>;
     };
     const envelopeCases: Array<{
       technique: TransitionPlan['technique'];
-      requiredRamps: Array<'outGain' | 'inGain' | 'outBass' | 'inBass' | 'outMid' | 'inMid'>;
+      requiredRamps: Array<'outGain' | 'inGain' | 'outBass' | 'inBass' | 'outMid' | 'inMid' | 'inHigh'>;
     }> = [
       { technique: 'phrase_cut', requiredRamps: ['outGain'] },
       { technique: 'phrase_fade', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass'] },
-      { technique: 'bass_swap', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
-      { technique: 'filter_blend', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
+      { technique: 'bass_swap', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid', 'inHigh'] },
+      { technique: 'filter_blend', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid', 'inHigh'] },
       { technique: 'long_eq_blend', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
       { technique: 'breakdown_swap', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass'] },
       { technique: 'harmonic_fade', requiredRamps: ['outGain', 'inGain', 'outBass', 'inBass', 'outMid', 'inMid'] },
@@ -380,6 +380,7 @@ async function run() {
         inBass: incoming.nodes.bass.gain,
         outMid: outgoing.nodes.mid.gain,
         inMid: incoming.nodes.mid.gain,
+        inHigh: incoming.nodes.high.gain,
       };
       for (const key of envelopeCase.requiredRamps) {
         assert(caseWrites.some((write) => write.param === params[key] &&
