@@ -163,3 +163,13 @@ GitHub Actions run `53075195655` at `3818f7e` passed `npm ci`, `npm test`, `npm 
 - Added regression guards for audio-clock scheduling and cancellation ownership.
 
 This is still a finite scheduled pattern rather than a continuously running AudioWorklet gate. It avoids interval jitter and keeps scheduling bounded; rendered gate transient and mobile performance checks remain part of the outstanding DSP validation.
+
+## Latest CI pass after loop cancellation and chopper changes
+
+GitHub Actions run `53075407535` at commit `12af9cf675145f5b69e5064a6a3e6374d4e8bb5d` passed:
+- `npm ci` — success (0 reported vulnerabilities).
+- `npm test` — **18/18 passed**.
+- `npm run lint` — success.
+- `npm run build` — success.
+
+This run includes the scheduled filter topology, scheduled loop sources, loop cancellation restoration, live chopper scheduling and their source-level regression tests. It does not replace rendered DSP/listening validation; it only establishes clean install, static regression, type-check and build success at that commit.
