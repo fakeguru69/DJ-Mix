@@ -222,3 +222,18 @@ PR workflow [53127308124](https://github.com/fakeguru69/DJ-Mix/actions/runs/5312
 The transition policy is now explicit: manual crossfader input is ignored during automated transition envelopes; the separate stages remain unity and the engine restores the new/previous active-deck hard-pan on handoff/abort. The earlier design note describing fader input as stored for post-transition use was corrected to match implementation.
 
 Remaining: test FX tails through automated successful handoff and abort, programme gain continuity/click/true peak under concurrent decks/FX, representative music listening and phone-class browser performance. This is not complete audio-engine acceptance.
+
+
+### Echo and reverb tails survive dry/crossfader cuts — 1 January 2027
+
+Full CI [53127308124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127308124) passed on `bb6a46811509c0acd41a64abcb505111871b0a0e`.
+
+Real engine rendered tail checks:
+- Echo Freeze: dry deck RMS `0.0000000`, shared return RMS `0.014450` after the crossfader cut.
+- Convolution reverb: dry deck RMS `0.0000000`, shared return RMS `0.002311`.
+- Independent echo regression: after dry-gain mute, pause and crossfader movement, shared tail remained `2.62e-4` before and `2.45e-4` after.
+- Existing both-deck fader sweep, centre overlap and A/B handoff/abort tests also pass.
+
+The test waits for the fader's exponential automation and complete analyser window to settle before asserting dry silence. This is a fixture timing correction, not a product threshold relaxation.
+
+Remaining: measure click/discontinuity and true peak during rapid fader movement and transitions; blind listen to representative full tracks; profile ordinary smartphones for CPU, memory, latency and underruns. Full audio engine acceptance and detection phase are still gated by those checks.
