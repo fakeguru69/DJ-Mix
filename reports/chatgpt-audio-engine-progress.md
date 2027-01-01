@@ -1125,3 +1125,14 @@ Also made cancellation recovery assert against the actual outgoing deck track ID
 - Full CI run `53111568563` passed on commit `aec9f35255a4e8c04e5a56be2a34e1cca67a4e14`, including Node tests, lint, build and the extended Chromium smoke. The browser smoke returned `ok:true`; its overall health gate included the four added transition booleans, so spiral-riser, backspin, vinyl-brake and echo-out all completed.
 - The first passing run did not serialize all per-transition booleans into the output JSON, even though they were included in the health gate. Fixed that observability gap by exposing drop-tease, fakeout-drop, slip-roll, spiral-riser, backspin, vinyl-brake and echo-out completion flags, and added a regression guard for the output contract. This is a diagnostics-only change; a new CI run is required to validate the exact latest commit.
 - Latest output also retained stereo anti-phase preservation (left/right RMS about 0.1054, correlation approximately -1.0) and crossover maximum measured deviation about 0.112 dB for the synthetic 100 Hz probe. These are specific smoke-fixture observations, not broad programme-material or device-quality conclusions.
+
+
+### Peak-calibration and transition-diagnostics CI verified (2027-01-01)
+
+- Full Audio Engine CI run [53111833358](https://github.com/fakeguru69/DJ-Mix/actions/runs/53111833358) completed successfully on commit `600f7541dfd178884d44bdaef8042abbe7d68ae7`.
+- All required steps passed: `npm ci`, `npm test`, `npm run lint`, `npm run build`, Chromium dependency installation, and the production browser smoke test.
+- The browser smoke now exposes individual completion flags for the expanded transition set (drop-tease, fakeout-drop, slip-roll, spiral-riser, backspin, vinyl-brake and echo-out) rather than only folding them into one aggregate pass/fail gate.
+- The 4x peak-estimator regression suite checks 15 frequency/phase combinations, a 0.012 amplitude error bound, linear scaling and silence. This validates the test fixtures and current short-window interpolator for those cases only; it does not establish standardized true-peak compliance.
+- Branch head at this report update: `ee3745bd69ab12295de00ad4c5699442bf55e913`. The CI run above tested `600f7541dfd178884d44bdaef8042abbe7d68ae7`; the branch subsequently advanced with documentation-only commits. The latest code-bearing commit still requires a branch-head CI confirmation if any source/test changes were added after that tested SHA.
+
+**Next Stage 1 work:** investigate peak-estimator frame-edge behaviour and add deterministic programme-material probes (multitone, transient, stereo, and gain-staging) before any claim about headroom. Then profile sustained sampling and compare full transition output against the other candidate branches. No engine winner or merge decision is justified yet.
