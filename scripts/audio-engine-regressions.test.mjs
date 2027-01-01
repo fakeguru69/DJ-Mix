@@ -153,3 +153,21 @@ test('loop handoff does not irreversibly stop the outgoing source before transit
   assert.doesNotMatch(source.slice(rollStart, rollEnd), /outDeck\.source\.stop\(/);
   assert.doesNotMatch(source.slice(bridgeStart, bridgeEnd), /outDeck\.source\.stop\(/);
 });
+
+test('live chopper uses audio-clock gate automation instead of a wall-clock interval', () => {
+  const start = source.indexOf("} else if (pad === 'chopper') {");
+  const end = source.indexOf("} else if (pad === 'vinyl_brake_hold')", start);
+  assert.ok(start >= 0 && end > start, 'chopper branch boundaries exist');
+  const branch = source.slice(start, end);
+  assert.match(branch, /const stepSec = beat \/ 4/);
+  assert.match(branch, /const steps = 1024/);
+  assert.match(branch, /gate\.setValueAtTime\(/);
+  assert.match(branch, /gate\.linearRampToValueAtTime\(/);
+  assert.doesNotMatch(branch, /setInterval|clearInterval/);
+});
+
+test('chopper automation is restored on cancellation and when another pad takes ownership', () => {
+  assert.match(source, /active\.nodes\.gain\.gain\.cancelScheduledValues\(now\);\s*active\.nodes\.gain\.gain\.setValueAtTime\(this\.chopperLevel, now\)/);
+  assert.match(source, /chopperDeck\.nodes\.gain\.gain\.cancelScheduledValues\(now\);\s*chopperDeck\.nodes\.gain\.gain\.setValueAtTime\(this\.chopperLevel, now\)/);
+  assert.match(source, /if \(chopperWasActive\) this\.activePad = null/);
+});
