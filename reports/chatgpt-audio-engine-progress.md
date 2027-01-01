@@ -1934,3 +1934,56 @@ The next test target is simultaneous operation: drive a transition while applyin
 Source inspection also found no public manual three-band EQ setter in `src/audio/djAudioEngine.ts` (the current public controls include crossfader, live filter, FX pad, loop, seek and transition). The graph contains low/body/high EQ and crossover nodes, and transitions automate body/crossover behaviour internally. This is a feature/API coverage gap to investigate, not yet a confirmed audio defect: verify the UI wiring and intended product scope before deciding whether a public three-band EQ control is missing.
 
 Stage 1 remains open. Do not merge to main or begin detection until the remaining robustness, user review and device/performance evidence are addressed.
+
+
+
+### Transition-control ownership audit and fix — 2027-01-01
+
+Code is on the Stage 1 branch at **6f81da728521b9714de24b4cd793ae29170f8204**.
+
+#### Confirmed control inconsistency
+
+Inspection found that the transition scheduler owns deck gain automation while `isTransitioning` is true. Several public controls already refused to act during that period, but the UI did not consistently disable them. More importantly, `setCrossfader()` assigned the requested crossfader state before returning early because a transition was active. This could leave the UI/state reporting a new crossfader value even though the deck gains had not been changed.
+
+Other operations had inconsistent protection: `toggleLoop()`, `skipToDrop()`, and `startScrub()` did not reject requests while a transition owned the decks. Live FX pads already returned early during transitions, but their buttons remained visually enabled.
+
+This was a confirmed code-path inconsistency; the misleading crossfader value was not separately reproduced as a listener-perceived audio fault. No claim is made that transition-time crossfader mixing is now supported.
+
+#### Correction
+
+- `setCrossfader()` now rejects the operation before mutating its stored value while a transition is active.
+- `toggleLoop()`, `skipToDrop()`, and `startScrub()` now reject operations while a transition is active.
+- The Performance Panel disables the six live FX pads, loop, skip-to-drop and crossfader controls during transitions, and labels the FX area as locked.
+- The scratch platter is presented as not playing while the transition lock is active.
+- The live master filter remains usable during transitions; it has a separate processing path and is still tested as an available control.
+
+Files:
+- `src/audio/djAudioEngine.ts`: guards in `skipToDrop` (around line 1241), `toggleLoop` (1249), `setCrossfader` (1268), `startScrub` (1854). Existing live-pad transition guard remains in `triggerLiveFxPad` (1588 onward).
+- `src/components/PerformancePanel.tsx`: disable unavailable controls while `snapshot.isTransitioning`.
+- `scripts/audio-engine-browser-smoke.ts`: concurrent transition/live-filter test now verifies master output remains audible and bounded, and verifies the crossfader value is not falsely accepted.
+- `scripts/audio-engine-regressions.test.mjs`: regression checks for transition ownership and UI lockout.
+
+#### Exact-SHA validation
+
+Run **53119445418**, code SHA **6f81da728521b9714de24b4cd793ae29170f8204**, completed successfully:
+- **92/92 unit tests passed**.
+- Lint passed.
+- Production build passed.
+- Production Chromium browser smoke passed with **`ok=true`**.
+- Three lifecycle start/dispose cycles all closed their AudioContexts and cleared engine/deck references.
+- Public two-deck sequence passed: seek measured **12.0813 s**, crossfader/filter snapshots before transition, Echo Freeze activation, one-bar loop engage/release, master output RMS **0.03620**, peak **0.14206**.
+- Transition completion, loop build/cleanup, all exercised transition families, cancellation recovery, context recovery, scrub cleanup, storage round trip, stereo recorder and combined delay/reverb checks remained passing.
+- Combined delay+reverb tail RMS **0.002078** versus dry tail RMS **0**; combined peak **0.19320**.
+- Transition execution measured **31.6 ms** and local beat fit **5.3 ms** in this Chromium synthetic fixture.
+
+The new transition-concurrent-output assertion passed as part of the browser smoke. The values above are synthetic Chromium fixture measurements, not perceptual-quality results, real-device performance benchmarks, a true-peak certification or proof of long-session heap-leak absence.
+
+#### Comparison workflow note
+
+The automatically triggered four-candidate rerun **53119445402** is not a valid new bake-off. Its ChatGPT capture job failed before capture because the shared workflow still pins the old ChatGPT candidate source SHA **918ec636cbd13231d59fda5ff1f01e9ac1b3badc**, while the branch now resolves to a different source SHA (**681f8ecfc7ccb68fa864b136b66f2badd8d9bef6** at the capture checkout). This is a stale comparison-harness pin, not an audio-engine test failure. Do not treat that run as candidate evidence or a comparison result. A deliberate new bake-off requires updating and reviewing the candidate pin and exact SHA set.
+
+#### Remaining tool-scope gap
+
+Source inspection confirms that the deck graph contains low-shelf, peaking-mid and high-shelf EQ nodes, but the current public engine API and player UI expose no manual three-band EQ control. The nodes are used by transition automation and internal processing; they are not a user-adjustable three-band mixer EQ. This is a product/API coverage gap to schedule after the present robustness work, not a confirmed failure of existing automated EQ transitions.
+
+Stage 1 remains open. Do not merge to main or start detection until remaining audio-engine robustness, independent review and device/performance evidence are addressed.
