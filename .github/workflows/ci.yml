@@ -68,22 +68,17 @@ jobs:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_TRANSITION_PCM_TEST_PORT: '4186'
           DJ_TRANSITION_PCM_COPY_DISABLED: '1'
-      - name: Capture a complete production phrase fade in Chromium
+      - name: Capture production phrase fade after stable AudioWorklet readiness (1s and 128 contiguous callbacks)
         id: production_pcm_capture
         if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != '' }}
         run: node scripts/verification/run-production-transition-pcm-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_TRANSITION_PCM_TEST_PORT: '4184'
-      - name: Capture after one uncaptured production priming transition
-        if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != '' }}
-        run: node scripts/verification/run-production-transition-pcm-browser.mjs
-        env:
-          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
-          DJ_TRANSITION_PCM_TEST_PORT: '4187'
-          DJ_TRANSITION_PCM_PRIME_BEFORE_CAPTURE: '1'
-          DJ_PCM_ARTIFACT_DIR: artifacts/dj-pcm-primed
-      - name: Compare immediate and readiness-gated PCM capture (5 fresh contexts each)
+          DJ_TRANSITION_PCM_READINESS_GATED: '1'
+          DJ_TRANSITION_PCM_READY_WARMUP_MS: '1000'
+          DJ_TRANSITION_PCM_READY_CALLBACKS: '128'
+      - name: Compare immediate and stronger-readiness PCM capture (5 immediate, 10 gated, 5 delayed contexts)
         if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-readiness-ab.mjs') != '' }}
         run: node scripts/verification/run-production-transition-pcm-readiness-ab.mjs
         env:
@@ -96,7 +91,6 @@ jobs:
           path: |
             artifacts/dj-pcm/
             artifacts/dj-pcm-readiness-ab/
-            artifacts/dj-pcm-primed/
           if-no-files-found: error
           retention-days: 14
       - name: Exercise real audio engine lifecycle in Chromium
