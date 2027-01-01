@@ -98,7 +98,7 @@ test('requires the complete frequency by scenario by repetition matrix', () => {
   const b = report('b', '2'.repeat(40), 1, 3, ['flat', 'lowpass', 'highpass', 'echo_freeze']);
   const result = compareCaptureReports(a, b);
   assert.equal(result.rows.length, 36);
-  assert.equal(result.summary.scenarioCount, 3);
+  assert.equal(result.summary.scenarioCount, 4);
   assert.equal(result.summary.repetitionCount, 3);
   assert.equal(result.summary.firstResponseSpanDbByScenario.lowpass.byRepetition.length, 3);
   a.results = a.results.filter(row => !(row.scenario === 'lowpass' && row.frequencyHz === 250 && row.repetition === 2));
