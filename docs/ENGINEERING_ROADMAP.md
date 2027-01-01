@@ -1474,3 +1474,13 @@ The authoritative workflow is now documented in `docs/PARALLEL_ENGINE_BAKEOFF_PL
 **Current progress:** Audio is the only active stage. This branch has real production-engine Chromium lifecycle/resource tests and the new FX/loop/echo sequence is awaiting CI. Recorder/wake-lock runtime stress, longer-duration tests, representative listening and cross-browser/device checks remain open. The common cross-candidate bake-off has not yet run and no winner has been selected. Detection and DJ technique are queued behind the audio decision.
 
 **Branch isolation observed:** `repair/audio-engine-stage-1`, `chatgpt/audio-engine-stage-1-20270101`, `fix/audio-engine-detection-technique-staged`, `fix/audio-engine-stage-1-crossover`, `fix/audio-engine-staged-repair`, and `fix/audio-engine-stage-2-verification` exist as separate refs at the time of this update. Refresh exact heads and inspect ownership/diffs before treating any as a candidate. `main` remains the protected baseline.
+
+
+### Parallel bake-off update — FX lifecycle defect found and fixed pending re-test — 1 January 2027
+
+- Common workflow and branch-isolation plan: see `docs/PARALLEL_ENGINE_BAKEOFF_PLAN.md`.
+- The first real-browser run of the new FX/loop/echo sequence [53092009146](https://github.com/fakeguru69/DJ-Mix/actions/runs/53092009146) passed typecheck, unit tests, production build and crossover rendering. Existing transition, natural-end, source-bounds, Echo Freeze, Slip Roll and loop assertions passed.
+- It then exposed a Chopper teardown defect: after public `pause()`, 2 auxiliary modulation sources remained active (oscillator and ConstantSourceNode). The assertion was retained; it was not weakened.
+- Fix commit `05f962867ebccfb18f989cc489ababefd00142f3` makes pause immediately stop/disconnect Chopper sources. CI must re-run to establish whether the defect is fixed.
+- The bake-off is not yet underway. Candidate branch heads still need to be refreshed and compared with the same harness once the audio-stage acceptance gates are complete. No winner or integration candidate selected.
+- Our isolated workstream remains `repair/audio-engine-stage-1`; competing work remains on separate branches. Audio stage active; detection and DJ technique queued. PR #5 draft/unmerged; `main` untouched.
