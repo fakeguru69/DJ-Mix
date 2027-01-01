@@ -1656,3 +1656,28 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - The CI run for `055acc49bf151a99df5404722b8bfe2af41197bd` was cancelled by subsequent documentation pushes before completing the unit/browser stages. Therefore there is no full green result for the broader refactor yet.
 - Do not count the earlier sub-boom-only pass as proof of this later change. Run the complete workflow against the latest documented head and inspect the real Chromium disposal report.
 - Shared harness has separately added frozen PCM fixture SHA-256 verification and a synthetic genuine-FAIL exit-code test; its current CI is in progress.
+
+
+## Updated stage checkpoint — 1 January 2027
+
+### Audio engine — automated lifecycle gate green
+
+- Production engine source last changed at `055acc49bf151a99df5404722b8bfe2af41197bd`; subsequent browser regression tests and documentation are at later commits. Latest tested code/test head: `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`.
+- CI [53097116215](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097116215) passed at that exact head, including the new pause-during-transition abort scenario. Pause immediately clears the transition, stops playback, emits no handoff and produces no delayed handoff.
+- Chromium resource accounting: 99/99 started BufferSourceNodes disconnected, 9/9 oscillator/ConstantSourceNodes disconnected, 200/200 created Web Audio graph nodes disconnected, and the engine-owned AudioContext closed.
+- The earlier broad transient-source fix is covered: pending Slip Roll one-shots, transition sources and scrub sources are live immediately before disposal and all are cleaned up.
+- Audio Stage 1 is not signed off: physical phone screen-off/call/audio-focus, long-duration soak, cross-browser/device and representative listening are still outstanding. No detection or DJ technique work starts until these gates are passed or clearly recorded as external/manual limits.
+
+### Shared bake-off harness
+
+- Candidate-neutral verification branch: `verification/shared-audio-bakeoff-20270101`.
+- Last fully passing harness head: `43aeafdbc62b8fa32bea2f48a1d5cb4fbe746ff2`, CI [53097556807](https://github.com/fakeguru69/DJ-Mix/actions/runs/53097556807). It includes frozen fixture hashes, isolated candidate PCM copies, separate PASS/FAIL/UNSUPPORTED/INCONCLUSIVE outcomes and mandatory full candidate/harness SHA pins.
+- Newer head `a7faf33983ae29d7bb0280feb3816731167ba5ba` adds an optional PCM render smoke scenario and tests. Its CI is in progress; do not claim render smoke validated until that run completes.
+- The harness still needs the full browser audio capture, frequency-response/FX/transition/fault scenarios, calibrated loudness/true-peak, scorecards and real candidate adapters.
+
+### Frozen comparison refs
+
+- Claude: `benchmark/claude-frozen-20270101` at `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`; engine source SHA `69cfb1d6529a89c34924a0a179d4378aada26171`. Native browser suite passed in [53092885238](https://github.com/fakeguru69/DJ-Mix/actions/runs/53092885238).
+- ChatGPT: `benchmark/chatgpt-frozen-20270101` at `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`; engine source SHA `055acc49bf151a99df5404722b8bfe2af41197bd`.
+- Live/main: `benchmark/live-frozen-20270101` at `3b2a3175ed2c73969bb083c9700ed04278aa222b`; base CI [53001281282](https://github.com/fakeguru69/DJ-Mix/actions/runs/53001281282) passed typecheck, unit tests and production build.
+- Keep these refs unchanged. No merge or cherry-pick to `main` is authorised.
