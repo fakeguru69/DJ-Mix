@@ -5,6 +5,7 @@ import { integrateRateSegments, rateAtSegments, wrapLoopPosition } from '../src/
 
 const source = readFileSync(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 const recorderSource = readFileSync(new URL('../src/audio/mixRecorder.ts', import.meta.url), 'utf8');
+const { findBestLoopOffset } = await import('../src/audio/loopMath.mjs');
 
 test('Web Audio Butterworth sections use dimensionless linear Q', () => {
   assert.match(source, /BiquadFilterNode\.Q is the dimensionless quality factor \(not dB\)/);
@@ -521,4 +522,35 @@ test('mix recorder captures overlapping RMS and sampled peak diagnostics', () =>
   assert.match(recorderSource, /peakAllDbfs: peakLevel\('peakAll'\)/);
   assert.match(recorderSource, /peakBassDbfs: peakLevel\('peakBass'\)/);
   assert.match(recorderSource, /not true peak/);
+});
+
+test('loop boundary search finds a low-discontinuity common offset', () => {
+  const sampleRate = 1000;
+  const channel = new Float32Array(64);
+  channel[10] = 0.2;
+  channel[11] = 0.3;
+  channel[12] = 0.4;
+  channel[13] = 0.5;
+  channel[14] = 0.5;
+  channel[18] = 0;
+  channel[19] = -0.2;
+  channel[20] = 0.3;
+  channel[21] = 0.4;
+  channel[22] = 0.5;
+  const offset = findBestLoopOffset([channel], sampleRate, 0.01, 0.01, 0.005);
+  assert.equal(offset, 0.002);
+  assert.equal(findBestLoopOffset([], sampleRate, 0.01, 0.01), 0);
+  assert.equal(findBestLoopOffset([channel], sampleRate, 0.01, 0.0001), 0);
+});
+
+test('loop sources use boundary alignment and short start/stop envelopes on both paths', () => {
+  const start = source.indexOf('const loopPlay = (');
+  const end = source.indexOf('/** The last bar of', start);
+  assert.ok(start >= 0 && end > start, 'loopPlay method boundaries exist');
+  const method = source.slice(start, end);
+  assert.match(method, /findBestLoopOffset\(channels, buffer\.sampleRate, fromSec, loopLength, 0\.005\)/);
+  assert.match(method, /envelope\.gain\.linearRampToValueAtTime\(1, t0 \+ fade\)/);
+  assert.match(method, /envelope\.gain\.linearRampToValueAtTime\(0\.0001, t1\)/);
+  assert.match(method, /envelope\.connect\(into\)/);
+  assert.match(method, /if \(bassInto\) envelope\.connect\(bassInto\)/);
 });
