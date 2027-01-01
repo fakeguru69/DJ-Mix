@@ -89,6 +89,8 @@ async function runAudioSmoke(): Promise<void> {
     engine.toggleLoop(4);
     engine.pause();
     await engine.togglePlay(null);
+    const resumedContext = (engine as unknown as { ctx: AudioContext | null }).ctx;
+    if (resumedContext) await resumedContext.resume();
     await wait(180);
 
     const nextTrack: Track = {
