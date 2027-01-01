@@ -1866,3 +1866,17 @@ Scope remains limited: one deterministic demo signal, one non-unity trim (0.5), 
 ### Crossfader refactor transition constraint identified — 1 January 2027
 
 Further source audit found that automated transitions intentionally bypass manual crossfader writes: `setCrossfader()` stores the latest value but returns while `isTransitioning`; DJ techniques automate programme gain for fades/handoffs. At handoff the engine switches active deck and hard-pan state. A separate crossfader GainNode must therefore be unity on both decks during automated transition envelopes, then hard-pan the new active deck after successful handoff; abort must restore the old active deck. Otherwise a naïve split would mute the incoming deck at the default A-side fader position. This semantic requirement and regression cases are now recorded in `docs/AUDIO_GAIN_STAGE_REFACTOR.md`. No production graph change yet.
+
+
+### Dedicated crossfader gain stage implemented — 1 January 2027
+
+Implemented the first production graph split on `repair/audio-engine-stage-1`:
+
+- Added a per-deck `crossfaderGain` GainNode between the existing programme/transition gain and chopper gate.
+- Routed `gain -> crossfaderGain -> chopperGate`; post-filter echo/reverb sends remain on their existing pre-programme-gain taps, so the existing FX-tail policy is unchanged.
+- `setCrossfader()` now writes only the dedicated crossfader AudioParams. Programme trim and transition envelopes retain ownership of the original `gain` nodes.
+- During automated transitions both crossfader stages are neutral (unity); successful handoff hard-pans the new active deck; abort restores the old active deck and its fader state.
+- Track load and resume synchronise the crossfader stage to the active deck.
+- Replaced the known-defect browser fixture with a real rendered-PCM regression: verify 0.5 programme trim remains untouched, centre coefficient is approximately 0.707, and endpoint output returns to the original level.
+
+Code commits: `442b9907edb96b7dd8a6d870b40ffd98e2b5da0d` (graph split), `6d5b814d40cfd882696787467f1ce4d7bc646954` (PCM regression), `cc76017df14a1aa1b594fb274f95c17b7ae1624e` (abort restores stored fader state). CI for the latest branch head is pending; do not mark the refactor accepted until the real Chromium PCM test and full transition/lifecycle checks pass. Remaining matrix: both deck identities, all five fader positions, automated handoff/abort/pause/seek/replacement, continuity/peaks and FX tails. Detection remains blocked.
