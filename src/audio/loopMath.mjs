@@ -14,6 +14,7 @@ export function findBestLoopOffset(
   const sampleCount = Math.min(...channels.map((channel) => channel.length));
   const baseStart = Math.round(fromSec * sampleRate);
   const loopSamples = Math.round(lengthSec * sampleRate);
+  if (loopSamples < 2) return 0;
   const maxShift = Math.max(0, Math.floor(maxShiftSec * sampleRate));
   let bestShift = 0;
   let bestScore = Infinity;
