@@ -768,3 +768,27 @@ Validation: GitHub Actions run [53107362977](https://github.com/fakeguru69/DJ-Mi
 ### Follow-up: teardown audit status correction
 
 The prior section describing the persistent graph gap was historical and is superseded by the implementation immediately below it. The current branch now explicitly disconnects both deck graphs and all enumerated shared output/FX nodes before context close. A further property sweep found the current engine's persistent node fields represented in that shared list; deck nodes are enumerated from `DeckNodes`. Remaining improvement: replace the structural source assertion with a runtime teardown-order test using instrumented fake AudioNodes/AudioContext, if the engine can be instantiated safely under that harness. Until then, explicit disconnection is implemented and CI-validated, but call ordering is not runtime-proven.
+
+## Neutral bake-off discovery and current-candidate run — 2027-01-01
+
+### Shared harness evidence found on the verification branch
+
+Refreshed branch inventory and inspected `verification/shared-audio-bakeoff-20270101`. Its frozen candidate workflow at harness commit `e4c3f42bc660373fdd9fb8d6ca01adfa5deddcfd` ran 60 measurements: 5 frequencies (80, 250, 1,000, 4,000, 10,000 Hz) × 3 repetitions × 4 states (flat, low-pass, high-pass, Echo Freeze). Run [53100770354](https://github.com/fakeguru69/DJ-Mix/actions/runs/53100770354) passed both candidate captures and comparator.
+
+Exact frozen candidate pins:
+- ChatGPT engine source `055acc49bf151a99df5404722b8bfe2af41197bd`, checkout `35c421bb63bbf0718db69f2d1f9e318e6fb993bd`.
+- Claude engine source `69cfb1d6529a89c34924a0a179d4378aada26171`, checkout `7c6cbd4f08df7e83865efaa80b7d678ccf5b409b`.
+
+Extracted comparator output from the CI job log:
+- Flat: maximum absolute gain difference **0.00000854 dB**; maximum 1 kHz-normalised response-curve difference **0.00000720 dB**.
+- Low-pass: maximum absolute gain difference **0.000129 dB**; maximum normalised curve difference **0.0000775 dB**.
+- High-pass: maximum absolute gain difference **0.000322 dB**; maximum normalised curve difference **0.000276 dB**.
+- Echo Freeze: maximum absolute gain difference **2.519 dB**; maximum normalised curve difference **2.683 dB**.
+
+The flat/LP/HP readings show extremely close steady-state responses in these particular synthetic fixtures. Echo Freeze differs materially and deserves follow-up with time-windowed decay/feedback measurements and representative programme material. These are raw measurement comparisons, not quality grades: the capture uses a 32,768-frame analyser window and one early FX capture point, not a full decay curve or calibrated loudness/true-peak suite. No winner is selected. Importantly, these are frozen historical candidates, not the current ChatGPT branch head.
+
+### Direct current-candidate comparison launched
+
+Added `.github/workflows/current-audio-bakeoff.yml` at commit `61c9b43572e8c962e3b07b1a4f11fe17cb7b6002`. It pins the neutral harness at `e4c3f42...`, runs the current ChatGPT branch candidate against the same frozen Claude candidate, and compares identical four-scenario/three-repetition matrices. Current production source pin is `2accb38c5303a20c0675fa613283fd663c4358a2`; candidate checkout is pinned to the workflow-triggering branch head. Run [53107849663](https://github.com/fakeguru69/DJ-Mix/actions/runs/53107849663) is in progress at this report update. Do not claim a result until both captures and comparator finish.
+
+The shared harness's frozen ChatGPT snapshot is not substituted for the current candidate. The direct run is intended to answer whether later lifecycle/storage/teardown changes preserved signal behaviour. The next expansion should add transition/overlap and FX decay/fault scenarios before any merge recommendation.
