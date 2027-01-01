@@ -182,7 +182,7 @@ jobs:
       - name: Checkout repair candidate
         uses: actions/checkout@v4
         with:
-          ref: ed66011af409c5a94de21b9c69f7971f408ad12e
+          ref: 055acc49bf151a99df5404722b8bfe2af41197bd
           path: candidate
           fetch-depth: 0
       - name: Setup Node
@@ -206,7 +206,7 @@ jobs:
             --candidate-name "repair-candidate" \
             --candidate-branch "repair/audio-engine-stage-1" \
             --candidate-source-sha "055acc49bf151a99df5404722b8bfe2af41197bd" \
-            --candidate-checkout-sha "ed66011af409c5a94de21b9c69f7971f408ad12e" \
+            --candidate-checkout-sha "055acc49bf151a99df5404722b8bfe2af41197bd" \
             --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \
             --output-dir "$GITHUB_WORKSPACE/results/repair-candidate"
         env:
