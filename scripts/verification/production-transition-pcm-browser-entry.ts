@@ -380,6 +380,29 @@ async function run(): Promise<void> {
       const comparisonCaptureSummary = summarizeCaptureProbe(comparisonCapture);
       details.push(`DIAGNOSTIC: same running production context/master graph, transition-loaded second pass with no-copy capture as sole observer; commandCtx=${comparisonCommandCtx.toFixed(3)}, transitionStartCtx=${comparisonTransitionStartCtx.toFixed(3)}, transitionEndCtx=${comparisonTransitionEndCtx.toFixed(3)}, capture=${JSON.stringify(comparisonCaptureSummary)}. Compared with the timeline-only first transition above; not physical output continuity.`);
 
+      // Repeat the same transition once more with sample copying enabled.
+      // This isolates the copy loop from the same-context no-copy control above.
+      await engine.playTrack(outgoing);
+      tap = await PcmCaptureTap.attach(ctx!, master!, {
+        maxFrames: ctx!.sampleRate * 30, timeoutMs: 30000, copySamples: true,
+      });
+      tap.start();
+      await wait(100);
+      const copyComparisonCommandCtx = ctx!.currentTime;
+      await engine.executeTransition(incoming, plan, 8.0);
+      const copyComparisonTransitionStartCtx = internal.transitionStartCtx;
+      const copyComparisonTransitionEndCtx = copyComparisonTransitionStartCtx + internal.transitionDurSec;
+      const copyComparisonRemainingMs = Math.max(0, (copyComparisonTransitionEndCtx - ctx!.currentTime) * 1000);
+      const copyComparisonDeadline = performance.now() + Math.max(15000, copyComparisonRemainingMs + 10000);
+      while (engine.getRunningMix() !== null && performance.now() < copyComparisonDeadline) await wait(40);
+      check(engine.getRunningMix() === null && !internal.isTransitioning,
+        `same-context copy-enabled comparison transition completes (ctxNow=${ctx!.currentTime.toFixed(3)}, end=${copyComparisonTransitionEndCtx.toFixed(3)})`);
+      await wait(300);
+      const copyComparisonCapture = await tap.stop();
+      tap = null;
+      const copyComparisonCaptureSummary = summarizeCaptureProbe(copyComparisonCapture);
+      details.push(`DIAGNOSTIC: same running production context/master graph, transition-loaded third pass with copy-enabled capture as sole observer; commandCtx=${copyComparisonCommandCtx.toFixed(3)}, transitionStartCtx=${copyComparisonTransitionStartCtx.toFixed(3)}, transitionEndCtx=${copyComparisonTransitionEndCtx.toFixed(3)}, capture=${JSON.stringify(copyComparisonCaptureSummary)}. Compared with no-copy second pass; not physical output continuity.`);
+
       const timelineMetrics = {
         sampleRate: ctx!.sampleRate, timelineCallbacks: timeline.callbackCount,
         timelineRenderedFrames: timeline.renderedFrames, timelineDroppedFrames: timeline.droppedFrames,
