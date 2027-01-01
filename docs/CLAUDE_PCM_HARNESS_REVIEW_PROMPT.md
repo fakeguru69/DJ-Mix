@@ -275,3 +275,12 @@ Latest branch head for this addendum: `5fde6d7ad08e701239a3cc64046360b3205741b3`
 - The A/B modes are sequential, separate browser invocations, and the capture windows differ substantially (5.41 s vs 19.66 s across workflows). Treat them as useful but imperfect controls, not as a causal experiment. No physical destination or independent programme reference has been captured.
 
 Please revise your prior assessment accordingly. Recommend a balanced repeated experiment with matched fixture, exact transition timing, capture duration, sample rate and browser/context conditions, at least three runs per mode, and independent destination/reference evidence. Explain whether a paired no-copy/copy-enabled topology within one AudioContext is valid or whether its extra concurrent observer would contaminate the comparison. Do not propose relaxing the gap gate or changing production DSP based on these data.
+
+
+## Addendum — Echo-tail probe timing correction (1 January 2027)
+
+Current branch includes commit `f4b149668588795cb8934c4743d96ef3ad704cb7` with a test-only correction. Source inspection found that the prior lifecycle test triggered `echo_freeze`, then ran Slip Roll, waited 1.5 seconds, exercised loop start/release, paused and only then sampled the delay bus. Production `echo_freeze` ramps the deck delay-send from 0.95 to 0.001 over four beats. At typical fixture BPM, those intervening waits can exceed the send window. The test could therefore sample after the send had intentionally faded, producing a false zero-tail result.
+
+The test now triggers a fresh Echo Freeze immediately before the measurement, derives the dotted-eighth delay from fixture BPM, waits for two delay returns plus 50 ms, pauses and measures RMS/peak across the live post-filter FX bus before and after moving the crossfader. It logs trigger/context timing and retains the strict non-zero RMS assertion. No production audio code changed.
+
+Please review whether this timing correction is logically sufficient and whether the probe's tap location, mute placement, pause semantics and measurement window genuinely demonstrate a post-filter delay tail. The change still requires ordinary and 4× CI execution; do not call it verified until the logs show non-zero metrics and the same assertion passes under both profiles.
