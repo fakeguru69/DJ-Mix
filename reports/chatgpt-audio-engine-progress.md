@@ -388,3 +388,17 @@ GitHub Actions run `53081267054` passed:
 - Transition preparation: **26.3 ms**; local beat fit: **6.1 ms**.
 
 The boundary helper reduces likely clicks but is not a substitute for a waveform discontinuity sweep across a representative real-music corpus. That measurement remains open.
+
+## Scheduled high-pass and low-pass transition sweeps passed
+
+The deck sweep helper uses fixed parallel high-pass/low-pass nodes and audio-clock gain crossfades; it does not mutate `BiquadFilterNode.type` at a future transition time. Added a regression test for that invariant and extended Chromium smoke to execute both `space_drop` (high-pass sweep) and `dub_brake` (low-pass sweep).
+
+GitHub Actions run `53081639001` passed:
+- **52/52** Node regressions, lint and production build.
+- Chromium phrase-cut, loop-build, space-drop and dub-brake transitions all completed.
+- Loop sources cleaned up after handover.
+- Stereo bass anti-phase correlation: **−0.9999989**.
+- Master-output sampled peak: **0.5469**.
+- Transition preparation: **22.4 ms**; local beat fit: **4.1 ms**.
+
+This validates scheduled sweep execution and transition completion in Chromium, not the detailed frequency response or phase response of every filter setting.
