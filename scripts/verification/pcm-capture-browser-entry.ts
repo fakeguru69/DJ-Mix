@@ -81,18 +81,20 @@ async function run(): Promise<void> {
       'PCM sample-frame indices agree with the number of captured frames');
 
     let samplePeak = 0;
+    let allFinite = true;
     let capturedPower = 0;
     let measuredFrames = 0;
     const firstMeasuredFrame = Math.floor(result.frames * 0.35);
     for (let frame = firstMeasuredFrame; frame < result.frames; frame += 1) {
       const left = result.samples[frame * 2];
       const right = result.samples[frame * 2 + 1];
-      assert(Number.isFinite(left) && Number.isFinite(right), 'PCM samples are finite');
+      if (!Number.isFinite(left) || !Number.isFinite(right)) allFinite = false;
       samplePeak = Math.max(samplePeak, Math.abs(left), Math.abs(right));
       capturedPower += left * left;
       measuredFrames += 1;
     }
     const capturedRms = Math.sqrt(capturedPower / Math.max(1, measuredFrames));
+    assert(allFinite, 'PCM samples are finite');
     assert(samplePeak > 0.08 && samplePeak < 0.12,
       `captured 0.1-amplitude calibration tone has expected sample peak (peak=${samplePeak.toFixed(4)})`);
     assert(Math.abs(capturedRms - referenceRms) < 0.015,
