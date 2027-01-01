@@ -95,3 +95,15 @@ This enables deliberate 44.1/48 kHz test runs but does not itself execute or pas
 - This run used the workflow's default browser-selected sample rate. It validates that the harness changes did not regress the existing suite; it does **not** yet prove the explicit 44.1 kHz and 48 kHz paths.
 - Next change: add dedicated CI invocations for each explicit rate. These run the existing real-engine browser suite with `DJ_ENGINE_SAMPLE_RATE=44100` and `48000`; they prove requested-rate creation and exact-rate assertion, not raw-PCM technique acceptance.
 - Raw PCM capture remains unimplemented; first-seven technique PCM acceptance remains 0/7 (and full-inventory PCM acceptance 0/24). Stage 1 remains open.
+
+
+
+## Explicit sample-rate CI result — 1 January 2027, 21:45 Singapore
+
+- CI run [53144627838](https://github.com/fakeguru69/DJ-Mix/actions/runs/53144627838) (run 1770, commit `7ee0c03f624a283d0511cdd4f41d167395ad2874`) completed with overall conclusion **success**.
+- Confirmed passed steps: TypeScript typecheck, unit tests, production build, Chromium crossover render, real-engine lifecycle at browser default, explicit real-engine AudioContext creation/assertion at **44.1 kHz**, explicit creation/assertion at **48 kHz**, and 4× CPU mobile-emulation lifecycle.
+- This closes the explicit sample-rate harness verification task. It establishes that Chromium in CI can create the engine-owned context at both requested rates and that the suite passes at those rates.
+- It does **not** establish rendered-PCM technique correctness, true-peak/clipping performance, audible quality, physical-device capability, or real phone-chip performance. CPU emulation is not a physical phone.
+- No production DSP was changed in this CI step. Raw PCM capture remains unimplemented; first-seven technique PCM acceptance remains **0/7** (full inventory **0/24**). Stage 1 remains open.
+- Next: use the committed Claude PCM-harness review prompt to obtain an adversarial architecture decision between a passive real-time capture tap and a shared production graph/offline adapter. Then implement only after production-path parity, clock/scheduling, source lifecycle, and instrumentation-transparency risks are resolved. Follow with synchronized PCM plus event traces for the seven initial techniques, both deck directions, trims, and both sample rates.
+- Existing `MixRecorder` is not a substitute: it stores coarse analyser-derived level summaries, not raw waveform PCM.
