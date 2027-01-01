@@ -482,9 +482,11 @@ async function run() {
 
     await engine.triggerLiveFxPad('echo_freeze');
     engine.setCrossfader(-1);
-    await wait(150);
+    // The crossfader uses a 20ms exponential AudioParam target. Let that
+    // envelope and the analyser's 85ms window fully settle before measuring dry.
+    await wait(400);
     const echoDryRms = await captureFxRms(fxDryTap);
-    await wait(1100);
+    await wait(700);
     const echoTailRms = await captureFxRms(fxWetTap);
     assert(echoDryRms < 1e-6 && echoTailRms > 1e-5,
       `Echo Freeze tail remains on the shared bus after Deck B dry output is cut (dry=${echoDryRms.toFixed(7)}, wet=${echoTailRms.toFixed(6)})`);
