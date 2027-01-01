@@ -59,6 +59,8 @@ interface DeckNodes {
   sweepHighGain: GainNode;
   sweepLowGain: GainNode;
   gain: GainNode;
+  /** Independent equal-power crossfader stage; never shares programme/transition gain automation. */
+  crossfaderGain: GainNode;
   /** Audio-clock modulation gate, isolated from deck level automation. */
   chopperGate: GainNode;
   /** Kick and bass only. Muting this is a real bass swap, not a shelf on the whole song. */
@@ -471,6 +473,8 @@ export class DjAudioEngine {
 
     const gain = ctx.createGain();
     gain.gain.value = id === 'A' ? 1 : 0;
+    const crossfaderGain = ctx.createGain();
+    crossfaderGain.gain.value = id === 'A' ? 1 : 0;
     const chopperGate = ctx.createGain();
     chopperGate.gain.value = 1;
 
@@ -504,7 +508,8 @@ export class DjAudioEngine {
     sweepDryGain.connect(gain);
     sweepHighGain.connect(gain);
     sweepLowGain.connect(gain);
-    gain.connect(chopperGate);
+    gain.connect(crossfaderGain);
+    crossfaderGain.connect(chopperGate);
     chopperGate.connect(this.liveFilter!);
 
     // Post-filter FX sends so echo/reverb tails persist cleanly when deck gain cuts!
@@ -515,7 +520,7 @@ export class DjAudioEngine {
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, sweepHighpass, sweepLowpass, sweepDryGain, sweepHighGain, sweepLowGain, gain, chopperGate, bass, delaySend, reverbSend },
+      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, sweepHighpass, sweepLowpass, sweepDryGain, sweepHighGain, sweepLowGain, gain, crossfaderGain, chopperGate, bass, delaySend, reverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -534,6 +539,24 @@ export class DjAudioEngine {
       rampEndCtx: 0,
       rampRate: 1,
     };
+  }
+
+  /** Apply the equal-power crossfader only at its dedicated stage. */
+  private setCrossfaderStage(a: number, b: number, at = this.ctx?.currentTime ?? 0): void {
+    if (!this.deckA || !this.deckB || !this.ctx) return;
+    for (const [param, value] of [[this.deckA.nodes.crossfaderGain.gain, a], [this.deckB.nodes.crossfaderGain.gain, b]] as const) {
+      param.cancelScheduledValues(at);
+      param.setTargetAtTime(value, at, 0.02);
+    }
+  }
+
+  /** During a technique transition the programme envelopes own the blend; bypass manual crossfading. */
+  private neutralizeCrossfaderForTransition(at: number): void {
+    this.setCrossfaderStage(1, 1, at);
+  }
+
+  private restoreActiveDeckCrossfader(at = this.ctx?.currentTime ?? 0): void {
+    this.setCrossfaderStage(this.activeDeckId === 'A' ? 1 : 0, this.activeDeckId === 'B' ? 1 : 0, at);
   }
 
   private getActiveDeck(): ActiveDeckState {
@@ -1117,6 +1140,7 @@ export class DjAudioEngine {
       this.transitionLoopRestore = null;
     }
     if (!this.deckA || !this.deckB) return;
+    this.restoreActiveDeckCrossfader();
     const other = this.getOtherDeck();
     this.stopDeckSource(other);
     this.resetDeckProcessing(other, 0);
@@ -1196,6 +1220,7 @@ export class DjAudioEngine {
     this.startDeckPlayback(active, buf, track, startSec, 1, false);
     active.heardFromSec = startSec;
     this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
+    this.restoreActiveDeckCrossfader();
     this.isPlaying = true;
     this.isTransitioning = false;
     this.activeTransition = null;
@@ -1244,6 +1269,7 @@ export class DjAudioEngine {
       this.startDeckPlayback(active, active.buffer, active.track, active.startOffset, 1, false);
       this.isPlaying = true;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
+      this.restoreActiveDeckCrossfader();
       void ctx.resume();
       this.startLoopTicker();
       this.emitSnapshot(true);
@@ -1334,8 +1360,7 @@ export class DjAudioEngine {
     const gA = Math.cos(angle);
     const gB = Math.sin(angle);
     const now = this.ctx.currentTime;
-    this.deckA.nodes.gain.gain.setTargetAtTime(gA, now, 0.02);
-    this.deckB.nodes.gain.gain.setTargetAtTime(gB, now, 0.02);
+    this.setCrossfaderStage(gA, gB, now);
     this.deckA.gainValue = gA;
     this.deckB.gainValue = gB;
     this.emitSnapshot(false);
@@ -1919,6 +1944,7 @@ export class DjAudioEngine {
     this.stopLoopSources();
     this.stopChopper();
     this.isTransitioning = true;
+    this.neutralizeCrossfaderForTransition(ctxNow);
     this.activeTransition = plan.technique;
     this.activeTransitionLabel = TECHNIQUES[plan.technique].label;
 
@@ -2807,6 +2833,7 @@ export class DjAudioEngine {
       this.activeDeckId = inDeck.id;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
       this.isTransitioning = false;
+      this.restoreActiveDeckCrossfader(t);
       this.activeTransition = null;
       this.activeTransitionLabel = null;
       this.callbacks.onTrackAdvanced(fromTrack.id, toTrack.id, tech);
