@@ -150,6 +150,12 @@ const engine = new DjAudioEngine({
 async function run() {
   try {
     await engine.playTrack(track);
+    const audioContext = capturedContext!;
+    assert(audioContext.sampleRate >= 32000, `AudioContext sample rate is usable (${audioContext.sampleRate} Hz)`);
+    const baseLatency = Number.isFinite(audioContext.baseLatency) ? audioContext.baseLatency.toFixed(4) : 'unavailable';
+    const outputLatency = Number.isFinite(audioContext.outputLatency) ? audioContext.outputLatency.toFixed(4) : 'unavailable';
+    details.push(`AudioContext latency metadata: sampleRate=${audioContext.sampleRate}Hz baseLatency=${baseLatency}s outputLatency=${outputLatency}s`);
+    report('running');
     await wait(100);
     assert(Boolean(latest?.isPlaying), 'real engine reports playing after demo buffer playback');
     assert(latest?.deckA.trackId === track.id || latest?.deckB.trackId === track.id,
