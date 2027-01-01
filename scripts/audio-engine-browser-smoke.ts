@@ -1,5 +1,6 @@
 import { DjAudioEngine, type EngineCallbacks } from '../src/audio/djAudioEngine';
 import { ANALYSIS_VERSION } from '../src/audio/audioAnalyzer';
+import { fitLocalBeat } from '../src/audio/alignment';
 import type { EngineSnapshot, Track, TransitionPlan } from '../src/types/dj';
 
 declare global {
@@ -108,6 +109,12 @@ async function runAudioSmoke(): Promise<void> {
     const outgoingPosition = beforeTransition.activeDeck === 'A'
       ? beforeTransition.deckA.positionSec
       : beforeTransition.deckB.positionSec;
+    const cache = (engine as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache;
+    const outgoingBuffer = cache.get(track.id);
+    if (!outgoingBuffer) throw new Error('Outgoing demo buffer missing from cache');
+    const fitStartedAt = performance.now();
+    fitLocalBeat(outgoingBuffer, outgoingPosition + 0.4, 60 / track.bpm);
+    const fitLocalBeatMs = performance.now() - fitStartedAt;
     const plan: TransitionPlan = {
       fromTrackId: track.id,
       toTrackId: nextTrack.id,
@@ -156,6 +163,7 @@ async function runAudioSmoke(): Promise<void> {
         contextTimeAtTransition,
         contextTime: debugContext?.currentTime,
         transitionExecutionMs,
+        fitLocalBeatMs,
         transitionStartCtx: (engine as unknown as { transitionStartCtx: number }).transitionStartCtx,
         transitionDurSec: (engine as unknown as { transitionDurSec: number }).transitionDurSec,
         generationAtTransition,
