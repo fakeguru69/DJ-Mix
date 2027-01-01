@@ -3,6 +3,8 @@ export interface PcmCaptureResult {
   sampleRate: number;
   frames: number;
   droppedFrames: number;
+  gapRanges: Array<{ startFrame: number; endFrame: number }>;
+  gapRangesTruncated: boolean;
   firstFrame: number | null;
   lastFrameExclusive: number | null;
   contiguous: boolean;
@@ -105,6 +107,8 @@ export class PcmCaptureTap {
     frames?: number;
     sampleRate?: number;
     droppedFrames?: number;
+    gapRanges?: Array<{ startFrame: number; endFrame: number }>;
+    gapRangesTruncated?: boolean;
     limitExceeded?: boolean;
     firstFrame?: number | null;
     lastFrameExclusive?: number | null;
@@ -131,6 +135,8 @@ export class PcmCaptureTap {
       sampleRate: message.sampleRate ?? this.context.sampleRate,
       frames,
       droppedFrames,
+      gapRanges: message.gapRanges ?? [],
+      gapRangesTruncated: message.gapRangesTruncated ?? false,
       firstFrame,
       lastFrameExclusive,
       contiguous,
