@@ -12,6 +12,7 @@ function makeRecorder() {
         fftSize: 0,
         disconnectCount: 0,
         getFloatTimeDomainData(data: Float32Array) { data.fill(0.1); },
+        connect() {},
         disconnect() { node.disconnectCount += 1; },
       };
       analyserNodes.push(node);
