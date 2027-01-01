@@ -101,6 +101,7 @@ test('deck processing reset restores the all-pass path and cancels sweep automat
   const end = source.indexOf('private stopDeckSource(', start);
   assert.ok(start >= 0 && end > start, 'deck reset method boundaries exist');
   const method = source.slice(start, end);
+  assert.match(method, /deck\.nodes\.low\.gain\.setValueAtTime\(0, now\)/);
   assert.match(method, /for \(const path of \[deck\.nodes\.filterDryGain, deck\.nodes\.filterHighpassGain, deck\.nodes\.filterLowpassGain\]\) \{\s*path\.gain\.cancelScheduledValues\(now\);\s*\}/);
   assert.match(method, /deck\.nodes\.filterDryGain\.gain\.setValueAtTime\(1, now\)/);
   assert.match(method, /deck\.nodes\.filterHighpassGain\.gain\.setValueAtTime\(0, now\)/);
