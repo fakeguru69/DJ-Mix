@@ -173,3 +173,13 @@ GitHub Actions run `53075407535` at commit `12af9cf675145f5b69e5064a6a3e6374d4e8
 - `npm run build` — success.
 
 This run includes the scheduled filter topology, scheduled loop sources, loop cancellation restoration, live chopper scheduling and their source-level regression tests. It does not replace rendered DSP/listening validation; it only establishes clean install, static regression, type-check and build success at that commit.
+
+## Playback-rate position tracking (2027-01-01, continued)
+
+- Audit found that the live `vinyl_brake_hold` pad changed `AudioBufferSourceNode.playbackRate` exponentially but left the deck position model at a constant rate. That could make the playhead, remaining-time estimate and automatic transition timing drift during the effect.
+- Added explicit exponential/linear rate-segment support to `playedSeconds()` and `rateAt()`, including the analytic integral for exponential ramps.
+- The live vinyl brake now records both speed phases (1→0.08 and 0.08→1), rebases the deck position after the effect, and resets rate-segment state on deck restart/reset.
+- Starting a transition while a manual brake is active rebases the playhead and cancels the old manual rate curve. The transition's own dub/vinyl brake now records its exponential speed segment as well.
+- Added source-level regression checks for rate integration, manual brake segment metadata and transition rebase.
+
+The new rate model is source-tested but still needs rendered/browser timing validation, especially when a user interrupts a brake effect or starts a transition mid-ramp.
