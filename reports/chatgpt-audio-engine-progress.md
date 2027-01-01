@@ -1799,3 +1799,17 @@ The fixture therefore demonstrated measurable delay and reverb tails independent
 The prior apparent long-running state was transient: the workflow completed successfully at **2027-01-01 09:13:16Z**. No harness workaround or threshold relaxation was required.
 
 Next Stage 1 work: lifecycle soak and repeated cleanup/resource checks, followed by final full CI and candidate comparison. Detection remains blocked until Stage 1 exit evidence and candidate decision are reviewed.
+
+
+### Lifecycle soak probe added — pending fresh Chromium validation
+
+Added a three-cycle browser integration soak to `scripts/audio-engine-browser-smoke.ts`. Each cycle constructs a new engine, starts the synthetic track, calls `dispose()`, then waits up to three seconds for the associated AudioContext to reach `closed`. It also checks that the disposed engine clears its context and both deck references. All three cycles are required for the new smoke result to pass. This tests repeated construction/disposal and observable graph/context release; it does not claim heap-leak or long-duration device-soak coverage.
+
+Commits:
+- **1d7971233e6b9aa0c88bbc6b69e90dfacb6b1328** — add three-cycle lifecycle probe.
+- **c9948005d484846685353a7179281e9979db099b** — expose lifecycle measurements in browser result.
+
+Validation state at report update:
+- The previous combined-FX production smoke remains confirmed passing in run **53117605561**; a subsequent report-only CI run **53117690161** also completed successfully.
+- Fresh lifecycle-probe CI is queued as run **53117839421** at the later report/test branch head; a separate bake-off capture run **53117839445** is in progress.
+- No lifecycle soak pass is claimed until the fresh Chromium output reports all three iterations started, contexts closed and engine references cleared.
