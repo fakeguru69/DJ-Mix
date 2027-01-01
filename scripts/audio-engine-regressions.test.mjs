@@ -527,16 +527,9 @@ test('mix recorder captures overlapping RMS and sampled peak diagnostics', () =>
 test('loop boundary search finds a low-discontinuity common offset', () => {
   const sampleRate = 1000;
   const channel = new Float32Array(64);
-  channel[10] = 0.2;
-  channel[11] = 0.3;
-  channel[12] = 0.4;
-  channel[13] = 0.5;
-  channel[14] = 0.5;
-  channel[18] = 0;
-  channel[19] = -0.2;
-  channel[20] = 0.3;
-  channel[21] = 0.4;
-  channel[22] = 0.5;
+  for (let i = 0; i < channel.length; i++) channel[i] = i * 0.01;
+  channel[20] = 0.11;
+  channel[21] = 0.12;
   const offset = findBestLoopOffset([channel], sampleRate, 0.01, 0.01, 0.005);
   assert.equal(offset, 0.002);
   assert.equal(findBestLoopOffset([], sampleRate, 0.01, 0.01), 0);
