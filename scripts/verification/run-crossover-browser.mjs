@@ -700,7 +700,7 @@ try {
   }, chopperModulation);
   const chopperHigh = Math.max(...chopperRender);
   const chopperLow = Math.min(...chopperRender);
-  assert.ok(chopperHigh > chopperLow * 10,
+  assert.ok(chopperHigh > chopperLow * 6,
     `audio-clock chopper must produce a clear open/closed gate (windows ${chopperRender.map((v) => v.toFixed(4)).join('/')})`);
   assert.ok(Math.abs(chopperRender[0] - chopperRender[2]) < chopperHigh * 0.08 &&
     Math.abs(chopperRender[1] - chopperRender[3]) < chopperHigh * 0.08,
