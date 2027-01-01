@@ -54,3 +54,17 @@ test('transition slip roll ducks dry programme before layered repeats', () => {
   assert.match(branch, /setValueAtTime\(outLevel \* 0\.12, hitCtx - 0\.03\)/);
   assert.match(branch, /linearRampToValueAtTime\(0\.0001, hitCtx\)/);
 });
+
+test('transition sweeps use fixed filter types and scheduled gain handoffs', () => {
+  const start = source.indexOf('const sweep = (deck: ActiveDeckState');
+  const end = source.indexOf('/** Loops a stretch', start);
+  assert.ok(start >= 0 && end > start, 'sweep helper boundaries exist');
+  const helper = source.slice(start, end);
+  assert.match(helper, /type !== 'highpass' && type !== 'lowpass'/);
+  assert.match(helper, /deck\.nodes\.filterHighpass : deck\.nodes\.filterLowpass/);
+  assert.doesNotMatch(helper, /deck\.nodes\.filter\.type\s*=/);
+  assert.match(helper, /cancelAndHoldAtTime\(t0\)/);
+  assert.match(helper, /target\.frequency\.setValueAtTime\(from, t0\)/);
+  assert.match(helper, /targetGain\.gain\.linearRampToValueAtTime\(1, t0 \+ handoff\)/);
+  assert.match(helper, /filterDryGain\.gain\.linearRampToValueAtTime\(0, t0 \+ handoff\)/);
+});
