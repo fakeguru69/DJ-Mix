@@ -372,3 +372,10 @@ test('paused loop resume preserves the original loop boundaries', () => {
   assert.match(source, /actualLoopStart = Math\.max\(0, Math\.min\(buffer\.duration - 0\.1, loopStartSec \?\? safeOffset\)\)/);
   assert.match(source, /resumeLoop, resumeLoopBars, undefined, active\.loopStartSec/);
 });
+
+test('closed-context recovery is applied before pause, seek and mixer controls use deck nodes', () => {
+  assert.match(source, /public pause\(\): void \{\s*if \(this\.ctx\?\.state === 'closed'\) \{\s*this\.ensureContext\(\)/);
+  assert.match(source, /public seekActiveDeck\(sec: number\): void \{\s*if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
+  assert.match(source, /public setCrossfader\(val: number\): void \{[\s\S]*?if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
+  assert.match(source, /public setLiveFilter\(val: number\): void \{[\s\S]*?if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
+});
