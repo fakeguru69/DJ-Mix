@@ -901,7 +901,8 @@ async function run() {
     incomingDeck.isLooping = true; // stale inactive-deck loop state must not leak into the new song.
     await engine.mixNowWith('phrase_cut');
     assert(latest?.isTransitioning === true, 'Mix Now after paused playback successfully schedules a real transition');
-    assert(incomingDeck.isLooping === false,
+    const incomingLoopAfterStart = () => incomingDeck.isLooping;
+    assert(incomingLoopAfterStart() === false,
       'incoming deck clears stale loop state when the next track source is installed');
 
     // Disposal while a transition is scheduled must cancel its completion task.
