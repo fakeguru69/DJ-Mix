@@ -378,6 +378,17 @@ async function run() {
     assert(Boolean(latest?.isPlaying),
       'playback is restored after the deferred wake-lock race fixture');
 
+    // Repeated FX completion timers must remove themselves from the engine's
+    // registry instead of accumulating stale timeout IDs during long sessions.
+    for (let cycle = 0; cycle < 5; cycle += 1) {
+      await engine.triggerLiveFxPad('fakeout_cut');
+      await wait(10);
+    }
+    await wait(900);
+    const pendingFxTimers = (engine as unknown as { pendingTimers: number[] }).pendingTimers;
+    assert(pendingFxTimers.length === 0,
+      `completed FX timers are removed from the pending registry (remaining=${pendingFxTimers.length})`);
+
     // Disposal while a transition is scheduled must cancel its completion task.
     await engine.executeTransition(nextTrack, transitionPlan, 1.2);
     assert(latest?.isTransitioning === true, 'disposal-race fixture starts a real transition');
