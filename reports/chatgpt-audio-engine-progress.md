@@ -183,3 +183,7 @@ This run includes the scheduled filter topology, scheduled loop sources, loop ca
 - Added source-level regression checks for rate integration, manual brake segment metadata and transition rebase.
 
 The new rate model is source-tested but still needs rendered/browser timing validation, especially when a user interrupts a brake effect or starts a transition mid-ramp.
+
+## Scratch FX gain matching
+
+A further routing/gain audit found that scratch and live slip-roll one-shots bypass the deck gain node, so their fixed output gain could ignore a track's loudness trim. Added a `volumeScale` to the scratch renderer and pass the relevant incoming/deck trim from transition scratch and manual stab calls. Manual slip-roll now scales its repeat gain by the active track trim. Added regression checks for the scaled paths. These FX still need rendered peak and true-peak measurements; trim matching alone does not prove safe headroom.
