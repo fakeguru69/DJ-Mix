@@ -1358,3 +1358,14 @@ These ranges are planning estimates only. Stage 2 and Stage 3 have not yet had a
 - The new race scenarios are committed in `cad06766bd048545a7076b78be87f58772bf3400`. Their CI status is **pending** until the corresponding Chromium job completes and its log is inspected. Do not count them as passed yet.
 - Test boundary: these checks verify callback timing and public state. They do not directly prove every Web Audio source node is disconnected, do not test natural-end/restart races, and do not establish mobile-device stability or real-song quality.
 - Stage 1 remains active. Next: validate the new race tests in CI; fix any real failures; then add natural-end/restart coverage and production graph/output/resource checks. Stage 2 and Stage 3 remain blocked. PR #5 remains draft and unmerged; `main` is untouched.
+
+
+### Natural-end and immediate-restart race coverage — 1 January 2027
+
+- Added a real Web Audio source-end scenario to the Chromium harness. It starts the generated deephouse demo buffer near its actual rendered tail (40 bars at 118 BPM, approximately 81.36 seconds), then checks that the deck's public snapshot reports playback stopped after the native buffer source ends.
+- Added the corresponding race: start another near-end source, replace it with a fresh playback before the old source ends, and verify the old source's eventual `onended` callback does not clear or stop the replacement source. This exercises the source-identity guard in production `startDeckPlayback()` against a real browser AudioBufferSourceNode.
+- Test implementation committed as `a7ff626761e739d83c1d532326466c78d6633271`. It is not yet validated by CI; no pass is claimed.
+- CI for the prior abort/restart/dispose scenarios remains unresolved at last inspection: run [53089169292](https://github.com/fakeguru69/DJ-Mix/actions/runs/53089169292) was still reported in progress and its job logs were not yet available. The code commit is `cad0676`; the subsequent roadmap-only commit is `fbdce36`. A cancelled duplicate PR run is not evidence of test failure or success.
+- **Next validation action:** inspect the Chromium job output for the new head and correct any timing/fixture assumptions revealed by the actual browser. The natural-end test uses the known demo render length, but the browser run must confirm that the source reaches its tail and that snapshots reflect the callback as expected.
+- Stage 1 still requires: green real-engine cancellation and natural-end race tests; explicit output graph/resource checks; repeated start/stop/seek stress; representative listening and regression. Do not mark Stage 1 accepted based on the scheduler or a single transition integration test.
+- Stage 2 and Stage 3 remain blocked. Do not start branch comparison or merge; PR #5 remains draft and `main` remains untouched.
