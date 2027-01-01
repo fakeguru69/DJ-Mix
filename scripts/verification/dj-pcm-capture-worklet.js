@@ -29,7 +29,8 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     this.armPending = false; this.armCallbackIndex = -1; this.armFrame = -1;
     this.firstObservedFrame = null; this.readyConsecutiveCallbacks = 0;
     this.ready = false; this.readyCallbackIndex = -1; this.readyFrame = -1; this.readyElapsedFrames = 0; this.readyConsecutiveCallbacksAtReady = 0;
-    this.readyWarmupFrames = Math.round(sampleRate * 0.25);
+    this.readyWarmupFrames = Math.round(sampleRate * (options.processorOptions?.readyWarmupMs ?? 250) / 1000);
+    this.readyRequiredCallbacks = options.processorOptions?.readyConsecutiveCallbacks ?? 32;
     this.port.onmessage = (event) => {
       const message = event.data;
       if (message?.type === 'start') { this.armPending = true; this.stopRequested = false; }
@@ -49,7 +50,7 @@ class DjPcmCaptureProcessor extends AudioWorkletProcessor {
     if (this.firstObservedFrame === null) this.firstObservedFrame = currentFrame;
     this.readyConsecutiveCallbacks = previousEnd !== null && delta === 0 ? this.readyConsecutiveCallbacks + 1 : 1;
     const elapsedFrames = currentFrame + frames - this.firstObservedFrame;
-    if (!this.ready && elapsedFrames >= this.readyWarmupFrames && this.readyConsecutiveCallbacks >= 32) {
+    if (!this.ready && elapsedFrames >= this.readyWarmupFrames && this.readyConsecutiveCallbacks >= this.readyRequiredCallbacks) {
       this.ready = true; this.readyCallbackIndex = index; this.readyFrame = currentFrame;
       this.readyElapsedFrames = elapsedFrames; this.readyConsecutiveCallbacksAtReady = this.readyConsecutiveCallbacks;
       this.port.postMessage({ type: 'ready', callbackIndex: index, frame: currentFrame, elapsedFrames, consecutiveCallbacks: this.readyConsecutiveCallbacks });
