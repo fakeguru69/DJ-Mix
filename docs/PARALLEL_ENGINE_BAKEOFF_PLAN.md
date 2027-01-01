@@ -246,3 +246,12 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - The first source-level guard run failed because it expected inline `onended` callbacks; the guard was updated to check the shared helper. A follow-up correctly identified that scrub has a separate lifecycle and drop-tease still needed to be moved to the helper. Both have been addressed.
 - Latest production head: `055acc49bf151a99df5404722b8bfe2af41197bd`. CI for the exact head is not yet confirmed. The prior passing sub-boom-only CI does not validate the broader refactor.
 - Continue from this exact head; wait for full CI and review Chromium disposal counts. Audio stage remains open; no merge to main.
+
+
+## Latest validation handoff — 1 January 2027
+
+- Production source/test commit under validation: `055acc49bf151a99df5404722b8bfe2af41197bd`.
+- The first two CI attempts after the transient ownership refactor failed only in source guards that still expected inline callbacks or incorrectly grouped scrub with generic transients. Those guards have been updated; the drop-tease production source was also corrected to use `trackTransient()`.
+- The CI run for `055acc49bf151a99df5404722b8bfe2af41197bd` was cancelled by subsequent documentation pushes before completing the unit/browser stages. Therefore there is no full green result for the broader refactor yet.
+- Do not count the earlier sub-boom-only pass as proof of this later change. Run the complete workflow against the latest documented head and inspect the real Chromium disposal report.
+- Shared harness has separately added frozen PCM fixture SHA-256 verification and a synthetic genuine-FAIL exit-code test; its current CI is in progress.
