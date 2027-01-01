@@ -34,6 +34,8 @@ declare global {
       naturalEndCleanup?: boolean;
       lifecycleSoakPassed?: boolean;
       lifecycleSoakMeasurements?: unknown;
+      publicOperationSequencePassed?: boolean;
+      publicOperationMeasurements?: unknown;
       naturalEndDiagnostics?: { handlerRegistered: boolean; sourceCleared: boolean; deckStopped: boolean; activeDeckMatches: boolean; snapshotStopped: boolean; contextTime: number; bufferDuration: number; sourceBufferDuration: number | null; sourceLooping: boolean | null; sourceRate: number | null; deckStartOffset: number | null; deckStartedAt: number | null };
       positionBeforeRecovery?: number;
       positionAfterRecovery?: number;
@@ -535,6 +537,74 @@ async function runAudioSmoke(): Promise<void> {
         generationNow: (engine as unknown as { generation: number }).generation,
         transitionTimer: (engine as unknown as { transitionTimer: number | null }).transitionTimer,
       })}`);
+    }
+
+
+    // Drive a compact two-deck workflow through public engine operations.
+    // The incoming deck is now active after the public executeTransition call
+    // above; seek, loop, crossfader, filter and live FX are all invoked through
+    // the same public surface used by the application UI.
+    const publicOpsEngine = engine;
+    if (!publicOpsEngine) throw new Error('Audio engine unavailable for public-operation scenario');
+    const publicOpsBefore = latestSnapshot;
+    if (!publicOpsBefore || publicOpsBefore.deckA.trackId !== track.id && publicOpsBefore.deckB.trackId !== track.id &&
+      publicOpsBefore.deckA.trackId !== nextTrack.id && publicOpsBefore.deckB.trackId !== nextTrack.id) {
+      throw new Error('Public-operation scenario could not identify the active two-deck programme');
+    }
+    publicOpsEngine.seekActiveDeck(12);
+    await wait(120);
+    const seekSnapshot = latestSnapshot;
+    const seekDeck = seekSnapshot?.activeDeck === 'A' ? seekSnapshot.deckA : seekSnapshot?.deckB;
+    const seekPositionSec = seekDeck?.positionSec ?? 0;
+    const seekPassed = Boolean(seekDeck?.trackId === nextTrack.id && seekPositionSec >= 11 && seekPositionSec <= 14);
+    if (!seekPassed) throw new Error(`Public seek did not land near requested position: ${JSON.stringify({ seekPositionSec, seekDeck })}`);
+
+    publicOpsEngine.setCrossfader(seekSnapshot!.activeDeck === 'A' ? -1 : 1);
+    publicOpsEngine.setLiveFilter(0.3);
+    const controlSnapshot = latestSnapshot;
+    const controlsPassed = Boolean(controlSnapshot &&
+      controlSnapshot.crossfader === (controlSnapshot.activeDeck === 'A' ? -1 : 1) &&
+      Math.abs(controlSnapshot.filterValue - 0.3) < 0.001);
+    if (!controlsPassed) throw new Error(`Public crossfader/filter controls did not persist: ${JSON.stringify(controlSnapshot)}`);
+
+    publicOpsEngine.setLiveFilter(0);
+    await publicOpsEngine.triggerLiveFxPad('echo_freeze');
+    await wait(140);
+    const fxSnapshot = latestSnapshot;
+    const liveFxTriggered = fxSnapshot?.activePad === 'echo_freeze';
+    if (!liveFxTriggered) throw new Error(`Public echo-freeze pad did not become active: ${JSON.stringify(fxSnapshot)}`);
+
+    publicOpsEngine.toggleLoop(1);
+    await wait(120);
+    const loopOnSnapshot = latestSnapshot;
+    const loopOnDeck = loopOnSnapshot?.activeDeck === 'A' ? loopOnSnapshot.deckA : loopOnSnapshot?.deckB;
+    const publicLoopEngaged = Boolean(loopOnDeck?.isLooping && loopOnDeck.loopBars === 1);
+    publicOpsEngine.toggleLoop(1);
+    await wait(120);
+    const loopOffSnapshot = latestSnapshot;
+    const loopOffDeck = loopOffSnapshot?.activeDeck === 'A' ? loopOffSnapshot.deckA : loopOffSnapshot?.deckB;
+    const publicLoopReleased = Boolean(loopOffDeck && !loopOffDeck.isLooping);
+
+    const publicOutputSamples = new Float32Array(analyser.fftSize);
+    await wait(180);
+    analyser.getFloatTimeDomainData(publicOutputSamples);
+    let publicOutputEnergy = 0;
+    let publicOutputPeak = 0;
+    for (const sample of publicOutputSamples) {
+      publicOutputEnergy += sample * sample;
+      publicOutputPeak = Math.max(publicOutputPeak, Math.abs(sample));
+    }
+    const publicOutputRms = Math.sqrt(publicOutputEnergy / publicOutputSamples.length);
+    const audibleMasterOutput = publicOutputRms > 0.0001 && publicOutputPeak > 0.001;
+    const publicOperationSequencePassed = seekPassed && controlsPassed && liveFxTriggered &&
+      publicLoopEngaged && publicLoopReleased && audibleMasterOutput;
+    const publicOperationMeasurements = {
+      seekPassed, seekPositionSec, controlsPassed, crossfader: controlSnapshot?.crossfader,
+      filterValue: controlSnapshot?.filterValue, liveFxTriggered, publicLoopEngaged,
+      publicLoopReleased, publicOutputRms, publicOutputPeak, audibleMasterOutput,
+    };
+    if (!publicOperationSequencePassed) {
+      throw new Error(`Public two-deck operation sequence failed: ${JSON.stringify(publicOperationMeasurements)}`);
     }
 
     const loopTrack: Track = {
@@ -1170,13 +1240,15 @@ async function runAudioSmoke(): Promise<void> {
     }
     const lifecycleSoakPassed = lifecycleSoakMeasurements.length === 3 &&
       lifecycleSoakMeasurements.every((m) => m.started && m.contextClosed && m.referencesCleared);
-    const ok = mainPlaybackHealthy && naturalEndCleanup && lifecycleSoakPassed;
+    const ok = mainPlaybackHealthy && naturalEndCleanup && lifecycleSoakPassed && publicOperationSequencePassed;
     window.__audioSmokeResult = {
       ok,
       naturalEndCleanup,
       naturalEndDiagnostics,
       lifecycleSoakPassed,
       lifecycleSoakMeasurements,
+      publicOperationSequencePassed,
+      publicOperationMeasurements,
       contextState,
       isPlaying: Boolean(snapshot?.isPlaying),
       peak,
