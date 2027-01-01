@@ -214,3 +214,12 @@ Before coding, refresh branch heads and confirm the production/test source revis
 - Initial comparator job failed because a multi-line shell command was escaped incorrectly; the CLI entry check and workflow invocation were corrected. The subsequent full workflow passed. Earlier comparator unit-test failures were test-fixture reset mistakes, corrected before the passing general CI run.
 - Frozen native suite coverage audit: `docs/FROZEN_NATIVE_TEST_SUITE_AUDIT_20270101.md`. ChatGPT's frozen browser entry has 64 explicit assertions across transport, transition aborts, source/graph cleanup, FX, wake-lock and disposal; Claude's frozen lifecycle suite has 12 scenario rows with stronger explicit bad-file/setup-fault cases. This is static coverage analysis only; the suites have not yet been cross-run against each other's candidate.
 - Next: repeat the same capture at least three times per candidate; then add shared EQ/crossover, transition, FX decay and interruption/fault scenarios. Preserve the frozen native suites unchanged for the first 2x2 cross-run matrix. No merge to `main`.
+
+
+## Shared filter response scenarios — implementation in CI (1 January 2027)
+
+- Extended the frozen browser runner to capture three states per fixture/repetition: default flat, full low-pass (`setLiveFilter(-1)`) and full high-pass (`setLiveFilter(1)`). Each filter is allowed 500 ms to settle before the analyser snapshot.
+- Both pinned candidates expose the same public `setLiveFilter(number)` API, so no candidate-specific shim is needed.
+- Expanded comparator to require the complete frequency × scenario × repetition matrix; it now rejects duplicate rows and a frequency/scenario cell missing from both candidates. Response-span summaries are separated by scenario and repetition.
+- Added tests for complete matrix coverage and duplicate-row rejection. The run at the latest code head is pending; do not mark this increment validated until both general CI and candidate capture workflow pass.
+- Caveat: this is a filter response smoke, not a calibrated EQ/crossover, phase/group-delay, transition, FX-tail or listening test. Next after CI: inspect the captured response curves and add transition/FX/fault scenarios using the common API.
