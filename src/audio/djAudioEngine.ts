@@ -908,6 +908,11 @@ export class DjAudioEngine {
     if (this.rafId !== null) return;
     // setInterval keeps firing (more slowly) when the app is in the background
     this.rafId = window.setInterval(() => {
+      if (this.ctx?.state === 'closed') {
+        this.dispose();
+        this.emitSnapshot(true);
+        return;
+      }
       this.recorder?.sample();
       this.checkAutoTransition();
       this.emitSnapshot(false);
@@ -1369,6 +1374,10 @@ export class DjAudioEngine {
   // ---------- LIVE SEMI-AUTO FX PADS ----------
 
   public async triggerLiveFxPad(pad: 'echo_freeze' | 'fakeout_cut' | 'slip_roll' | 'stab' | 'chopper' | 'vinyl_brake_hold'): Promise<void> {
+    if (this.ctx?.state === 'closed') {
+      this.ensureContext();
+      return;
+    }
     const active = this.getActiveDeck();
     if (!active?.track || !active.buffer || !this.ctx || !this.isPlaying || this.isTransitioning) return;
     const level = this.levelOf(active.track);
@@ -1542,6 +1551,10 @@ export class DjAudioEngine {
   // ---------- INTERACTIVE THUMB-SCRUB VIRTUAL SCRATCH PLATTER ----------
 
   public startScrub(): void {
+    if (this.ctx?.state === 'closed') {
+      this.ensureContext();
+      return;
+    }
     const active = this.getActiveDeck();
     if (!active?.buffer || !active.track) return;
     const ctx = this.ensureContext();
@@ -1597,7 +1610,7 @@ export class DjAudioEngine {
 
   public endScrub(): void {
     const active = this.getActiveDeck();
-    if (this.ctx && active && this.isPlaying) {
+    if (this.ctx?.state === 'running' && active && this.isPlaying) {
       active.nodes.gain.gain.setTargetAtTime(active.track ? this.levelOf(active.track) : 1, this.ctx.currentTime, 0.03);
     }
     if (this.scrubGain && this.ctx) {
