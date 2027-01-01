@@ -652,3 +652,10 @@ test('mix recorder skips peak analysis while the AudioContext is suspended', () 
   const ticker = source.slice(start, end);
   assert.match(ticker, /if \(this\.ctx\?\.state === 'running'\) this\.recorder\?\.sample\(\)/);
 });
+
+test('Chromium smoke reports both sampled and 4x inter-sample peaks', () => {
+  const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
+  assert.match(smoke, /import \{ estimatePeak4x \} from '\.\.\/src\/audio\/peakMath\.mjs'/);
+  assert.match(smoke, /peak4x = Math\.max\(peak4x, estimatePeak4x\(samples\)\)/);
+  assert.match(smoke, /peak4x,\s*filterValue:/);
+});
