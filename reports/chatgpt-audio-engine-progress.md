@@ -916,3 +916,14 @@ The first four-candidate run exposed a candidate-pinning error before any repair
 Corrected the workflow to pin the repair candidate's actual audio-engine source SHA, and corrected the compare step's shell line continuations. Also removed the progress report from the bake-off path filter so ordinary report updates do not trigger another costly four-way browser capture. Workflow correction commits: `58ee8fb7e93c`, `26f5a72a6635`, and `c546a40a75c8`. A fresh run is now triggered from the corrected workflow; accept no comparison until all four capture jobs and the comparison job pass.
 
 The separate audio-engine CI run on `ed54efd34787` had passed npm install, regression tests, lint and build when last inspected; Chromium smoke was still running. The earlier bake-off's repair capture failed solely at the explicit source-SHA assertion described above. Other candidate captures were still running at that inspection point. No new audio-quality conclusions are drawn.
+
+
+## Corrected four-candidate bake-off rerun and CI status — 2027-01-01 15:52 SGT
+
+The corrected four-candidate workflow has now reached a clean capture setup on run [53109345264](https://github.com/fakeguru69/DJ-Mix/actions/runs/53109345264). All four jobs checked out their intended candidates and completed dependency installation. At the latest inspection, Chromium installation was still running for the capture jobs; no comparison JSON or repair-vs-current result is available yet. The previous failed run [53109182899](https://github.com/fakeguru69/DJ-Mix/actions/runs/53109182899) remains excluded because it used the malformed shell continuation. Do not treat queued/in-progress runs as successful.
+
+The latest full audio-engine CI run [53109356645](https://github.com/fakeguru69/DJ-Mix/actions/runs/53109356645) completed successfully on branch head `9ce7e25003b547ffee7fcbd2c73051a8ed24c23b`: npm install, regression tests, lint, production build, Chromium dependency setup and production audio-engine browser smoke all passed. This is the current verified CI snapshot. It does not replace the separate four-candidate bake-off, which is still running.
+
+Workflow inspection confirms the repair job now checks out branch head `ed66011af409c5a94de21b9c69f7971f408ad12e` while asserting the actual audio source commit `055acc49bf151a99df5404722b8bfe2af41197bd`. The shared harness remains pinned at `ee49777b620ab14ef6ebcf58a579950ee5c87b2e`; the six-scenario / 90-measurement matrix is unchanged. The report is no longer a workflow path trigger, avoiding documentation-only reruns.
+
+**Next gate:** wait for all four capture jobs and the compare job to finish, inspect each capture's source metadata and the complete JSON matrix, then record current-vs-repair deltas. After that, extend testing beyond steady-state tones to transitions/overlap and cancellation/cleanup. No production merge or audio-engine winner decision is made from the current pending run.
