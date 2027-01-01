@@ -393,7 +393,7 @@ async function runAudioSmoke(): Promise<void> {
     const dropTeaseCompleted = await runSweepTransition(teaseTrack, dubTrack.id, 'drop_tease');
     if (!dropTeaseCompleted) throw new Error('Production drop-tease transition did not complete');
 
-    // Start a filter-blend transition, then interrupt it before its planned exit.
+    // Start a drop-swap transition with future-scheduled riser FX, then interrupt it before its planned exit.
     // The outgoing source must still exist and continue advancing; an AudioBufferSourceNode
     // cannot be restarted after an irreversible scheduled stop.
     const cancelTrack: Track = {
