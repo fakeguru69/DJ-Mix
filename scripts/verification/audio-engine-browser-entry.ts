@@ -139,13 +139,17 @@ async function run() {
     const naturalDuration = beforeNaturalEnd?.durationSec ?? 0;
     assert(beforeNaturalEnd?.trackId === track.id && naturalDuration > 1,
       `natural-end fixture must expose the loaded demo buffer duration (snapshot=${JSON.stringify(latest)})`);
-    await engine.playTrack(track, Math.max(0, naturalDuration - 0.35));
+    engine.seekActiveDeck(Math.max(0, naturalDuration - 0.35));
+    const nearEndDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
+    assert((nearEndDeck?.positionSec ?? 0) > naturalDuration - 1,
+      `public seek must place the real source near its natural end (snapshot=${JSON.stringify(latest)})`);
     await wait(800);
     const endedDeck = latest?.activeDeck === 'A' ? latest?.deckA : latest?.deckB;
     assert(endedDeck?.isPlaying === false,
       `natural demo-buffer end releases active deck playback (duration=${naturalDuration.toFixed(3)}s, context=${capturedContext?.state}, audioTime=${capturedContext?.currentTime.toFixed(3)}, snapshot=${JSON.stringify(latest)})`);
 
-    await engine.playTrack(track, Math.max(0, naturalDuration - 0.18));
+    await engine.playTrack(track, 0);
+    engine.seekActiveDeck(Math.max(0, naturalDuration - 0.45));
     await wait(100);
     await engine.playTrack(track, 0);
     await wait(650);
