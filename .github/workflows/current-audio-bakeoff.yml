@@ -170,10 +170,60 @@ jobs:
           path: results/main-live/
           if-no-files-found: ignore
 
+  repair-candidate:
+    name: Capture repair branch candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout pinned shared harness
+        uses: actions/checkout@v4
+        with:
+          ref: ee49777b620ab14ef6ebcf58a579950ee5c87b2e
+          path: harness
+      - name: Checkout repair candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ed66011af409c5a94de21b9c69f7971f408ad12e
+          path: candidate
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Install candidate dependencies
+        run: npm ci --prefix candidate
+      - name: Install Playwright
+        run: npm install --prefix candidate --no-save --package-lock=false playwright@1.57.0
+      - name: Install Chromium
+        working-directory: candidate
+        run: npx playwright install chromium
+      - name: Capture repair candidate
+        working-directory: harness
+        run: |
+          node scripts/shared-audio-bakeoff/run-browser-candidate.mjs \\
+            --candidate-root "$GITHUB_WORKSPACE/candidate" \\
+            --candidate-name "repair-candidate" \\
+            --candidate-branch "repair/audio-engine-stage-1" \\
+            --candidate-source-sha "ed66011af409c5a94de21b9c69f7971f408ad12e" \\
+            --candidate-checkout-sha "ed66011af409c5a94de21b9c69f7971f408ad12e" \\
+            --harness-sha "ee49777b620ab14ef6ebcf58a579950ee5c87b2e" \\
+            --output-dir "$GITHUB_WORKSPACE/results/repair-candidate"
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/candidate/node_modules/playwright/index.mjs
+      - name: Upload repair candidate capture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-audio-capture-repair-candidate
+          path: results/repair-candidate/
+          if-no-files-found: ignore
+
   compare:
-    name: Compare current ChatGPT with frozen Claude and live main
-    needs: [chatgpt-current, claude-frozen, main-live]
-    if: needs.chatgpt-current.result == 'success' && needs.claude-frozen.result == 'success' && needs.main-live.result == 'success'
+    name: Compare current ChatGPT with Claude, main and repair
+    needs: [chatgpt-current, claude-frozen, main-live, repair-candidate]
+    if: needs.chatgpt-current.result == 'success' && needs.claude-frozen.result == 'success' && needs.main-live.result == 'success' && needs.repair-candidate.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout pinned shared comparator
@@ -196,6 +246,19 @@ jobs:
         with:
           name: shared-audio-capture-main-live
           path: results/main-live
+      - name: Download repair candidate capture
+        uses: actions/download-artifact@v4
+        with:
+          name: shared-audio-capture-repair-candidate
+          path: results/repair-candidate
+      - name: Compare current ChatGPT with repair branch
+        working-directory: harness
+        run: |
+          node scripts/shared-audio-bakeoff/compare-browser-captures.mjs \\
+            "$GITHUB_WORKSPACE/results/chatgpt-current/chatgpt-current-browser-capture.json" \\
+            "$GITHUB_WORKSPACE/results/repair-candidate/repair-candidate-browser-capture.json" \\
+            "$GITHUB_WORKSPACE/results/current-vs-repair-comparison.json"
+          cat "$GITHUB_WORKSPACE/results/current-vs-repair-comparison.json"
       - name: Compare identical scenario matrices
         working-directory: harness
         run: |
@@ -209,6 +272,11 @@ jobs:
             "$GITHUB_WORKSPACE/results/current-vs-main-comparison.json"
           cat "$GITHUB_WORKSPACE/results/current-vs-claude-comparison.json"
           cat "$GITHUB_WORKSPACE/results/current-vs-main-comparison.json"
+      - name: Upload repair comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: current-chatgpt-vs-repair-comparison
+          path: results/current-vs-repair-comparison.json
       - name: Upload measurement-only comparison
         uses: actions/upload-artifact@v4
         with:
