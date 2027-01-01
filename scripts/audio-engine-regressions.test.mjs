@@ -6,6 +6,7 @@ import { estimatePeak4x } from '../src/audio/peakMath.mjs';
 
 const source = readFileSync(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 const recorderSource = readFileSync(new URL('../src/audio/mixRecorder.ts', import.meta.url), 'utf8');
+const peakMathSource = readFileSync(new URL('../src/audio/peakMath.mjs', import.meta.url), 'utf8');
 const { findBestLoopOffset } = await import('../src/audio/loopMath.mjs');
 
 test('Web Audio lowpass/highpass Butterworth Q uses the specified dB mapping', () => {
@@ -634,4 +635,12 @@ test('mix recorder stores sampled and 4x inter-sample peak diagnostics', () => {
   assert.match(recorderSource, /peakAll4xDbfsEstimate/);
   assert.match(recorderSource, /peakBass4xDbfsEstimate/);
   assert.match(recorderSource, /estimatePeak4x\(this\.data\)/);
+});
+
+test('4x peak interpolation coefficients are precomputed outside the sampling loop', () => {
+  const fnStart = peakMathSource.indexOf('export function estimatePeak4x');
+  assert.ok(fnStart >= 0);
+  const fnBody = peakMathSource.slice(fnStart);
+  assert.match(peakMathSource, /const PHASE_TAPS = \[0\.25, 0\.5, 0\.75\]\.map/);
+  assert.doesNotMatch(fnBody, /Math\.(?:sin|cos)\(/);
 });
