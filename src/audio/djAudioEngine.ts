@@ -748,9 +748,10 @@ export class DjAudioEngine {
   }
 
   /** Adds beat, bar and level measurements to songs that do not have them yet */
-  private async analyzeIfNeeded(track: Track, buffer: AudioBuffer): Promise<void> {
+  private async analyzeIfNeeded(track: Track, buffer: AudioBuffer, contextGeneration?: number): Promise<void> {
     if (track.analysisVersion === ANALYSIS_VERSION) return;
     const a = await measureSong(buffer);
+    if (contextGeneration !== undefined && contextGeneration !== this.contextGeneration) return;
     const patch: Partial<Track> =
       track.source === 'demo'
         ? {
@@ -787,7 +788,7 @@ export class DjAudioEngine {
       contextGeneration = this.contextGeneration;
       const cached = this.bufferCache.get(track.id);
       if (cached) {
-        await this.analyzeIfNeeded(track, cached).catch(() => undefined);
+        await this.analyzeIfNeeded(track, cached, contextGeneration).catch(() => undefined);
         return contextGeneration === this.contextGeneration ? cached : null;
       }
 
@@ -799,7 +800,7 @@ export class DjAudioEngine {
         const rendered = renderDemoTrack(ctx, track.demoKey);
         if (contextGeneration !== this.contextGeneration) return null;
         this.cacheBuffer(track.id, rendered.buffer);
-        await this.analyzeIfNeeded(track, rendered.buffer).catch(() => undefined);
+        await this.analyzeIfNeeded(track, rendered.buffer, contextGeneration).catch(() => undefined);
         if (contextGeneration !== this.contextGeneration) return null;
         this.callbacks.onTrackWaveformReady(track.id, rendered.peaks, rendered.duration);
         this.loadingLabel = null;
@@ -814,7 +815,7 @@ export class DjAudioEngine {
       if (contextGeneration !== this.contextGeneration) return null;
       this.cacheBuffer(track.id, decoded);
       // a song that cannot be measured can still be played
-      await this.analyzeIfNeeded(track, decoded).catch(() => undefined);
+      await this.analyzeIfNeeded(track, decoded, contextGeneration).catch(() => undefined);
       if (contextGeneration !== this.contextGeneration) return null;
       this.loadingLabel = null;
       return decoded;
