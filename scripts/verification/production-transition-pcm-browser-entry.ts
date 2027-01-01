@@ -584,7 +584,9 @@ async function run(): Promise<void> {
             JSON.stringify({ contiguous: captured.contiguous, droppedFrames: captured.droppedFrames, limitExceeded: captured.limitExceeded,
               firstFrame: captured.firstFrame, lastFrameExclusive: captured.lastFrameExclusive, frames: captured.frames }));
         }
-        if (captured.firstFrame === null || captured.lastFrameExclusive === null ||
+        const captureFirstFrame = captured.firstFrame;
+        const captureLastFrameExclusive = captured.lastFrameExclusive;
+        if (captureFirstFrame === null || captureLastFrameExclusive === null ||
             captured.samples.length !== captured.frames * 2) {
           throw new Error('deck-pair PCM capture has inconsistent frame metadata or sample payload');
         }
@@ -596,12 +598,12 @@ async function run(): Promise<void> {
           const startFrame = Math.round((startCtx + offsetSec) * captured.sampleRate);
           const requestedFrames = Math.max(1, Math.round(duration * captured.sampleRate));
           const endFrameExclusive = startFrame + requestedFrames;
-          if (startFrame < captured.firstFrame || endFrameExclusive > captured.lastFrameExclusive) {
+          if (startFrame < captureFirstFrame || endFrameExclusive > captureLastFrameExclusive) {
             throw new Error('deck-pair RMS window is not fully covered by captured PCM; refusing to clip ' +
-              JSON.stringify({ channel, startFrame, endFrameExclusive, firstFrame: captured.firstFrame,
-                lastFrameExclusive: captured.lastFrameExclusive, requestedFrames }));
+              JSON.stringify({ channel, startFrame, endFrameExclusive, firstFrame: captureFirstFrame,
+                lastFrameExclusive: captureLastFrameExclusive, requestedFrames }));
           }
-          const sampleStart = startFrame - captured.firstFrame;
+          const sampleStart = startFrame - captureFirstFrame;
           let squares = 0;
           for (let frame = 0; frame < requestedFrames; frame += 1) {
             const value = captured.samples[(sampleStart + frame) * 2 + channel];
