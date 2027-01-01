@@ -1905,3 +1905,17 @@ Latest PR workflow [53125714260](https://github.com/fakeguru69/DJ-Mix/actions/ru
 Rendered PCM regression reports `centre/endpoint=0.707` with a `gainTrim: 0.5` track; programme gain remains unchanged when moving the fader. The deterministic test tone is isolated from demo-track audio. Automated A-to-B transition verified both crossfader stages neutral during the technique envelope and hard-pans B after handoff. B-to-A transition verified both stages neutral and abort restores B's hard-pan. The lifecycle also passed pause/resume, seek, transition cancellation, FX/loop/Chopper activity, source cleanup, and AudioContext disposal checks; created/disconnected graph nodes balanced at 207/207 and started/disconnected auxiliary sources at 10/10.
 
 This establishes the first working regression for the refactor, not complete audio-engine acceptance. Still outstanding: exercise manual fader positions `-1,-0.5,0,0.5,1` for both decks with rendered output, transitions in both successful orientations, crossfader movement during transitions, pause/seek/replacement/abort edge cases, programme gain continuity and peak/click behaviour, FX-tail preservation, and real music/mobile-device listening/performance. Do not advance to detection until the broader audio-engine acceptance matrix is complete.
+
+
+### Both-deck five-position crossfader PCM matrix passed — 1 January 2027
+
+Expanded the real Chromium regression to sweep both Deck A and Deck B independently through all canonical positions `-1, -0.5, 0, 0.5, 1`, using a stable 1 kHz tone routed through each production deck graph. CI passed on [push run 53126100177](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126100177) and [PR run 53126103728](https://github.com/fakeguru69/DJ-Mix/actions/runs/53126103728), head `c28f656abe54acfd34980b43e461b006a04f722e`.
+
+Measured/verified:
+- Both decks receive the expected equal-power coefficients at every position: A `cos(theta)`, B `sin(theta)`.
+- Deck A rendered PCM max coefficient error: `0.000`; endpoint repeat ratio `1.045`.
+- Deck B rendered PCM max coefficient error: `0.001`.
+- Both deck tests retain programme trim at `0.5`; fader automation does not write to programme-gain AudioParams.
+- Transition-neutralisation, A-to-B hard-pan handoff and aborted B-to-A restoration continue to pass.
+
+This materially strengthens the crossfader refactor evidence. It still does not complete all audio-engine acceptance: simultaneous two-deck rendered overlap/centre summation, sample discontinuity and true-peak measurements around moving faders, FX-tail persistence while dry gain/crossfader is cut, representative-song blind listening, and ordinary smartphone CPU/latency/memory/underrun profiling remain. Do not move to detection until these gates pass.
