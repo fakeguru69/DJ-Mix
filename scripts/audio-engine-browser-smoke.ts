@@ -373,7 +373,8 @@ async function runAudioSmoke(): Promise<void> {
       createdAt: Date.now() + 5,
     };
     await audioEngine.ensureBuffer(cancelTrack);
-    const cancelOutDeck = engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
+    const cancelOutDeckId = engineInternals.activeDeckId;
+    const cancelOutDeck = cancelOutDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB;
     const cancelOutPosition = engineInternals.getDeckPosition(cancelOutDeck);
     const cancelPlan: TransitionPlan = {
       fromTrackId: dubTrack.id,
@@ -402,7 +403,7 @@ async function runAudioSmoke(): Promise<void> {
     engineInternals.abortTransition();
     const positionAtAbort = engineInternals.getDeckPosition(cancelOutDeck);
     await wait(180);
-    const cancellationRecovered = engineInternals.activeDeckId === cancelOutDeck.id &&
+    const cancellationRecovered = engineInternals.activeDeckId === cancelOutDeckId &&
       (cancelOutDeck as { source: AudioBufferSourceNode | null }).source !== null &&
       (cancelOutDeck as { track?: Track }).track?.id === dubTrack.id &&
       engineInternals.getDeckPosition(cancelOutDeck) > positionAtAbort + 0.05;
