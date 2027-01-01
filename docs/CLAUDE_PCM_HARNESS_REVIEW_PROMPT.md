@@ -548,3 +548,20 @@ The main strict phrase-fade capture now waits for 1,000 ms worklet warm-up and 1
 Please challenge the validity of the readiness gate and its scope. The 20/20 result is armed-window continuity only; it is not whole-context continuity, not physical output-device continuity, and not evidence of production DSP correctness. Confirm that capture start is placed before transition scheduling and that pre-arm gaps are disclosed rather than hidden. Is 1s + 128 callbacks a defensible deterministic harness readiness condition, or is there a better processor-side signal?
 
 Next: audit the actual Phrase Fade implementation and define independent PCM acceptance assertions from its real gain automation, for both deck directions. Include first-audible timing, expected per-deck envelope, combined RMS/peak, endpoint handoff, discontinuities, clipping/true-peak and abort tails. Do not accept schedule-only tests as PCM acceptance. No detection/technique-intelligence work until Stage 1 audio tools pass. 
+
+
+## Claude review request — independent production-deck envelope capture
+
+Commit `3ba9b3a421ce76f64caa8253e71a2574f936de9e` adds a diagnostic that connects the two production deck `chopperGate` outputs to separate channels of a test-only ChannelMerger and captures them with the existing PCM worklet. It records outgoing/incoming RMS windows and fade/rise ratios after a phrase-fade transition. It does not yet assert acceptance bounds; treat it as diagnostic evidence only. The strict master-output capture remains a separate gate.
+
+The new commit's push run [53206446996](https://github.com/fakeguru69/DJ-Mix/actions/runs/53206446996) and PR run [53206452169](https://github.com/fakeguru69/DJ-Mix/actions/runs/53206452169) were both cancelled during the A/B context comparison. Do not call the deck capture tested or passed based on those runs.
+
+Please review:
+1. Does the fixture actually alternate active deck direction so both A→B and B→A are exercised? Identify any state leakage between sequential passes.
+2. Is connecting each deck's `chopperGate` output to a separate ChannelMerger input a valid measurement of the production deck envelope without materially perturbing the production graph? What parity/control comparison is required?
+3. Are the chosen RMS windows correctly aligned to the actual production automation (including the initial four-beat region and raw fade duration)? Are the windows long enough and robust to the fixture's programme content?
+4. Define defensible, content-independent assertions for first audible sample, outgoing attenuation, incoming rise, endpoint handoff, finite samples, peak/RMS, and no gaps/overlaps. Avoid arbitrary fixed RMS thresholds that merely fit one fixture.
+5. What separate tests are needed for abort/replacement tails, stereo integrity, low-band handoff, true peak/clipping and listening?
+6. What is the smallest reliable next change? Do not modify production DSP/routing unless evidence demonstrates a production defect.
+
+Stage 1 remains open; technique-specific PCM acceptance is 0/24. Do not advance to detection or technique intelligence until the full audio-tool matrix passes. Keep PR #5 draft/unmerged and `main` untouched.
