@@ -1668,22 +1668,41 @@ export class DjAudioEngine {
         }
       }
       this.setBanner('Turntable brake dip');
-      this.pendingTimers.push(
-        window.setTimeout(() => {
-          if (this.ctx?.state === 'running' && active.source && active.rateSegments.length) {
-            const t = this.ctx.currentTime;
-            active.startOffset = this.getDeckPosition(active);
-            active.startedAtCtx = t;
-            active.playbackRate = 1;
-            active.rampStartCtx = 0;
-            active.rampEndCtx = 0;
-            active.rampRate = 1;
-            active.rateSegments = [];
-          }
-          this.activePad = null;
-          this.emitSnapshot(true);
-        }, 1150)
-      );
+      const brakeEnd = now + 1.1;
+      let timerId = 0;
+      const finishBrake = () => {
+        this.pendingTimers = this.pendingTimers.filter((id) => id !== timerId);
+        if (this.ctx !== ctx || this.livePadToken !== padToken) return;
+        if (ctx.state === 'closed') {
+          this.dispose();
+          return;
+        }
+        const remaining = brakeEnd - ctx.currentTime;
+        if (remaining > 0.02) {
+          const retryMs = ctx.state === 'running' ? Math.max(20, remaining * 1000 + 20) : 250;
+          timerId = window.setTimeout(finishBrake, retryMs);
+          this.pendingTimers.push(timerId);
+          return;
+        }
+        if (active.source && active.rateSegments.length) {
+          const t = ctx.currentTime;
+          active.startOffset = this.getDeckPosition(active);
+          active.startedAtCtx = t;
+          active.playbackRate = 1;
+          active.rampStartCtx = 0;
+          active.rampEndCtx = 0;
+          active.rampRate = 1;
+          active.rateSegments = [];
+          active.source.playbackRate.cancelScheduledValues(t);
+          active.source.playbackRate.setValueAtTime(1, t);
+          active.bassSource?.playbackRate.cancelScheduledValues(t);
+          active.bassSource?.playbackRate.setValueAtTime(1, t);
+        }
+        this.activePad = null;
+        this.emitSnapshot(true);
+      };
+      timerId = window.setTimeout(finishBrake, 1150);
+      this.pendingTimers.push(timerId);
     }
     this.emitSnapshot(true);
   }
