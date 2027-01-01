@@ -170,3 +170,13 @@ After that, preserve useful tests from both suites, resolve duplicate/conflictin
 - New production finding: `MixRecorder.sample()` ran on a wall-clock interval while using AudioContext time. A suspended audio clock could therefore cause duplicate sample timestamps to be appended repeatedly without pruning. Added a strict-advance guard and tests; see the recorder checkpoint in `docs/ENGINEERING_ROADMAP.md`.
 - Latest CI run [53094475701](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094475701) is queued for `b48088a85a331607bafb1eac1c9998745d64e228`. Do not claim it passed until all jobs finish.
 - Immediate next work: inspect CI; then build browser-level recorder start/sample/cancel/dispose stress and a deterministic deferred-wake-lock race test. Keep Claude's review packet independent and bounded when available. Audio stage remains open; no merge to `main`.
+
+
+## Latest pickup checkpoint — 1 January 2027
+
+- Production audio branch: `repair/audio-engine-stage-1`, current head `0aba96741088107cc6de188cf57a25529f231145`.
+- Recorder sampling guard and disposal tests are in place. The completed-mix persistence and interrupted-mix cancellation paths now have direct unit tests (commit `0aba96741088107cc6de188cf57a25529f231145`); CI for this newest commit is pending.
+- The deferred wake-lock request race is covered in the real-engine Chromium lifecycle scenario. [CI run 53094824735](https://github.com/fakeguru69/DJ-Mix/actions/runs/53094824735) passed typecheck, unit tests, production build, Chromium crossover render and lifecycle test. Do not conflate that successful run with the later persistence/cancellation test commit.
+- Previous failed runs were debugged: TypeScript errors in the first wake-lock test were corrected; the recorder fake nodes were given the required connect methods; and the wake-lock test resumes playback before subsequent lifecycle cases. The passing run above is the evidence for those fixes.
+- Immediate next action: verify CI for `0aba96741088107cc6de188cf57a25529f231145`; fix any genuine failure, then add storage-failure and pending-recorder-disposal cases. Continue with interruption and longer soak testing.
+- Audio stage remains active, not signed off. Detection and DJ techniques remain queued. No merge to `main` without explicit user approval.
