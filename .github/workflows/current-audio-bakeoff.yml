@@ -8,6 +8,7 @@ on:
       - "src/audio/djAudioEngine.ts"
       - "src/audio/audioStorage.ts"
       - "scripts/audio-engine-regressions.test.mjs"
+      - "scripts/audio-engine-browser-smoke.ts"
   workflow_dispatch:
 
 permissions:
