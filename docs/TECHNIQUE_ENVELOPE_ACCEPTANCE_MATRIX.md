@@ -92,3 +92,12 @@ Commit `c157efa8add3f6fcb05efc73197c32ce7203e5ef` added direct instrumentation f
 
 Full desktop and 4× CPU-emulated CI passed on commit `f9cc31324cbc551faf9069d08fbd406942135300` in [run 53131567002](https://github.com/fakeguru69/DJ-Mix/actions/runs/53131567002). The matrix is still only **schedule-level** for these six techniques. It does not yet capture per-technique rendered PCM trajectories, first-audible-sample timing, filter-frequency curves, or actual bass spectral handoff. The remaining 18 techniques have no direct matrix entry test yet. The browser 4× profile is not a physical-device result.
 
+
+
+## First automated schedule-level slice — CI passed 1 January 2027
+
+The browser lifecycle test instruments actual production GainNode and BiquadFilterNode AudioParams and drives `DjAudioEngine.executeTransition()` for `phrase_fade`, `bass_swap`, `filter_blend`, `long_eq_blend`, `breakdown_swap` and `harmonic_fade`. It verifies the outgoing matched programme-gain anchor, expected gain/bass/mid ramp calls, no early handoff, and cancellation/ownership cleanup on abort.
+
+Full CI [53131571830](https://github.com/fakeguru69/DJ-Mix/actions/runs/53131571830) passed on `f9cc31324cbc551faf9069d08fbd406942135300`, including desktop and 4× CPU mobile-emulated lifecycle tests.
+
+These six rows are **schedule-level tested only**. They are not rendered-envelope accepted: PCM trajectories, musical milestone alignment, filter frequency/Q traces and blind listening remain outstanding. All other rows retain their prior status. Do not treat this partial slice as acceptance of the full technique matrix or Stage 1.
