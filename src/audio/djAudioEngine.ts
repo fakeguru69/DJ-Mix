@@ -253,7 +253,7 @@ export class DjAudioEngine {
   private initializing = false;
   private loadingLabel: string | null = null;
   private lastSnapshotTime = 0;
-  private chopperModulator: { deck: ActiveDeckState; oscillator: OscillatorNode; offset: ConstantSourceNode; depth: GainNode } | null = null;
+  private chopperModulator: { deck: ActiveDeckState; oscillator: OscillatorNode; offset: ConstantSourceNode; depth: GainNode; stopping: boolean } | null = null;
 
   // Virtual platter scrub state
   /** Extra loop players used during a mix */
@@ -583,8 +583,10 @@ export class DjAudioEngine {
     deck.nodes.reverbSend.gain.setValueAtTime(0, now);
     deck.nodes.gain.gain.cancelScheduledValues(now);
     deck.nodes.gain.gain.setValueAtTime(targetGain, now);
-    deck.nodes.chopperGate.gain.cancelScheduledValues(now);
-    deck.nodes.chopperGate.gain.setValueAtTime(1, now);
+    if (this.chopperModulator?.deck !== deck) {
+      deck.nodes.chopperGate.gain.cancelScheduledValues(now);
+      deck.nodes.chopperGate.gain.setValueAtTime(1, now);
+    }
     deck.gainValue = targetGain;
     deck.playbackRate = 1;
     deck.rampEndCtx = 0;
@@ -621,16 +623,30 @@ export class DjAudioEngine {
 
   private stopChopper(): void {
     const modulator = this.chopperModulator;
-    if (!modulator) return;
-    this.chopperModulator = null;
-    const now = this.ctx?.currentTime ?? 0;
-    try { modulator.oscillator.stop(now); } catch { /* already stopped */ }
-    try { modulator.offset.stop(now); } catch { /* already stopped */ }
-    modulator.oscillator.disconnect();
-    modulator.depth.disconnect();
-    modulator.offset.disconnect();
-    modulator.deck.nodes.chopperGate.gain.cancelScheduledValues(now);
-    modulator.deck.nodes.chopperGate.gain.setValueAtTime(1, now);
+    if (!modulator || modulator.stopping) return;
+    const ctx = this.ctx;
+    const now = ctx?.currentTime ?? 0;
+    const releaseEnd = now + 0.006;
+    modulator.stopping = true;
+    // Fade the modulation depth away while its offset rises to unity. This
+    // avoids an instantaneous gain jump when the user releases the gate.
+    modulator.depth.gain.cancelScheduledValues(now);
+    modulator.depth.gain.setValueAtTime(modulator.depth.gain.value, now);
+    modulator.depth.gain.linearRampToValueAtTime(0, releaseEnd);
+    modulator.offset.offset.cancelScheduledValues(now);
+    modulator.offset.offset.setValueAtTime(modulator.offset.offset.value, now);
+    modulator.offset.offset.linearRampToValueAtTime(1, releaseEnd);
+    modulator.oscillator.onended = () => {
+      modulator.oscillator.disconnect();
+      modulator.depth.disconnect();
+      modulator.offset.disconnect();
+      const endedAt = this.ctx?.currentTime ?? releaseEnd;
+      modulator.deck.nodes.chopperGate.gain.cancelScheduledValues(endedAt);
+      modulator.deck.nodes.chopperGate.gain.setValueAtTime(1, endedAt);
+      if (this.chopperModulator === modulator) this.chopperModulator = null;
+    };
+    try { modulator.oscillator.stop(releaseEnd + 0.001); } catch { /* already stopped */ }
+    try { modulator.offset.stop(releaseEnd + 0.001); } catch { /* already stopped */ }
     if (this.activePad === 'chopper') this.activePad = null;
   }
 
@@ -1598,6 +1614,10 @@ export class DjAudioEngine {
           this.setBanner('Chopper unavailable — invalid tempo');
           return;
         }
+        if (this.chopperModulator?.stopping) {
+          this.setBanner('Chopper gate releasing');
+          return;
+        }
         const gate = active.nodes.chopperGate.gain;
         gate.cancelScheduledValues(now);
         gate.setValueAtTime(0, now);
@@ -1611,7 +1631,7 @@ export class DjAudioEngine {
         oscillator.connect(depth);
         depth.connect(gate);
         offset.connect(gate);
-        this.chopperModulator = { deck: active, oscillator, offset, depth };
+        this.chopperModulator = { deck: active, oscillator, offset, depth, stopping: false };
         oscillator.start(now);
         offset.start(now);
         this.activePad = 'chopper';
