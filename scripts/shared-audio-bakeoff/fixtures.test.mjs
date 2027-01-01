@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createToneFixture, createImpulseFixture, createNoiseFixture, createStereoFixture } from './fixtures.mjs';
+import { createToneFixture, createImpulseFixture, createNoiseFixture, createStereoFixture, cloneFixture } from './fixtures.mjs';
 import { measurePcm } from './audio-metrics.mjs';
 import { FROZEN_FIXTURE_REGISTRY } from './fixture-registry.mjs';
 const hash = (f) => createHash('sha256').update(Buffer.from(f.samples.buffer, f.samples.byteOffset, f.samples.byteLength)).digest('hex');
