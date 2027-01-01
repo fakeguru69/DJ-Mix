@@ -385,6 +385,7 @@ test('closed-context recovery is applied before pause, seek and mixer controls u
   assert.match(source, /public seekActiveDeck\(sec: number\): void \{\s*if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
   assert.match(source, /public setCrossfader\(val: number\): void \{[\s\S]*?if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
   assert.match(source, /public setLiveFilter\(val: number\): void \{[\s\S]*?if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
+  assert.match(source, /public toggleLoop\(bars = 4\): void \{\s*if \(this\.ctx\?\.state === 'closed'\) this\.ensureContext\(\)/);
 });
 
 test('master live filter uses fixed parallel dry/low-pass/high-pass paths', () => {
