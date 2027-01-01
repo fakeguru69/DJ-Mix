@@ -1594,3 +1594,14 @@ Required audio cross-matrix: our engine × our suite; our engine × competing su
 - Recorder-focused automated coverage now includes stalled audio clock, post-disposal inertness, analysis graph disconnection, completed-mix persistence, cancellation, malformed/blocked storage, disposal while pending and bounded history over 45 completed mixes.
 - Remaining Stage 1 gaps: repeated transport/seek/FX soak beyond the current five play/pause/resume cycles, physical screen-off/call/audio-focus interruptions, cross-browser/device validation and representative listening. Audio Stage 1 remains open.
 - Current production branch head at this checkpoint: `198668327c08d540f51a114c1ac69fecf19a7e9e`.
+
+
+## Repeated seek stress and physical-device gate — 1 January 2027
+
+- Added 25 consecutive public-API seek operations with bounded active BufferSourceNode assertions, balanced start/disconnect accounting after every seek, and pause/resume checkpoints every five seeks.
+- Final stress pause must leave zero active playback sources.
+- Added `docs/AUDIO_STAGE_1_DEVICE_VALIDATION.md` with a not-yet-executed manual matrix: 60-minute playback/FX soak, background/screen lock, call/audio-focus interruption, output-route changes and low-power/app lifecycle. It includes PASS/FAIL/INCONCLUSIVE evidence fields and explicit stage-gate rules.
+- Tested code and checklist commit: `00eb832a036812e4bc60a01ac8dd9e4714449db8`.
+- CI [run 53095451124](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095451124) passed typecheck, unit tests, production build, Chromium setup, production crossover render and real-engine lifecycle. The browser log confirms all 25 seek cycles passed; at cycle 25 active source count was 1, started/disconnected accounting was 56/55, periodic pause reduced active sources to zero, and final pause left zero active sources. The complete lifecycle also passed Chopper, wake-lock race, disposal and graph cleanup assertions (81/81 BufferSourceNodes and 156/156 graph nodes disconnected on disposal).
+- Remaining Stage 1 gates: physical-device matrix not yet run; extended 60-minute device soak and representative listening not yet evidenced; cross-browser/device checks remain open. Chromium CI is not a substitute for these.
+- Current branch head at this checkpoint: `00eb832a036812e4bc60a01ac8dd9e4714449db8`.
