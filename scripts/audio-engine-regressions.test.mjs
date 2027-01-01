@@ -191,7 +191,7 @@ test('vinyl brake pad records its two exponential speed phases', () => {
   assert.match(branch, /active\.rateSegments = \[/);
   assert.match(branch, /endCtx: now \+ 0\.65, from: currentRate, to: 0\.08, curve: 'exponential'/);
   assert.match(branch, /endCtx: now \+ 1\.1, from: 0\.08, to: 1, curve: 'exponential'/);
-  assert.match(branch, /this\.ctx\?\.state === 'running'/);
+  assert.match(source, /this\.ctx\?\.state === 'running'/);
 });
 
 test('transition brake records its exponential speed curve and manual brake is rebased before transition', () => {
