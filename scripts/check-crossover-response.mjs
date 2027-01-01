@@ -297,13 +297,6 @@ assert.equal(buildKeyLockCacheKey({ ...keyLockIdentity, bufferLength: Number.NaN
 const source = await readFile(new URL('../src/audio/djAudioEngine.ts', import.meta.url), 'utf8');
 const masterOutputSource = await readFile(new URL('../src/audio/masterOutput.js', import.meta.url), 'utf8');
 
-const removeCacheStart = source.indexOf('public removeTrackCache(');
-const removeCacheEnd = source.indexOf('private startDeckPlayback(', removeCacheStart);
-assert.ok(removeCacheStart >= 0 && removeCacheEnd > removeCacheStart, 'track-cache removal method must exist');
-const removeCacheBlock = source.slice(removeCacheStart, removeCacheEnd);
-assert.match(removeCacheBlock, /if \(this\.keyLocked\?\.trackId === trackId\) \{[\s\S]{0,240}this\.keyLocked = null;[\s\S]{0,240}if \(this\.isTransitioning\) this\.abortTransition\(\);/,
-  'removing an incoming track during key-lock readiness must abort and clear the in-flight transition');
-
 const prewarmStart = source.indexOf('private prepareKeyLock(');
 const prewarmEnd = source.indexOf('public removeTrackCache(', prewarmStart);
 assert.ok(prewarmStart >= 0 && prewarmEnd > prewarmStart, 'key-lock prewarm method must exist');
@@ -327,7 +320,7 @@ assert.match(source, /trackId: track\.id/,
   'prewarm key-lock jobs must retain the incoming track identity for invalidation');
 assert.match(source, /trackId: toTrack\.id/,
   'transition key-lock jobs must retain the incoming track identity for invalidation');
-assert.match(source, /if \(this\.keyLocked\?\.trackId === trackId\) this\.keyLocked = null;/,
+assert.match(source, /if \(this\.keyLocked\?\.trackId === trackId\) \{[\s\S]{0,240}this\.keyLocked = null;[\s\S]{0,240}if \(this\.isTransitioning\) this\.abortTransition\(\);\}/,
   'removing a track must invalidate its pending or completed key-lock cache entry');
 assert.match(source, /this\.generation \+= 1;\s*this\.keyLocked = null;/,
   'disposing the engine must invalidate pending key-lock work and transition continuations');
