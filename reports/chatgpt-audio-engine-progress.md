@@ -219,3 +219,13 @@ The vinyl-brake completion callback now rebases the position model only while th
 ## AudioContext state recovery
 
 `ensureContext()` no longer returns a context that the browser has already closed. It tears down stale engine state and creates a fresh graph; suspended-context resume rejections are handled instead of becoming unhandled promises. Chopper cancellation only writes AudioParams while the context is running. Added source-level guards for closed and suspended states.
+
+## Current full CI validation
+
+GitHub Actions run `53076078480` at commit `25d96bd542b299860cfc15fa1714a937088ba8b9` passed all pipeline steps:
+- `npm ci`: success; 0 vulnerabilities reported.
+- `npm test`: **28/28 passed**.
+- `npm run lint`: success.
+- `npm run build`: success.
+
+This is the latest full green run for the branch's current source changes, including AudioContext recovery, disposal cleanup, rate-segment modelling, loop handoff safety, chopper scheduling and scratch trim scaling. Remaining work is primarily rendered DSP measurement, real-track listening and the unresolved gain/phase/FX-tail acceptance checks; those are not covered by the source-level suite.
