@@ -458,3 +458,10 @@ Changes on this branch:
 Commits: `7f07b42` (engine guard), `6b0d1c8` (regression test).
 
 **Validation status:** pending GitHub Actions for `6b0d1c8`. Do not count this change as validated until Node regressions, TypeScript, production build and Chromium smoke pass. The previous head `eba0989` did pass all CI steps and the browser smoke, including transition cancellation, AudioContext recovery, transient cleanup, and crossover response (maximum deviation 0.112 dB across 50/150/300 Hz). That previous result does not validate the new import-race change.
+
+
+### Import-guard CI correction
+
+The first run of the new import-race regression passed `npm test` but TypeScript rejected three direct `AudioContext.state === 'closed'` comparisons after asynchronous awaits: control-flow narrowing treated the context as non-closed based on the earlier guard. Replaced repeated inline comparisons with a small `isImportContextCurrent()` predicate, and updated the regression to assert the predicate is used before decode and before cache insertion. This is a typing/control-flow correction; the lifecycle behaviour remains the same.
+
+Commits: `fcb2f9a` (predicate), `7e1582d` (test alignment). The earlier run `53101032676` failed at TypeScript and did not run the production build or Chromium smoke. Validation remains pending for the corrected head.
