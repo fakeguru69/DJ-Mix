@@ -1239,6 +1239,7 @@ export class DjAudioEngine {
   }
 
   public skipToDrop(): void {
+    if (this.isTransitioning) return;
     const active = this.getActiveDeck();
     if (!active?.track || !active.buffer) return;
     this.seekActiveDeck(Math.max(0, active.track.dropSec - 0.05));
@@ -1247,6 +1248,7 @@ export class DjAudioEngine {
   }
 
   public toggleLoop(bars = 4): void {
+    if (this.isTransitioning) return;
     if (this.ctx?.state === 'closed') this.ensureContext();
     const active = this.getActiveDeck();
     if (!active?.track || !active.buffer || !this.isPlaying) return;
@@ -1264,9 +1266,12 @@ export class DjAudioEngine {
   }
 
   public setCrossfader(val: number): void {
+    // Transition automation owns both deck gains until the handoff completes.
+    // Reject the control before changing state so the UI cannot show an unapplied value.
+    if (this.isTransitioning) return;
     this.crossfader = Math.max(-1, Math.min(1, val));
     if (this.ctx?.state === 'closed') this.ensureContext();
-    if (!this.ctx || !this.deckA || !this.deckB || this.isTransitioning) return;
+    if (!this.ctx || !this.deckA || !this.deckB) return;
     const angle = ((this.crossfader + 1) / 2) * (Math.PI / 2);
     const gA = Math.cos(angle);
     const gB = Math.sin(angle);
@@ -1847,6 +1852,7 @@ export class DjAudioEngine {
   // ---------- INTERACTIVE THUMB-SCRUB VIRTUAL SCRATCH PLATTER ----------
 
   public startScrub(): void {
+    if (this.isTransitioning) return;
     if (this.ctx?.state === 'closed') {
       this.ensureContext();
       return;
