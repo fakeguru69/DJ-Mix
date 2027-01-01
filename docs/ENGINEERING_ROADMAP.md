@@ -2033,17 +2033,17 @@ This is a bounded click/discontinuity regression and an interpolated peak estima
 Remaining before full audio-engine acceptance: full-band/representative-song listening and calibrated true-peak/oversampled analysis; smartphone/browser profiling for CPU, memory, output latency, and underruns on actual target devices. Do not advance to detection until those are completed.
 
 
-### Claude audit follow-up — implementation and verification in progress — 1 January 2027
+### Claude audit follow-up — historical pending checkpoint, superseded by verified results below — 1 January 2027
 
 The earlier red run [53127124037](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127124037) was superseded by later clean verification; it must not be treated as the latest status. Full CI [53127624975](https://github.com/fakeguru69/DJ-Mix/actions/runs/53127624975) passed on implementation commit `e74f1b4fa9191b7163a3fa07c63cf0eef4c11451`, including the real Chromium engine lifecycle. Its evidence includes: both-deck five-position equal-power fader tests; transition/handoff in both directions; echo and convolution-reverb tails after dry/crossfader cuts; rapid-fader discontinuity bound; failed local track reported once and not retried; and no false handoff after failed decode. The 4x interpolated peak is an estimate, not standards-compliant true peak.
 
-Three remaining Claude comments are now being closed with targeted regressions:
+At this historical checkpoint, three remaining Claude comments were still being closed with targeted regressions; the later verified section below supersedes these pending statuses:
 
 - **Mix Now while paused:** the App handler already resumes the selected active track before calling `mixNowWith`; a new real-engine browser scenario now exercises that exact resume-then-mix sequence. This is pending CI; do not mark verified until the browser assertion passes.
 - **Manual brake position drift:** source audit confirmed a real model mismatch: the vinyl-brake pad changed the source playbackRate with exponential ramps while `getDeckPosition()` continued to integrate at constant 1x. The pad now uses matching piecewise-linear Web Audio ramps and a piecewise-linear playhead integration curve. A rendered-browser timing assertion checks expected media-time advancement. Implementation commit `a80292e139ace1f2c89eb0dc2161b17648e043a4`; browser verification pending.
 - **Loop state on incoming deck:** `startDeckPlayback(..., loop=false)` already resets the reused deck's loop flag. A targeted browser assertion now seeds stale loop state on the inactive deck and verifies it is cleared when Mix Now installs the incoming track. Verification pending.
 
-Test additions and integration wiring are in commit `d2de4e954f7314eeada05e008fe6a3a74ad4ecda`. CI is running. Do not declare all Claude comments fixed until this run passes and source-level review confirms the three cases. The first two Claude findings (fade start anchoring and preserving global playing state while the outgoing deck ends) remain code-corrected; failed-track handling is now browser-verified by the clean CI above.
+Test additions and integration wiring were in commit `d2de4e954f7314eeada05e008fe6a3a74ad4ecda`. This pending status was superseded by the later full CI pass and six-finding disposition documented in “Claude audit follow-up — browser fixes verified on desktop and mobile-emulated profile” below. Retain this paragraph as historical chronology only, not current status.
 
 Audio-engine acceptance is still gated by representative-song blind listening, calibrated true-peak/oversampled measurement, and actual phone-class browser profiling (CPU, memory, latency and underruns). Detection and DJ-technique phases must not start before these gates are completed.
 
