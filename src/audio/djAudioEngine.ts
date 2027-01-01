@@ -1261,6 +1261,23 @@ export class DjAudioEngine {
 
   // ---------- PROCEDURAL FX SYNTHESIZERS ----------
 
+  private disconnectOnEnded(source: AudioScheduledSourceNode, nodes: AudioNode[] = []): void {
+    source.onended = () => {
+      try {
+        source.disconnect();
+      } catch {
+        // source may already be disconnected during context teardown
+      }
+      for (const node of nodes) {
+        try {
+          node.disconnect();
+        } catch {
+          // node may already be disconnected during context teardown
+        }
+      }
+    };
+  }
+
   private triggerSubBoom(volume = 0.65, whenOffset = 0): void {
     if (!this.ctx || !this.liveFilter) return;
     const ctx = this.ctx;
@@ -1275,6 +1292,7 @@ export class DjAudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
     osc.connect(g);
     g.connect(this.liveFilter);
+    this.disconnectOnEnded(osc, [g]);
     osc.start(now);
     osc.stop(now + 1.1);
   }
@@ -1307,6 +1325,8 @@ export class DjAudioEngine {
     // This is a shared transition riser, not a deck-owned source. Keep it
     // on the master FX path; deck-owned scratch/backspin sources use deck gain.
     g.connect(this.liveFilter);
+    this.disconnectOnEnded(src, [bp, g]);
+    this.disconnectOnEnded(src, [bp, g]);
     src.start(now);
     src.stop(now + durSec + 0.05);
   }
@@ -1335,6 +1355,7 @@ export class DjAudioEngine {
     src.connect(hp);
     hp.connect(g);
     g.connect(this.liveFilter);
+    this.disconnectOnEnded(src, [hp, g]);
     src.start(now);
     src.stop(now + durSec + 0.04);
   }
@@ -1365,6 +1386,7 @@ export class DjAudioEngine {
       src.connect(hp);
       hp.connect(g);
       g.connect(this.liveFilter);
+      this.disconnectOnEnded(src, [hp, g]);
       src.start(t);
       src.stop(t + 0.09);
       cursor += Math.max(0.05, step);
@@ -1415,6 +1437,7 @@ export class DjAudioEngine {
       src.connect(hp);
       hp.connect(g);
       g.connect(this.liveFilter!);
+      this.disconnectOnEnded(src, [hp, g]);
       src.start(t);
       src.stop(t + dur + 0.02);
     };
