@@ -235,3 +235,5 @@ This is the latest full green run for the branch's current source changes, inclu
 Deck position previously assumed a requested loop always contained the full requested number of bars, even when `loopEnd` was clipped to the end of a short buffer. The engine now stores the actual loop duration in bar units so UI position and transition planning wrap at the same boundary as the source. Added a regression guard for clipped loops.
 
 Closed-context handling is now applied at the loop ticker and live interaction entry points as well: a browser-closed context triggers teardown/recreation instead of allowing the next FX/scrub action to touch stale nodes, and scrub gain automation is only scheduled while the context is running.
+
+Scheduled-timer cleanup now also clears stale `activePad` UI state whenever a transition starts, a transition is aborted, or the engine is disposed; this prevents an expired live pad from remaining marked active after its timer was cancelled.
