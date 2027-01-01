@@ -657,7 +657,7 @@ async function runAudioSmoke(): Promise<void> {
     const naturalEndDiagnostics = {
       sourceCleared: naturalEndState.source === null,
       deckStopped: naturalEndState.isPlaying === false,
-      activeDeckMatches: naturalEndDeck === (engineInternals.activeDeckId === 'A' ? engineInternals.deckA : engineInternals.deckB),
+      activeDeckMatches: naturalEndDeck === (latestSnapshot?.activeDeck === 'A' ? engineInternals.deckA : engineInternals.deckB),
       snapshotStopped: Boolean(latestSnapshot?.isPlaying) === false,
       contextTime: recoveredContext.currentTime,
     };
