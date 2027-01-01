@@ -1278,3 +1278,14 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Current validation boundary remains unchanged: PR CI run `53086437148` passed on code head `e4d2e6e`; the later documentation-only head is not thereby covered by that run. No full Stage 1 acceptance is claimed.
 - Branch inventory refreshed: the repository currently has multiple independent candidates, including `console-tools`, `fix/audio-engine-detection-technique-staged`, `fix/audio-engine-stage-1-crossover`, `fix/audio-engine-stage-2-verification`, `chatgpt/audio-engine-stage-1-20270101`, and `repair/audio-engine-stage-1`. Do not treat these as equivalent or merge any candidate by branch name alone. The required all-candidate comparison remains a pre-merge gate.
 - Stage order remains strict: finish and validate audio engine first; only then detection engine; only then DJ technique. Keep `main` untouched pending measured comparison and explicit approval.
+
+
+### Real-engine Chromium lifecycle harness — initial implementation — 1 January 2027
+
+- Added `scripts/verification/audio-engine-browser.html` and `audio-engine-browser-entry.ts`. The browser entry instantiates the production `DjAudioEngine` class, uses the engine's supported `source: 'demo'` / `demoKey: 'deephouse'` buffer path, and supplies the complete public callback contract.
+- Added `scripts/verification/run-audio-engine-browser.mjs`: starts a local Vite server, launches headless Chromium with an explicit autoplay policy for CI, waits for a bounded result, prints individual assertions, and closes both browser and server in `finally`.
+- Added CI step to run this real-engine harness after the existing production crossover render. This means the same PR workflow now has separate DSP-render and production-engine lifecycle gates.
+- Initial assertions cover: demo track starts and appears in the real engine snapshot; pause updates playback state; togglePlay resumes the retained buffer; seek restarts near the requested position; pause/disposal leave the engine stopped. The test uses public methods and snapshots; it does not inspect private deck/source fields.
+- Validation status: **implementation committed, CI execution pending**. Do not count this as passed until the PR workflow completes and the harness output is inspected. A green basic lifecycle smoke test will still not prove transition suspend/resume, transition abort, natural-end races, physical source disconnection, phone resource limits, or real-song quality.
+- Next step after CI: fix any test/engine defects exposed by Chromium; then extend the harness to capture the actual AudioContext instance and test a controlled suspend/resume transition. Keep that test isolated and bounded. Add natural-end/restart coverage after transition ownership is reliable.
+- Stage 1 remains active. Stage 2 detection and Stage 3 DJ technique remain blocked. PR #5 remains draft/unmerged; no merge or branch comparison has been performed.
