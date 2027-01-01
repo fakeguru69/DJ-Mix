@@ -1963,8 +1963,11 @@ export class DjAudioEngine {
     if (generation !== this.generation || !this.isPlaying) return;
     this.preparing = false;
     if (!inBuf) {
+      // Keep the current song active. The unavailable-track callback has
+      // excluded this candidate from future queue selection; never report a
+      // failed decode as a successful track handoff.
       this.setBanner(`Skipped ${toTrack.title} (audio unavailable)`);
-      this.callbacks.onTrackAdvanced(outDeck.track.id, toTrack.id, plan.technique);
+      this.emitSnapshot(true);
       return;
     }
     outDeck = this.getActiveDeck();
