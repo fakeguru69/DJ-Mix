@@ -45,3 +45,12 @@ The six original Claude findings are now covered by a full passing CI run [53129
 A subsequent, additional foreground-return wake-lock regression was added in `d36d22976161d396b2c282ea1b0b88f9d55e67d9`; its direct CI runs [53134119713](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134119713) and [53134124186](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134124186) were cancelled. It is present in the working branch but is **not yet CI-verified**. Re-run CI on the current branch head before marking this additional regression closed.
 
 The seven-technique schedule matrix is separate from Claude's six defect findings. It remains 7/24, and all seven are schedule-level only. Full rendered PCM, calibrated true-peak, representative music and physical-device gates remain outstanding. Stage 1 remains active; Stage 2 and Stage 3 remain blocked.
+
+
+## Fresh CI retry — 1 January 2027
+
+The six original Claude findings remain backed by the full passing run [53129246761](https://github.com/fakeguru69/DJ-Mix/actions/runs/53129246761) on `351972e92de3302b78bdf2830233a1ba58834359`.
+
+The additional foreground-return wake-lock test is present in the current real-browser fixture, but its previous push/PR runs [53134141214](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134141214) and [53134146486](https://github.com/fakeguru69/DJ-Mix/actions/runs/53134146486) were cancelled. This continuation updates the roadmap to trigger a fresh CI attempt. Do not mark this additional regression closed until the new run completes with a passing real-engine lifecycle job.
+
+The independent second Claude review remains outstanding. Schedule-level technique coverage is 7/24 and is distinct from the Claude defect fixes. Rendered PCM, full production graph, calibrated true peak, real-song listening and physical-device checks remain open.
