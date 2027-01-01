@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildLoopRollCycleEnvelope, buildLoopRollSchedule, findActiveLoopRollSource, getLoopRollResumeState, resolveLoopRollAbortDecision, preserveLoopRollOriginalSource } from '../src/audio/loopRollSchedule.js';
 import { awaitKeyLockReady, buildKeyLockCacheKey, isValidKeyLockRenderOutput, resolveKeyLockRenderWindow } from '../src/audio/keyLockSchedule.js';
+import { createKeyLockFailure, isKeyLockRetryBlocked } from '../src/audio/keyLockRetry.js';
 import { resolveEchoOutSchedule } from '../src/audio/echoOutSchedule.js';
 import { ECHO_DIVISIONS, isEchoDivision, resolveEchoDelaySeconds, resolveEchoFeedback } from '../src/audio/echoDivision.js';
 import { LOOP_ROLL_RATES, isLoopRollRate, resolveLoopRollSubdivisionSec } from '../src/audio/loopRollSchedule.js';
@@ -278,6 +279,18 @@ assert.equal(resolveKeyLockRenderWindow({
 
 console.log('PASS: key-lock render windows reject invalid spans and remain inside decoded-buffer bounds.');
 
+const retryFailure = createKeyLockFailure('key-a', 'track-a', 1000, 5000);
+assert.deepEqual(retryFailure, { key: 'key-a', trackId: 'track-a', retryAt: 6000 },
+  'key-lock failure must create a deterministic five-second retry cooldown');
+assert.equal(isKeyLockRetryBlocked(retryFailure, 'key-a', 5999), true,
+  'the same failed key-lock identity must be blocked during its cooldown');
+assert.equal(isKeyLockRetryBlocked(retryFailure, 'key-a', 6000), false,
+  'the same key-lock identity must become retryable when the cooldown expires');
+assert.equal(isKeyLockRetryBlocked(retryFailure, 'key-b', 2000), false,
+  'a different key-lock identity must not inherit another request failure');
+assert.equal(createKeyLockFailure('', 'track-a', 1000), null,
+  'invalid key-lock failure identities must not create retry blocks');
+
 const keyLockIdentity = {
   incomingTrackId: 'incoming',
   outgoingTrackId: 'outgoing',
@@ -340,6 +353,14 @@ assert.ok(disposeStart >= 0 && disposeEnd > disposeStart &&
   'engine disposal must stop and disconnect chopper modulation before closing its AudioContext');
 
 
+assert.match(source, /isKeyLockRetryBlocked\(this\.keyLockFailure, key, Date\.now\(\)\)/,
+  'key-lock prewarm must suppress repeated retries for the same failed render identity');
+assert.match(source, /keyLockFailure = createKeyLockFailure\(key, track\.id, Date\.now\(\)\)/,
+  'failed key-lock prewarm must establish a bounded retry cooldown');
+assert.match(source, /keyLockFailure = createKeyLockFailure\(key, toTrack\.id, Date\.now\(\)\)/,
+  'failed or timed-out transition key-lock render must establish a bounded retry cooldown');
+assert.match(source, /if \(this\.keyLockFailure\?\.trackId === trackId\) this\.keyLockFailure = null/,
+  'removing a track must clear its key-lock retry failure');
 const prewarmStart = source.indexOf('private prepareKeyLock(');
 const prewarmEnd = source.indexOf('public removeTrackCache(', prewarmStart);
 assert.ok(prewarmStart >= 0 && prewarmEnd > prewarmStart, 'key-lock prewarm method must exist');
