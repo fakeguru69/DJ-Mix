@@ -131,7 +131,7 @@ export class MixRecorder {
         const mean = inside.reduce((sum, s) => sum + s[key], 0) / inside.length;
         return Math.max(-90, Math.round(10 * Math.log10(mean + 1e-12)));
       });
-    const peakLevel = (key: 'peakAll' | 'peakBass') =>
+    const peakLevel = (key: 'peakAll' | 'peakBass' | 'peakAll4x' | 'peakBass4x') =>
       Array.from({ length: seconds }, (_, i) => {
         const inside = this.samples.filter((s) => s.t >= first + i && s.t < first + i + 1);
         if (!inside.length) return null;
