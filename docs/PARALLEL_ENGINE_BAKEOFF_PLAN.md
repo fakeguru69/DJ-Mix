@@ -258,3 +258,13 @@ These results cover the exercised scenarios only. They do not close recorder/dis
 
 ### Session discipline
 After each meaningful work unit, update this document with the exact branch/head, files/commits changed, commands/CI run IDs, observed outcomes, unresolved risks and the single next action. Never describe queued, started or partially run tests as passed.
+
+
+## Shared harness status update — CI verified (1 January 2027)
+
+- Branch `verification/shared-audio-bakeoff-20270101` at tested code head `57b4e24d9083e48a957726caecc00fac03786c30`.
+- Portable runner now distinguishes PASS, FAIL, UNSUPPORTED and INCONCLUSIVE. Adapter contract documents exact error-code signalling; runner tests cover both non-failure statuses. A first test attempt failed because fake adapters did not update pause state; the fixture was corrected, then rerun.
+- Synchronized the branch's real-engine lifecycle assertions with the corrected Chopper baseline measurement and added deferred wake-lock resolution-after-pause coverage. Production engine source was not modified in this sync.
+- CI [53095281372](https://github.com/fakeguru69/DJ-Mix/actions/runs/53095281372) passed typecheck, all unit tests, build, Chromium crossover render and real-engine lifecycle.
+- Remaining harness work: neutral adapters for each candidate, immutable fixture pack/hashes, portable common browser scenarios, raw render capture, calibrated metrics, seeded fault injection, repeatability runs and separate test-engine scorecard.
+- Do not treat this as a completed cross-candidate bake-off; no Claude candidate/suite SHA has been frozen or cross-run yet.
