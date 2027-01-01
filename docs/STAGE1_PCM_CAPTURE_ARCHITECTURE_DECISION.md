@@ -345,3 +345,9 @@ A/B push: immediate 2/5 armed passes; gated 5/5 armed but 2/5 full-timeline pass
 Fresh-context startup discontinuity occurred 9/10 times; same-context baseline was clean 0/10. The production-master observer under transition was inconsistent (one gap in push, none in PR). Capture-tap gaps persist with sample copying disabled. These callback observations do not prove physical output dropout. Playback-stats underrun counters are unsupported.
 
 Next: same-context, same-graph, one-observer-at-a-time comparison of capture vs minimal processors, idle and transition-loaded. Keep strict immediate capture. No production DSP/routing changes; Stage 1 remains open and technique PCM acceptance 0/24.
+
+## Cumulative 100-trial A/B and minimal startup evidence — 2 January 2027
+
+Across five paired push/PR batches, 50 immediate-arm and 50 readiness-gated trials: immediate armed-window integrity passed 9/50; readiness-gated armed-window integrity passed 50/50. But only 7/50 gated traces were gap-free from first observed callback through capture; 43/50 contained a pre-arm gap. This confirms the gate is an arm-window guard, not a startup fix.
+
+In the e65d537 pair, fresh-context constant-source observers showed an 896-frame startup gap in 9/10 fresh contexts, while same-context constant-source observers were clean 10/10. The production-master observer during transition had one 128-frame gap in push and none in PR. The no-copy capture also had a gap, so sample copying alone is not the cause. These observations suggest worklet/fresh graph startup and/or observer scheduling, not a proven production signal dropout. Keep strict gates and startup/armed integrity separate. Next: compare the capture processor and minimal timeline processor one at a time on the same warmed context/graph, idle and transition-loaded.

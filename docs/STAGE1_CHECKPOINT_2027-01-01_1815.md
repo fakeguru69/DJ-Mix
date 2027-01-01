@@ -695,3 +695,17 @@ A/B results:
 Interpretation: fresh-context startup gap is highly repeatable in these runs (9/10), while five sequential same-context baseline observers were clean in both runs (0/10 gaps). The production-master observer under transition load was inconsistent (one gap in push, none in PR). The capture worklet's no-copy control still had gaps in both runs, so sample copying alone is not causal. These observations narrow the investigation but do not establish a root cause or a physical output dropout. Browser playback-stats underrun counters are unsupported; currentFrame telemetry is not a DAC measurement.
 
 Next controlled experiment: hold one AudioContext, graph, channel count and transition schedule constant; attach only one observer at a time and compare the capture processor against the minimal timeline processor in idle and transition-loaded conditions. Record complete pre-arm and armed histories. Repeat enough trials to estimate variability. Do not remove or relax strict immediate PCM capture. No production DSP/routing changes. Stage 1 remains open; technique-specific PCM acceptance 0/24.
+
+## Cumulative 100-trial readiness A/B — 2 January 2027
+
+Adding the e65d537 pair (push [53183095089](https://github.com/fakeguru69/DJ-Mix/actions/runs/53183095089), PR [53183099294](https://github.com/fakeguru69/DJ-Mix/actions/runs/53183099294)) to the earlier four pairs gives 100 fresh-context A/B trials:
+- Immediate arm: 9/50 armed-window integrity passes.
+- Readiness-gated arm: 50/50 armed-window integrity passes.
+- Readiness-gated whole observed timeline: 7/50 gap-free; 43/50 still had pre-arm callback gaps.
+- In the e65d537 pair specifically, immediate arm passed 2/10; gated arm passed 10/10, but only 3/10 gated trials were gap-free from first callback through capture.
+
+The five-repeat minimal observer experiment on the same pair found fresh AudioContext startup gaps in 9/10 contexts, each 896 frames [128,1024); five sequential same-context constant-source observers were clean 10/10. Production-master observer during transition was clean in PR and had one 128-frame gap in push. This narrows the likely issue toward observer/worklet initialization and/or fresh graph startup, but does not establish a root cause or physical output dropout. The no-copy capture still had forward gaps, so sample-copy cost is not necessary to reproduce the problem.
+
+Push workflow [53183095089] failed at the strict timeline-only master observer (one 128-frame gap), so later no-copy/strict PCM steps were skipped in that event. PR [53183099294] passed timeline-only, then no-copy and strict capture both failed with a 384-frame gap. The A/B diagnostic passed in both. Typecheck, unit tests, build and applicable lifecycle checks passed. The readiness artifact upload condition is corrected in commit 1357537 so artifacts upload even when an earlier diagnostic fails.
+
+Keep strict timeline and immediate PCM gates unchanged. Do not treat the 50/50 gated armed-window result as full continuity. Stage 1 remains open; technique PCM acceptance 0/24. Next: compare capture and minimal observer processors one at a time on the same already-running context/graph, idle and transition-loaded, while preserving startup telemetry.
