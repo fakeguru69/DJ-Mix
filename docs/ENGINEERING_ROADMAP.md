@@ -1119,3 +1119,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 
 
 - CI on the first integration attempt exposed an over-escaped whitespace matcher in the new source-wiring assertion (the production code typechecked). Corrected the matcher in commit `a1381da`; rerunning the full suite is required. This is recorded as a test-harness defect, not a production audio failure.
+
+
+### Stereo-aware transition level matching (2027-01-01; commits `eaedef7`, `ac52091`, `520a7e9`)
+- Audit finding: the transition loudness heuristic read only channel 0 and sampled every fourth frame. A stereo file with a quiet/empty left channel and active right channel could therefore be treated as nearly silent; anti-phase stereo could also be mischaracterised by any future mono-fold-down implementation.
+- Correction: introduced `measureChannelLoudness()`, which calculates short-window RMS from all channels independently and averages channel energy (not waveforms). It retains the existing 75th-percentile half-second-window heuristic and does not claim to be BS.1770 LUFS.
+- Production transition gain matching now delegates to this channel-aware helper. No deck signal is folded to mono.
+- Regression cases cover right-channel-only content, anti-phase stereo, mono compatibility, incomplete windows and invalid bounds; a source guard verifies production wiring.
+- CI for this increment: pending. The previous successful CI run `53062582096` validates the wake-lock generation fix at commit `947b8c6`, not these new stereo level-matching commits.
+- Remaining: rendered gain-match tests with real stereo fixtures, channel-layout policy for multichannel files, true-peak/loudness validation, and the broader Stage 1 production graph/device gates. Stage 1 remains active; Stage 2 and Stage 3 remain gated.
