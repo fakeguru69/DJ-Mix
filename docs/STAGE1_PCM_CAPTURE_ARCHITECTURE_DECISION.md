@@ -180,3 +180,31 @@ Do not run multiple observer worklets concurrently. For every worklet callback, 
 Keep the strict PCM tap zero-gap/no-overflow check as an observer-capture validity gate, but label it exactly as such. Do not interpret its failure as audible dropout until an independent output reference corroborates it. Do not interpret its pass as technique quality. A technique can be PCM-accepted only after technique-specific envelope, band-energy, first-audible, peak/true-peak, discontinuity and tail criteria pass against calibrated deterministic fixtures. Device-verified remains a separate physical target-device gate.
 
 No production DSP/routing or capture transport change is justified by the present evidence. Do not add SharedArrayBuffer, transferable-buffer pools, gap interpolation, gap suppression or buffer-size workarounds until the controlled matrix identifies a repeatable bottleneck.
+
+
+## Follow-up: isolate worklet attachment/startup before the full observer matrix — 2 January 2027
+
+CI [53163866861](https://github.com/fakeguru69/DJ-Mix/actions/runs/53163866861) again failed strict PCM capture, but its timing narrows the question. In the no-copy run the tap's first captured frame was 34,432; the gap was [34,560, 35,072), while capture-start context time was 0.902676 s and the transition did not start until 1.980771 s. The copy-enabled run failed with 384 dropped frames in [35,072, 35,456). These are separate contexts and must not be concatenated. The production timeline-only observer later in its own run was contiguous. Both PCM gaps were in pre-roll, not in the scheduled phrase-fade interval.
+
+### Hypothesis to test, not assume
+
+The timing cluster around the newly attached/armed PCM worklet makes processor activation, graph-pull readiness or startup scheduling a plausible explanation. It is not yet established that Web Audio permits the observed skipped callbacks under these conditions, nor that the physical destination signal has a gap. The current processor only counts forward gaps (`currentFrame > lastProcessedFrameExclusive`); it does not retain every callback's frame start/quantum, classify overlap or backward movement, or record readiness separately from capture arming.
+
+### Smallest next experiment
+
+Before implementing the full A/B/C/D observer matrix, add a dedicated test-only observer experiment with two conditions and at least five repetitions each. Every repetition uses a fresh browser context and fresh AudioContext at explicitly verified 44.1 kHz, the same production demo fixture, same transition plan, same start policy and fixed capture frame budget.
+
+- A — immediate arm: attach the test tap and arm it as soon as the current harness does.
+- B — readiness-gated arm: attach the tap, observe and retain all callback telemetry from its first process invocation, then require a fixed 250 ms warm-up plus at least 32 consecutive contiguous 128-frame callbacks before arming the capture window. If any gap occurs during warm-up, record it; do not reset/erase the diagnostic. Fail readiness if a new gap occurs during the 32-quantum qualification window.
+
+For every callback, use preallocated bounded typed arrays (no per-quantum allocations or MessagePort posts) to retain callback index, `currentFrame`, input/output frame lengths and channel counts, expected previous end frame, forward gap, overlap/regression and callback quantum. Transfer the arrays once on stop. On the main thread, separately record `performance.now()`, `AudioContext.currentTime`, context state, `getOutputTimestamp()` when implemented, exact attach/arm/transition/stop commands and PerformanceObserver long tasks. Preserve every repetition's JSON trace and summary.
+
+Keep two results distinct:
+1. Startup/observer-readiness integrity (all callbacks from first processor invocation).
+2. Armed capture-window continuity (strict zero-gap, no overflow, correct exact frame budget).
+
+A readiness warm-up is not an engine fix and must not conceal startup gaps. If the startup interval is excluded from the PCM file, report its frame range and duration in the trace. Do not relax the current strict capture gate. A strict armed-window gap remains a failed capture-integrity result even if it occurs before transition start; technique-window continuity is an additional, separate metric.
+
+Only if immediate-arm repeatedly fails while readiness-gated captures repeatedly pass should we consider making the harness wait for readiness. Then compare the live destination using an independent calibrated system/loopback path where supported. Offline rendering of the deterministic source can verify expected DSP/envelope output but cannot prove live device output continuity.
+
+No SharedArrayBuffer, transferable buffer pool, interpolation, gap suppression or production DSP/routing changes until this test isolates the mechanism. Once startup is understood, proceed to the balanced four-condition observer matrix and then synchronized per-parameter automation tracing for technique-specific PCM acceptance.

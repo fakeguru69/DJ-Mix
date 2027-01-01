@@ -324,3 +324,27 @@ Audit questions:
 6. Check that the strict PCM gate is still correctly scoped. A capture pass must not imply DAC continuity, technique quality, or phone-device performance.
 
 Do not implement code or edit the repository. Cite exact current source lines and keep facts, hypotheses and missing evidence separate. Stage 1 remains the sole priority; detection and technique intelligence remain blocked.
+
+
+## Addendum — second strict capture failure, pre-roll gap cluster (CI 53163866861)
+
+The documentation-only commit `4718b4ebe6330cfb2398f9b1d64172e6a7ed7e2e` triggered push CI [53163866861](https://github.com/fakeguru69/DJ-Mix/actions/runs/53163866861), which failed only at the strict copy-enabled phrase-fade PCM capture. All preceding checks and the independent ordinary, 44.1 kHz, 48 kHz and 4× CPU/mobile-emulated lifecycle checks passed.
+
+Exact diagnostics:
+- Fresh-context minimal: 417 callbacks / 53,376 frames; gap [128, 1,024), 896 dropped.
+- Same-context minimal: 417 callbacks / 53,376 frames; gap [34,176, 34,560), 384 dropped.
+- Production timeline-only: 6,356 callbacks / 813,568 frames; no gaps.
+- No-copy PCM: first frame 34,432, 237,696 frames / 5.3899 s, gap [34,560, 35,072), 512 dropped, no overflow. Capture-start context time 0.902676 s; transition starts 1.980771 s.
+- Copy-enabled PCM: failed strict gate with gap [35,072, 35,456), 384 dropped. Transition still completed and exactly one handoff occurred. No artifact uploaded.
+
+Important: no-copy and copy-enabled are separate fresh contexts; their adjacent frame intervals are not one continuous gap. Both gaps occur before the phrase-fade scheduled start. The no-copy metrics show the gap in pre-roll. This suggests (but does not prove) a tap-attachment/processor-startup issue. The production timeline observer was started later and is not a matched reference.
+
+Please review this specific hypothesis and answer:
+1. Can a newly connected AudioWorkletNode have an initial pull/activation transient, and under what Web Audio graph-pull semantics? Distinguish standard semantics from Chromium implementation hypotheses.
+2. Does the current processor's gap algorithm accurately distinguish missing callbacks, variable render quantum, callback overlap/regression and initial activation? It currently only counts `currentFrame > lastProcessedFrameExclusive`; it does not record callback-by-callback deltas or overlaps.
+3. Recommend a processor-ready handshake that proves the node has actually processed a fixed number of consecutive quanta before capture is armed. Keep startup-window telemetry; do not hide gaps by moving the capture boundary.
+4. Define the minimum matched experiment: immediate arm vs fixed 250 ms warm-up, at least five fresh-context repetitions each, same fixture/rate/transition schedule, and exact per-callback trace plus main-thread context/output timestamps and long-task observations.
+5. What independent reference can verify destination continuity without adding another competing AudioWorklet observer to the same render graph?
+6. Should a strict armed-window gap fail the capture even when it occurs before transition start? Yes/no with rationale; separate capture-integrity acceptance from technique-window continuity.
+
+Do not implement changes. Cite source lines and classify facts, hypotheses and missing evidence. No production DSP changes are warranted by this run.
