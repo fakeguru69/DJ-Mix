@@ -2282,3 +2282,8 @@ The existing real-engine browser fixture also covers the manual-brake playhead a
 - Updated scripts/check-crossover-response.mjs to assert the loopStart path, local beat fitting, and analysed-grid fallback. Test correction commit: f9280a0b20eeefcfb80b6110771cee2979f9d9f0.
 - Fresh push CI [53133798877](https://github.com/fakeguru69/DJ-Mix/actions/runs/53133798877) is in progress; PR CI [53133803821](https://github.com/fakeguru69/DJ-Mix/actions/runs/53133803821) is queued. No pass is claimed yet.
 - Typecheck passed on the first run; unit tests failed only at the stale loop source assertion. Production build and browser lifecycle steps were skipped by the workflow after that failure.
+
+
+## Continuation checkpoint — 1 January 2027
+
+See `docs/STAGE1_CHECKPOINT_2027-01-01_1815.md` for the current Claude audit reconciliation and Stage 1 execution sequence. Current browser-fixture inspection confirms targeted regressions for unreadable tracks, pause-during-load, setup exceptions, beat-aligned loops, Mix Now while paused, manual brake playhead, stale incoming loop state and natural outgoing-source end during overlap. Wake-lock stale-completion is tested; full visibility-cycle and physical-device verification remain open. Seven of 24 transition techniques have schedule-level assertions only. Stage 1 remains open; Detection and DJ technique remain gated; PR #5 stays draft/unmerged.
