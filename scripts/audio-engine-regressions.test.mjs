@@ -679,7 +679,7 @@ test('browser smoke aborts a drop-swap transition and verifies the outgoing sour
   const smoke = readFileSync(new URL('./audio-engine-browser-smoke.ts', import.meta.url), 'utf8');
   assert.match(smoke, /technique: 'drop_swap'/);
   assert.match(smoke, /engineInternals\.abortTransition\(\)/);
-  assert.match(smoke, /cancellationRecovered = transientFxCancelled && (?:concurrentControlsApplied &&\s*)?engineInternals\.activeDeckId === cancelOutDeckId/);
+  assert.match(smoke, /cancellationRecovered = transientFxCancelled && concurrentControlsApplied &&\s+engineInternals\.activeDeckId === cancelOutDeckId/);
   assert.match(smoke, /getDeckPosition\(cancelOutDeck\) > positionAtAbort \+ 0\.05/);
   assert.match(smoke, /cancellationRecovered && contextRecovered/);
 });
