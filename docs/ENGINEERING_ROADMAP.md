@@ -1225,3 +1225,12 @@ Never label a feature "fixed" based only on a successful TypeScript build. Separ
 - Clarification to the preceding push-trigger note: the default-branch workflow on `main` still does not include this working branch in its push filter, so a push-triggered run is not expected from the default-branch workflow definition. The branch-local workflow edit alone does not alter `main`, and `main` remains untouched.
 - The open draft PR #5 targets `main`; its `pull_request` trigger has picked up the latest head `61aab798c2b14f7cab7e841fa1c20e7edfc73e25`. GitHub Actions run `53086366979` was observed in progress. At the last inspection, checkout had passed and Node setup was running; dependency installation, TypeScript, unit tests, production build and Chromium render were still pending.
 - This is the appropriate validation path without changing `main`. Await the PR run's final conclusion before treating the new scheduler tests or production integration as validated.
+
+
+### CI failure triage — audio-clock scheduler integration — 1 January 2027
+
+- PR CI run `53086366979` reached TypeScript and failed before unit tests/build. Exact errors:
+  - `scripts/check-crossover-response.mjs`: duplicate block-scoped `disposeStart` declarations (one pre-existing source assertion name collided with the later timer-disposal assertion).
+  - `src/audio/djAudioEngine.ts`: implicit-any callback, delay and timer-id parameters in the injected browser timer adapters.
+- Corrective changes on the working branch: renamed the first assertion's local variables; added explicit TypeScript parameter types; updated the lifecycle assertion to expect the new cancellable task's `.cancel()` method rather than direct `clearTimeout` on the old numeric handle.
+- This is a genuine CI failure, not a Vercel quota issue. The fix is not validated until a subsequent PR run passes TypeScript, unit tests, production build and Chromium render.
