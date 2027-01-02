@@ -86,7 +86,7 @@ for(let i=0;i<order.length;i++){
     transitionWindowIntegrity:result.transitionWindowIntegrity,transitionWindowGapFrames:result.transitionWindowGapFrames,
     transitionWindowGapRanges:result.transitionWindowGapRanges,transitionWindowFrames:result.transitionWindowFrames,
     transitionWindowDurationSec:result.transitionWindowDurationSec,stdout:result.stdout,stderr:result.stderr,artifactDir:result.artifactDir};
-  await appendFile(join(artifactRoot,'readiness-ab-progress.jsonl'),JSON.stringify(durableTrial)+'\\n');
+  await appendFile(join(artifactRoot,'readiness-ab-progress.jsonl'),JSON.stringify(durableTrial)+'\n');
   console.log('READINESS_AB_TRIAL: '+JSON.stringify({condition,rep,port:result.port,elapsedMs:result.elapsedMs,exitCode:result.exitCode,timedOut:result.timedOut,metrics:result.metrics}));
 }
 const summarize=(condition)=>{
