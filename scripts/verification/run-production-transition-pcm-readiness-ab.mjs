@@ -26,7 +26,7 @@ function execute(condition,rep,port) {
       timedOut=true;
       child.kill('SIGTERM');
       setTimeout(()=>{if(child.exitCode===null)child.kill('SIGKILL');},3000).unref?.();
-    },45000);
+    },30000);
     child.stdout.on('data',x=>stdout+=String(x));child.stderr.on('data',x=>stderr+=String(x));
     child.on('error',error=>{clearTimeout(trialTimeout);reject(error);});
     child.on('close',async code=>{
