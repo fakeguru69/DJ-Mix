@@ -223,3 +223,17 @@ The latest poll confirms no further matrix movement since the prior snapshot:
 I retried both job-log downloads. Both still return GitHub temporary artifact-storage `BlobNotFound`. The only available artifacts remain the two phrase-fade/readiness bundles already analysed; no 48 kHz failure trace has appeared. Therefore the #20 failure's root cause remains unknown. No source change is justified until the failing assertion and its evidence can be retrieved.
 
 No duplicate CI run was launched. No acceptance threshold was changed. PR #18/#20 remain draft and unmerged; PR #19 remains a draft with its previously recorded full pass. Stage 1 remains blocked pending #20's 48 kHz diagnosis and successful completion of the remaining matrix, plus the outstanding combined-operation PCM scenarios.
+
+
+## CI recheck — 18:56 Singapore time
+
+Latest status recheck:
+- PR #18: 44.1 kHz has now passed; 48 kHz is actively running; no failed step.
+- PR #20: 48 kHz remains failed; 4× CPU emulation remains active; no new failure has appeared.
+- Both jobs remain in progress, so neither run has a final conclusion.
+
+I retried the PR #20 job-log endpoint again; GitHub still returns temporary `BlobNotFound`. The available PR #20 artifact list still contains only `production-phrase-fade-pcm-and-trace`; no lifecycle failure JSON or 48 kHz diagnostic artifact is available yet. The failure root cause therefore remains unverified.
+
+I also reviewed the PR #20 source diff and workflow structure. The 48 kHz verification is a separate real-engine browser profile, not a test of the loop boundary transient alone. Its failure cannot responsibly be attributed to the new loop-boundary diagnostic without the exact assertion/stack and captured failure metadata. Do not patch the loop DSP, sample-rate handling, or thresholds speculatively.
+
+Next: wait for PR #18's 48 kHz result and both 4× profiles; retry PR #20 logs/artifacts after job completion. If the workflow's failure artifact is absent after completion, use the run's step summary/log or rerun only the failed 48 kHz profile with diagnostic persistence added. No duplicate run or source change has been made in this poll. All PRs remain drafts and unmerged; Stage 1 remains blocked.
