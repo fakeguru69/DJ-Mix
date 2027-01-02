@@ -2078,3 +2078,10 @@ A second source-level pass compared the production Echo Out branch with the exis
 **Important fixture risk:** Echo Out's schedule starts the incoming source and uses a shared delay feedback bus. A test that simply observes nonzero wet RMS after the transition could pass because of residual delay-line content, incoming-deck send leakage, or unrelated programme material. The flush/baseline and incoming-only control are essential. Echo Freeze's existing PCM proof is not a substitute.
 
 **Implementation sequencing:** wait for PR #15's active CI run to finish before changing its branch. Echo Out PCM should be added as a separate test-only change based on the completed loop/readiness branch, then run the full existing matrix. No production DSP modification is justified by the present schedule-only evidence alone.
+
+
+### Readiness A/B report wording correction prepared — 2 January 2027
+
+The stale JSON `scope` description in `scripts/verification/run-production-transition-pcm-readiness-ab.mjs` has been corrected in draft PR #16 (branch `test/readiness-ab-scope-wording`, commit `532f54f236d0694d7ac81c50fd86bd9d911a254c`). The revised description now states both executable layers: all 20 trials must return valid metrics/traces with contiguous transition windows, and all 10 stronger-readiness-gated trials must additionally pass full armed-capture continuity with zero dropped frames, zero armed gaps and zero armed overlaps. Immediate and delayed trials are identified as diagnostic controls. This changes report wording only; it does not change the runner predicate, thresholds, production DSP or acceptance criteria.
+
+At the latest poll, PR #15 run `53268162601` remains `in_progress` at the 20-context A/B step, with 14 of 22 workflow steps completed and no final conclusion. The run's updated_at value has not advanced since the earlier poll; workflow logs remain unavailable while the job is active. Treat this as an apparently stalled/long-running experiment, not as a pass or a confirmed failure. Do not push to the PR #15 head while it is active.
