@@ -702,14 +702,8 @@ export class DjAudioEngine {
     deck.nodes.vocal.gain.cancelScheduledValues(now);
     deck.nodes.vocal.gain.setValueAtTime(1, now);
     deck.nodes.low.gain.cancelScheduledValues(now);
-    for (const node of [deck.nodes.channelLow, deck.nodes.channelMid, deck.nodes.channelHigh]) {
-      node.gain.cancelScheduledValues(now);
-      node.gain.setValueAtTime(0, now);
-    }
-    deck.eq = { lowDb: 0, midDb: 0, highDb: 0 };
-    deck.nodes.manualReverbSend.gain.cancelScheduledValues(now);
-    deck.nodes.manualReverbSend.gain.setValueAtTime(0, now);
-    deck.reverbSendValue = 0;
+    // User channel EQ and manual reverb sends are physical-channel controls.
+    // Preserve them when transition-owned processing is reset or a deck is reused.
     deck.nodes.crossover.frequency.cancelScheduledValues(now);
     deck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
     deck.nodes.bassLp.frequency.cancelScheduledValues(now);
