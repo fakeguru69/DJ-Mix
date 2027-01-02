@@ -2088,8 +2088,18 @@ async function run() {
       const validEchoCapture = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) =>
         capture.ready && capture.contiguous && capture.droppedFrames === 0 &&
         !capture.limitExceeded && !capture.telemetryOverflow;
+      const echoCaptureIntegrity = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) => ({
+        ready: capture.ready, contiguous: capture.contiguous, droppedFrames: capture.droppedFrames,
+        limitExceeded: capture.limitExceeded, telemetryOverflow: capture.telemetryOverflow,
+        frames: capture.frames, sampleRate: capture.sampleRate, callbackCount: capture.callbackCount,
+        totalCallbackCount: capture.totalCallbackCount, armFrame: capture.armFrame,
+        firstFrame: capture.firstFrame, lastFrameExclusive: capture.lastFrameExclusive,
+      });
+      const echoDryIntegrity = echoCaptureIntegrity(echoDry);
+      const echoWetIntegrity = echoCaptureIntegrity(echoWet);
+      console.log('ECHO_OUT_CAPTURE_INTEGRITY:', JSON.stringify({ dry: echoDryIntegrity, wet: echoWetIntegrity }));
       assert(validEchoCapture(echoDry) && validEchoCapture(echoWet),
-        `Echo Out dry/wet PCM captures are ready, contiguous, zero-drop and complete (dry=${echoDry.droppedFrames}, wet=${echoWet.droppedFrames})`);
+        `Echo Out dry/wet PCM capture integrity failed: ${JSON.stringify({ dry: echoDryIntegrity, wet: echoWetIntegrity })}`);
       const rmsWindow = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>, startCtx: number, endCtx: number) => {
         const first = Math.max(0, Math.round(startCtx * capture.sampleRate) - capture.armFrame);
         const last = Math.min(capture.frames, Math.round(endCtx * capture.sampleRate) - capture.armFrame);
