@@ -54,7 +54,6 @@ for (let i = 0; i < trials.length; i++) {
   const startedAt = Date.now();
   const child = spawn(process.execPath, [runner], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   let output = '';
-  let settled = false;
   let termination = null;
   child.stdout.on('data', chunk => { output += String(chunk); });
   child.stderr.on('data', chunk => { output += String(chunk); });
