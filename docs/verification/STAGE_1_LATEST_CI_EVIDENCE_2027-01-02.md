@@ -249,3 +249,73 @@ The two runs have not advanced since the previous check:
 A targeted source audit of the new `PcmTimelineProbe` found that its worklet explicitly fills its output channels with zero and does not forward/copy input samples. It is therefore designed as a silent parallel observer, not an audible duplicate path. The original source connection remains intact. This removes one possible concern about the probe's audio routing, but it does not explain the 48 kHz failure.
 
 Operational conclusion: the 48 kHz failure on PR #20 remains a real blocking CI failure, while the still-active 4× profile and both unfinished jobs may be stalled; no evidence is available to classify the cause. Do not mark these as passed or merge. If these same jobs remain active with unchanged step timestamps at the next check, inspect cancellation/timeout and runner status before choosing a targeted rerun. No source changes were made in this check.
+
+
+
+## 48 kHz failure diagnosis — 19:05 Singapore time
+
+The completed PR #20 job log is now retrievable. This replaces the earlier “root cause unknown because logs unavailable” status.
+
+### Exact failing assertion
+
+PR #20 run `53285862405`, job `165019069826`, step 19 (“Verify real audio engine at 48 kHz”) ran the real browser engine with:
+- Requested AudioContext sample rate: 48,000 Hz.
+- Desktop profile, CPU throttle 1×.
+- Browser test timeout: 300,000 ms.
+
+Typecheck, unit tests, production build, Chromium setup, production crossover render, capture calibration, observer comparison, no-copy topology, stable-readiness phrase-fade capture, readiness A/B, artifact upload, lifecycle, and 44.1 kHz all passed before this step.
+
+The 48 kHz browser run then failed inside the first production low-EQ measurement:
+```
+Error: production low EQ PCM capture is contiguous (gain=0 dB, dropped=128)
+    at assert (.../audio-engine-browser-entry.ts:24:24)
+    at measureProductionEqTone (.../audio-engine-browser-entry.ts:1922:5)
+```
+The outer Node runner correctly converted the browser result from expected `passed` to actual `failed` and exited with code 1. The deliberately logged “verification-only setup failure” console message belongs to a separate expected exception-recovery fixture; it is not the failure that stopped this run.
+
+### What the 128 frames mean
+
+At 48 kHz, 128 frames equal 2.667 ms, exactly one standard AudioWorklet render quantum. The capture worklet increments `droppedFrames` when, after capture is armed, the next observed `currentFrame` is later than the prior captured quantum's exclusive end. The two-second preallocated buffer was not close to capacity for this approximately one-second EQ measurement, so this is not plausibly the buffer-capacity limit. The failing assertion is the zero-drop/contiguous-PCM gate.
+
+The capture processor also retains callback telemetry and gap ranges, but the failing EQ path throws before printing them. Consequently the log establishes one 128-frame capture-timeline discontinuity, but does not expose its exact frame interval, callback index, or whether another independent observer saw the same interval.
+
+### Likely fault domain — and what is not proven
+
+The immediate failure is in the **verification PCM capture timeline**, not an EQ response threshold. The EQ neutral/boost/cut response checks were not reached for this first low-band neutral capture in the 48 kHz run. This is not evidence that the low EQ DSP is wrong.
+
+The capture node is a test-only parallel AudioWorklet observer. Its output is explicitly filled with zeros; it does not replace or forward the production deck audio path. A missing quantum in this observer therefore does **not by itself prove an audible 2.67 ms hole at the master output**. Conversely, because the observer is driven by the same AudioContext render timeline, the gap must not simply be dismissed as harmless test noise. The existing run did not attach the independent no-copy timeline probe to this EQ capture, so we cannot tell whether the same frame interval was missed by a second observer.
+
+A readiness gate is already in use (250 ms warmup and 32 consecutive callbacks), and the earlier stable-readiness A/B evidence was 10/10 contiguous on both PRs at 44.1 kHz. This failure occurs after readiness, during the armed measurement. It is therefore not explained by the previously diagnosed *initial startup* capture gap. It is a separate, later intermittent timeline discontinuity.
+
+The earlier 44.1 kHz no-copy diagnostic on this same run also recorded a 384-frame gap during a 12.20-second transition capture, while the subsequent copy-enabled acceptance capture passed. That is evidence that observer timeline discontinuities can occur in this harness even when the test-only sample-copy loop is disabled. It does not establish the cause of this later 48 kHz event.
+
+### Cross-run comparison
+
+PR #18 run `53285889250` has now passed its 48 kHz step. Its 4× mobile CPU emulation remains in progress. This is useful evidence that 48 kHz is not universally broken in the shared browser harness or engine, but does not exonerate the PR #20 run: the failing event is intermittent or fixture/path-specific until reproduced and correlated.
+
+PR #20’s 4× mobile CPU emulation subsequently completed successfully. The overall PR #20 job remains failed because its 48 kHz step failed. Do not report the overall job as passed.
+
+### Required diagnostic follow-up before a fix
+
+Do not loosen the zero-drop gate, ignore one quantum, or change EQ/DSP thresholds. Do not attribute this to loop DSP: the failing test is the general lifecycle/EQ browser run, not the loop-boundary-specific assertion.
+
+The next targeted diagnostic should:
+1. Attach the independent no-copy `PcmTimelineProbe` to the same deck source and same AudioContext as the low-EQ PCM tap; arm and stop both over the exact same interval.
+2. On capture completion, log the tap's `gapRanges`, `droppedFrames`, `limitExceeded`, first/last frame, arm frame/callback index, and the callback telemetry records surrounding each positive delta **before** asserting.
+3. Log the independent probe's first/last gap and overlap counts, plus AudioContext state, visibility, sample rate, and timing metadata.
+4. Repeat the 48 kHz low-EQ neutral measurement enough times to establish whether the gap is repeatable, and compare a no-copy tap with the copying tap under the same conditions.
+5. Preserve the strict acceptance assertion. A diagnostic-only run may collect evidence, but it must not turn the failed acceptance run green.
+
+Interpretation after correlation:
+- If both independent observers report the same frame gap, investigate the shared AudioContext/browser render scheduling and whether output loopback/playback-stats evidence can confirm an audible underrun.
+- If only the PCM tap reports it, investigate the tap processor's armed-window accounting, callback scheduling, and observer-specific workload.
+- If the event disappears when sample copying is disabled, measure copy-loop cost and repeat under 4× CPU; do not assume that result without paired evidence.
+
+### Decision
+
+The failure is now narrowed to a single 128-frame discontinuity in the 48 kHz production low-EQ PCM capture. It is **not yet diagnosed to a production DSP defect or a harmless observer defect**. A second synchronized observer and persisted callback telemetry are required to distinguish those cases. No source fix has been made and no threshold has been weakened.
+
+PR #18: 48 kHz passed; 4× CPU still running at this poll.
+PR #20: 48 kHz failed on the exact assertion above; 4× CPU passed; overall job failed.
+
+Stage 1 remains blocked. No detection-engine or DJ-technique work, and no PR merge.
