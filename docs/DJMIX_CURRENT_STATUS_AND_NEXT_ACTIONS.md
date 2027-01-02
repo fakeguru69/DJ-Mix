@@ -77,3 +77,12 @@ The older run #53246694240, attempt 2, remains **in progress**. Step 14 (phrase-
 ## Correction — latest CI poll
 
 Run #53246694240, attempt 2, has now completed with conclusion **cancelled**. Step 15 was in progress when last inspected; steps 16–20 did not complete and no artifacts were published. Do not describe this run as passed or as a completed failure diagnosis. The current-head run #53247137161 for `cc07b50` is queued at the latest poll. Next action is to poll that run and inspect its complete step results and artifacts.
+
+
+## CI follow-up — current-head run #53247137161
+
+**Latest poll:** 2027-01-02. Run #53247137161 is testing exact PR #8 head `cc07b50b18cf6ffe772bd121119de4d777c716c2`. Steps 1–11 have completed successfully, including typecheck, unit tests, production build, Chromium setup, production crossover render and bounded PCM capture calibration. Step 12 (same-context production observers under transition load) is still in progress. Steps 13–20 remain pending. Job logs were not yet downloadable from GitHub's log endpoint at this poll, so no observer metrics or audio conclusions are inferred.
+
+The previous run #53246694240 on `0022bde` was cancelled before its full suite completed. The current-head run is the authoritative in-flight check; neither run constitutes a Stage 1 acceptance pass.
+
+**Next action:** poll run #53247137161, then inspect every step and uploaded PCM/event trace. If it stalls or fails at step 12, diagnose the observer timing and capture behaviour before changing production audio code.
