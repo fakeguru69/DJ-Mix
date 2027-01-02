@@ -107,3 +107,15 @@ This establishes a reproducible-in-this-run **capture continuity failure in the 
 ### Follow-up: experiment summary reproducibility fix (2027-01-03)
 
 A code review found that the final `summary.json` write omitted `trialTimeoutMs` and `totalBudgetMs`, even though interim writes included them. The final serialization now retains both timeout settings and the fixed random seed (`20270102`). This is a reporting/reproducibility fix only; it does not change audio behavior or timeout policy. Commit: `62d374c7e23b95cff7550364fc0f0dd1ce68ffdd`. CI for this exact revision is still required; no pass is claimed.
+
+
+## Capture-boundary audit — 2027-01-03
+
+A source-level review found an off-by-one classification in the verification harness. Callback telemetry's `delta` describes the interval ending at the current callback (`currentFrame - previousCallbackEnd`). The capture begins on the arm callback, so the delta recorded on that same callback describes the interval **before** the first captured quantum. It must be classified as pre-arm, not as an armed-window overlap/gap.
+
+Corrected:
+- `PcmCaptureTap` now begins overlap validation at `armCallbackIndex + 1`.
+- The transition diagnostic summary classifies the arm callback's delta as pre-arm (`i <= armCallbackIndex`).
+- The worklet regression test now explicitly checks that a backwards frame movement on the arm callback does not count as dropped captured frames; a backwards movement on a later callback remains an armed overlap.
+
+This is a **verification-boundary correction**, not a production audio change. It can remove false-positive armed-overlap classification at the capture boundary. It does not explain positive gaps that occur after the arm callback, and it does not establish physical output continuity. Re-run the existing readiness A/B and full-engine 44.1/48 kHz tests on the corrected commit before revising any prior capture statistics. Earlier 1/5, 9/10 and 1/5 outcomes remain the recorded results from the old classifier and must not be silently rewritten.
