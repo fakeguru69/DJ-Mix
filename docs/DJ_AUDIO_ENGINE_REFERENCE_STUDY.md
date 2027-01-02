@@ -1401,3 +1401,17 @@ A source-level audit of `scripts/verification/audio-engine-browser-entry.ts` on 
 **Follow-up acceptance design (keep within Stage 1):** for the core tools (fade, 3-band EQ, echo, reverb, loop), retain parameter/graph lifecycle assertions and add bounded PCM fixtures at a clearly documented tap point. Assert expected signal change, no unexpected discontinuity/clipping/DC growth, correct loop period/continuity, and effect-tail behaviour after send returns to zero. Add a small interaction matrix (e.g. EQ+fade, echo+fade, reverb+loop) rather than attempting every combinatorial permutation. Keep channel/deck measurements separate from master-chain transfer measurements. Do not call a tool robust based only on control scheduling.
 
 **Latest CI poll:** PR #11 (run 53260738554) and PR #12 (run 53261102089) were still in progress at the end of this work period. Both had passed through the stable-readiness phrase-fade capture step; the 20-trial readiness A/B stage was running and the lifecycle/sample-rate/4× CPU stages remained pending. No new CI conclusion is available yet.
+
+
+### 2 January 2027 — PR #11/#12 lifecycle gate follow-up
+
+A fresh Actions poll after the preceding entry shows the readiness stage has now completed on both branches:
+
+- **PR #11 / run 53260738554**: TypeScript, unit tests, production build, Chromium setup, crossover render, raw PCM calibration, same-context observer comparison, no-copy PCM topology, stable-readiness phrase-fade capture, 20-trial readiness A/B comparison, and artifact upload all completed successfully. The lifecycle step then failed, and the 44.1 kHz and 48 kHz profile steps also failed. The 4× CPU profile was still running at the time of the poll. The workflow itself remained in progress, so there is no final run conclusion yet.
+- **PR #12 / run 53261102089**: the same checks through artifact upload completed successfully, but the lifecycle step failed. The 44.1 kHz profile was still running; 48 kHz and 4× CPU had not started. The workflow remained in progress.
+
+The workflow job-log endpoint returned a storage-level `BlobNotFound` response when queried in this poll, so the exact failing assertion and stack trace have **not** been recovered. Do not infer that the failures are the former EQ baseline assertion, nor infer a new production DSP defect, until the failing step output is available. The old EQ measurement-boundary issue was corrected on PR #11, and its earlier checks now pass, but the later lifecycle assertions are a distinct unresolved gate.
+
+**Next diagnostic action:** obtain the complete output for the failing lifecycle step (and the 44.1/48 kHz failures on PR #11) from the Actions UI or a working job-log/artifact retrieval path; identify the first failing assertion, measured tap point, expected value, actual value, sample rate, and engine state. Compare PR #11 and PR #12 lifecycle code/diffs to distinguish shared production/test behaviour from branch-specific observer-gate changes. Only then make the smallest test or production correction justified by the evidence. Preserve the failing tests and their thresholds until the failure mechanism is understood.
+
+**Acceptance status:** Stage 1 remains open. No detection-engine or DJ-technique implementation should be promoted ahead of audio-engine acceptance. Draft PRs remain unmerged; `main` remains untouched.
