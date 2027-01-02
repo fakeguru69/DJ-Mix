@@ -56,3 +56,11 @@ Distinguish unit/mocked tests, source guards, OfflineAudioContext renders, live-
 - Step 12, same-context production observer comparison under transition load, was still running at latest poll. Steps 13–20 were pending. Job logs were not yet downloadable; no PCM observer metrics or audio-quality verdict is claimed.
 - Earlier run #53246694240 on `0022bde` was cancelled before completion and is not an acceptance pass.
 - Stage 1 remains NOT PASSED; Stage 2 and Stage 3 remain blocked.
+
+### Current-head CI failure — 2027-01-02
+
+- Run [#53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161), exact PR #8 head `cc07b50b18cf6ffe772bd121119de4d777c716c2`, passed steps 1–13.
+- Step 14, production phrase-fade PCM capture after 1-second/128-callback AudioWorklet readiness, **failed**. Step 15 readiness A/B was still running; steps 16–20 had not run at the check.
+- Job logs were not yet downloadable (BlobNotFound while active), and no artifacts were listed. Root cause and PCM metrics are unknown. This is a real CI failure, but not yet proof of a production audio defect; classify it only after reading the browser result, telemetry and logs.
+- Next: allow step 15 to finish; retrieve logs/artifacts; diagnose the exact step-14 assertion and capture trace. Do not weaken the gate or change production audio code speculatively.
+- Stage 1 remains NOT PASSED; Stage 2/3 blocked; PR #8 draft/unmerged; `main` untouched.
