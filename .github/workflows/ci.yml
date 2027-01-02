@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects", "feat/stage1-channel-eq-reverb-controls", "diagnostic/master-chain-eq-measurements", "test/isolate-channel-eq-measurement", "test/fix-disposal-scrub-fixture", "test/standard-loop-pcm-periodicity", "test/echo-out-audible-pcm", "test/echo-out-negative-control", "fix/pcm-capture-overlap-and-observer-load", "test/no-observer-output-baseline", "test/mixrecorder-isolation-batch-4", "fix/mixrecorder-trial-timeouts"]
+    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects", "feat/stage1-channel-eq-reverb-controls", "diagnostic/master-chain-eq-measurements", "test/isolate-channel-eq-measurement", "test/fix-disposal-scrub-fixture", "test/standard-loop-pcm-periodicity", "test/echo-out-audible-pcm", "test/echo-out-negative-control", "fix/pcm-capture-overlap-and-observer-load", "test/no-observer-output-baseline", "test/mixrecorder-isolation-batch-4", "fix/mixrecorder-trial-timeouts, "fix/48khz-eq-capture-diagnostics"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
