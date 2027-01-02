@@ -2369,3 +2369,56 @@ Commits:
 - CI branch trigger: `77ea26be5d8dcba491238ff00cf3e4c5b2f370f2`
 
 This is a capacity correction based on observed frame counts, not a relaxation of PCM integrity or audible-signal assertions. No production DSP changed. The branch query has not yet returned a new workflow run, so the correction and negative control are not verified. Next step: confirm a CI run starts, then inspect whether the negative-control baseline and extended positive Echo Out capture both pass at default, 44.1 kHz, 48 kHz and 4× CPU.
+
+
+### Deeper root-cause analysis: why Echo Out capture exceeded 16 seconds — 2 January 2027
+
+This is a source-level explanation, not just a buffer-size guess. The evidence now strongly indicates that the fixture's **fixed mix position became stale before it was used**, causing the engine to schedule the transition at the next eight-bar phrase boundary. The PCM tap was already recording during that long musical lead-in.
+
+#### Evidence chain
+
+1. The fixture starts the two positive-control taps, then calls:
+   `await engine.executeTransition(nextTrack, echoPlan, 1.2)`.
+   Thus the recording includes all time spent preparing/scheduling the transition, not only the audible transition and tail.
+
+2. In `executeTransitionInternal`, the supplied `mixAtSec` is accepted only when:
+   `mixAtSec > outPos + 0.3`.
+   Otherwise it falls back to:
+   `nextBlockSec(outDeck, 0.6, mixAtSec === undefined ? 4 : 8)`.
+   Since this fixture supplies a mix position (1.2), a stale value selects the **8-bar** phrase path, not the 4-bar path.
+
+3. `nextBlockSec(..., 8)` first searches `phraseBoundaries(track)`. In `src/audio/transitionEngine.ts`, when the fixture track has no measured sections, phrase boundaries are generated every eight bars. The fixture track is 124 BPM, so:
+   - one bar = `240 / 124 = 1.93548 s`;
+   - eight bars = `15.48387 s`.
+   Its duration is 61.94 s, consistent with a 32-bar / four-phrase fixture.
+
+4. The fixture deliberately spends time after `playTrack(track)` before calling the transition: it waits 300 ms, attaches two taps, waits for each tap's 250 ms warmup plus 32 contiguous callbacks, and runs a 350 ms negative-control capture. That is already roughly 0.7 s plus setup/runner overhead. The fixed `mixAtSec=1.2` is therefore close to the current deck position. If current position reaches 0.9 s or later, the strict condition `1.2 > outPos + 0.3` is false and the engine selects the next eight-bar phrase, around 15.48 s, rather than the intended 1.2 s point.
+
+5. Echo Out then intentionally captures an eight-incoming-beat tail. At 124 BPM that is `8 * 60 / 124 = 3.87097 s`, plus the fixture's 250 ms post-tail margin. A roughly 14.5–15 s phrase lead plus the 3.87 s tail gives a total capture around 18.6–19.1 s. The observed capture was 19.03 s. This closely matches the failure without requiring a 15-second decode or a production audio stall.
+
+6. The two taps both filled exactly 705,600 frames (16 s) and both reported exactly 133,568 dropped frames. This is consistent with the shared test timeline ending after about 19.03 s. It is not evidence of two separate DSP faults or necessarily an AudioWorklet rendering underrun.
+
+#### Confidence and remaining uncertainty
+
+- **High confidence:** the capture exceeded its configured bound because the fixture's recording window was longer than 16 s; exact counters prove this.
+- **Strong, source-supported leading cause:** the fixed 1.2 s mix position became stale during the negative-control/readiness setup, causing the engine to fall back to its next eight-bar phrase boundary. The 15.48 s phrase interval plus 3.87 s tail explains the measured duration closely.
+- **Not yet proven from the failed run:** the exact `outPos`, `planned`, `startPos`, `transitionStartCtx - contextNow`, and time spent in `ensureBuffer`. Those values were not logged before the integrity assertion. The next run should log all of them before waiting for the tail.
+
+#### Correct fix — do not merely keep enlarging the buffer
+
+The 24-second capacity correction is a safe guard against this fixture's observed maximum, but it masks the stale-position setup and wastes PCM memory/copy work. Keep it temporarily so the next CI run can reach the diagnostics, then correct the fixture itself:
+
+- Prewarm/await the incoming buffer and analysis before arming the positive-control taps.
+- Read the outgoing deck's current audio-clock position immediately before scheduling; choose a future mix position with deliberate margin, rather than hardcoding `1.2`.
+- Record `outPos`, `mixAtSec`, whether the supplied position was accepted, the selected phrase boundary, `startPos`, `ctxNow`, `transitionStartCtx`, and `leadSec`.
+- Arm the PCM taps only after the public transition has successfully scheduled, while confirming the scheduled start still has enough lead to capture the pre-transition dry RMS window (the engine recalculates a minimum 350 ms lead).
+- Derive capture stop from the actual Echo Out `tailEnd` schedule and retain a bounded margin. Do not weaken zero-drop/contiguous/overflow gates.
+
+The 24-second buffer and 45-second timeout remain a capacity guard, not the root-cause fix. No production DSP change is justified by this failure.
+
+#### Platform research relevance
+
+Web Audio's render thread processes worklet callbacks in render quanta; MDN documents the callback model and warns that code must use the actual block length rather than assume it forever. The W3C Web Audio specification describes graph rendering in sample-frame blocks. Mozilla's engineering guidance explains the real-time deadline and recommends bounded, preallocated work in the audio callback. Those sources support retaining strict capture-integrity checks; they do not suggest that a 16-second bounded-buffer overflow is evidence of an audio DSP fault:
+- MDN AudioWorkletProcessor.process: https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor/process
+- W3C Web Audio API: https://www.w3.org/TR/webaudio/
+- Mozilla AudioWorklet real-time guidance: https://hacks.mozilla.org/2020/05/high-performance-web-audio-with-audioworklet-in-firefox/
