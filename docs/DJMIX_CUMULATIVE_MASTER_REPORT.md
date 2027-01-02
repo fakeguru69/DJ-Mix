@@ -38,3 +38,12 @@ This file is cumulative. New batches append dated findings and preserve prior en
 ## Evidence discipline
 
 Distinguish unit/mocked tests, source guards, OfflineAudioContext renders, live-browser production-graph PCM, browser CPU emulation, physical-device testing, and representative-track listening. Never promote one evidence level into another.
+
+
+### CI follow-up — 2027-01-02
+
+- Run [#53246694240, attempt 2](https://github.com/fakeguru69/DJ-Mix/actions/runs/53246694240), targeting `0022bde`, has since ended **cancelled**, not passed. Before cancellation, steps 1–14 completed successfully; step 15 was still in progress. Steps 16–20 did not complete. No PCM/event-trace artifacts were published. This run is incomplete evidence, not a product failure verdict and not an acceptance pass.
+- PR #8 advanced after that run. The current branch head is [`cc07b50`](https://github.com/FakeGuru69/DJ-mix/commit/cc07b50b18cf6ffe772bd121119de4d777c716c2), following `0d640e9` (master-headroom baseline correction) and then `cc07b50` (initializes production deck state before EQ PCM measurement).
+- A fresh Actions run [#53247137161](https://github.com/fakeguru69/DJ-Mix/actions/runs/53247137161) targets the current `cc07b50` head. At the latest check it was queued; no tests had yet been verified on that head.
+- The current status/next-actions document was updated in commit [`84703cc`](https://github.com/FakeGuru69/DJ-mix/commit/84703ccc6189c38ddca76c25b1f0f0b2bbbeb394).
+- Gate remains unchanged: Stage 1 NOT PASSED; Stage 2 and 3 blocked; PR #8 unmerged; `main` untouched.
