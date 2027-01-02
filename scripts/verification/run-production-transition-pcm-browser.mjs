@@ -52,12 +52,40 @@ function windowMetrics(samples, sampleRate) {
 try {
   const url = 'http://127.0.0.1:' + port + '/scripts/verification/production-transition-pcm-browser.html';
   let ready = false;
+  let lastProbe = { attempt: 0, status: null, statusText: null, responseUrl: null, error: null, elapsedMs: 0 };
+  const readinessStartedAt = Date.now();
   for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (server.exitCode !== null) throw new Error('Vite exited: ' + serverOutput);
-    try { const response = await fetch(url); if (response.ok) { ready = true; break; } } catch {}
+    lastProbe = { ...lastProbe, attempt: attempt + 1, elapsedMs: Date.now() - readinessStartedAt };
+    if (server.exitCode !== null) {
+      throw new Error('Vite exited before HTTP readiness: ' + JSON.stringify({
+        exitCode: server.exitCode, signalCode: server.signalCode, lastProbe, serverOutput,
+      }));
+    }
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      lastProbe = {
+        attempt: attempt + 1, status: response.status, statusText: response.statusText,
+        responseUrl: response.url, error: null, elapsedMs: Date.now() - readinessStartedAt,
+      };
+      if (response.ok) { ready = true; break; }
+      // Drain the response before retrying so a rejected HTTP response does not
+      // leave a body stream open across the bounded readiness loop.
+      await response.body?.cancel().catch(() => {});
+    } catch (error) {
+      lastProbe = {
+        attempt: attempt + 1, status: null, statusText: null, responseUrl: null,
+        error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        elapsedMs: Date.now() - readinessStartedAt,
+      };
+    }
     await delay(250);
   }
-  assert.ok(ready, 'Vite did not become ready: ' + serverOutput);
+  if (!ready) {
+    throw new Error('Vite HTTP readiness probe failed: ' + JSON.stringify({
+      url, lastProbe, serverExitCode: server.exitCode, serverSignalCode: server.signalCode,
+      serverOutput: serverOutput.slice(-12000),
+    }));
+  }
   browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage();
   if (Number.isFinite(cpuThrottleRate) && cpuThrottleRate > 1) {
