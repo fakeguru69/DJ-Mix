@@ -86,3 +86,20 @@ F) combined observers.
 Randomize order, repeat at 44.1/48 kHz and normal/4× CPU. Separate startup from steady state. Add hardware loopback before claiming audible continuity. Investigate compressor makeup gain and the full post-compressor transfer function as a separate deterministic DSP question.
 
 No production DSP changes are authorized by the evidence collected so far.
+
+
+---
+
+## Batch 3 — Root-cause analysis (2027-01-02)
+
+**Status: complete; no production DSP changes.** Full report: [DEEP_ENGINEERING_INVESTIGATION_BATCH_3_2027-01-02.md](./DEEP_ENGINEERING_INVESTIGATION_BATCH_3_2027-01-02.md).
+
+Rechecked PRs #18–#23; all remain draft/open/unmerged. Latest inspected PR #22 CI run #53309017072 passed typecheck, unit tests, build, crossover, PCM calibration, no-test-observer baseline, observer comparisons, readiness tests, 44.1/48 kHz lifecycle; 4× CPU lifecycle failed in manual-reverb PCM capture at send=0.7 with 128 dropped frames. The prior send=0 capture in the same run was contiguous. This does not establish reverb as the cause or prove an audible output underrun.
+
+Important correction: PR #22 removes test-only PCM/timeline observers, but production `MixRecorder` remains active. It creates two AnalyserNodes and a 150 Hz low-pass analysis branch; the engine calls `recorder.sample()` from a 60 ms ticker. The Web Audio spec says node processing continues regardless of whether outputs reach the destination. MixRecorder is therefore a concrete unisolated workload confounder, but its causal contribution is not yet measured.
+
+Batch 3 fault tree separates production render deadline, MixRecorder, test observers, capture readiness/frame accounting, headless Chromium scheduling, and physical output underruns. Ranked first experiment: randomized paired MixRecorder ON/OFF trials at 4× CPU with dry and send=0.7 manual reverb, then test observer topology independently. Include 44.1/48 kHz and normal CPU controls, raw AudioWorklet callback traces, output timestamps, playbackStats support/counters, and saved PCM artifacts. Unsupported playbackStats must be recorded as unavailable, not zero.
+
+Compressor automatic makeup gain and Claude's shared 8 ms output delay are separate investigations. Do not change compressor/headroom or accept the global delay until deterministic pre/post chain and device/loopback latency/alignment measurements exist.
+
+**Next:** Batch 4 controlled experiment implementation. Use a verification-only MixRecorder enable/disable seam defaulting to enabled; no production DSP behavior change. Do not merge any PR without explicit user approval.
