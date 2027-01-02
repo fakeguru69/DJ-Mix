@@ -120,3 +120,12 @@ Added [Batch 003: Mixxx audio-engine architecture study](batches/DJMIX_BATCH_003
 ## Reference implementation research added — 2027-01-02
 
 Added [`docs/research/MIXxx_AUDIO_ENGINE_REFERENCE_NOTES.md`](docs/research/MIXxx_AUDIO_ENGINE_REFERENCE_NOTES.md), based on direct source inspection of Mixxx revision `c639375e5bfe3a642beda3ee8a7572a26c51b11f`. Findings cover pre-/post-fader effect order and tail behaviour, sample-buffer gain ramps, preallocated real-time mixer buffers and callback telemetry, sample-position-based loop control, and deck/effect lifecycle. Translated these into Stage 1 verification requirements; no Mixxx code was copied and no production code changed. Research commit: `f0227e5565d0689b7cecc23a331371546d2146ea`.
+
+
+## Re-poll — current-head CI remains blocked — 2027-01-02 04:24 UTC
+
+Run [#53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161) still targets exact PR #8 head `cc07b50b18cf6ffe772bd121119de4d777c716c2`. The latest step poll confirms steps 1–13 completed successfully, including the same-context observer comparison (step 12) and PCM topology measurement (step 13). Step 14 remains **failed**: production phrase-fade PCM capture after the 1-second / 128-contiguous-callback readiness gate. Step 15 (20-trial immediate/gated/delayed readiness comparison) remains **in progress**. Steps 16–20 remain pending, so artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU-emulation evidence are not yet available. The artifact list is still empty and the job-log download still returns GitHub's BlobNotFound response while the job is active.
+
+No new root-cause conclusion is justified. The failure is an actual failed CI step, but its exact assertion, PCM metrics and event trace remain unavailable. Do not modify production audio or relax capture-continuity thresholds speculatively. Wait for step 15 and the job to finish, then retrieve complete logs and artifacts and classify the failure. Avoid pushing to this workflow's branch while it is active because the workflow's cancel-in-progress concurrency may terminate the run.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 blocked; PR #8 draft/unmerged; `main` untouched.
