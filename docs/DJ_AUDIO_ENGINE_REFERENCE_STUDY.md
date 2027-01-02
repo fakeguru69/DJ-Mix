@@ -1258,3 +1258,23 @@ This changes the interpretation of the earlier delay: the first readiness A/B st
 ### Later poll correction — original run reached 4× CPU profile
 
 A subsequent poll of original run `53258904754` shows that the 48 kHz lifecycle profile also completed with failure, and the 4× CPU-emulation profile has started. Thus all three standard lifecycle profiles (default, 44.1 kHz, 48 kHz) are now observed failures after the readiness A/B and artifact upload succeeded. This is a repeated lifecycle-profile failure pattern, but the exact assertion and measured values are still unknown until the job completes and GitHub exposes its logs. The 4× profile remains in progress. Do not attribute these failures to EQ, sample-rate support, or DSP without the log evidence.
+
+
+### Artifact-backed readiness A/B result — original diagnostic run
+
+Downloaded and inspected workflow artifact `production-phrase-fade-pcm-and-trace` from run `53258904754` (64 files; 77 MiB; artifact ID `18450670562`). The summary `dj-pcm-readiness-ab/readiness-ab-summary.json` contains all 20 trials and the exported per-trial PCM/event traces.
+
+Observed results:
+
+| Condition | Full armed capture gap-free | Scheduled transition window gap-free |
+|---|---:|---:|
+| Immediate (5 trials) | 0/5 | 5/5 |
+| Readiness-gated: 1 s warm-up + 128 contiguous callbacks (10 trials) | 10/10 | 10/10 |
+| Delayed observer attachment (5 trials) | 1/5 | 5/5 |
+| Total | 11/20 | 20/20 |
+
+The transition window was exactly 170,710 frames / 3.870975 s at 44.1 kHz in every trial, with zero transition-window gap frames or gap ranges. Immediate trials accumulated 2,560 armed gap frames (one gap in each trial); delayed trials accumulated 1,920 armed gap frames (four gap callbacks across five trials). Gated trials had zero armed gap frames, while 4,352 startup gap frames occurred before the capture arm boundary (one startup-gap callback in each gated trial). No armed overlaps were observed.
+
+Interpretation: the 1 s / 128-contiguous-callback readiness gate is strongly supported for the *capture observer's armed interval* in this Chromium experiment (10/10 full armed captures contiguous), while a 3 s delay before attaching the observer is not a reliable substitute (1/5 full captures contiguous). All scheduled transition windows remained contiguous even when the broader armed capture had gaps. This supports keeping the transition-window integrity criterion distinct from full-capture integrity; it does not prove physical speaker/output continuity, and the browser reported no playback underrun statistics. It is not a full mix-quality or technique-quality verdict.
+
+The parent run's A/B script completed successfully and uploaded the artifact. The new PR #10 process timeout guard is still awaiting its own A/B completion. Lifecycle profiles in the parent run subsequently failed (default, 44.1 kHz, and 48 kHz), while the 4× CPU profile was still running at the latest poll; their failure causes remain unknown without completed job logs.
