@@ -115,3 +115,8 @@ Code inspection confirms the readiness A/B runner records each trial's exit code
 ## External architecture research — 2027-01-02
 
 Added [Batch 003: Mixxx audio-engine architecture study](batches/DJMIX_BATCH_003_MIXXX_AUDIO_ENGINE_ARCHITECTURE_RESEARCH.md). Main reusable lessons: strict real-time render-path discipline; independent deck/channel state; explicit master and monitoring buses; deliberate pre-/post-fader FX placement; and verification of actual signal flow rather than UI feature declarations. Mixxx's native C++ callback architecture is a design reference, not code to port wholesale into Web Audio. The research adds no claim of Stage 1 acceptance and does not change the current CI blocker.
+
+
+## Reference implementation research added — 2027-01-02
+
+Added [`docs/research/MIXxx_AUDIO_ENGINE_REFERENCE_NOTES.md`](docs/research/MIXxx_AUDIO_ENGINE_REFERENCE_NOTES.md), based on direct source inspection of Mixxx revision `c639375e5bfe3a642beda3ee8a7572a26c51b11f`. Findings cover pre-/post-fader effect order and tail behaviour, sample-buffer gain ramps, preallocated real-time mixer buffers and callback telemetry, sample-position-based loop control, and deck/effect lifecycle. Translated these into Stage 1 verification requirements; no Mixxx code was copied and no production code changed. Research commit: `f0227e5565d0689b7cecc23a331371546d2146ea`.
