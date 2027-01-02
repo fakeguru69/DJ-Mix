@@ -1640,3 +1640,27 @@ The new browser fixture:
 The 5% periodicity bound is a new test hypothesis, not a production audio threshold. It must be validated against the actual Chromium result and repeated across default, 44.1 kHz, 48 kHz and 4× profiles before acceptance. If it fails, inspect measured error and fixture readiness before changing the bound; do not weaken it just to get green.
 
 CI workflow push allowlist now includes this test branch, and full Actions run `53264302531` is in progress. The PR remains draft/open/unmerged. No production DSP/audio routing was changed; `main` is untouched.
+
+
+### Echo Out audit — implementation path and missing evidence (2 January 2027)
+
+Source inspection of `src/audio/djAudioEngine.ts` and `src/audio/echoOutSchedule.js` confirms Echo Out is not the same operation as Echo Freeze:
+
+- The transition starts the incoming deck at the transition's audio-clock start, ramps its programme gain from near-silence to 60% over 40 ms and then to its matched level over four incoming beats.
+- The outgoing deck's dry programme gain is ramped down over half an incoming beat; its bass is removed over 0.35 beat and kick is cut.
+- The outgoing delay send is scheduled to peak at 1.3, then close over half an incoming beat. The throw is scheduled one outgoing beat before the transition start (bounded by current context time).
+- Delay feedback is held at the configured echo-feedback value for two incoming beats, then ramps to 0.05 by the eight-beat tail end.
+- Delay division is derived from the incoming beat duration and selected echo division.
+
+Existing browser coverage only verifies that Echo Out schedules its delay-send AudioParam and configures a positive delay time. Existing Echo Freeze PCM coverage proves that a wet echo tail can survive a dry crossfader cut, but does not prove Echo Out's particular throw timing, repeat interval, feedback envelope, decay, incoming-deck isolation, or absence of runaway feedback.
+
+Proposed Echo Out PCM acceptance fixture (not yet implemented):
+1. Use deterministic outgoing programme audio with a short isolated transient/burst and an incoming deck with a distinguishable continuous tone.
+2. Capture outgoing pre-fader/deck output and shared wet-return/master output separately with the bounded PCM recorder; arm only after stable worklet readiness.
+3. Execute a real public-API `echo_out` transition with a known incoming BPM and configured delay division. Record the AudioContext start frame and all scheduled automation times.
+4. Confirm the outgoing dry signal reaches its scheduled fade/cut, while the wet-return signal contains repeat peaks at the selected beat subdivision after the dry cut.
+5. Measure repeat-peak spacing against the configured delay time (allowing a small audio-clock/frame tolerance), and measure a finite declining tail through the scheduled eight-beat end.
+6. Confirm incoming tone remains present and is not routed into the outgoing echo send; confirm outgoing send closes and feedback decays to its specified end value; confirm no sustained or increasing tail after the scheduled tail end.
+7. Require contiguous PCM, zero dropped frames, complete capture and separate dry/wet evidence. Repeat at 44.1 kHz, 48 kHz and 4× CPU profile.
+
+Important test design issue: the current delay is a shared bus, so the incoming deck's dry and wet contributions must be separated by routing/tap strategy or by an explicit controlled source fixture. A single master RMS measurement cannot prove outgoing/incoming FX ownership. Do not claim Echo Out acceptance from schedule snapshots or Echo Freeze alone.
