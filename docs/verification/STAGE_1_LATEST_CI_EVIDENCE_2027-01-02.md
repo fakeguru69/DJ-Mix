@@ -466,3 +466,12 @@ The latest job-step snapshot for PR #20 run `53287691394`, attempt 2, shows furt
 Interpretation: the stable-readiness phrase-fade capture has completed successfully on this attempt. This is not yet evidence that the original 128-frame post-arm gaps in the low-EQ or manual-reverb fixtures are resolved; the targeted readiness A/B and instrumented lifecycle/sample-rate checks have not completed. Continue to preserve the zero-drop rule and wait for actual diagnostic records.
 
 No production changes are justified by step status alone. Stage 1 remains blocked; no detection or DJ-technique work and no merge.
+
+
+## Follow-up CI poll — 19:05 Singapore time
+
+PR #20 run `53287691394`, attempt 2, remains in progress on head `967d24e520746c5d2f5c2ee795d536d5f5410792` (job `165025908881`). The latest independent job-step poll confirms steps 1–14 completed successfully. Step 15, the 20-context immediate/stronger-readiness A/B comparison, remains active. Artifact upload and the real lifecycle, 44.1 kHz, 48 kHz and 4× CPU stages remain pending. No failed step is reported, but the run is not complete.
+
+A fresh job-log retrieval again returned GitHub's temporary Azure `BlobNotFound` response, and the run currently lists no artifacts. Therefore there are still no runtime records available to correlate the low-EQ and manual-reverb capture taps with their independent timeline probes. The successful stable-readiness phrase-fade step is not evidence that the original post-arm 128-frame gaps have been fixed.
+
+No production fix is justified without the instrumented runtime evidence. Keep zero-drop acceptance unchanged; do not merge, start detection/technique work, or report a pass. Next action is to retrieve the completed log/artifact set and compare the exact capture/probe gap intervals before selecting a production, browser scheduling, or test-observer fix.
