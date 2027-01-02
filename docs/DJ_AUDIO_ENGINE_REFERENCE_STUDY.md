@@ -2199,3 +2199,24 @@ These values must be computed from the **incoming** BPM in the fixture; use samp
 The transition schedule is not itself a guaranteed audible fixture: if the production demo buffers or transition plan cannot produce a stable non-silent outgoing signal at the chosen throw position, fail fixture setup explicitly rather than lowering signal thresholds. Keep positive PCM thresholds provisional until a listening-verified reference recording establishes repeat amplitude and decay envelopes.
 
 **Status remains unchanged:** current PR #15 schedule assertion is not audible Echo Out acceptance. No DSP defect has yet been demonstrated. Stage 1 remains open; Echo Out PCM is the next test-only implementation target.
+
+
+### Echo Out audible PCM fixture implementation — PR #17 — 2 January 2027
+
+A first test-only audible Echo Out fixture is now implemented in draft PR #17:
+
+- Branch: `test/echo-out-audible-pcm`
+- PR: https://github.com/FakeGuru69/DJ-Mix/pull/17
+- Implementation commit: `0efebfbd097bad3d8df0c733a5dfb06ad2460518`
+- CI trigger wiring commit: `edb416cba9a4793bb4821c813dd1a631d4700238`
+- PR is stacked on `test/standard-loop-pcm-periodicity` to keep its diff limited to the browser harness and workflow trigger.
+
+**What the fixture now does:** it pauses the engine, zeros both deck delay sends and shared feedback, waits 4.3 seconds for the bounded delay line to clear, restarts a known demo outgoing track, selects quarter-note Echo Out at 0.68 feedback, and attaches independent bounded AudioWorklet PCM taps to the outgoing deck's post-fader dry/chopper-gate output and the shared delay wet-return filter. After both observers pass the 32-callback readiness gate, it invokes the public production `executeTransition()` path and captures through the scheduled eight-incoming-beat tail.
+
+**Hard assertions added:** both captures must be ready, contiguous, zero-drop, non-overflow and telemetry-complete; outgoing dry programme must be measurable before the transition and substantially reduced after its scheduled fade; the first and second predicted quarter-note wet-repeat windows must contain measurable signal. The fixture logs sample rate, BPM, delay interval, transition/throw/tail times, capture frames and RMS values.
+
+**Limitations deliberately retained:** repeat-decay shape remains diagnostic, not a hard pass threshold, until listening-verified reference fixtures establish expected amplitude envelopes. This first positive fixture does not yet include the planned separate incoming-only negative control. It proves more than the prior 25 ms schedule probe if CI and PCM values pass, but it is not full Echo Out acceptance until repeat timing/decay and incoming isolation are independently demonstrated.
+
+**CI:** run `53270828330` was observed in progress at the Chromium production-crossover step during this update. No result is claimed yet. The branch was added to the workflow's push trigger so subsequent updates on this test branch also receive CI. Vercel's separate free-plan deployment quota message is not a GitHub Actions failure.
+
+**Next:** inspect the completed run logs and artifacts. If the PCM fixture fails, diagnose the measurement window or production schedule from the traces; do not weaken capture-integrity or signal assertions without evidence. Then add incoming-only isolation and repeat-decay diagnostics, followed by loop entry/release transient and combined-tool tests. Stage 1 remains open.
