@@ -1543,6 +1543,8 @@ async function run() {
     const eqInternals = engine as unknown as {
       masterGain: GainNode;
       activeDeckId: 'A' | 'B';
+      isTransitioning: boolean;
+      preparing: boolean;
       bufferCache: Map<string, AudioBuffer>;
       deckA: {
         startedAtCtx: number;
@@ -1563,6 +1565,11 @@ async function run() {
         };
       };
     };
+    // This long lifecycle fixture exercised auto-transition earlier. Disable
+    // that plan before EQ so the 60 ms engine ticker cannot schedule an
+    // unrelated transition over this deterministic tone.
+    plannedNext = null;
+    assert(plannedNext === null, 'production EQ fixture has no pending auto-transition plan');
     const eqContext = capturedContext;
     assert(Boolean(eqContext && eqInternals.masterGain),
       'production EQ PCM test has a live DjAudioEngine context and master graph');
@@ -1570,12 +1577,14 @@ async function run() {
       ...track,
       id: 'browser-engine-channel-eq-tone-fixture',
       title: 'Channel EQ PCM Tone Fixture',
-      duration: 2,
+      duration: 12,
       bpm: 120,
       gainTrim: 1,
       analysisVersion: ANALYSIS_VERSION,
     };
-    const eqBuffer = eqContext!.createBuffer(2, Math.ceil(eqContext!.sampleRate * 1.5), eqContext!.sampleRate);
+    const eqBuffer = eqContext!.createBuffer(2, Math.ceil(eqContext!.sampleRate * 12), eqContext!.sampleRate);
+    assert(Math.abs(eqFixture.duration - eqBuffer.duration) <= 1 / eqBuffer.sampleRate,
+      `production EQ fixture metadata matches its injected AudioBuffer duration (${eqFixture.duration.toFixed(3)}s vs ${eqBuffer.duration.toFixed(3)}s)`);
     const eqFrequencies = [80, 1000, 10000] as const;
     for (let channel = 0; channel < 2; channel++) {
       const data = eqBuffer.getChannelData(channel);
@@ -1619,6 +1628,8 @@ async function run() {
         const ready = await tap.waitUntilReady();
         assert(ready.consecutiveCallbacks >= 32,
           `production ${band} EQ PCM observer reaches stable readiness (gain=${gainDb} dB)`);
+        assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
+          `production ${band} EQ measurement starts without a transition plan or active transition (gain=${gainDb} dB)`);
         tap.start();
         await wait(50);
         await engine.playTrack(eqFixture);
@@ -1653,7 +1664,9 @@ async function run() {
             node.connect(analyser);
             return { name, analyser };
           });
-          await wait(40);
+          // AnalyserNode exposes a rolling fftSize-frame window. Warm it for
+          // one full window after attachment before projecting the 80 Hz tone.
+          await wait(Math.ceil((8192 / eqContext!.sampleRate) * 1000) + 50);
           const routeValues = observers.map(({ name, analyser }) => {
             if (!analyser) return { name, amplitude80Hz: null };
             const samples = new Float32Array(analyser.fftSize);
@@ -1684,6 +1697,8 @@ async function run() {
           });
         }
         const capture = await tap.stop();
+        assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
+          `production ${band} EQ measurement ends without an auto-transition (gain=${gainDb} dB)`);
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `production ${band} EQ PCM capture is contiguous (gain=${gainDb} dB, dropped=${capture.droppedFrames})`);
         const first = Math.round((sourceStartCtx + 0.15) * capture.sampleRate) - capture.armFrame;
