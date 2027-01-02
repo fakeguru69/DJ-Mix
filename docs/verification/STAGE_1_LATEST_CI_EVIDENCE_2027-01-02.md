@@ -157,3 +157,19 @@ Once both runs finish and their capture timelines are understood, add separate, 
 Each scenario must use valid contiguous PCM and zero dropped frames before any DSP assertion is considered. Keep individual controls and the existing acceptance gates intact. Run each combination at default, 44.1 kHz, 48 kHz and 4× CPU after the base capture issue is resolved. Do not combine all three operations into one opaque stress test; retain per-feature attribution.
 
 Stage 1 remains blocked. No detection-engine or DJ-technique work should begin, and no PR should be merged without explicit user approval.
+
+
+## CI recheck — 18:46 Singapore time
+
+Re-polled the two instrumented verification jobs:
+
+| PR | Run | Completed | Active | Failed |
+|---|---:|---:|---|---:|
+| #18 | `53285889250` | 14/22 | Immediate / stronger-readiness A/B (step 15) | 0 |
+| #20 | `53285862405` | 14/22 | Immediate / stronger-readiness A/B (step 15) | 0 |
+
+Both jobs remain in progress. A fresh request for PR #18's job log still returns GitHub's temporary artifact-storage `BlobNotFound` response; no test output, exact runtime gap correlation, or completion summary can be inspected. The absence of a recorded failed step is not a pass. The two jobs have not advanced past the same A/B step since the preceding status snapshot, so the next useful action is to wait for a completed result or an explicit job failure/timeout, then retrieve its log. Do not start duplicate runs or modify the readiness gate solely because the step is taking time.
+
+PRs #18, #19 and #20 remain open, draft and unmerged. PR #19 retains its earlier full CI pass; no new run or merge action is being claimed here.
+
+The combined-operation coverage audit remains unchanged: EQ + fade, Echo Out + fade, and manual reverb + loop still need explicit separate production PCM scenarios after capture integrity is resolved. Stage 1 remains blocked; no detection/technique work.
