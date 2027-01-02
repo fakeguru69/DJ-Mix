@@ -1091,3 +1091,17 @@ A later poll of run [53257048763](https://github.com/FakeGuru69/DJ-Mix/actions/r
 - real audio engine at 44.1 kHz — failed.
 
 Step 19 (48 kHz) is still running; step 20 (4× CPU emulation) is pending. The job-log endpoint currently returns a temporary BlobNotFound response while the workflow job remains active, so the failure messages and first failing assertions are not yet available. Do not attribute these failures to the production engine or to the estimator without logs. The next diagnostic action is to retrieve the completed job log once GitHub exposes it, identify the first assertion/error for each profile, and correlate the reported measured PCM values with the inspected artifact. Steps 1–16, including typecheck, unit tests, build, PCM readiness A/B and artifact upload, passed on the exact head.
+
+
+### Verification harness source review — lifecycle/profile tests
+
+Reviewed the active-head CI workflow and the lifecycle runner/test entry source while the exact-head run remained active. The profile steps invoke the same large browser scenario four times (browser default, 44.1 kHz, 48 kHz, and 4× CPU throttle). Each run includes: public playback/pause/resume/seek, crossfader AudioParam and rendered-RMS law checks, a seven-technique scheduled-envelope inventory, production EQ neutral/boost/cut PCM checks, independent manual reverb send and post-pause tail checks, and source/graph cleanup on disposal. This is materially broader than a smoke test.
+
+Test-harness risks to investigate after the job log becomes available:
+1. **Failure localization:** the page reports only one terminal failure stack; the runner currently throws a generic terminal failure containing the page result. Preserve the first failed assertion and the full per-profile diagnostics as a CI artifact, so later profile failures do not obscure the first root cause.
+2. **Scenario coupling:** all lifecycle, EQ and reverb checks run serially in one AudioContext and share engine state. A preceding scenario can contaminate a later one. Where logs show a state-leak symptom, split into independently initialized browser pages/contexts or add explicit precondition snapshots rather than adding arbitrary sleeps.
+3. **Timing under CPU throttle:** the mobile profile applies CDP CPU throttling while using the same fixed capture/readiness and transition timing thresholds. Confirm that each threshold is tied to audio-context time or a measured readiness condition, not just wall-clock assumptions.
+4. **Measurement calibration:** production EQ checks compare rendered PCM to the master-headroom baseline using the sine estimator. The estimator's known non-integer-cycle DC bias is small but should be corrected; do not relax EQ thresholds to hide it.
+5. **Sample-rate distinction:** a requested AudioContext rate mismatch is an environment/profile failure, whereas a measured EQ/fader/FX response mismatch after the rate is confirmed is a production graph or fixture failure. Keep these categories separate in the report.
+
+These are investigation targets, not identified causes of the current failures. As of this review, run 53257048763 still reports steps 17 and 18 failed, step 19 in progress, and step 20 pending; job logs remain unavailable (temporary BlobNotFound). No code or CI configuration was changed on the active PR #8 branch.
