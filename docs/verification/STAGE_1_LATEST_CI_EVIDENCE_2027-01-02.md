@@ -683,3 +683,10 @@ This is a source-supported correction, not yet a verified fix. A new run on the 
 The same completed run provides useful individual-effect evidence: manual reverb send 0.7 produced a measurable post-pause wet tail (early RMS 0.002928, followed by decreasing later windows), and Echo Out's negative control measured dry RMS 0.04016 with wet RMS 0 when sends/feedback were disabled. The positive Echo Out capture was contiguous and measured the expected dry attenuation and wet repeats. These do not close the combined Echo Out + fade or reverb + loop gates.
 
 Stage 1 remains **not accepted**. Keep the order: complete robust audio-engine verification first, then detection, then DJ techniques. Do not merge draft PRs or relax capture-integrity criteria.
+
+
+### Corrected-head run identity check
+
+The active run `53300536863` is still executing the 20-trial readiness A/B step, but its immutable `head_sha` is `052ee5428fe568cb9f83aac096d4c2f29110eb10` (the concurrency workflow change), not the later EQ-fixture correction `0fdfda85a332783d326c4a0ad1db47371720c5ce`. GitHub currently associates that run with PR #18's updated head metadata, but this does not mean the run checked out or tested the newer commit. A commit-specific workflow-run query for `0fdfda85...` returned no run. Therefore the EQ readiness correction remains unvalidated until a new run whose actual `head_sha` is `0fdfda85...` or a descendant completes the matrix.
+
+A source scan also found remaining 250 ms / 32-callback gates in the Echo Out PCM control/positive capture fixtures. Those captures passed in run `53300394479`, including the negative control and positive Echo Out measurements, so they are not the cause of the 48 kHz low-EQ failure. Keep them as a separately tracked capture-stability audit; do not conflate their presence with a proven production effect defect. The corrected EQ fixture is the only code change made in response to this run's actual failure.
