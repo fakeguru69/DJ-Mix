@@ -865,3 +865,47 @@ References:
 Implementation consequence: any custom AudioWorklet processor must iterate the actual output channel array lengths passed to process(), not assume 128. Tests should explicitly verify the processor handles the current context's render quantum size and does not couple command timing or buffer offsets to a hard-coded 128. The app should also distinguish AudioContext.currentTime/sample-frame scheduling from UI refresh cadence and from the platform callback buffer.
 
 This strengthens the earlier recommendation: a worklet prototype needs explicit render-quantum, sample-rate and callback-load instrumentation. Its deadline is the available audio time, and an underrun occurs when graph rendering takes longer than the corresponding output duration. Do not use a successful OfflineAudioContext render as proof of real-time deadline safety.
+
+
+## 21. Direct MochaMix source audit: useful renderer patterns and issues to benchmark
+
+Inspected current public main source in monteslu/mochamix:
+- packages/audio-engine/src/deck-playback.ts
+- packages/audio-engine/src/engine.worklet.ts
+- packages/audio-engine/src/deck-graph.ts
+- packages/audio-engine/src/controls/loop-control.ts
+
+This is a static source audit, not a runtime benchmark or a claim that the project is production-ready.
+
+### 21.1 Strong patterns worth adapting conceptually
+
+- The AudioWorklet derives numFrames from outputs[d * 2][0].length, rather than assuming a 128-frame quantum. This is compatible with the evolving Web Audio render-quantum model.
+- Playback position is stored in source frames, including fractional positions. The resampler returns the new position; the worklet publishes a position together with an AudioContext frame stamp so the UI can detect stale/torn snapshots.
+- Linear varispeed and keylock use separate paths. The keylock scaler owns its own source cursor while the authoritative musical position advances by the exact commanded tempo ratio, avoiding the use of buffered scaler consumption as the deck's beat position.
+- Loop wrap and seam fade are delegated to a WASM resampler, rather than implemented as UI-timed seeks. The loop state uses source-frame bounds.
+- The deck graph explicitly separates EQ, quick FX, volume, crossfader, dry output and pre-crossfader PFL cue routing.
+- The control layer translates beatloop/loop-roll commands into engine state; the worklet owns the actual sample processing.
+
+### 21.2 Static-review risks: do not treat comments as proof
+
+The worklet comments say no allocation in process(), but the inspected keylock path creates a pull arrow-function closure inside each process() call for each deck using the scaler. The stem path can lazily allocate stereo scratch Float32Arrays from processStems() when their capacity is insufficient. The general playback path also creates closures around resampler/scaler pulls. These are candidates for profiling and allocation removal, not proof of audible glitches. A strict real-time implementation should pre-bind or use reusable processor-owned state and preallocate every scratch buffer before playback.
+
+The engine worklet also performs a substantial amount of per-block control reading, VU work, sync calculations and optional vinyl-control processing. That may be acceptable, but total two-deck CPU must be measured with all intended features enabled, not inferred from the simplicity of its basic linear path.
+
+### 21.3 Specific rate-unit audit to run before copying slip semantics
+
+DeckPlayback stores position and loop bounds in source-track frames. Its normal linear advance uses baseRate * speed, where baseRate = trackSampleRate / engineSampleRate. Its keylock authoritative advance likewise multiplies by baseRate.
+
+However, the inspected setSlip() ghost-position update advances by abs(speed) * numFrames without visibly multiplying by baseRate. Since the ghost is described as a source-frame position, this deserves a focused 44.1 kHz-track / 48 kHz-engine and inverse-rate test before adopting the implementation. This is a static dimensional-consistency warning; it must be confirmed with a runtime test and should not be presented as an established audible defect.
+
+### 21.4 Loop-roll semantics and state robustness
+
+The loop-control code enables slip on roll press, records whether slip was already enabled, creates a beat loop, then disables the temporary loop on release and restores slip only if it enabled it. The worklet advances the slip ghost by absolute speed and snaps the real position to it when slip is turned off.
+
+This is a useful minimal model, but compared with Mixxx's stack-aware loop-roll handling it appears to model one active roll state (rollReturnFrame, rollSlipWas) rather than a stack of overlapping roll sizes. Before using it as the reference, test repeated press/release, two overlapping roll commands, deck eject during roll, and a persistent loop active before roll.
+
+### 21.5 Comparison decision for DJ-Mix
+
+MochaMix remains the closest architecture reference: a worklet owns per-deck sample transport and a native Web Audio graph owns conventional EQ/fader/crossfader routing. The strongest transferable ideas are source-frame transport, frame-stamped position snapshots, a separate scaler cursor, WASM resampling for custom loops/time-stretch and explicit PFL routing. The implementation details above also show why copying a public project wholesale would be unsafe: even a sophisticated codebase needs static review, sample-rate dimensional tests, allocation audits and measured PCM acceptance.
+
+No source code was copied. MochaMix's repository root license must be reviewed before any code reuse; this study transfers only design observations.
