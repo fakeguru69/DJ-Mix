@@ -1235,3 +1235,12 @@ The 20 serial child-process trials now emit a start marker, have a 30-second pro
 CI run `53259655867` was triggered for the exact PR #10 head `6c518a2834f592b8206daad74af3f516191da0b9`. At the first poll, setup was complete and Node setup was running; no test result is yet available. The original run `53258904754` remains stuck at its readiness A/B step and is not used as evidence of the correction.
 
 Next: verify the bounded A/B test in CI, then inspect the original master-chain diagnostic and fix the EQ test measurement boundary only after actual PCM values are available. PR #10 is draft and unmerged; PRs #7–#9 remain draft and unmerged; main remains untouched.
+
+
+### Follow-up CI observation — PR #10
+
+At the latest poll, CI run `53259655867` for PR #10 head `6c518a2834f592b8206daad74af3f516191da0b9` had passed typecheck, unit tests, production build, browser-runner/Chromium installation, crossover rendering, raw PCM calibration, and the no-copy PCM topology check.
+
+The same-context observer comparison failed in this run, although it passed in the earlier run on the parent diagnostic branch. This is evidence of a possible intermittent verification failure, not evidence of a production audio defect. The job-log endpoint was not available at the time of inspection, so the assertion and failure details remain unknown. Do not change observer acceptance thresholds or production code until the failure log is available and the differing runtime evidence is understood.
+
+The subsequent stable-readiness phrase-fade capture was still in progress at the latest poll. The bounded 20-trial A/B step had not started, so PR #10's timeout guard is not yet verified. Keep PR #10 draft and do not treat Stage 1 as accepted.
