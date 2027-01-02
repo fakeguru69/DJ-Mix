@@ -1929,3 +1929,27 @@ Echo Out production-source audit (no code change):
 - Existing Echo Freeze PCM results are not a substitute: Echo Freeze and Echo Out use different triggers and envelopes. The current Echo Out browser assertion only establishes graph/configuration presence, not audible repeat timing/decay/isolation.
 
 Implementation should wait until run 53268162601 completes so no push supersedes the active CI. Afterward, implement the isolated Echo Out PCM fixture on a dedicated draft branch and keep it test-only until actual captures demonstrate the required behavior. Loop boundary click diagnostics remain a separate task; steady-state periodicity is not boundary acceptance.
+
+
+### Echo Out test coverage gap confirmed against current browser harness — 2 January 2027
+
+A direct search of the current PR #15 browser fixture confirms that its Echo Out-specific assertion is only:
+- production delay node and feedback node exist;
+- delayTime is positive after scheduling.
+
+The broader technique inventory additionally observes an outgoing delay-send parameter write and source presence. Neither assertion renders or captures an Echo Out tail. Therefore Echo Out is not yet audible-PCM accepted, despite passing the generic technique scheduling suite. This distinction is now explicit in the test plan.
+
+Suggested isolated test structure (test-only, do not alter DSP before capture):
+1. Create a deterministic outgoing signal with a distinctive short pulse train and an incoming signal with a different tone/frequency signature.
+2. Flush the shared delay line with both deck sends closed and feedback zero; wait at least the measured delay-line decay horizon.
+3. Attach two bounded PCM taps: outgoing deck post-channel-EQ/chopper-gate dry output and shared delay wet return at `delayFilter`. If the tap cannot be attached without changing production graph routing, add test-only observation at the existing node, not a parallel synthetic effect chain.
+4. Invoke the public production transition with `technique: 'echo_out'`, known incoming BPM and non-default echo division; do not manually schedule the production gain/send automation.
+5. Assert outgoing dry RMS falls below a calibrated noise floor, wet peaks recur at the selected `resolveEchoDelaySeconds` interval within a tolerance derived from sample rate/windowing, and the tail decreases to the noise floor by the production tail end without runaway feedback.
+6. After flushing again, run incoming-only playback and assert the wet-return correlation with the incoming signature remains below a separately calibrated isolation bound. The shared delay bus otherwise makes deck attribution ambiguous.
+7. For every capture require stable worklet readiness, contiguous frames, zero dropped frames and no overflow; repeat at 44.1/48 kHz and 4× CPU profile.
+
+Do not invent numeric RMS/decay/isolation limits: first collect clean-path and intentionally-open-send reference distributions, then set bounds that distinguish expected signal from leakage/noise. Test repeat spacing and decay independently. A nonzero wet RMS alone is insufficient.
+
+### Active CI checkpoint
+
+Run `53268162601` for PR #15, head `a7e8452a9619af500196b0140a51119c62cedcba`, remains in progress. At the latest poll the observer comparison step was active; the stricter A/B step had not yet run. No new commit was pushed to the PR branch, preserving this run.
