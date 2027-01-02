@@ -2648,3 +2648,14 @@ The source-order correction is committed as `430e6596726604c0628ba81af50e6644715
 - PR #19: same fixture defect is present in source and has been corrected, but its previous failure log is still unavailable; do not retroactively claim its Echo Out positive test passed.
 - PR #20: confirmed declaration-before-use defect from source; corrected and awaiting CI.
 - Production audio engine: no production DSP change is justified by these failures. Stage 1 remains unaccepted pending rerun evidence, combined-tool coverage, and full matrix results.
+
+
+## 2027-01-02 17:31 SGT — follow-up after first corrective commits
+
+- PR #18's completed log confirms the accidental toggle bug across all four profiles: default Chromium, explicit 44.1 kHz, explicit 48 kHz and 4x mobile CPU emulation all fail at the same final assertion with `active=0`. This is one repeated fixture-state failure, not four independent rate/CPU regressions.
+- PR #18 correction commit `5aae5443868fd7d950bdb16aa4c73e637e2b9463` removes the erroneous `togglePlay(null)` after `playTrack(track)` and asserts the restored playback state instead. New workflow run `53278283966` is queued.
+- PR #19 correction commit `ed3301c4d701c47457357017855d1492892b4bc9` applies the same fixture correction. The old PR #19 workflow is still active; no new run for this head was visible at the latest poll. The exact old failure remains to be confirmed from its log.
+- PR #20 correction commit `430e6596726604c0628ba81af50e664471514f73` moves the loop PCM declarations above first use, but new run `53278170222` has already reported Typecheck failure. Therefore the declaration-order defect was real, but it was not the only remaining compiler blocker or the compiler is reporting an additional error. The new job log is still unavailable (404/BlobNotFound); do not claim the fix passed and do not make a second speculative patch.
+- The latest PR #20 run's independent phrase-fade capture step is running despite Typecheck failure. That independent step does not make the job green or validate the loop boundary change.
+
+Next: obtain the exact PR #20 compiler output when GitHub publishes logs; inspect the PR #18 rerun for whether the disposal fixture now passes and whether any later independent assertion appears; allow PR #19's previous run to finish and retrieve its failure output, then validate its correction. Preserve all capture integrity and signal thresholds.
