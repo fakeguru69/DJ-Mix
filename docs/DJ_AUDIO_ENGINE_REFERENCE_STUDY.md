@@ -1820,3 +1820,12 @@ Run `53266379577` on PR #15 commit `488738679609bd8a824f02786e45e00ea023bb91` ha
 ### Hardened runner validation checkpoint — phrase-fade capture passed; A/B underway (2 January 2027)
 
 CI run `53266379577` on PR #15 head `488738679609bd8a824f02786e45e00ea023bb91` has now completed the stable-readiness phrase-fade PCM capture (step 14) successfully. The next 20-trial readiness A/B step (step 15) is active. It has not yet completed; no artifacts are available while it runs, so individual trial metrics and the JSONL incremental record have not yet been inspected. This is the first validation of the hardened A/B runner in CI, but it is not yet evidence that all 20 trials complete or that a particular readiness policy is superior. Steps 16–20 (artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU profile) remain pending. Keep Stage 1 open until the run completes and artifacts are reviewed.
+
+
+### Standard-loop acceptance: periodicity is necessary, not sufficient
+
+The PR #15 one-bar loop PCM check compares stereo waveform samples one loop period apart after two settled wraps and requires normalized RMS error below 5%, with fractional-frame interpolation. This establishes repeatability of the captured periodic waveform if the capture is contiguous; it does not establish that the loop boundary itself is click-free. A source can repeat exactly and still click identically on every wrap if the last sample and first sample are discontinuous.
+
+Recommended next diagnostic (initially report-only; do not invent a pass threshold): identify each wrap boundary in the captured PCM using the known AudioBufferSourceNode loop period and audio-clock frame origin. Measure per-channel absolute sample jump across the boundary, short-window RMS/peak around the boundary, and compare these with the distribution of ordinary adjacent-sample differences away from the boundary (e.g. median, p95, p99 and max). Keep the existing periodicity, capture-contiguity and zero-dropped-frame gates. Use representative musical material including sustained tones, transients and vocal tails; test both zero-crossing and non-zero-crossing loop endpoints. Establish acceptable bounds against a controlled reference / listening-verified fixture before making this diagnostic a hard gate. Also test activation/release click transients separately; periodicity does not cover those control edges.
+
+This is a measurement proposal only. No loop DSP, fade, threshold or acceptance result is changed by this note.
