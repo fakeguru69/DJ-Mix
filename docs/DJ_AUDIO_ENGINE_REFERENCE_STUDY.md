@@ -1488,3 +1488,29 @@ The separate PR #13 run `53262293818` has reached the same readiness A/B step; i
 The job-log download endpoint again returned a storage-level `BlobNotFound`, so this update relies only on GitHub's structured per-step status. No exact readiness A/B trial metrics are claimed.
 
 **Decision:** continue to hold Stage 1 open. Keep the observer continuity result distinct from PCM capture integrity and from actual audible technique quality. Wait for PR #14 lifecycle and sample-rate/CPU profiles before deciding whether the disposal fixture is fixed. No production DSP changes, no acceptance-threshold relaxation, no detection/technique promotion. All PRs remain draft/unmerged; `main` remains untouched.
+
+
+### 2 January 2027 — PR #14 lifecycle passes; PR #13 exposes a separate PCM capture gap
+
+A further structured Actions poll and the available PR #13 job log provide two important, distinct results.
+
+**PR #14 / run 53262641701 / head `be92a403436672cfd7b709461d7ee38736bc1079`:**
+- Passed: TypeScript, unit tests, production build, browser runner/Chromium setup, production crossover render, bounded raw PCM calibration, same-context production observer comparison, sample-copy-disabled PCM topology, stable-readiness phrase-fade capture, 20-context immediate/strong-readiness/delayed A/B, PCM/event-trace artifact upload, and the real engine lifecycle/disposal test.
+- 44.1 kHz profile is now running. 48 kHz and 4× CPU emulation remain pending.
+- This is the first observed pass of the corrected simultaneous deck + scrub disposal fixture. It verifies the lifecycle step on this branch, but does not yet pass the complete multi-profile suite or Stage 1.
+
+**PR #13 / run 53262293818 / head `5a63ecee1d84cff8136a68a18a7015d9a17d9692`:**
+- The durable lifecycle diagnostic artifact was successfully uploaded (artifact ID `18450554527`; 66,501 bytes). The Actions job log now reveals an earlier failure in the production EQ PCM measurement, before the lifecycle fixture:
+  `production low EQ PCM capture is contiguous (gain=0 dB, dropped=128)`
+  at `measureProductionEqTone` in `scripts/verification/audio-engine-browser-entry.ts:1729`.
+- This is one missing 128-frame render quantum in the bounded PCM capture. The log does not establish that the EQ filter produced incorrect audio; it establishes that this particular capture was not contiguous and must not be used as valid EQ response evidence.
+- The same run's transition observer, sample-copy-disabled topology, stable-readiness phrase-fade capture, and 20-context readiness A/B steps completed successfully; lifecycle/default, 44.1 kHz and 48 kHz profiles failed downstream because the run was already marked failed by the earlier EQ capture gate. 4× CPU was still running when polled.
+- This run is not equivalent to PR #14: PR #14 has since passed the lifecycle step and is still progressing through sample-rate profiles. The one-quantum EQ capture gap is therefore recorded as an intermittent/fixture-capture integrity failure pending reproduction, not diagnosed as a production EQ defect and not silently waived.
+
+**Interpretation and next action:**
+1. Keep PCM continuity as a hard validity condition. Never calculate or report an EQ dB response from a capture containing a dropped quantum.
+2. Compare the failing PR #13 EQ capture's readiness/observer telemetry and PCM trace against PR #14's successful full lifecycle run artifacts. The PR #13 artifact `production-phrase-fade-pcm-and-trace` and diagnostic artifact `dj-engine-lifecycle-diagnostics` are retained by Actions; the log-download endpoint remains unreliable for some runs.
+3. Wait for PR #14's 44.1 kHz, 48 kHz and 4× CPU results before considering the fixture correction or full suite accepted.
+4. After sample-rate/CPU checks, add/verify bounded PCM assertions for audible echo/reverb wet output, loop periodicity/continuity and effect-tail decay, plus combined EQ+fade, echo+fade and reverb+loop cases. Control scheduling alone is not proof of audible tool quality.
+
+**Acceptance remains:** Stage 1 open; audio engine first; no detection-engine or DJ-technique implementation promoted. Draft PRs remain unmerged and `main` remains untouched.
