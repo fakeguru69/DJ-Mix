@@ -168,9 +168,12 @@ export class PcmCaptureTap {
     const telemetry = new Int32Array(telemetryBuffer, 0, callbackCount * 6);
     let overlapCallbacks = 0;
     let overlappedFrames = 0;
-    for (let index = 0; index < callbackCount; index += 1) {
-      const delta = telemetry[index * 6 + 4];
-      if (delta < 0) {
+    const armCallbackIndex = message.armCallbackIndex ?? -1;
+    for (let index = Math.max(0, armCallbackIndex); index < callbackCount; index += 1) {
+      const offset = index * 6;
+      const delta = telemetry[offset + 4];
+      const flags = telemetry[offset + 5];
+      if (delta < 0 && (flags & 1) !== 0) {
         overlapCallbacks += 1;
         overlappedFrames += -delta;
       }
@@ -197,7 +200,7 @@ export class PcmCaptureTap {
       callbackTelemetry: telemetry,
       callbackCount, totalCallbackCount: message.totalCallbackCount ?? callbackCount,
       telemetryOverflow: message.telemetryOverflow ?? false,
-      armCallbackIndex: message.armCallbackIndex ?? -1, armFrame: message.armFrame ?? -1,
+      armCallbackIndex, armFrame: message.armFrame ?? -1,
       ready: message.ready ?? false, readyCallbackIndex: message.readyCallbackIndex ?? -1,
       readyFrame: message.readyFrame ?? -1, readyElapsedFrames: message.readyElapsedFrames ?? 0,
       readyConsecutiveCallbacks: message.readyConsecutiveCallbacks ?? 0,
