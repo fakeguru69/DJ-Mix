@@ -13,6 +13,7 @@ declare global {
       callbackTelemetry?: number[];
     };
     __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
+    __DJ_TRANSITION_NO_OBSERVER__?: boolean;
     __DJ_TRANSITION_PCM_COPY_DISABLED__?: boolean;
     __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
     __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
@@ -223,7 +224,14 @@ async function runTransitionCaptureProbe(
     const transitionEndCtx = transitionStartCtx + internal.transitionDurSec;
     const remainingMs = Math.max(0, (transitionEndCtx - ctx.currentTime) * 1000);
     const deadline = performance.now() + Math.max(15000, remainingMs + 10000);
-    while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
+    let nextNoObserverSampleAt = performance.now();
+    while (engine.getRunningMix() !== null && performance.now() < deadline) {
+      if (noObserver && performance.now() >= nextNoObserverSampleAt) {
+        noObserverSamples.push(readOutputPathSnapshot(ctx!, 'outputSample'));
+        nextNoObserverSampleAt = performance.now() + 250;
+      }
+      await wait(40);
+    }
     if (engine.getRunningMix() !== null || internal.isTransitioning) {
       throw new Error(`same-context ${copySamples ? 'copy-enabled' : 'no-copy'} capture transition did not complete`);
     }
@@ -248,8 +256,11 @@ async function run(): Promise<void> {
   let transitionCommandCtx: number | null = null;
   let outputStart: Record<string, number | string | boolean | null> = {};
   let outputStop: Record<string, number | string | boolean | null> = {};
+  const noObserverSamples: Array<Record<string, number | string | boolean | null>> = [];
   try {
+    const noObserver = window.__DJ_TRANSITION_NO_OBSERVER__ === true;
     const timelineOnly = window.__DJ_TRANSITION_TIMELINE_ONLY__ === true;
+    if (noObserver && timelineOnly) throw new Error('No-observer baseline cannot run with timeline-only observer mode');
     const pcmCopyDisabled = window.__DJ_TRANSITION_PCM_COPY_DISABLED__ === true;
     const readinessGated = window.__DJ_TRANSITION_PCM_READINESS_GATED__ === true;
     const captureAttachDelayMs = Math.max(0, window.__DJ_TRANSITION_PCM_ATTACH_DELAY_MS__ ?? 0);
@@ -288,7 +299,7 @@ async function run(): Promise<void> {
     check(ctx!.state === 'running', `production AudioContext is running (state=${ctx!.state})`);
     check(snapshot?.isPlaying === true, 'production engine is playing the outgoing demo track');
 
-    if (primeBeforeCapture && !timelineOnly) {
+    if (primeBeforeCapture && !timelineOnly && !noObserver) {
       // Exercise one complete production transition without an observer before
       // attaching the acceptance capture. This isolates engine/context warm-up
       // from PCM worklet attachment; the priming output is not captured.
@@ -306,7 +317,14 @@ async function run(): Promise<void> {
     }
 
     let timelineComplete: Promise<TimelineResult> | null = null;
-    if (timelineOnly) {
+    if (noObserver) {
+      // No test AudioWorklet or PCM tap is attached in this branch. The only
+      // observations are low-frequency main-thread snapshots of browser APIs.
+      observerAttachCtx = null;
+      observerStartCommandCtx = ctx!.currentTime;
+      outputStart = readOutputPathSnapshot(ctx!, 'outputStart');
+      details.push('DIAGNOSTIC: true no-observer baseline: no test AudioWorkletNode, PCM tap, timeline probe, analyser or extra graph connection was created.');
+    } else if (timelineOnly) {
       // Repeat the constant-source observer branch five times in the already-running production AudioContext.
       const baselineRuns: TimelineResult[] = [];
       for (let repetition = 0; repetition < 5; repetition += 1) {
@@ -455,6 +473,42 @@ async function run(): Promise<void> {
       details.push(`DIAGNOSTIC: production-master observer startup history; observed callbacks=${timeline.observedCallbackCount}, pre-arm/observed gaps=${timeline.observedGapCount}, missing frames=${timeline.observedDroppedFrames}, overlaps=${timeline.observedOverlapCount}, first gap=${JSON.stringify(timeline.observedFirstGap)}.`);
       details.push('Evidence scope: production phrase_fade timeline-only run; no PCM copy tap attached and no physical-output continuity verdict.');
       report('passed', timelineMetrics);
+      return;
+    }
+    if (noObserver) {
+      const finalContextTime = ctx!.currentTime;
+      const outputTimestampSamples = noObserverSamples.filter((sample) => typeof sample.outputSampleTimestampContextTime === 'number');
+      let timestampRegressions = 0;
+      for (let i = 1; i < outputTimestampSamples.length; i += 1) {
+        if ((outputTimestampSamples[i].outputSampleTimestampContextTime as number) < (outputTimestampSamples[i - 1].outputSampleTimestampContextTime as number)) timestampRegressions += 1;
+      }
+      const noObserverMetrics = {
+        diagnosticObserverCount: 0, diagnosticAudioWorkletNodes: 0, diagnosticPcmTaps: 0,
+        sampleRate: ctx!.sampleRate, contextStateAtStart: outputStart.outputStartContextState ?? ctx!.state,
+        contextStateAtStop: outputStop.outputStopContextState ?? ctx!.state,
+        contextTimeStart: outputStart.outputStartContextTime ?? 0, contextTimeStop: finalContextTime,
+        contextTimeAdvancedSec: finalContextTime - Number(outputStart.outputStartContextTime ?? 0),
+        sampleCount: noObserverSamples.length, outputTimestampSampleCount: outputTimestampSamples.length,
+        outputTimestampRegressions: timestampRegressions,
+        playbackStatsSupportedAtStart: outputStart.outputStartPlaybackStatsSupported ?? false,
+        playbackStatsSupportedAtStop: outputStop.outputStopPlaybackStatsSupported ?? false,
+        underrunEventsAtStart: outputStart.outputStartUnderrunEvents ?? null,
+        underrunEventsAtStop: outputStop.outputStopUnderrunEvents ?? null,
+        underrunDurationSecAtStart: outputStart.outputStartUnderrunDurationSec ?? null,
+        underrunDurationSecAtStop: outputStop.outputStopUnderrunDurationSec ?? null,
+        transitionStartCtx, transitionEndCtx, transitionCommandCtx,
+        outputSnapshots: JSON.stringify(noObserverSamples),
+      };
+      check(noObserverMetrics.contextStateAtStart === 'running' && noObserverMetrics.contextStateAtStop === 'running',
+        `no-observer AudioContext remains running throughout transition (${noObserverMetrics.contextStateAtStart} -> ${noObserverMetrics.contextStateAtStop})`);
+      check(noObserverMetrics.contextTimeAdvancedSec > 0,
+        `no-observer AudioContext clock advanced by ${noObserverMetrics.contextTimeAdvancedSec.toFixed(3)} seconds`);
+      check(noObserverSamples.length >= 5,
+        `no-observer output telemetry sampled ${noObserverSamples.length} times during transition`);
+      check(timestampRegressions === 0,
+        `available output timestamps did not regress (${timestampRegressions} regressions across ${outputTimestampSamples.length} samples)`);
+      details.push('Evidence scope: production phrase_fade completed with no diagnostic audio-graph observer. This does not prove physical speaker/loopback continuity when playbackStats is unavailable.');
+      report('passed', noObserverMetrics);
       return;
     }
     if (!pcm) throw new Error('production PCM capture did not return a buffer');
