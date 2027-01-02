@@ -105,3 +105,6 @@ The next step is to inspect completed CI logs for both instrumented branches, co
 At 18:40 Singapore time, PR #20's instrumentation run `53285862405` had passed TypeScript, unit tests, production build, browser-runner installation, Chromium installation, production crossover rendering and bounded raw PCM calibration. The same-context production-observer comparison was still running; later PCM topology, readiness A/B, lifecycle and sample-rate/CPU profiles had not yet completed. Attempting to fetch its live job log returned GitHub's temporary BlobNotFound response, so no runtime probe output is available yet.
 
 PR #19's description was corrected to replace its stale “validation pending” statement with the exact passing run `53278289027` and its tested head SHA. Its metadata subsequently reports mergeable again. This is a documentation correction only; PR #19 remains draft and unmerged.
+
+
+At the latest metadata recheck, PRs #18, #19 and #20 were all still open, draft, unmerged and reported mergeable. PR #19's previous non-mergeable state was no longer present. PR #20 run `53285862405` remained in progress at the same-context production-observer comparison step; all earlier setup/typecheck/unit/build/calibration steps remained successful. No runtime outcome from the new probe has been established.
