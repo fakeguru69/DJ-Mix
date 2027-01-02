@@ -318,6 +318,96 @@ try {
   assert.ok(Math.abs(worstProduction.db) <= 0.35,
     `Production deck graph summed response deviates by ${worstProduction.db.toFixed(3)} dB at ${worstProduction.frequency.toFixed(1)} Hz`);
   console.log(`PASS: rendered production deck graph crossover within ±0.35 dB (worst ${worstProduction.db.toFixed(3)} dB).`);
+  
+  // Direct positive/negative channel-EQ PCM response. The user EQ is placed
+  // before the bass/high split (low) and after the transition-only filters
+  // (mid/high), so it does not compete with technique automation.
+  const channelEqResponse = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const crossoverHz = 150;
+    const q = 20 * Math.log10(Math.SQRT1_2);
+    async function render(frequency, band, gainDb) {
+      const context = new OfflineAudioContext(1, sampleRate, sampleRate);
+      const source = context.createOscillator();
+      source.type = 'sine';
+      source.frequency.value = frequency;
+      const channelLow = context.createBiquadFilter();
+      channelLow.type = 'lowshelf';
+      channelLow.frequency.value = 200;
+      channelLow.gain.value = band === 'low' ? gainDb : 0;
+      const low = context.createBiquadFilter();
+      low.type = 'lowshelf';
+      low.frequency.value = 200;
+      low.gain.value = 0;
+      const body = context.createBiquadFilter();
+      body.type = 'highpass'; body.frequency.value = crossoverHz; body.Q.value = q;
+      const body2 = context.createBiquadFilter();
+      body2.type = 'highpass'; body2.frequency.value = crossoverHz; body2.Q.value = q;
+      const mid = context.createBiquadFilter();
+      mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = 1; mid.gain.value = 0;
+      const high = context.createBiquadFilter();
+      high.type = 'highshelf'; high.frequency.value = 4600; high.gain.value = 0;
+      const channelMid = context.createBiquadFilter();
+      channelMid.type = 'peaking'; channelMid.frequency.value = 1000; channelMid.Q.value = 1;
+      channelMid.gain.value = band === 'mid' ? gainDb : 0;
+      const channelHigh = context.createBiquadFilter();
+      channelHigh.type = 'highshelf'; channelHigh.frequency.value = 4600;
+      channelHigh.gain.value = band === 'high' ? gainDb : 0;
+      const vocal = context.createGain(); vocal.gain.value = 1;
+      const crossover = context.createBiquadFilter();
+      crossover.type = 'lowpass'; crossover.frequency.value = crossoverHz; crossover.Q.value = q;
+      const bassLp = context.createBiquadFilter();
+      bassLp.type = 'lowpass'; bassLp.frequency.value = crossoverHz; bassLp.Q.value = q;
+      const bass = context.createGain(); bass.gain.value = 1;
+      const filter = context.createBiquadFilter();
+      filter.type = 'allpass'; filter.frequency.value = 1000; filter.Q.value = 0.9;
+      source.connect(channelLow);
+      channelLow.connect(low); low.connect(body); body.connect(body2); body2.connect(mid);
+      mid.connect(high); high.connect(channelMid); channelMid.connect(channelHigh);
+      channelHigh.connect(vocal); vocal.connect(filter);
+      channelLow.connect(crossover); crossover.connect(bassLp); bassLp.connect(bass); bass.connect(filter);
+      filter.connect(context.destination);
+      source.start(0); source.stop(0.95);
+      const rendered = await context.startRendering();
+      const samples = rendered.getChannelData(0);
+      const first = Math.floor(sampleRate * 0.2), last = Math.floor(sampleRate * 0.9);
+      let sinProjection = 0, cosProjection = 0, sinEnergy = 0, cosEnergy = 0, sinCos = 0;
+      for (let i = first; i < last; i++) {
+        const phase = (2 * Math.PI * frequency * i) / sampleRate;
+        const sin = Math.sin(phase), cos = Math.cos(phase);
+        sinProjection += samples[i] * sin; cosProjection += samples[i] * cos;
+        sinEnergy += sin * sin; cosEnergy += cos * cos; sinCos += sin * cos;
+      }
+      const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+      const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+      const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+      return 20 * Math.log10(Math.max(1e-12, Math.hypot(re, im)));
+    }
+    const cases = [
+      { band: 'low', frequency: 80 },
+      { band: 'mid', frequency: 1000 },
+      { band: 'high', frequency: 10000 },
+    ];
+    const result = [];
+    for (const item of cases) {
+      const neutralDb = await render(item.frequency, item.band, 0);
+      const boostDb = await render(item.frequency, item.band, 6);
+      const cutDb = await render(item.frequency, item.band, -12);
+      result.push({ ...item, neutralDb, boostDeltaDb: boostDb - neutralDb, cutDeltaDb: cutDb - neutralDb });
+    }
+    return result;
+  });
+  for (const item of channelEqResponse) {
+    console.log(`CHANNEL EQ ${item.band}: ${item.frequency} Hz neutral ${item.neutralDb.toFixed(3)} dB, +6 dB command → ${item.boostDeltaDb.toFixed(3)} dB, -12 dB command → ${item.cutDeltaDb.toFixed(3)} dB.`);
+    assert.ok(Math.abs(item.neutralDb) < 0.35,
+      `channel ${item.band} EQ neutral response remains within ±0.35 dB (${item.neutralDb.toFixed(3)} dB)`);
+    assert.ok(Math.abs(item.boostDeltaDb - 6) < 0.45,
+      `channel ${item.band} EQ renders +6 dB within ±0.45 dB (${item.boostDeltaDb.toFixed(3)} dB)`);
+    assert.ok(Math.abs(item.cutDeltaDb + 12) < 0.45,
+      `channel ${item.band} EQ renders -12 dB within ±0.45 dB (${item.cutDeltaDb.toFixed(3)} dB)`);
+  }
+  console.log('PASS: low/mid/high channel EQ neutral, boost and cut response rendered through the split production-equivalent deck graph.');
+
 
 
 
