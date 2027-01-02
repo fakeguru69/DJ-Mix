@@ -1879,3 +1879,36 @@ A targeted inspection of the current PR #15 browser harness and production graph
 Proposed next implementation after the current PR #15 run is complete: add a separate test-only Echo Out PCM fixture that (1) flushes both sends and feedback and measures residual wet noise floor; (2) establishes deterministic outgoing-only content; (3) attaches contiguous, stable-readiness PCM taps at outgoing `chopperGate` and shared wet `delayFilter`; (4) calls the public production transition API with a fixed incoming BPM and echo division; (5) measures first-repeat timing against the configured beat subdivision, subsequent repeat decay/finite tail, and outgoing dry attenuation; and (6) repeats with incoming-only identifiable content to detect unintended injection into the outgoing echo. Avoid a hand-built replacement delay schedule. Preserve hard capture-validity gates (ready, contiguous, zero dropped frames, no overflow). Repeat sample-rate and 4× profile only after the base fixture is deterministic.
 
 This is a harness-feasibility audit, not an audible acceptance result. No production graph, DSP, or threshold changed.
+
+
+### Completed CI evidence review — PR #15 run 53266379577 (2 January 2027)
+
+The previously active run has completed successfully. GitHub reports conclusion `success`; all 20 workflow steps completed, including typecheck, unit tests, production build, Chromium checks, readiness A/B, artifact upload, lifecycle, 44.1 kHz, 48 kHz, and the 4× CPU-emulated mobile profile. This is a CI pass for the tested fixtures, not blanket Stage 1 acceptance.
+
+The uploaded `production-phrase-fade-pcm-and-trace` artifact (79.9 MB) was downloaded and inspected. Its `readiness-ab-summary.json` contains all 20 trials and no timeouts:
+
+| Capture mode | Trials | Full armed-capture integrity passes | Transition-window integrity passes |
+|---|---:|---:|---:|
+| Immediate attach | 5 | 0/5 | 5/5 |
+| 1 s + 128 contiguous callback readiness gate | 10 | 10/10 | 10/10 |
+| 3 s delayed attach | 5 | 2/5 | 5/5 |
+
+All 20 scheduled transition windows are 170,710 frames (3.870975 s) and have zero gaps. However, the full armed capture is materially different: immediate mode has 2,304 dropped frames across five trials (one 512-frame gap in each trial); delayed mode has 1,536 dropped frames across three of five trials; the gated mode has zero armed gap frames, zero armed gap callbacks, and 10/10 full-capture integrity passes. No armed overlaps were reported.
+
+Interpretation: the stronger readiness gate is supported for *full armed-capture continuity* in this Chromium experiment. The A/B workflow's overall pass is weaker than that statement because its explicit success gate is transition-window integrity, which passed even in immediate and delayed modes despite their full-capture gaps. Do not describe all three modes as equivalent, and do not infer physical speaker/output continuity from worklet PCM. The experiment does not establish that a one-second delay is universally necessary across browsers/devices; it establishes the observed result under this fixture/runtime.
+
+The production phrase-fade transition window was present and complete in every trial. The artifact is useful evidence for test-observer readiness, but this experiment is not a comprehensive listening test or acceptance of all fade types.
+
+The production standard one-bar loop PCM fixture also passed in the same run at both tested sample rates:
+- 48 kHz: period 1.9355 s / 92,903.23 fractional frames; capture 195,328 frames, zero dropped frames; normalized RMS periodicity error 0.0265 (2.65%).
+- 44.1 kHz: period 1.9355 s / 85,354.84 fractional frames; capture 179,072 frames, zero dropped frames; normalized RMS periodicity error 0.0247 (2.47%).
+Both are below the existing 5% periodicity criterion. This supports steady-state periodic repeat under the fixture; it does **not** prove click-free loop entry/exit or transient-free boundaries. The boundary transient diagnostic remains outstanding and no new threshold is proposed.
+
+Other inspected log evidence:
+- Three-band production channel EQ was measured on both stereo channels at the post-channel-EQ deck-output boundary; captures were contiguous with zero dropped frames. At 80 Hz low, 1 kHz mid, and 10 kHz high, +6 dB commands measured +5.839, +5.998, and +5.849 dB; -12 dB commands measured -11.606, -11.987, and -11.630 dB respectively. These meet the existing ±0.55 dB checks.
+- Production manual reverb send at 0.7 produced a measurable decaying post-pause wet tail while dry output was zero: wet RMS windows 0.002947 early, 0.002199 short, 0.001406 middle, and 0.000553 late. The test explicitly labels decay-shape thresholds diagnostic, not accepted thresholds.
+- Echo Freeze retained a measurable wet tail after Deck B dry output was cut (dry RMS 0; wet RMS 0.014077). This remains distinct from Echo Out.
+- Rapid fader automation retained the existing click-bound metric in the logged fixture, including 4× interpolated peak 0.02500.
+- Lifecycle disposal disconnected all 244 started AudioBufferSourceNodes, all 15 oscillator/constant sources, and all 446 created graph nodes exactly once; the engine-owned AudioContext closed.
+
+Remaining Stage 1 gaps are unchanged: Echo Out needs audible PCM timing/decay/isolation acceptance; standard-loop entry/exit boundary clicks need a listening-grounded transient diagnostic; combined EQ+fade and echo+fade need rendered PCM acceptance; broader browser/device and real handset validation remain distinct from desktop Chromium CPU emulation. Do not move to detection-engine implementation until the audio-tool acceptance gate is complete. No production DSP or acceptance thresholds changed in this evidence-review commit.
