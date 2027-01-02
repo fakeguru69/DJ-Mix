@@ -813,3 +813,19 @@ The key new finding from source review is that our verification taps are not tra
 The research recommends a randomized A/B matrix (no observer; timeline-only; PCM tap with copy disabled; PCM tap with copy enabled; both observers), combined with Chrome tracing and AudioPlaybackStats before/after counters, plus a separate output-path/physical-loopback waveform check. It also recommends OfflineAudioContext for deterministic DSP checks and real-time/physical-device tests only for scheduling, latency and underrun claims. No production DSP patch is recommended until those measurements isolate the cause. Keep strict PCM validity, and do not count the 4x CPU profile as an independently demonstrated failure unless its own assertion executed.
 
 Research source references and the full hypothesis/experiment matrix are in the linked research note. Stage 1 remains unaccepted; detection and DJ-technique work remain blocked behind audio-engine acceptance.
+
+
+## Follow-up: observer-readiness A/B run 53304233260
+
+The artifact was inspected separately from the earlier run. The 20 trial results were:
+- Immediate attach/start: 0/5 whole-capture contiguous; 5/5 transition-window contiguous.
+- One-second warm-up plus 128 contiguous callbacks before arming: 9/10 whole-capture contiguous; 10/10 transition-window contiguous.
+- Three-second delay before attaching the observer, then immediate start: 0/5 whole-capture contiguous; 5/5 transition-window contiguous.
+
+The delayed control is important: waiting for production playback to run before attaching the observer did not fix the startup discontinuity. The observer was still armed immediately after its own attachment. Only the gated arm awaited its readiness signal. This strengthens the observer-attachment/arming-boundary hypothesis, but does not prove the underlying callback scheduling cause.
+
+The one gated outlier contained a 128-frame forward gap and one backwards overlap. Keep the zero-gap/zero-overlap standard; the readiness gate is not yet reliable enough to be accepted as a universal fix. All 20 transition-window extracts were contiguous, which is a narrower result than whole-capture integrity and must be reported separately.
+
+The artifact reports `playbackStatsSupported=false` in headless Chromium, so there is no AudioPlaybackStats underrun corroboration from this run.
+
+At the time of this evidence snapshot, run 53304233260 had passed typecheck, unit tests, production build, browser setup, observer comparison, no-copy topology, stable-readiness phrase-fade capture and lifecycle. The 20-trial A/B diagnostic step failed its strict assertion. 44.1 kHz was in progress; 48 kHz and 4x CPU were still pending. Do not report the overall workflow as passed or failed until it completes.
