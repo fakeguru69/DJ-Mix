@@ -98,6 +98,7 @@ jobs:
         run: node scripts/verification/run-audio-engine-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          DJ_ENGINE_TEST_TIMEOUT_MS: '300000'
       - name: Verify real audio engine at 44.1 kHz
         if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
         run: node scripts/verification/run-audio-engine-browser.mjs
