@@ -100,6 +100,7 @@ const engine = new DjAudioEngine({
 }, () => new AudioContext(), {
   enableMixRecorder: window.__DJ_TRANSITION_MIX_RECORDER_ENABLED__ !== false,
 });
+details.push(`Production MixRecorder ${window.__DJ_TRANSITION_MIX_RECORDER_ENABLED__ === false ? 'disabled' : 'enabled'} (verification seam; default enabled)`);
 
 type TimelineResult = {
   callbackCount: number; renderedFrames: number; droppedFrames: number;
