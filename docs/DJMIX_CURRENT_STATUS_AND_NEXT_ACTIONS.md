@@ -414,3 +414,8 @@ The next CI run must confirm whether the 80 Hz signal disappears at the source, 
 This validates improved **observer capture integrity** under the gated condition in this CI environment, not physical output continuity.
 
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 blocked; PR #8 draft/unmerged; `main` untouched.
+
+
+## Diagnostic instrumentation CI run — 2027-01-02
+
+The follow-up run [#53251907599](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53251907599) is now testing the exact PR #8 head `d742652c2dbc45aefdceb8286c8c4d98ae9a191e`. This includes the low-band graph-boundary analyser instrumentation described above. At the latest poll, typecheck, unit tests and production build passed; Playwright installation was in progress. The browser capture and lifecycle steps have not yet run, so no diagnostic amplitudes are available. Do not push another commit to PR #8 while this run is active.
