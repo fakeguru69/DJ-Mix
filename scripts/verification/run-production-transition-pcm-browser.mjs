@@ -56,7 +56,9 @@ try {
   const readinessStartedAt = Date.now();
   for (let attempt = 0; attempt < 80; attempt += 1) {
     lastProbe = { ...lastProbe, attempt: attempt + 1, elapsedMs: Date.now() - readinessStartedAt };
-    if (server.exitCode !== null) {
+    // A child terminated by signal has a null exitCode; check signalCode too
+    // so the readiness loop reports process termination instead of timing out.
+    if (server.exitCode !== null || server.signalCode !== null) {
       throw new Error('Vite exited before HTTP readiness: ' + JSON.stringify({
         exitCode: server.exitCode, signalCode: server.signalCode, lastProbe, serverOutput,
       }));
