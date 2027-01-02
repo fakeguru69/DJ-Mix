@@ -594,3 +594,8 @@ GitHub Actions run [#53254711656](https://github.com/FakeGuru69/DJ-Mix/actions/r
 **Next:** let run #53254711656 finish; inspect all steps and the lifecycle assertion / route diagnostic. If the focused EQ measurement still fails, use the now-warmed route taps and no-transition assertions to identify the first failing boundary. Do not widen thresholds or change production DSP without that evidence.
 
 Stage 1 remains **NOT PASSED**. Stage 2 and Stage 3 remain blocked. PR #8 remains draft/unmerged; `main` remains untouched.
+
+
+### CI poll — early checks passed
+
+Run [#53254711656](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53254711656), exact head `f9f7394612778e96b804ee1c6d9dee2a99397b54`: locked dependency install, TypeScript typecheck, unit tests and production build have passed. The browser test runner installation is in progress; Chromium and all browser/PCM checks remain pending. This is an early partial result only, not an audio-engine test pass. No additional code was pushed while the workflow was running.
