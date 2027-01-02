@@ -2241,3 +2241,16 @@ Correction committed on `test/echo-out-audible-pcm`:
 - Follow-up CI run `53272762207` was started for the corrected head and was still in progress at the time of this log update. No pass is claimed.
 
 This evidence is encouraging for Echo Out: the real wet return produced distinct measurable repeats while outgoing dry programme was almost fully attenuated. However, we still need a clean full run at all configured rates/CPU profiles, the incoming-only negative control, repeat timing/decay characterization, and listening-verified references before marking Echo Out accepted.
+
+
+### Echo Out capture-bound follow-up correction — 2 January 2027
+
+A second source review found the first timeout correction was only half-applied: the outgoing dry tap had been expanded to 16 seconds / 35 seconds, but the independent wet-return tap still retained its original 9-second / 18-second bounds. This asymmetric setup could still truncate or time out the wet recording, so the previous correction was incomplete.
+
+Corrected both taps to identical 16-second frame capacity and 35-second timeout:
+- Commit: `ccb28f93dfd5f8b8b3add596c50ff963ba077132`
+- CI run: `53272876060` (pending when recorded).
+- Original PCM continuity, no-drop, no-overflow and signal-presence assertions remain unchanged.
+- No production DSP changes.
+
+The earlier corrected-head CI run `53272762207` had reached the same-context production-observer comparison step without reporting a failure at the last poll, but it was still running. The newer run is the relevant verification for the latest head. Do not mark Echo Out accepted until this exact commit completes the full configured matrix and its PCM diagnostics are reviewed.
