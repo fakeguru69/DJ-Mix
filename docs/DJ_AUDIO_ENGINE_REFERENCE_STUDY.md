@@ -1384,3 +1384,20 @@ This section supersedes earlier “latest poll” statements above where run com
 **PR #12 / run 53261102089** is a separate test-only observer-diagnostics branch (head db44f6430336488a33ddb4d1af64936b695b2c92) which keeps timeline-probe discontinuities visible as diagnostic telemetry while making contiguous PCM capture, complete telemetry and zero armed overlaps the actual observer acceptance gate. This does not change production audio code or relax the PCM continuity threshold. Its CI run is still in progress at this check. Treat the change as a test-boundary proposal until the workflow completes and the diff is reviewed.
 
 **Current decision:** keep the order audio engine → detection engine → DJ techniques. Continue Stage 1 only. Do not alter production DSP based on a test tap that included the master compressor/headroom chain; separately test channel EQ at its deck-output boundary and test master transfer/headroom at dedicated taps. Do not equate a test-only timeline callback gap with a physical playback underrun, but preserve and report it. Do not claim Stage 1 acceptance until PR #11's full lifecycle/sample-rate/4× CPU matrix and the relevant observer/PCM checks pass. PRs remain draft/unmerged; main remains untouched.
+
+
+### 2 January 2027 — lifecycle-test scope audit
+
+A source-level audit of `scripts/verification/audio-engine-browser-entry.ts` on the Stage 1 EQ-correction branch confirms that the browser lifecycle suite exercises the real production `DjAudioEngine` and instruments its AudioContext nodes/AudioParams. It currently checks:
+
+- independent programme trim and crossfader AudioParams, including rendered deck RMS at several fader positions;
+- automated transition ownership of the crossfader stages and scheduled handoff state;
+- technique-specific scheduled gain/bass/delay/reverb parameters;
+- source creation and bounded loop state for selected loop techniques;
+- engine snapshot/deck ownership and recorder lifecycle across AudioContext suspend/resume.
+
+**Evidence limitation:** the technique inventory/schedule tranche is not equivalent to listening or PCM acceptance for every effect combination. A scheduled echo send or reverb send proves that the intended parameter automation was issued; it does not by itself prove the resulting wet signal is audible, correctly timed, stable, free of clipping, or cleanly terminated when combined with EQ/fade/loop operations. The current lifecycle test therefore complements, but cannot replace, dedicated rendered-PCM tests for each critical tool and representative combined techniques.
+
+**Follow-up acceptance design (keep within Stage 1):** for the core tools (fade, 3-band EQ, echo, reverb, loop), retain parameter/graph lifecycle assertions and add bounded PCM fixtures at a clearly documented tap point. Assert expected signal change, no unexpected discontinuity/clipping/DC growth, correct loop period/continuity, and effect-tail behaviour after send returns to zero. Add a small interaction matrix (e.g. EQ+fade, echo+fade, reverb+loop) rather than attempting every combinatorial permutation. Keep channel/deck measurements separate from master-chain transfer measurements. Do not call a tool robust based only on control scheduling.
+
+**Latest CI poll:** PR #11 (run 53260738554) and PR #12 (run 53261102089) were still in progress at the end of this work period. Both had passed through the stable-readiness phrase-fade capture step; the 20-trial readiness A/B stage was running and the lifecycle/sample-rate/4× CPU stages remained pending. No new CI conclusion is available yet.
