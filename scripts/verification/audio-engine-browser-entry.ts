@@ -1404,9 +1404,23 @@ async function run() {
     engine.removeTrackCache(deleteIncomingNoKeyLock.id);
     await wait(40);
     const restoredGainWrite = gainAutomationWrites.filter((write) => write.param === outgoingBeforeDelete.nodes.gain.gain).at(-1);
+    const noKeyLockAbortDiagnostic = JSON.stringify({
+      snapshot: latest,
+      activeDeckId: deleteState.activeDeckId,
+      outgoingTrackId: outgoingBeforeDelete.track?.id ?? null,
+      outgoingIsPlaying: outgoingBeforeDelete.isPlaying,
+      outgoingSourcePresent: outgoingBeforeDelete.source !== null,
+      incomingTrackId: incomingBeforeDelete.track?.id ?? null,
+      incomingSourcePresent: incomingBeforeDelete.source !== null,
+      transitionTargetTrackId: deleteState.transitionTargetTrackId,
+      preparing: (engine as unknown as { preparing: boolean }).preparing,
+      isTransitioning: (engine as unknown as { isTransitioning: boolean }).isTransitioning,
+      contextTime: capturedContext!.currentTime,
+      transitionStartCtx: deleteState.transitionStartCtx,
+    });
     assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
       (latest?.activeDeck === 'A' ? latest?.deckA.trackId : latest?.deckB.trackId) === track.id,
-      'deleting an incoming track without key lock cancels the active mix and keeps the outgoing song playing');
+      `deleting an incoming track without key lock cancels the active mix and keeps the outgoing song playing (diagnostic=${noKeyLockAbortDiagnostic})`);
     assert(outgoingBeforeDelete.source !== null && incomingBeforeDelete.source === null &&
       restoredGainWrite?.method === 'setValueAtTime' &&
       Math.abs(restoredGainWrite.value - (deleteState.levels.get(track.id) ?? track.gainTrim ?? 1)) < 0.001,
