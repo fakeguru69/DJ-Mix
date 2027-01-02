@@ -1654,14 +1654,50 @@ async function run() {
     const reverbInternals = engine as unknown as {
       masterGain: GainNode;
       activeDeckId: 'A' | 'B';
+      delayFeedback: GainNode;
+      deckA: { nodes: { delaySend: GainNode; manualReverbSend: GainNode } };
+      deckB: { nodes: { delaySend: GainNode; manualReverbSend: GainNode } };
     };
+    const reverbDeckA = reverbInternals.deckA;
+    const reverbDeckB = reverbInternals.deckB;
+    assert(reverbDeckA.nodes.manualReverbSend !== reverbDeckB.nodes.manualReverbSend,
+      'Deck A and Deck B own distinct manual-reverb send nodes');
+    engine.pause();
+    engine.setDeckReverbSend('A', 0);
+    engine.setDeckReverbSend('B', 0);
+    const isolationNow = capturedContext!.currentTime;
+    reverbDeckA.nodes.delaySend.gain.setValueAtTime(0, isolationNow);
+    reverbDeckB.nodes.delaySend.gain.setValueAtTime(0, isolationNow);
+    reverbInternals.delayFeedback.gain.setValueAtTime(0, isolationNow);
+    await wait(100);
+    engine.setDeckReverbSend('A', 0.2);
+    engine.setDeckReverbSend('B', 0.4);
+    await wait(120);
+    assert(Math.abs(reverbDeckA.nodes.manualReverbSend.gain.value - 0.2) < 0.02 &&
+      Math.abs(reverbDeckB.nodes.manualReverbSend.gain.value - 0.4) < 0.02,
+      'manual reverb send AudioParams retain independent Deck A=0.2 and Deck B=0.4 values');
+    assert(Math.abs((latest?.deckA.reverbSend ?? -1) - 0.2) < 0.001 &&
+      Math.abs((latest?.deckB.reverbSend ?? -1) - 0.4) < 0.001,
+      'manual reverb send snapshots retain independent Deck A and Deck B values');
+    engine.setDeckReverbSend('A', 0);
+    engine.setDeckReverbSend('B', 0);
+    await wait(1700);
+
     const captureManualReverbTail = async (amount: number) => {
       engine.pause();
       engine.setDeckReverbSend('A', 0);
       engine.setDeckReverbSend('B', 0);
+      const delayOffAt = capturedContext!.currentTime;
+      reverbDeckA.nodes.delaySend.gain.setValueAtTime(0, delayOffAt);
+      reverbDeckB.nodes.delaySend.gain.setValueAtTime(0, delayOffAt);
+      reverbInternals.delayFeedback.gain.setValueAtTime(0, delayOffAt);
       await wait(1600);
       const ctx = capturedContext;
       assert(Boolean(ctx && reverbInternals.masterGain), 'manual reverb test has a live production master graph');
+      assert(Math.abs(reverbDeckA.nodes.delaySend.gain.value) < 1e-6 &&
+        Math.abs(reverbDeckB.nodes.delaySend.gain.value) < 1e-6 &&
+        Math.abs(reverbInternals.delayFeedback.gain.value) < 1e-6,
+        'both deck delay sends and shared delay feedback are explicitly zero during manual-reverb capture');
       const tap = await PcmCaptureTap.attach(ctx!, reverbInternals.masterGain, {
         maxFrames: ctx!.sampleRate * 4,
         timeoutMs: 15000,
@@ -1682,38 +1718,69 @@ async function run() {
         };
         await engine.playTrack(reverbFixture);
         const deckId = latest?.activeDeck ?? reverbInternals.activeDeckId;
+        const otherDeckId = deckId === 'A' ? 'B' : 'A';
+        engine.setDeckReverbSend(otherDeckId, 0);
         engine.setDeckReverbSend(deckId, amount);
         await wait(1000);
         const pauseAtCtx = ctx!.currentTime;
         engine.pause();
-        await wait(650);
+        // Record enough of the convolution tail to compare its envelope, not just
+        // one aggregate window. 1.5 s is within the configured 2.4 s impulse.
+        await wait(1700);
         const capture = await tap.stop();
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
-        const first = Math.round((pauseAtCtx + 0.1) * capture.sampleRate) - capture.armFrame;
-        const last = Math.round((pauseAtCtx + 0.55) * capture.sampleRate) - capture.armFrame;
-        assert(first >= 0 && last > first && last <= capture.frames,
-          `manual reverb tail window is inside captured PCM (send=${amount}, start=${first}, end=${last})`);
-        let energy = 0;
-        for (let frame = first; frame < last; frame++) {
-          const left = capture.samples[frame * 2];
-          const right = capture.samples[frame * 2 + 1];
-          energy += left * left + right * right;
-        }
-        const tailRms = Math.sqrt(energy / Math.max(1, (last - first) * 2));
+        const windows = [
+          { start: 0.08, end: 0.25, label: 'early' },
+          { start: 0.25, end: 0.5, label: 'short' },
+          { start: 0.5, end: 0.9, label: 'middle' },
+          { start: 0.9, end: 1.5, label: 'late' },
+        ] as const;
+        const metrics = windows.map((window) => {
+          const first = Math.round((pauseAtCtx + window.start) * capture.sampleRate) - capture.armFrame;
+          const last = Math.round((pauseAtCtx + window.end) * capture.sampleRate) - capture.armFrame;
+          assert(first >= 0 && last > first && last <= capture.frames,
+            `manual reverb ${window.label} window is inside captured PCM (send=${amount}, start=${first}, end=${last})`);
+          let energy = 0;
+          let peak = 0;
+          let leftEnergy = 0;
+          let rightEnergy = 0;
+          let crossEnergy = 0;
+          for (let frame = first; frame < last; frame++) {
+            const left = capture.samples[frame * 2];
+            const right = capture.samples[frame * 2 + 1];
+            energy += left * left + right * right;
+            leftEnergy += left * left;
+            rightEnergy += right * right;
+            crossEnergy += left * right;
+            peak = Math.max(peak, Math.abs(left), Math.abs(right));
+          }
+          return {
+            label: window.label,
+            rms: Math.sqrt(energy / Math.max(1, (last - first) * 2)),
+            peak,
+            stereoCorrelation: crossEnergy / Math.sqrt(Math.max(1e-20, leftEnergy * rightEnergy)),
+          };
+        });
         const deckSnapshot = deckId === 'A' ? latest?.deckA : latest?.deckB;
+        const otherDeckSnapshot = otherDeckId === 'A' ? latest?.deckA : latest?.deckB;
         assert(Math.abs((deckSnapshot?.reverbSend ?? -1) - amount) < 0.001,
           `manual reverb send state remains at the commanded value after pause (deck=${deckId}, send=${deckSnapshot?.reverbSend})`);
-        return { amount, deckId, tailRms, frames: capture.frames, sampleRate: capture.sampleRate };
+        assert(Math.abs((otherDeckSnapshot?.reverbSend ?? -1)) < 0.001,
+          `inactive deck manual reverb send remains zero (deck=${otherDeckId}, send=${otherDeckSnapshot?.reverbSend})`);
+        return { amount, deckId, metrics, frames: capture.frames, sampleRate: capture.sampleRate };
       } finally {
         tap.dispose();
       }
     };
     const dryReverbTail = await captureManualReverbTail(0);
     const wetReverbTail = await captureManualReverbTail(0.7);
-    assert(wetReverbTail.tailRms > Math.max(0.00005, dryReverbTail.tailRms * 3),
-      `manual reverb send creates a measurable post-pause tail (dry=${dryReverbTail.tailRms.toFixed(6)}, wet=${wetReverbTail.tailRms.toFixed(6)})`);
-    details.push('DIAGNOSTIC: manual reverb send tail measured from production master PCM; no perceptual decay-time verdict.');
+    const dryEarly = dryReverbTail.metrics[0].rms;
+    const wetEarly = wetReverbTail.metrics[0].rms;
+    assert(wetEarly > Math.max(0.00005, dryEarly * 3),
+      `manual reverb send creates a measurable early post-pause tail (dry=${dryEarly.toFixed(6)}, wet=${wetEarly.toFixed(6)})`);
+    details.push(`DIAGNOSTIC: manual reverb multi-window production PCM metrics; dry=${JSON.stringify(dryReverbTail.metrics)}, wet=${JSON.stringify(wetReverbTail.metrics)}. Decay-shape thresholds remain diagnostic pending observed browser baselines.`);
+
 
     // Leave an actual scrub source active at disposal to exercise its short-lived graph.
     engine.startScrub();
