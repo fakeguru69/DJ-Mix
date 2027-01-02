@@ -57,6 +57,8 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
     loopBars: 4,
     playbackRate: 1,
     gain: 1,
+    eq: { lowDb: 0, midDb: 0, highDb: 0 },
+    reverbSend: 0,
     role: 'idle',
   },
   deckB: {
@@ -68,6 +70,8 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
     loopBars: 4,
     playbackRate: 1,
     gain: 0,
+    eq: { lowDb: 0, midDb: 0, highDb: 0 },
+    reverbSend: 0,
     role: 'idle',
   },
   lastMoveBanner: null,
