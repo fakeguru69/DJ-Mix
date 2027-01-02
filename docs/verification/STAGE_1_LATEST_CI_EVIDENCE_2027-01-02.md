@@ -739,3 +739,25 @@ At 13:35 UTC, run `53302901171` (tested SHA `0fdfda85a332783d326c4a0ad1db4737172
 Run `53304233260`, exact head `f45539260816e6e745e8e7c24239a95ea471fe60`, remains queued and has not yet created a job. It is the authoritative run for the Echo Out readiness and gap-diagnostics correction. Do not describe either correction as validated until its own exact-head run completes the full matrix.
 
 No further code patch is justified by the current evidence. The matching 384-frame dry/wet gap remains consistent with a shared AudioContext render-timeline interruption, but the underlying cause is not yet isolated. In particular, the 1s/128-callback readiness gate is a capture-start criterion, not proof that callbacks cannot later be skipped. The new telemetry must be used to correlate the exact gap frames and callback deltas before changing production graph or DSP code. Preserve strict zero-drop acceptance; Stage 1 remains open.
+
+
+
+## Readiness A/B artifact inspection — 2 January 2027
+
+Run `53302901171`, immutable tested SHA `0fdfda85a332783d326c4a0ad1db47371720c5ce`, has completed its 20-context readiness A/B and artifact-upload steps. I downloaded and inspected artifact `production-phrase-fade-pcm-and-trace` (ID `18469016479`; 20 per-trial trace JSON files).
+
+The exact per-trial result is:
+
+| Capture mode | Fully contiguous armed captures | Transition windows contiguous |
+|---|---:|---:|
+| Immediate attach/start | 0/5 | 5/5 |
+| 1 s warm-up + 128 contiguous callbacks | 10/10 | 10/10 |
+| Delayed context/attach control | 2/5 | 5/5 |
+
+All 20 traces reported no telemetry overflow. Immediate trials each contained a 384- or 512-frame gap beginning at the first armed callback boundary. The gated trials armed after callback indices 341–345; their capture intervals then had zero dropped frames and no gap ranges. The delayed controls are important: despite waiting before attachment, 3/5 still contained later 128- or 384-frame gaps. Therefore, simply delaying attachment is not a reliable correction.
+
+This materially narrows the result. The 1s/128-contiguous-callback gate is strongly supported as a reliable *capture arming strategy* in this 10-trial group, while immediate arming is not. It does **not** prove that the underlying AudioContext never experiences later timeline discontinuities: the delayed controls show gaps can occur after startup, and this artifact's readiness A/B traces do not include the new independent timeline probe used by the manual-reverb diagnostic. Do not claim a production audio dropout or its absence from these observer traces alone.
+
+The A/B step and artifact upload are successful. The real engine lifecycle step has also passed. At the latest poll, the default 44.1 kHz profile was still running; 48 kHz and 4× CPU remained pending. Thus this is not a full-matrix pass and does not yet validate the corrected EQ fixture across all profiles.
+
+No production DSP change is justified by this A/B. Retain the 1s/128-callback gate, preserve strict zero-drop capture acceptance, and inspect the exact Echo Out/manual-reverb gap diagnostics from the separate `f4553926...` run when it starts. Continue through 44.1 kHz, 48 kHz and 4× CPU before deciding whether a code fix is needed. Stage 1 remains unaccepted.
