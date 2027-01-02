@@ -139,3 +139,21 @@ A subsequent job poll shows both instrumented runs have advanced beyond the phra
 - PR #20 run `53285862405`: readiness A/B in progress; no failed step reported.
 
 The earlier step-status snapshot above is superseded by this correction. Neither run has completed, so the probe's frame-correlation output and the later lifecycle/sample-rate/CPU results remain pending.
+
+
+## Combined-operation coverage audit — 18:45 Singapore time
+
+A source-level scan of the current production browser verification entry points on PR #18 and PR #20 confirms that the independent timeline probes are wired into their intended individual diagnostic fixtures. It does not find explicit combined-operation PCM acceptance scenarios for EQ + fade, Echo Out + fade, or manual reverb + loop. These remain planned coverage, not completed tests. The presence of individual EQ, fade, echo, reverb and loop tests must not be treated as proof that their simultaneous operation is correct.
+
+The readiness A/B step remains the active CI bottleneck on both PR #18 run `53285889250` and PR #20 run `53285862405`; successive job-step polls still show it in progress, with no failed step recorded. Live job-log retrieval continues to return a temporary `BlobNotFound` response, so the independent probe's actual runtime output remains unavailable. Do not infer a probe result from successful typecheck/build or from the fact that the test step is still running.
+
+### Coverage gate after individual capture integrity
+
+Once both runs finish and their capture timelines are understood, add separate, isolated combined-operation scenarios with controlled input and independently measurable outputs:
+- **EQ + fade:** measure each deck's band response before and during the fade, plus master output envelope and channel isolation.
+- **Echo Out + fade:** measure outgoing dry attenuation, wet-repeat decay and incoming-deck continuity while the fader automation is active.
+- **Manual reverb + loop:** measure loop periodicity and boundary transient windows while the reverb tail is active; distinguish effect-tail energy from loop-boundary discontinuity.
+
+Each scenario must use valid contiguous PCM and zero dropped frames before any DSP assertion is considered. Keep individual controls and the existing acceptance gates intact. Run each combination at default, 44.1 kHz, 48 kHz and 4× CPU after the base capture issue is resolved. Do not combine all three operations into one opaque stress test; retain per-feature attribution.
+
+Stage 1 remains blocked. No detection-engine or DJ-technique work should begin, and no PR should be merged without explicit user approval.
