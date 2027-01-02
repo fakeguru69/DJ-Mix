@@ -1534,6 +1534,124 @@ async function run() {
     assert(failedTransitionState.preparing === false && failedTransitionState.isTransitioning === false,
       'transition setup exception clears preparing/mixing state and leaves the player recoverable');
 
+    // Verify user channel EQ against PCM rendered by the actual DjAudioEngine
+    // deck/master graph. The separate OfflineAudioContext topology check above
+    // remains useful for diagnosis, but this test exercises the production
+    // setDeckEq() API and the nodes created by createDeckState().
+    const eqInternals = engine as unknown as {
+      masterGain: GainNode;
+      activeDeckId: 'A' | 'B';
+      deckA: unknown;
+      deckB: unknown;
+      startDeckPlayback: (
+        deck: unknown, buffer: AudioBuffer, track: Track, offsetSec: number,
+        rate?: number, loop?: boolean, loopBars?: number, whenCtx?: number,
+      ) => void;
+    };
+    const eqContext = capturedContext;
+    assert(Boolean(eqContext && eqInternals.masterGain),
+      'production EQ PCM test has a live DjAudioEngine context and master graph');
+    const eqDeckId = latest?.activeDeck ?? eqInternals.activeDeckId;
+    const eqDeck = eqDeckId === 'A' ? eqInternals.deckA : eqInternals.deckB;
+    const eqFixture: Track = {
+      ...track,
+      id: 'browser-engine-channel-eq-tone-fixture',
+      title: 'Channel EQ PCM Tone Fixture',
+      duration: 2,
+      bpm: 120,
+    };
+    const eqBuffer = eqContext!.createBuffer(2, Math.ceil(eqContext!.sampleRate * 1.5), eqContext!.sampleRate);
+    const eqFrequencies = [80, 1000, 10000] as const;
+    for (let channel = 0; channel < 2; channel++) {
+      const data = eqBuffer.getChannelData(channel);
+      for (let frame = 0; frame < data.length; frame++) {
+        const time = frame / eqContext!.sampleRate;
+        data[frame] = eqFrequencies.reduce((sum, frequency, index) =>
+          sum + [0.035, 0.03, 0.025][index] * Math.sin(2 * Math.PI * frequency * time + channel * 0.11), 0);
+      }
+    }
+    const measureProductionEqTone = async (band: 'low' | 'mid' | 'high', gainDb: number) => {
+      engine.pause();
+      engine.setDeckEq(eqDeckId, 'low', 0);
+      engine.setDeckEq(eqDeckId, 'mid', 0);
+      engine.setDeckEq(eqDeckId, 'high', 0);
+      engine.setDeckReverbSend(eqDeckId, 0);
+      engine.setDeckEq(eqDeckId, band, gainDb);
+      const tap = await PcmCaptureTap.attach(eqContext!, eqInternals.masterGain, {
+        maxFrames: eqContext!.sampleRate * 2,
+        timeoutMs: 15000,
+        copySamples: true,
+        readyWarmupMs: 250,
+        readyConsecutiveCallbacks: 32,
+      });
+      try {
+        const ready = await tap.waitUntilReady();
+        assert(ready.consecutiveCallbacks >= 32,
+          `production ${band} EQ PCM observer reaches stable readiness (gain=${gainDb} dB)`);
+        tap.start();
+        await wait(50);
+        const sourceStartCtx = eqContext!.currentTime;
+        eqInternals.startDeckPlayback(eqDeck, eqBuffer, eqFixture, 0, 1, false, 4);
+        await wait(950);
+        const capture = await tap.stop();
+        assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
+          `production ${band} EQ PCM capture is contiguous (gain=${gainDb} dB, dropped=${capture.droppedFrames})`);
+        const first = Math.round((sourceStartCtx + 0.15) * capture.sampleRate) - capture.armFrame;
+        const last = Math.round((sourceStartCtx + 0.85) * capture.sampleRate) - capture.armFrame;
+        assert(first >= 0 && last > first && last <= capture.frames,
+          `production ${band} EQ measurement window is inside PCM capture (gain=${gainDb} dB)`);
+        const targetFrequency = band === 'low' ? 80 : band === 'mid' ? 1000 : 10000;
+        const channelAmplitudes = [0, 1].map((channel) => {
+          let sinProjection = 0;
+          let cosProjection = 0;
+          let sinEnergy = 0;
+          let cosEnergy = 0;
+          let sinCos = 0;
+          for (let frame = first; frame < last; frame++) {
+            const absoluteTime = (capture.armFrame + frame) / capture.sampleRate - sourceStartCtx;
+            const phase = 2 * Math.PI * targetFrequency * absoluteTime;
+            const sin = Math.sin(phase);
+            const cos = Math.cos(phase);
+            const sample = capture.samples[frame * 2 + channel];
+            sinProjection += sample * sin;
+            cosProjection += sample * cos;
+            sinEnergy += sin * sin;
+            cosEnergy += cos * cos;
+            sinCos += sin * cos;
+          }
+          const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+          const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+          const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+          return 2 * Math.hypot(re, im) / (last - first);
+        });
+        const amplitude = (channelAmplitudes[0] + channelAmplitudes[1]) / 2;
+        return 20 * Math.log10(Math.max(1e-12, amplitude));
+      } finally {
+        tap.dispose();
+        engine.pause();
+      }
+    };
+    const productionEqResponse: Array<{
+      band: 'low' | 'mid' | 'high'; frequency: number;
+      neutralDb: number; boostDeltaDb: number; cutDeltaDb: number;
+    }> = [];
+    for (const band of ['low', 'mid', 'high'] as const) {
+      const neutralDb = await measureProductionEqTone(band, 0);
+      const boostDb = await measureProductionEqTone(band, 6);
+      const cutDb = await measureProductionEqTone(band, -12);
+      const frequency = band === 'low' ? 80 : band === 'mid' ? 1000 : 10000;
+      const boostDeltaDb = boostDb - neutralDb;
+      const cutDeltaDb = cutDb - neutralDb;
+      productionEqResponse.push({ band, frequency, neutralDb, boostDeltaDb, cutDeltaDb });
+      assert(Math.abs(neutralDb) < 0.45,
+        `actual production ${band} EQ neutral reconstruction is within ±0.45 dB (measured=${neutralDb.toFixed(3)} dB)`);
+      assert(Math.abs(boostDeltaDb - 6) < 0.55,
+        `actual production ${band} EQ renders +6 dB within ±0.55 dB (measured=${boostDeltaDb.toFixed(3)} dB)`);
+      assert(Math.abs(cutDeltaDb + 12) < 0.55,
+        `actual production ${band} EQ renders -12 dB within ±0.55 dB (measured=${cutDeltaDb.toFixed(3)} dB)`);
+      details.push(`PRODUCTION CHANNEL EQ ${band}: ${frequency} Hz neutral=${neutralDb.toFixed(3)} dB, boost=${boostDeltaDb.toFixed(3)} dB, cut=${cutDeltaDb.toFixed(3)} dB.`);
+    }
+
     // Verify the public per-deck manual reverb send through the actual engine/master graph.
     const reverbInternals = engine as unknown as {
       masterGain: GainNode;
