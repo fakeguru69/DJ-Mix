@@ -14,6 +14,7 @@ declare global {
     };
     __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
     __DJ_TRANSITION_NO_OBSERVER__?: boolean;
+    __DJ_TRANSITION_MIX_RECORDER_ENABLED__?: boolean;
     __DJ_TRANSITION_PCM_COPY_DISABLED__?: boolean;
     __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
     __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
@@ -96,7 +97,9 @@ const engine = new DjAudioEngine({
   getNextTransitionPlan: () => null,
   onTrackAnalyzed: () => {},
   onTrackUnavailable: () => {},
-}, () => new AudioContext());
+}, () => new AudioContext(), {
+  enableMixRecorder: window.__DJ_TRANSITION_MIX_RECORDER_ENABLED__ !== false,
+});
 
 type TimelineResult = {
   callbackCount: number; renderedFrames: number; droppedFrames: number;
