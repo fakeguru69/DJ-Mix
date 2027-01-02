@@ -468,3 +468,54 @@ License review for these additional projects:
 - RIMVO has a checked-in MIT LICENSE. Bundled dependencies and assets still need separate review.
 
 No third-party source was copied into DJ-Mix during this research.
+
+
+## 13. Commercial DJ software: behavioural references (not source-code references)
+
+The commercial products do not provide the same open implementation source, but their manuals are valuable for defining expected DJ behaviour and acceptance criteria. They should be used as product-semantics references, not as evidence that DJ-Mix should reproduce their proprietary internals.
+
+### Traktor Pro
+
+Official product/manual references:
+- Product features: https://www.native-instruments.com/products/traktor-pro
+- Manual: https://www.native-instruments.com/fileadmin/ni_media/downloads/manuals/traktor/Traktor-Pro-4-Manual-English-170724.pdf
+- Synchronization guide: https://docs.native-instruments.com/online-guides/traktor-play-user-guide/en/beat-matching-and-sync.html
+
+Important behavioural distinctions:
+- Beat Sync maintains both tempo and phase alignment, including after transport actions such as scratching and beat jumps.
+- Tempo Sync locks tempo but does not guarantee phase; the phase meter and manual nudging remain meaningful.
+- Mixer channels, crossfader, headphone cue, FX assignment and master clock are distinct concepts.
+- FX are not merely a single wet knob: effect units can be assigned to channels, and beat-synced and parameter-controlled effects have different control semantics.
+- Flux/reverse-style behaviours preserve the underlying musical position while a temporary manipulation is performed.
+
+DJ-Mix implication: model sync mode explicitly (tempo-only vs tempo+phase), make slip/flux behaviour a deck transport property, and keep headphone cue and effect routing separate from the master mix.
+
+### rekordbox
+
+Official manual references:
+- Performance-mode manual (beat sync): https://cdn.rekordbox.com/files/20261125175011/rekordbox7.3.0_manual_EN.pdf
+- Performance-mode manual (Beat FX): https://cdn.rekordbox.com/files/20261125175011/rekordbox7.3.0_manual_EN.pdf#page=184
+
+Important behavioural distinctions:
+- Beat Sync depends on analyzed BPM and beat-position/beat-grid information; the user can choose a master deck and change the master.
+- Beat FX can be assigned to a deck and has both single and multi modes.
+- Multi mode allows up to three simultaneous effects per FX unit, each with an on/off state, effect selection, level/depth and beat/parameter value.
+- Beat-based effects (e.g. echo/delay) and parameter-based effects (e.g. reverb size) are not controlled identically.
+
+DJ-Mix implication: a transition planner must not assume that all effects share one beat-duration parameter. Effects need metadata describing whether their timing is beat-relative, free-time, or parameter-based, and their wet/dry and tail behaviour.
+
+### Serato DJ Pro
+
+Official references:
+- Product overview: https://serato.com/dj/pro
+- Looping guide: https://support.serato.com/hc/en-us/articles/226513188-Looping
+
+Important behavioural distinctions:
+- Manual loops, auto loops and saved loops are distinct operations.
+- Saved loops persist with the track and can be recalled later.
+- Loop-roll is momentary: holding activates a loop and releasing exits it.
+- The product treats hardware mappings and controller interaction as first-class workflows, not merely screen controls.
+
+DJ-Mix implication: separate loop region storage from loop activation; distinguish persistent saved loops from temporary loop rolls; ensure press/release semantics are robust when focus changes or a controller disconnects.
+
+These commercial manuals are particularly useful for the later DJ-technique stage, but the current engineering gate remains audio engine correctness. They do not justify moving on to technique logic before F1/F2 and the real-time transport are verified.
