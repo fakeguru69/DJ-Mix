@@ -1,5 +1,6 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
+import { PcmCaptureTap } from './pcmCaptureTap';
 
 const browserParams = new URLSearchParams(window.location.search);
 const mobileEmulation = browserParams.get('profile') === 'mobile';
@@ -1532,6 +1533,71 @@ async function run() {
     const failedTransitionState = engine as unknown as { preparing: boolean; isTransitioning: boolean };
     assert(failedTransitionState.preparing === false && failedTransitionState.isTransitioning === false,
       'transition setup exception clears preparing/mixing state and leaves the player recoverable');
+
+    // Verify the public per-deck manual reverb send through the actual engine/master graph.
+    const reverbInternals = engine as unknown as {
+      masterGain: GainNode;
+      activeDeckId: 'A' | 'B';
+    };
+    const captureManualReverbTail = async (amount: number) => {
+      engine.pause();
+      engine.setDeckReverbSend('A', 0);
+      engine.setDeckReverbSend('B', 0);
+      await wait(1600);
+      const ctx = capturedContext;
+      assert(Boolean(ctx && reverbInternals.masterGain), 'manual reverb test has a live production master graph');
+      const tap = await PcmCaptureTap.attach(ctx!, reverbInternals.masterGain, {
+        maxFrames: ctx!.sampleRate * 4,
+        timeoutMs: 15000,
+        copySamples: true,
+        readyWarmupMs: 250,
+        readyConsecutiveCallbacks: 32,
+      });
+      try {
+        const ready = await tap.waitUntilReady();
+        assert(ready.consecutiveCallbacks >= 32, 'manual reverb PCM observer reaches a stable readiness gate');
+        tap.start();
+        await wait(100);
+        const reverbFixture: Track = {
+          ...nextTrack,
+          id: `manual-reverb-tail-${amount}`,
+          bpm: 126,
+          duration: (40 * 4 * 60) / 126,
+        };
+        await engine.playTrack(reverbFixture);
+        const deckId = latest?.activeDeck ?? reverbInternals.activeDeckId;
+        engine.setDeckReverbSend(deckId, amount);
+        await wait(1000);
+        const pauseAtCtx = ctx!.currentTime;
+        engine.pause();
+        await wait(650);
+        const capture = await tap.stop();
+        assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
+          `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
+        const first = Math.round((pauseAtCtx + 0.1) * capture.sampleRate) - capture.armFrame;
+        const last = Math.round((pauseAtCtx + 0.55) * capture.sampleRate) - capture.armFrame;
+        assert(first >= 0 && last > first && last <= capture.frames,
+          `manual reverb tail window is inside captured PCM (send=${amount}, start=${first}, end=${last})`);
+        let energy = 0;
+        for (let frame = first; frame < last; frame++) {
+          const left = capture.samples[frame * 2];
+          const right = capture.samples[frame * 2 + 1];
+          energy += left * left + right * right;
+        }
+        const tailRms = Math.sqrt(energy / Math.max(1, (last - first) * 2));
+        const deckSnapshot = deckId === 'A' ? latest?.deckA : latest?.deckB;
+        assert(Math.abs((deckSnapshot?.reverbSend ?? -1) - amount) < 0.001,
+          `manual reverb send state remains at the commanded value after pause (deck=${deckId}, send=${deckSnapshot?.reverbSend})`);
+        return { amount, deckId, tailRms, frames: capture.frames, sampleRate: capture.sampleRate };
+      } finally {
+        tap.dispose();
+      }
+    };
+    const dryReverbTail = await captureManualReverbTail(0);
+    const wetReverbTail = await captureManualReverbTail(0.7);
+    assert(wetReverbTail.tailRms > Math.max(0.00005, dryReverbTail.tailRms * 3),
+      `manual reverb send creates a measurable post-pause tail (dry=${dryReverbTail.tailRms.toFixed(6)}, wet=${wetReverbTail.tailRms.toFixed(6)})`);
+    details.push('DIAGNOSTIC: manual reverb send tail measured from production master PCM; no perceptual decay-time verdict.');
 
     // Leave an actual scrub source active at disposal to exercise its short-lived graph.
     engine.startScrub();
