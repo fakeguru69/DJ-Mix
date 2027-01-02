@@ -777,3 +777,19 @@ This is exact-head validation of the 1s/128-callback EQ fixture through lifecycl
 The Echo Out diagnostic run `53304233260`, exact SHA `f45539260816e6e745e8e7c24239a95ea471fe60`, remains pending behind the active run on the same branch. Its independent gap-range instrumentation has not yet executed. Do not interpret the queue as a test result.
 
 No source patch is warranted from this status snapshot. Keep PR #18 draft, maintain zero-drop capture validity, and await the 48 kHz/4× results followed by the exact-head Echo Out diagnostic. Stage 1 remains blocked.
+
+
+### Timeline-probe finding: later AudioWorklet frame discontinuity — 2 January 2027
+
+A fresh poll completed run `53302901171` (tested SHA `0fdfda85a332783d326c4a0ad1db47371720c5ce`). Typecheck, unit tests, build, browser setup, crossover render, PCM calibration, observer comparison, no-copy topology, phrase fade, readiness A/B, artifact upload, lifecycle and 44.1 kHz passed. The 48 kHz step and 4× CPU-emulation step both failed. The first surfaced failure is the manual-reverb PCM integrity assertion: the capture contained 256 dropped frames, so the signal measurement is invalid and the job cannot be counted as a reverb DSP failure or pass.
+
+The new independent worklet probe captured a concrete timeline anomaly while the AudioContext reported `running` and the page was `visible`. Around the discontinuity, its callback telemetry recorded:
+- callback 619: `currentFrame=4608256`, previous end `4608384`, delta `-128`;
+- callback 620: the same `currentFrame=4608256`, again delta `-128`;
+- callback 621: `currentFrame=4608640`, previous end `4608384`, delta `+256`.
+
+The independent probe and capture tap both observed the same 256-frame gap (capture interval `[4608384,4608640)`); the probe also counted two overlapping/backward callbacks. This is stronger than a capture-only discrepancy: two independent AudioWorklet observers on the same AudioContext/source branch recorded the same discontinuity. It is still not proof of an audible output dropout, and it does not yet identify why Chromium delivered duplicate/backward `currentFrame` values. The 1s/128-contiguous-callback readiness gate is therefore a startup arming improvement, not a cure for later render-timeline discontinuities.
+
+The source review confirms that both test observers independently derive frame continuity from AudioWorklet global `currentFrame`; the tap rejects any positive gap, while the independent probe also counts overlaps. No production DSP graph change is justified by this evidence. The next exact-head run `53304233260` (SHA `f45539260816e6e745e8e7c24239a95ea471fe60`) is now running and includes the strengthened Echo Out readiness/gap diagnostics. Wait for its full 44.1/48 kHz and 4× matrix and inspect its own callback traces before deciding whether the anomaly is reproducible across fixtures or is isolated to the manual-reverb workload.
+
+Do not weaken the zero-dropped-frame acceptance criterion, do not discard negative deltas as harmless, and do not label this a production DSP defect without output-path evidence. Stage 1 remains unaccepted; no detection or technique work should begin before audio-engine acceptance. PR #18 remains draft and unmerged.
