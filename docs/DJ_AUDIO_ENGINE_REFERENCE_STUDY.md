@@ -2711,3 +2711,18 @@ Keep the current diagnostic-only/no-threshold stance, but make its evidence comp
 ## 2027-01-02 17:40 SGT — expanded PR #20 Typecheck result
 
 Run `53278744580` for expanded head `6a43a52b5046d68452e3b150f32520224e189b61` has now passed Typecheck. Browser runner/Chromium installation is in progress; PCM topology, loop diagnostic, sample-rate and 4x checks are not yet complete. This validates TypeScript compilation of the expanded diagnostic only, not runtime correctness or audible loop quality.
+
+
+## 2027-01-02 17:43 SGT — align loop boundary measurements to actual source starts
+
+Further review of `startDeckPlayback()` showed it records `deck.startedAtCtx` at the exact AudioContext time passed to `AudioBufferSourceNode.start()`, and records `deck.startOffset` as the actual safe source offset. The previous diagnostic used `ctx.currentTime` sampled immediately before `toggleLoop()` for entry/release. Since `toggleLoop()` synchronously calls `restartActive()` and creates a replacement source after some JS work, pre-call time is only an estimate.
+
+Corrected in PR #20 commit `f9991c054c1919ac1e7f2b6779b30e94dbe248d1`:
+- Entry window is now centered on the replacement source's actual recorded `startedAtCtx` after loop activation.
+- Release window is centered on the replacement source's actual recorded `startedAtCtx` after loop release.
+- First wrap is computed as `startedAtCtx + (loopEnd - startOffset) / playbackRate`, explicitly using the first pass from the actual start offset. In this engine, loopStart is set to that same safe start offset, so this is also one loop period at the current constant rate.
+- This removes avoidable pre-call timing error and makes the measured event centers align with the engine's own source scheduling metadata.
+
+A new workflow run `53278916632` was created for this commit and was pending at the latest poll (jobs not yet published). Prior run `53278744580` is still testing commit `6a43a52b...`, not the latest code. No runtime/full-matrix result is claimed for `f9991c0` yet.
+
+Current loop diagnostic status remains diagnostic-only. The Web Audio spec treats loopEnd as exclusive, loop endpoints are subsample-accurate, and interpolation occurs at the splice; nevertheless the app-level source restart/seek path and browser output still require direct PCM evidence. References: https://www.w3.org/TR/webaudio-1.0/#Looping ; https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode/loopEnd .
