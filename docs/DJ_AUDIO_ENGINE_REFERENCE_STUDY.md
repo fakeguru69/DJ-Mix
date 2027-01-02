@@ -2597,3 +2597,54 @@ The most important shared test boundary is the Echo Out fixture at `scripts/veri
 - If the failure is wet-repeat timing, compare expected `throwAt` / `tailEnd` with actual scheduled AudioParam automation and the captured PCM envelope; do not relax the RMS thresholds without listening-validated reference evidence.
 
 No PR #18 or #19 production change is made from the present evidence. PR #20's source-order defect has been corrected in a test-only commit, pending CI verification. Stage 1 remains unaccepted.
+
+
+## 2027-01-02 17:29 SGT — recovered failure log and fixture correction
+
+The completed PR #18 job log is now available. This supersedes the earlier “exact failure unknown” note for PR #18.
+
+### Confirmed PR #18 root cause
+
+The browser-entry scenario completed the Echo Out checks successfully, then failed at the final disposal-fixture precondition. The actual error was:
+
+```text
+Error: deck playback source is live after resuming the paused disposal fixture (active=0)
+    at run (.../audio-engine-browser-entry.ts:2237:3)
+```
+
+The fixture sequence proves the state mismatch:
+1. After Echo Out, `await engine.playTrack(track)` restores playback and the test confirms `activeSourceNodes.size >= 1`.
+2. It then calls `await engine.togglePlay(null)` while the deck is already playing.
+3. `togglePlay(null)` therefore pauses playback, stopping/disconnecting the deck source.
+4. The next assertion incorrectly expects a live deck source and sees `active=0`.
+
+This is a test-fixture precondition error. It is not evidence of a production disposal leak or Echo Out DSP failure.
+
+The same job log shows the Echo Out assertions passed before that failure:
+- Negative control: dry RMS `0.0403253298`, wet RMS `0` with sends and feedback zeroed.
+- Positive dry/wet capture: both ready and contiguous, zero dropped frames, no buffer overflow, no telemetry overflow; 812,800 frames each at 44.1 kHz.
+- Outgoing dry RMS before/after fade: `0.18924123` / `0.0000037943`.
+- Wet repeat RMS: first `0.0196819`, second `0.0202872`, third `0.0000040`; the required first two repeats passed.
+- The fixture restored a live deck source (`active=1`) immediately before it accidentally toggled playback off.
+
+The same incorrect assertion and stack were observed four times in the PR #18 job log: default Chromium (44100 Hz), explicit 44.1 kHz, explicit 48 kHz, and mobile-emulated 4x CPU. This explains all four failed matrix steps; they were not independent sample-rate or CPU failures.
+
+### Corrective fixture patch on PR #18 and #19
+
+Both branches contained the same stale assumption/comment and erroneous toggle. Updated both test files to remove the toggle and assert the actual precondition instead: `latest?.isPlaying === true && activeSourceNodes.size >= 1`. The scrub source is then created while the restored deck source remains active, preserving the intended two-source disposal test.
+
+- PR #18 branch commit: `5aae5443868fd7d950bdb16aa4c73e637e2b9463`; run `53278283966` is queued, not yet verified.
+- PR #19 branch commit: `ed3301c4d701c47457357017855d1492892b4bc9`; a new run against this SHA has not yet appeared in the run list at this check. The older run remains in progress and has not exposed its logs.
+
+Do not mark either branch accepted until the full matrix and artifacts pass. PR #19's exact previous lifecycle failure remains unconfirmed until its own log becomes available, although its shared fixture contains the same proven defect.
+
+### PR #20 typecheck fix
+
+The source-order correction is committed as `430e6596726604c0628ba81af50e664471514f73`. New run `53278170222` is now in progress against that exact SHA; its typecheck step has not yet started (dependencies are installing). The old run `53277305889` was cancelled when the new commit triggered CI. No typecheck pass is claimed yet.
+
+### Updated diagnosis
+
+- PR #18: confirmed test-fixture state bug; Echo Out negative and positive PCM assertions passed in the captured 44.1 kHz run before the later fixture error.
+- PR #19: same fixture defect is present in source and has been corrected, but its previous failure log is still unavailable; do not retroactively claim its Echo Out positive test passed.
+- PR #20: confirmed declaration-before-use defect from source; corrected and awaiting CI.
+- Production audio engine: no production DSP change is justified by these failures. Stage 1 remains unaccepted pending rerun evidence, combined-tool coverage, and full matrix results.
