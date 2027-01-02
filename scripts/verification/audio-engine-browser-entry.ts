@@ -1063,6 +1063,74 @@ async function run() {
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
 
+    // Diagnostic-only boundary capture. The steady-state periodicity check
+    // below does not test the source-restart transient at loop entry or release.
+    // Capture a short baseline, activate the public loop, capture its first
+    // 500ms, then release and capture the release transient. Report per-channel
+    // adjacent-sample jump maxima; do not invent a pass threshold before
+    // listening-validated reference fixtures exist.
+    const loopBoundaryTap = await PcmCaptureTap.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, {
+      maxFrames: Math.ceil(loopPcmContext!.sampleRate * 3),
+      timeoutMs: 5000,
+      copySamples: true,
+      readyWarmupMs: 250,
+      readyConsecutiveCallbacks: 32,
+    });
+    try {
+      const boundaryReady = await loopBoundaryTap.waitUntilReady();
+      assert(boundaryReady.consecutiveCallbacks >= 32,
+        'loop boundary diagnostic observer reaches stable readiness');
+      loopBoundaryTap.start();
+      await wait(300);
+      const loopEntryContextTime = loopPcmContext!.currentTime;
+      engine.toggleLoop(1);
+      assert(latest?.deckA.isLooping === true || latest?.deckB.isLooping === true,
+        'loop boundary diagnostic activates the public production loop');
+      await wait(500);
+      const loopReleaseContextTime = loopPcmContext!.currentTime;
+      engine.toggleLoop(1);
+      assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
+        'loop boundary diagnostic releases the public production loop');
+      await wait(350);
+      const boundaryPcm = await loopBoundaryTap.stop();
+      assert(boundaryPcm.ready && boundaryPcm.contiguous && boundaryPcm.droppedFrames === 0 && !boundaryPcm.limitExceeded,
+        `loop entry/release diagnostic capture is complete and contiguous (frames=${boundaryPcm.frames}, dropped=${boundaryPcm.droppedFrames})`);
+      const adjacentJumpMax = (fromFrame: number, toFrame: number): number => {
+        const first = Math.max(1, fromFrame);
+        const last = Math.min(boundaryPcm.frames - 1, toFrame);
+        let maxJump = 0;
+        for (let frame = first; frame <= last; frame += 1) {
+          for (let channel = 0; channel < 2; channel += 1) {
+            const jump = Math.abs(boundaryPcm.samples[frame * 2 + channel] -
+              boundaryPcm.samples[(frame - 1) * 2 + channel]);
+            if (jump > maxJump) maxJump = jump;
+          }
+        }
+        return maxJump;
+      };
+      const entryFrame = Math.round((loopEntryContextTime - boundaryPcm.firstFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
+      const releaseFrame = Math.round((loopReleaseContextTime - boundaryPcm.firstFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
+      const windowFrames = Math.ceil(boundaryPcm.sampleRate * 0.04);
+      const baselineMaxJump = adjacentJumpMax(Math.ceil(boundaryPcm.sampleRate * 0.05), Math.ceil(boundaryPcm.sampleRate * 0.25));
+      const entryMaxJump = adjacentJumpMax(entryFrame - windowFrames, entryFrame + windowFrames);
+      const releaseMaxJump = adjacentJumpMax(releaseFrame - windowFrames, releaseFrame + windowFrames);
+      console.log('STANDARD_LOOP_BOUNDARY_DIAGNOSTICS:', JSON.stringify({
+        sampleRate: boundaryPcm.sampleRate,
+        firstFrame: boundaryPcm.firstFrame,
+        entryContextTime: loopEntryContextTime,
+        releaseContextTime: loopReleaseContextTime,
+        entryFrame,
+        releaseFrame,
+        baselineMaxAdjacentJump: baselineMaxJump,
+        entryMaxAdjacentJump: entryMaxJump,
+        releaseMaxAdjacentJump: releaseMaxJump,
+        note: 'diagnostic only; no hard transient threshold until listening-validated references',
+      }));
+    } finally {
+      await loopBoundaryTap.stop().catch(() => undefined);
+      if (latest?.deckA.isLooping || latest?.deckB.isLooping) engine.toggleLoop(1);
+    }
+
     // Waveform-level standard-loop acceptance: after the loop has settled for
     // more than two periods, capture two complete periods at the deck output
     // and compare corresponding stereo samples. This is distinct from the
