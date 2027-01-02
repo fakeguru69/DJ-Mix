@@ -1943,7 +1943,7 @@ async function run() {
       const timelineProbe = await PcmTimelineProbe.attach(ctx!, reverbInternals.masterGain, 20000);
       try {
         const ready = await tap.waitUntilReady();
-        assert(ready.consecutiveCallbacks >= 32, 'manual reverb PCM observer reaches a stable readiness gate');
+        assert(ready.consecutiveCallbacks >= 128, `manual reverb PCM observer reaches the configured 128-callback readiness gate (actual=${ready.consecutiveCallbacks})`);
         timelineProbe.start();
         tap.start();
         await wait(100);
