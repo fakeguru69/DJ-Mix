@@ -468,3 +468,5 @@ Step 17, “Exercise real audio engine lifecycle in Chromium”, has now complet
 5. Rerun the full suite on the new exact head and continue remaining Stage 1 checks.
 
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2/3 blocked; PR #8 draft/unmerged; `main` untouched.
+
+**Matrix update:** In the same run, step 18 (explicit 44.1 kHz engine verification) has now also completed with **failure**. Step 19 (48 kHz) is running; step 20 (4× CPU emulation) is pending. Exact assertion output is still unavailable because GitHub does not expose the job log until the job completes. Keep each profile's result separate until the final logs establish whether they share a cause.
