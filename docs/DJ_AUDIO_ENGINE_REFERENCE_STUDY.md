@@ -1433,3 +1433,23 @@ The diagnostic branch push triggered Actions run `53262293818`, which was in pro
 **CI caveat:** PR #11 / run `53260738554` and PR #12 / run `53261102089` were still reported as in progress in the latest poll, despite their lifecycle steps already showing failures. Their job-log downloads remained unavailable. Preserve their failure evidence and do not treat either workflow as green.
 
 **Decision unchanged:** continue Stage 1 audio-engine verification only. Do not modify production DSP or begin detection/technique implementation based on an unidentified failure. Draft PRs remain unmerged; `main` untouched.
+
+
+### 2 January 2027 — exact lifecycle disposal failure recovered from Actions logs
+
+The GitHub Actions job-log endpoint is now returning the full logs for PR #11 and PR #12. This supersedes the preceding entries that said the exact lifecycle assertion was unavailable.
+
+**PR #11 / run 53260738554 / head 8d1ad640924591db413b409a3d99b0f9710fef13:**
+- The primary lifecycle profile fails at `scripts/verification/audio-engine-browser-entry.ts:1925`.
+- The failing assertion is `transition and scrub fixtures both have live sources immediately before disposal`, with `activeSourceNodes.size === 1` when the test expects at least 2.
+- The assertion runs immediately after `engine.startScrub(); engine.scrubMove(1.1);`.
+- Source inspection shows `scrubMove()` creates a short-lived BufferSource, starts it, and schedules it to stop after 150 ms. The test's `createBufferSource` instrumentation correctly tracks started sources and removes them on disconnect.
+- The immediately preceding manual-reverb fixture calls `engine.pause()` and does not resume the deck before the final scrub assertion. Pause stops the deck playback source. Therefore the old assertion's assumption that both a long-lived transition/deck source and the scrub source must be active is not established by the fixture setup. The one active source is consistent with the newly created scrub source alone.
+- This is presently classified as a **test-fixture precondition defect**, not a demonstrated production disposal leak. The subsequent disposal assertion (all started BufferSourceNodes disconnected) is not reached, so disposal cleanup remains unverified by this run.
+- Correct follow-up: make the fixture explicitly resume/establish a persistent deck source before starting scrub, assert that source is live, then start scrub and assert both are live; alternatively, if the intent is only scrub cleanup after pause, change the test description/precondition to require the scrub source alone and retain the post-disposal zero-active-source assertion. Prefer the first option if the stated goal is to test simultaneous deck + scrub disposal. Do not change production DSP to satisfy a test whose preconditions are false.
+
+**PR #11 sample-rate and CPU profiles:** the 44.1 kHz, 48 kHz and 4× CPU lifecycle runs also fail at the same final source-count assertion (one active source), rather than at the old EQ baseline. The deck-output EQ PCM checks earlier in the run pass: low band at 80 Hz measures neutral 0.000 dB, +5.839 dB, −11.606 dB; mid at 1 kHz measures 0.000 dB, +5.998 dB, −11.987 dB; high at 10 kHz measures 0.000 dB, +5.849 dB, −11.630 dB (both channels within the existing tolerances). These measurements support the test-boundary correction, but do not yet establish all other lifecycle acceptance criteria.
+
+**PR #12 / run 53261102089:** its branch is based on the pre-PR-11 diagnostics branch and does not contain the deck-output EQ tap correction. Its lifecycle failure remains the known `-2.499 dB` final-master expectation versus measured `-1.042 dB`. Do not compare this as evidence of a new engine failure; PR #12 must be rebased or its observer proposal evaluated on top of the corrected measurement branch before it can provide meaningful full-suite evidence.
+
+**Next action:** make a narrowly scoped test-fixture correction on a branch based on PR #11, run the full browser suite, and inspect the durable per-profile reports being added by draft PR #13. Keep production audio code unchanged unless the corrected fixture exposes a genuine cleanup or lifecycle defect. Stage 1 remains open; PRs remain draft/unmerged and `main` untouched.
