@@ -113,3 +113,20 @@ Do not add a custom AudioWorklet mixer, WASM or SharedArrayBuffer ring buffer un
 The strongest near-term problem is not evidence that Web Audio itself is unsuitable. It is that our verification categories and production instrumentation are not yet cleanly separated. The next batch should root-cause the 128/256/384-frame gaps with a controlled experiment that includes MixRecorder ON/OFF, no test observer, timeline-only, PCM no-copy and PCM-copy conditions, randomized repetitions, and hardware loopback planning.
 
 No production DSP code changed in this batch.
+
+## Automatic-DJ research (kept secondary to audio-engine reliability)
+
+Sources:
+- Mosaikbox (ISMIR 2024): https://repositum.tuwien.at/handle/20.500.12708/212628
+- AutoMashUpper (IEEE/ACM TASLP 2014): https://repositorio.inesctec.pt/items/ee22c2f1-26ac-47eb-17e9-e963535d115b
+- Automatic DJ cue-point detection (Umeå): https://arxiv.org/abs/2007.08411
+- Switch-point detection in EDM (2024): https://www.mdpi.com/2624-6120/5/4/36
+- Real-world DJ mix analysis (ISMIR 2020): https://mir-aidj.github.io/djmix-analysis/
+
+These systems establish that automatic DJ mixing is a real, studied engineering problem. They also reinforce that audio reliability and mix intelligence are different layers:
+- AutoMashUpper models phrase-level mashability from harmonic compatibility, rhythmic compatibility and spectral balance, with tempo/key transformations.
+- Mosaikbox combines music-information-retrieval features, stem-aware compatibility and precise beat-grid estimation; its published evaluation reports improvements from rule-based stem modification.
+- Umeå's cue-point work formalizes switch points from DJ-informed rules, features and novelty analysis, with held-out evaluation rather than relying on beat-grid alignment alone.
+- Real-world mix analysis over 1,557 mixes and 13,728 tracks reports that DJs tend to preserve source tempo/key, use musical structure for transitions and select recurring cue positions.
+
+Relevance now: these works should inform later detection/technique stages, but they do not solve the current audio-engine verification failure. The first stage remains to prove clean, stable playback and predictable DSP with known test signals and controlled output measurements.
