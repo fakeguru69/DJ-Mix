@@ -827,3 +827,27 @@ EngineDeck's inspected process method runs deck playback, pregain, pre-fader eff
 ### 18.6 What we should and should not port
 
 Port the semantics: sample/frame-owned loop state, separate slip timeline, stackable temporary rolls, explicit rate-control dimensions, effect chain routing and mix modes. Do not port the native C++ class hierarchy, Qt control objects, OS callback assumptions or third-party plugin loading. Implement browser-appropriate commands, AudioContext scheduling and tested state snapshots.
+
+
+## 19. DJ-Mix conformance-test coverage gap identified from repository inventory
+
+A recursive inventory of the repair branch at 70e12c438e7c6143ca13289e639913f4d5574ce4 found five files matching the repository's test/spec naming convention:
+- scripts/verification/dj-pcm-capture-worklet.test.mjs
+- src/audio/djAudioEngineLifecycle.test.ts
+- src/audio/mixRecorder.test.ts
+- src/audio/mixRecorderSchedule.test.mjs
+- src/audio/trackQueue.test.ts
+
+The browser verification entry is substantial and already checks important behaviours: rendered equal-power crossfader coefficients, seek/restart position, transition envelope writes, source ownership for several transition families, loop-bridge source loop flags, echo delay configuration and reverb-send automation. However, the inspected assertions do not establish a dedicated PCM loop-boundary quality test, a full EQ crossover reconstruction test, or a per-deck FX-tail isolation/decay test.
+
+This is not a criticism of tests that may exist under other naming conventions, nor does it mean those features are absent. It identifies a specific evidence gap in the inspected automated suite: a test that checks that a source has loop=true and valid loopStart/loopEnd is not the same as capturing repeated loop boundaries and proving audible continuity.
+
+### Proposed order for additional tests after the current Stage 1 gate
+
+1. Add an isolated native-loop PCM test with repeated wraps and impulse/percussive fixtures. Test rate changes and loop exit; measure discontinuity and cumulative frame alignment.
+2. Add a neutral-EQ reconstruction and bass/body crossover sweep test. Compare bypass and neutral output, phase/gain through crossover, and stereo preservation.
+3. Add an FX send/return test with deck A and deck B independently active. Prove that cutting the channel does not accidentally truncate intended tails, that disabling the send stops new excitation, and that tails decay without cross-deck leakage.
+4. Extend the lifecycle fixture with pause/eject/reload during an active delay tail, active loop, active loop-roll, and immediate transition abort/retry.
+5. Add a combined-technique PCM acceptance test only after individual controls pass. Test EQ swap + crossfade + echo tail and other common combinations; a set of individually passing setters does not prove their combined output is musically correct.
+
+Keep these additions behind the existing engineering priority: finish Stage 1 source lifecycle and production PCM validation first. Do not start a broad detection or technique implementation while those gates remain unresolved.
