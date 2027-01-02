@@ -374,3 +374,43 @@ Interpretation: the readiness gate strongly improves capture-observer continuity
 5. Keep EQ sweep/phase, manual reverb ramp/tail/abort/reuse, loop seam, combined-control, clipping, long-session and physical-device tests open.
 
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2 detection and Stage 3 technique intelligence blocked; PR #8 draft/unmerged; `main` untouched.
+
+
+## Completed exact-head CI diagnosis and targeted low-band route instrumentation — 2027-01-02
+
+Run [#53250484593](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53250484593) has completed with **failure** on exact PR #8 head `39caccf2f744ef61125557bc736e5a7d91ecba88`.
+
+### Final step results
+
+- Steps 1–16 passed, including typecheck, unit tests, build, crossover render, PCM capture calibration, same-context observer comparison, no-copy topology, primary Phrase Fade capture, 20-context readiness A/B and artifact upload.
+- Steps 17–20 all failed at the same direct production EQ assertion. The mobile-emulated 4× CPU run did not expose a distinct performance failure; it stopped at the same low-band assertion.
+- Exact measured neutral 80 Hz reconstruction:
+  - Default desktop (44.1 kHz): **−85.421 dB**
+  - Explicit 44.1 kHz: **−85.455 dB**
+  - Explicit 48 kHz: **−86.172 dB**
+  - Mobile viewport / 4× CPU: **−85.419 dB**
+  - Expected master-headroom baseline: **−2.499 dB ±0.45 dB**
+- In all four profiles, the test confirmed the active deck identity, open deck gain/crossfader/chopper gate, stable PCM observer readiness, contiguous capture and valid measurement window. The first failed assertion is the missing 80 Hz projection at master output. No high/mid EQ or manual reverb assertions are reached in these four lifecycle runs.
+
+This repeated result is stronger than the earlier fixture failure but still does not establish whether the low-frequency branch is defective or the test observer/fixture is measuring the wrong signal. It is now a specific, reproducible failure to isolate. Do not widen the tolerance or call it merely a test issue.
+
+### Targeted diagnostic committed to PR #8
+
+Added non-invasive AnalyserNode taps to the existing production EQ browser test. On the neutral low-band fixture, it now measures the 80 Hz component at these points: source output, channelLow, crossover, bassLp, bass gain, summed deck filter, sweep dry branch, programme gain, crossfader gain, chopper gate, live filter and master gain. It also records source-buffer identity, playback rate, source start time and AudioContext time.
+
+This is test-only instrumentation; it does not reroute the programme or alter production DSP. The first implementation's least-squares projection expression was corrected before testing. Commits:
+- `219996d` — add production graph route instrumentation.
+- `d742652` — correct the diagnostic projection expression.
+
+The next CI run must confirm whether the 80 Hz signal disappears at the source, crossover/bass branch, summed deck path or master path. Only then decide whether to change production routing or correct the test fixture. After the low-band diagnostic, rerun all EQ bands and manual-reverb checks; they remain unverified on this head.
+
+### Readiness A/B (same completed run)
+
+- Immediate: 0/5 full armed-capture passes; 2,048 armed gap frames.
+- 1 s / 128-callback gated: 10/10 full armed-capture passes; zero armed gap frames.
+- 3 s delayed: 2/5 full armed-capture passes; 896 armed gap frames.
+- All 20 scheduled transition windows were contiguous (170,710 frames / 3.87098 s each; zero transition-window gaps).
+
+This validates improved **observer capture integrity** under the gated condition in this CI environment, not physical output continuity.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 blocked; PR #8 draft/unmerged; `main` untouched.
