@@ -10,7 +10,7 @@ test('watchdog closes pipes retained by a detached descendant', { skip: process.
     `const grandchild = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildSource)}], { detached: true, stdio: 'inherit' });`,
     "process.stdout.write('grandchild=' + grandchild.pid + '\\n');",
     'setInterval(() => {}, 1000);',
-  ].join('\\n');
+  ].join('\n');
 
   const child = spawn(process.execPath, ['-e', parentSource], {
     detached: true,
