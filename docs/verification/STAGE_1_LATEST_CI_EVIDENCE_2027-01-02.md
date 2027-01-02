@@ -668,3 +668,18 @@ A later poll of run `53300394479` shows the real audio-engine lifecycle test (st
 ### 44.1 kHz matrix status — 2 January 2027
 
 A subsequent poll confirms the lifecycle step remains successful and the 44.1 kHz engine test is still actively running; 48 kHz and 4× CPU emulation have not started. No failure has been reported by GitHub step summaries. The 20-minute job timeout is the workflow-level ceiling; the per-engine browser test timeout is 300 seconds. Job-log download still returns BlobNotFound while the job is active, so there is not yet enough evidence to diagnose a test failure or make a speculative code change. Run `53300536863` remains pending behind this run, as intended by `cancel-in-progress: false`. Avoid pushing another commit to PR #18 until this run finishes, to preserve a clean read of the current matrix. Stage 1 remains open.
+
+
+## PR #18 48 kHz EQ-capture failure and fixture correction — 2 January 2027
+
+Run `53300394479` completed with an overall failure. Typecheck, unit tests, production build, Chromium setup, PCM calibration, observer/topology checks, phrase-fade capture, the 20-trial readiness A/B, artifact upload, lifecycle, 44.1 kHz and 4× CPU emulation passed. The sole failing step was the 48 kHz lifecycle profile.
+
+The terminal assertion identifies the failure precisely: `production low EQ PCM capture is contiguous (gain=0 dB, dropped=128)`. The failing measurement used `PcmCaptureTap` on the production deck's chopper-gate output with a 250 ms warm-up and 32-callback readiness gate. The test then observed one 128-frame discontinuity. The EQ amplitude checks were not reached for that capture, so this is an invalid PCM measurement, not evidence of incorrect EQ coefficients or an audible output dropout.
+
+Source comparison found this was the remaining stale short readiness gate in the production EQ measurement helper. Other fixtures already use the experimentally validated 1,000 ms warm-up plus 128 contiguous callbacks, which achieved 10/10 contiguous armed captures in the readiness A/B. Commit `0fdfda85a332783d326c4a0ad1db47371720c5ce` updates only the EQ verification fixture to that gate and strengthens its assertion to require at least 128 callbacks while reporting the actual count. The zero-drop/contiguous acceptance assertion is unchanged; no production DSP, EQ coefficients, routing or capture thresholds were changed.
+
+This is a source-supported correction, not yet a verified fix. A new run on the corrected head must pass the EQ measurement at default, 44.1 kHz, 48 kHz and 4× CPU. The separate latest-head run `53300536863` is still executing the readiness A/B at the time of this report update; its downstream matrix is pending. The corrected push is queued for its own validation under the queue-not-cancel workflow policy.
+
+The same completed run provides useful individual-effect evidence: manual reverb send 0.7 produced a measurable post-pause wet tail (early RMS 0.002928, followed by decreasing later windows), and Echo Out's negative control measured dry RMS 0.04016 with wet RMS 0 when sends/feedback were disabled. The positive Echo Out capture was contiguous and measured the expected dry attenuation and wet repeats. These do not close the combined Echo Out + fade or reverb + loop gates.
+
+Stage 1 remains **not accepted**. Keep the order: complete robust audio-engine verification first, then detection, then DJ techniques. Do not merge draft PRs or relax capture-integrity criteria.
