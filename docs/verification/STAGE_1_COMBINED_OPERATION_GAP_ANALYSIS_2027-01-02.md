@@ -164,3 +164,20 @@ The previously failing 4x profile now passes with the loop diagnostic and steady
 This result does not retroactively erase run 53291194856, does not prove that every historical 128-frame gap was observer-only, and does not establish physical output continuity or click-free loop entry/release. Chromium CPU emulation is not physical-phone validation. No production DSP change was made.
 
 **Current decision:** the loop readiness correction is closed for the tested CI profiles. Audio Stage 1 remains open. C1 still lacks calibrated spectral-response acceptance while EQ and phrase-fade automation run simultaneously; C2 still lacks combined Echo Out + fade PCM acceptance; C3 still lacks combined manual-reverb + loop transient/tail acceptance. Continue with C1, using the existing calibrated production-EQ tone method as the reference and preserving strict capture integrity. Do not claim the existing concurrent +6 dB state check is spectral proof.
+
+### C1 analyser-tap failure: second diagnostic correction — 2027-01-02
+
+The first analyser-based C1 revision (cd557fe85e6a8109f11c47314e6e89fdc33d155a) still failed its combined EQ diagnostic in run **53295715819**. The uploaded trace is materially different from the earlier post-chopper failure:
+
+- The independent master-output phrase-fade capture is contiguous: **494,336 frames at 44.1 kHz**, zero dropped frames, no gap ranges, and a contiguous transition window of **170,710 frames / 3.871 s**.
+- The failure occurs only in the added channel-low spectral fixture: `combined EQ spectral fixture is silent or produced non-finite target/control measurements`.
+- This does not demonstrate a production phrase-fade dropout. The strict master PCM capture remains healthy in this run; C1 spectral acceptance is still not met.
+- The analyser branch was connected through a gain node whose gain was exactly zero. That is a plausible browser-backend graph-pruning / non-rendered-observer cause, but the trace did not preserve the raw analyser amplitudes, so the root cause was not proven.
+
+Correction committed as **6574a2a794c44aa57b9e3116a6f11073f7c51016**:
+- Change the analyser sink from exact zero to **1e-6** (−120 dB), so the diagnostic branch remains render-connected without creating an audible duplicate.
+- Average three fresh 8192-frame time-domain analyser windows, separated by 40 ms, instead of trusting a single read.
+- Include all six raw target/control amplitudes, active EQ state, sample rate, FFT size and context time in the failure message, so a further failure is diagnosable rather than collapsing to a generic “silent fixture” message.
+- Preserve the production EQ tap location before bass-swap/fade gain, both transition directions, spectral tolerances, and strict independent PCM integrity checks.
+
+**Validation:** pending. This is a diagnostic-path correction based on a plausible cause, not yet a verified fix. Do not mark C1 accepted unless the new workflow passes the spectral checks in both directions and the applicable sample-rate/CPU profiles. Do not infer physical-device behaviour from Chromium CI.
