@@ -64,3 +64,25 @@ No result is inferred for either outstanding step. This run is on the older `ff5
 6. Re-run readiness, 44.1/48 kHz and 4× CPU checks on the corrected PR #26 head and inspect artifacts from that exact SHA before revising conclusions.
 
 **No production audio code was changed in this artifact review.**
+
+
+## Corrected-head 48 kHz lifecycle diagnosis — 2027-01-03
+
+Inspected GitHub Actions run [53326855216](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53326855216) for PR #26 head `5b2df5840025e5faa79abb7927e061936f6ced01`, job `165151695851`.
+
+- The general lifecycle and 44.1 kHz lifecycle checks passed. In the 44.1 kHz log, the production low-EQ PCM captures at neutral, +6 dB and -12 dB each reported zero dropped frames; measured 80 Hz boost/cut were approximately +5.839 dB and -11.606 dB.
+- The 48 kHz lifecycle failed in the neutral low-EQ capture at `production low EQ PCM capture is contiguous (gain=0 dB, dropped=128)`. The readiness gate had already reached 375 contiguous callbacks. The test did not reach the 48 kHz EQ gain-accuracy measurements. This is a one-render-quantum capture discontinuity, not evidence that the EQ gain math is wrong.
+- The 4× CPU step started but was cancelled before completion. It is neither a pass nor a failure.
+- The randomized MixRecorder experiment still had one pre-browser Vite HTTP readiness failure; its artifact diagnosis remains as documented above.
+
+### Likely measurement confound to remove
+
+The neutral low-EQ fixture attached 15 analyser observers across the production graph while the PCM capture tap was actively recording. Each analyser used an 8,192-frame window, and the test performed additional projection work before stopping the PCM tap. This changes the observer workload during the very capture whose continuity is being asserted. It is a plausible contributor to the one-quantum gap, but the current run does not prove causation.
+
+The verification harness is being changed so that the PCM tap is stopped before route-projection analysers are attached. The continuity assertion remains strict. The failure message will retain gap ranges, nearby callback-frame telemetry, arm/readiness frames and observer-overflow state.
+
+### Durable diagnostics
+
+The original CI uploaded its PCM artifact before running the general, 44.1 kHz, 48 kHz and 4× lifecycle tests. Consequently, those later tests had no durable artifact containing their individual output. The workflow is being changed to tee each lifecycle invocation to a separate log and upload those logs in a final `always()` artifact step.
+
+No production DSP, EQ coefficients, playback graph or transition scheduling is changed by this investigation. The next decision depends on rerunning the isolated 48 kHz capture after the observer-load confound is removed, then comparing exact gap telemetry and the 44.1 kHz control on the same revision.
