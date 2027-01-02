@@ -83,3 +83,8 @@ Distinguish unit/mocked tests, source guards, OfflineAudioContext renders, live-
 - Added graph-routing, deck-isolation, effect-tail ownership, real-time safety, headroom, sample-rate, CPU and physical-device checks to the engineering review criteria.
 - Research note: [Batch 003](batches/DJMIX_BATCH_003_MIXXX_AUDIO_ENGINE_ARCHITECTURE_RESEARCH.md).
 - Stage 1 remains NOT PASSED. Current exact-head phrase-fade capture failure and readiness A/B experiment remain the immediate blocker; Stage 2/3 stay blocked.
+
+
+### Open-source DJ engine source review — Mixxx
+
+A direct source review of Mixxx revision `c639375e5bfe3a642beda3ee8a7572a26c51b11f` was added at `docs/research/MIXxx_AUDIO_ENGINE_REFERENCE_NOTES.md` (commit `f0227e5`). The note records signal-chain ordering, post-fader effect-tail behaviour, buffer-level gain ramps, preallocated real-time mixer buffers, callback telemetry, and sample-position-based loop state. It derives tests for DJ-Mix but does not claim Mixxx's native architecture can be copied directly into Web Audio. This is parallel reference research; the current phrase-fade CI failure remains unresolved and Stage 1 remains blocked.
