@@ -2666,3 +2666,30 @@ Next: obtain the exact PR #20 compiler output when GitHub publishes logs; inspec
 - PR #18 rerun `53278283966` is now in progress against corrected head `5aae5443868fd7d950bdb16aa4c73e637e2b9463`. Typecheck has passed; the same-context observer comparison is running. Full browser/lifecycle/sample-rate/4x results remain pending.
 - PR #19 rerun `53278289027` is now visible and in progress against corrected head `ed3301c4d701c47457357017855d1492892b4bc9`. No result accepted yet.
 - PR #20 run `53278170222` remains in progress against `430e6596726604c0628ba81af50e664471514f73`, but Typecheck has failed again. The exact compiler log remains unavailable while the independent phrase-fade step runs. The declaration-order patch is not sufficient to clear typecheck; wait for the full diagnostic before editing again.
+
+
+## 2027-01-02 17:35 SGT — PR #20 compiler and measurement-method review
+
+### Likely second TypeScript failure after declaration-order correction
+
+The CI check is `npm run lint`, which runs `tsc --noEmit`. The branch lockfile resolves TypeScript `7.1.2`; the repository tsconfig does not set `strict: false`. TypeScript 7 adopts TypeScript 6's strict-by-default behavior (official TypeScript 7 announcement: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/; compiler options: https://www.typescriptlang.org/docs/handbook/compiler-options.html).
+
+The new diagnostic reads `boundaryPcm.firstFrame` in arithmetic twice. The imported `PcmCaptureResult` interface explicitly declares `firstFrame: number | null`. The preceding runtime assertion checks `boundaryPcm.contiguous`, but the local `assert(condition: unknown, ...)` helper has no TypeScript assertion signature, and TypeScript cannot infer that a separate boolean property makes `firstFrame` non-null. Under strict null checking this is a direct likely TS18047 (“possibly null”) at the entry and release frame calculations. This is the strongest source-level explanation for the second Typecheck failure after moving declarations; exact CI diagnostics are still unavailable, so label it highly likely rather than confirmed compiler output.
+
+Corrective commit pushed: `f8ae130fad980a6f49a09d4d07436e8adb1ce2e2`. It snapshots `firstFrame`, explicitly throws if null, and uses the narrowed local for both calculations. This is also a meaningful runtime guard: a malformed/incomplete capture cannot silently generate invalid frame coordinates. Workflow run `53278622891` was created against this SHA and was pending at the latest poll; no Typecheck result yet.
+
+### PR #20 measurement-method findings (separate from TypeScript)
+
+1. **It does not capture the internal loop wrap.** The diagnostic waits 300ms, activates a one-bar loop, waits 500ms, releases, then waits 350ms. At 124 BPM a bar is about 1.935s, so the loop's first wrap occurs well after the 500ms hold. The diagnostic measures source-restart transients on activation and release, but not the actual repeated loop seam. The existing periodicity test compares repeated periods; a seam discontinuity repeated identically every cycle can still produce a low period-to-period difference. To claim loop-boundary quality, add a separate wrap event window.
+2. **The baseline and event windows have different durations.** Baseline max jump is measured across 200ms (0.05–0.25s); entry and release use 80ms each (±40ms). A maximum statistic tends to increase with the number of samples, so these maxima are not directly comparable. Use equal-duration windows or report a distribution statistic such as RMS/p99.9 adjacent difference alongside max.
+3. **Stereo is collapsed.** The helper iterates L/R but returns one maximum. The PR description says per-channel metrics; emit left and right separately so one bad channel is not hidden and asymmetry remains visible.
+4. **Window clipping can look like a zero transient.** `adjacentJumpMax` clamps indices to the captured range and returns 0 if the requested window lies outside the data. Assert that every requested baseline/entry/wrap/release window is fully inside the captured frame range before computing metrics. Otherwise a bad event-to-frame mapping could produce a false zero.
+5. **Event timestamps are pre-call estimates.** They are sampled immediately before `toggleLoop`; the engine then calls `restartActive` and `startDeckPlayback`, whose `AudioBufferSourceNode.start` uses the AudioContext current time at the call. The difference should be small, and ±40ms likely covers it, but log the new deck source's `startedAtCtx`, loop endpoints, and playback rate after activation. Derive first-wrap time from `startedAtCtx + (loopEnd-loopStart)/playbackRate` and capture around that audio-clock event rather than assuming wall-clock waits.
+
+### Web Audio reference implications
+
+The Web Audio specification defines loop body as `[loopStart, loopEnd)`, supports subsample-accurate loop endpoints, and interpolates the loop splice as if the loop occurred in sequential non-looped regions. Loop property changes take effect on the next rendering quantum. See https://www.w3.org/TR/webaudio-1.0/#Looping and MDN's loop property https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode/loop. These are platform semantics, not proof that a specific source loop is perceptually click-free: fixture PCM must still measure the actual app output, including the internal wrap and start/release restarts.
+
+### Recommended next PR #20 scope
+
+Keep the current diagnostic-only/no-threshold stance, but make its evidence complete: (a) explicit nullable frame guard (now committed), (b) equal-duration baseline/event windows, (c) separate L/R metrics, (d) assert window coverage, and (e) add first internal wrap capture based on actual source schedule. Then retain logs and PCM artifacts for default, 44.1kHz, 48kHz and 4x CPU. Only after controlled sine, transient and vocal-tail references are correlated with listening should a hard transient acceptance threshold be proposed. No production DSP changes are justified by PR #20 at this stage.
