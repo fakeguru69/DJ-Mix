@@ -1063,6 +1063,84 @@ async function run() {
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
 
+    // Waveform-level standard-loop acceptance: after the loop has settled for
+    // more than two periods, capture two complete periods at the deck output
+    // and compare corresponding stereo samples. This is distinct from the
+    // state/grid/release checks above and rejects discontinuous PCM captures.
+    const loopPcmInternals = engine as unknown as {
+      ctx: AudioContext | null;
+      deckA: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
+      deckB: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
+    };
+    const loopPcmDeckId = latest?.activeDeck === 'A' ? 'A' : 'B';
+    const loopPcmDeck = loopPcmDeckId === 'A' ? loopPcmInternals.deckA : loopPcmInternals.deckB;
+    const loopPcmContext = loopPcmInternals.ctx;
+    assert(Boolean(loopPcmContext && loopPcmDeck.source),
+      'standard-loop PCM fixture has an active production deck source');
+    const loopPcmTap = await PcmCaptureTap.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, {
+      maxFrames: Math.ceil(loopPcmContext!.sampleRate * 12),
+      timeoutMs: 15000,
+      copySamples: true,
+      readyWarmupMs: 250,
+      readyConsecutiveCallbacks: 32,
+    });
+    try {
+      const loopReady = await loopPcmTap.waitUntilReady();
+      assert(loopReady.consecutiveCallbacks >= 32,
+        'standard-loop PCM observer reaches stable readiness before loop activation');
+      engine.toggleLoop(1);
+      const loopSource = loopPcmDeck.source;
+      assert(Boolean(loopSource?.loop && loopSource.loopEnd > loopSource.loopStart),
+        'standard-loop PCM fixture starts a bounded one-bar production source loop');
+      const loopPeriodSec = loopSource!.loopEnd - loopSource!.loopStart;
+      const loopPeriodFrames = Math.round(loopPeriodSec * loopPcmContext!.sampleRate);
+      assert(loopPeriodFrames >= 128 && loopPeriodFrames < loopPcmContext!.sampleRate * 4,
+        `standard-loop PCM period is finite and bounded (seconds=${loopPeriodSec.toFixed(4)}, frames=${loopPeriodFrames})`);
+      // Let the source wrap twice before recording so filter state is no longer
+      // dominated by the initial loop activation transient.
+      await wait((loopPeriodSec * 2.2) * 1000);
+      loopPcmTap.start();
+      await wait((loopPeriodSec * 2.1) * 1000);
+      const loopPcm = await loopPcmTap.stop();
+      assert(loopPcm.ready && loopPcm.contiguous && loopPcm.droppedFrames === 0 && !loopPcm.limitExceeded,
+        `standard-loop PCM capture is ready, contiguous and complete (frames=${loopPcm.frames}, dropped=${loopPcm.droppedFrames})`);
+      assert(loopPcm.frames >= loopPeriodFrames * 2,
+        `standard-loop PCM capture contains at least two complete periods (captured=${loopPcm.frames}, period=${loopPeriodFrames})`);
+      let loopErrorPower = 0;
+      let loopSignalPower = 0;
+      let loopComparedSamples = 0;
+      for (let frame = 0; frame < loopPeriodFrames; frame += 1) {
+        for (let channel = 0; channel < 2; channel += 1) {
+          const first = loopPcm.samples[frame * 2 + channel];
+          const second = loopPcm.samples[(frame + loopPeriodFrames) * 2 + channel];
+          const delta = first - second;
+          loopErrorPower += delta * delta;
+          loopSignalPower += first * first;
+          loopComparedSamples += 1;
+        }
+      }
+      const loopSignalRms = Math.sqrt(loopSignalPower / loopComparedSamples);
+      const loopPeriodErrorRatio = Math.sqrt(loopErrorPower / loopComparedSamples) / Math.max(loopSignalRms, 1e-8);
+      console.log('STANDARD_LOOP_PCM_DIAGNOSTICS:', JSON.stringify({
+        sampleRate: loopPcm.sampleRate,
+        loopPeriodSec,
+        loopPeriodFrames,
+        signalRms: loopSignalRms,
+        periodErrorRatio: loopPeriodErrorRatio,
+        firstFrame: loopPcm.firstFrame,
+        readyFrame: loopPcm.readyFrame,
+      }));
+      assert(loopSignalRms > 1e-5,
+        `standard-loop PCM output contains measurable programme signal (rms=${loopSignalRms.toExponential(3)})`);
+      assert(loopPeriodErrorRatio < 0.05,
+        `standard-loop waveform repeats within 5% normalized RMS error after settling (ratio=${loopPeriodErrorRatio.toFixed(4)})`);
+      engine.toggleLoop(1);
+      assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
+        'standard-loop PCM fixture releases the production loop after waveform capture');
+    } finally {
+      await loopPcmTap.stop().catch(() => undefined);
+    }
+
     // Trigger a fresh Echo Freeze immediately before measuring. The earlier
     // lifecycle checks can take several beats; measuring their old echo would
     // sample after Echo Freeze's four-beat send ramp has closed.
