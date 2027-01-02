@@ -501,3 +501,13 @@ The readiness A/B experiment was moved out of the core `verify` job into a dedic
 The previous run `53287691394` was still reported in progress with step 15 active and no retrievable logs/artifacts at the time of this change. The workflow commit may cause GitHub Actions concurrency to cancel that in-flight run and start a fresh run; any such cancellation is orchestration, not an audio test failure. New run evidence must be assessed independently.
 
 Workflow commit: `018d8293e1be37da006699fa51bbc4a1681e2f61` on `test/loop-boundary-transient-diagnostics`.
+
+
+
+## Retrieved A/B artifact and 48 kHz failure diagnosis — 19:12 Singapore time
+
+The previously completed run `53285862405` did upload its 79.97 MB artifact. Inspection of `dj-pcm-readiness-ab/readiness-ab-summary.json` gives reproducible evidence: immediate attach achieved full armed-capture integrity in 1/5 trials; 3-second delayed attach achieved 1/5; stronger readiness gating (1 second warm-up plus 128 consecutive callbacks) achieved 10/10. All 20 trials returned metrics, none timed out, and all 20 scheduled transition windows were independently contiguous with zero transition-window gap ranges. In the gated group, there were zero armed gap frames and zero armed overlap callbacks; startup gaps still occurred in 8/10 traces, before arming. This supports the gate as a capture-integrity precondition for the armed interval, while showing that the whole pre-arm timeline can still contain gaps. It does not establish physical output continuity or prove the cause of a production audible dropout.
+
+The same run's core job passed lifecycle, 44.1 kHz and 4× CPU emulation, but failed the 48 kHz stage at the first neutral low-EQ PCM capture: `dropped=128` (one 48 kHz render quantum, 2.667 ms). The low-EQ boost/cut response assertions were not reached in that run. Earlier logs from another run show the same fixture can pass neutral, +6 dB and -12 dB captures, so current evidence is intermittent observer/capture continuity at 48 kHz rather than a measured EQ response defect. The failure occurred after the observer's readiness gate. The capture tap alone cannot distinguish a worklet timeline gap from an observer accounting/copy issue; correlate with the independent same-context probe in the current run before choosing a production fix. Do not relax zero-drop acceptance or infer audible master output loss from this test-only capture branch.
+
+Current isolated-workflow run `53288865742` has both jobs active. The diagnostic A/B job is at its 20-trial experiment; the core job has passed setup, typecheck, unit tests, build, Chromium install and production crossover/PCM calibration, and is currently running the same-context observer comparison. No conclusion yet for this new run.
