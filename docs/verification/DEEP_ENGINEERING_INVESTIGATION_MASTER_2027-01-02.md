@@ -146,3 +146,8 @@ Run [53319263250](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53319263250)
 ### Follow-up: experiment summary reproducibility fix (2027-01-03)
 
 A code review found that the final `summary.json` write omitted `trialTimeoutMs` and `totalBudgetMs`, even though interim writes included them. The final serialization now retains both timeout settings and the fixed random seed (`20270102`). This is a reporting/reproducibility fix only; it does not change audio behavior or timeout policy. Commit: `62d374c7e23b95cff7550364fc0f0dd1ce68ffdd`. CI for this exact revision is still required; no pass is claimed.
+
+
+### Capture-boundary audit (2027-01-03)
+
+The PCM harness previously classified the frame delta on the arm callback as part of the armed capture. That delta describes the interval ending at the arm callback, which is before the first captured quantum. Updated the overlap validator to start at the callback after arming, and updated diagnostic gap/overlap summaries to classify the arm callback's delta as pre-arm. Added a regression test. This is a verification-only correction; no production DSP or playback graph behavior changed. Re-run readiness and sample-rate matrices on the corrected commit before replacing prior statistics. Positive gaps after the arm callback remain a separate unresolved issue.
