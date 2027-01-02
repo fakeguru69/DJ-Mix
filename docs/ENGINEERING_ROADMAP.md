@@ -3,7 +3,7 @@
 **Repository:** `fakeguru69/DJ-Mix`  
 **Default branch:** `main`  
 **Working branch:** `repair/audio-engine-stage-1`  
-**Updated:** 2027-01-01
+**Updated:** 2027-01-02
 
 ## Product objective
 
@@ -2391,3 +2391,27 @@ Current residual acceptance work is rendered-output verification of the separate
 The shared PCM capture architecture remains undecided. The current harness has access to the real engine-owned AudioContext and production graph nodes; the master output has a clear pre-master/post-master observation point. A capture-only AudioWorklet tap is one candidate, but must be compared against other designs and proven not to alter the output. Browser sample-rate selection must be explicit and verified from the created AudioContext; recording the actual rate alone is not enough to prove the 44.1/48 kHz matrix.
 
 No production DSP change was made in this source-reconciliation step. Stage 1 remains open; Detection and DJ-technique phases remain gated.
+
+
+## Continuation checkpoint — 2 January 2027 (PR #7 research and PR #8 mixer controls)
+
+### Repository state inspected
+- Working branch for the current stacked Stage 1 work: `repair/audio-engine-stage-1-envelope-validation`. The original `repair/audio-engine-stage-1` branch also remains present. Do not assume the original branch is the newest implementation head.
+- PR #7, **Research: DJ audio engine reference study and incremental architecture plan**, is draft/open and docs-only. It records the source-backed comparison of Mixxx, MochaMix, DJ Rusty, MixCN, DJKado and RIMVO, plus Traktor/rekordbox/Serato behaviour references. Conclusion: do not rewrite DJ-Mix from scratch; preserve the Web Audio baseline, finish Stage 1, and only prototype an AudioWorklet transport backend for frame-accurate transport/loop/slip/scratch after a measured comparison.
+- PR #8, **Add per-deck 3-band EQ and reverb controls**, is draft/open and stacked on PR #6. Its reported full CI run [53244361250](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53244361250) passed typecheck, unit tests, build, browser crossover/EQ PCM, Phrase Fade capture, readiness A/B, lifecycle, 44.1/48 kHz and 4× CPU-throttled mobile viewport emulation on head `3b6d6fef8b0d22c2f27c1c5e339d95fdbe7a78d9`. This is CI/emulation evidence, not physical-device validation.
+- PR #8 adds independent user-operable low/mid/high EQ and manual reverb-send controls per deck. Its measured EQ response is within the stated neutral/boost/cut tolerances. Manual reverb's direct rendered-PCM tail/isolation acceptance is explicitly still outstanding.
+- The existing browser lifecycle fixture already proves that a reverb tail can remain on the shared bus after a deck's dry output is cut. That is useful routing evidence, but it does **not** yet prove the new manual send control's full range, ramp behaviour, deck isolation, persistence through transition cleanup, or useful tail envelope at the master output.
+
+### Immediate Stage 1 work — do not skip
+1. Add a direct rendered-PCM acceptance test for the new manual reverb send through the actual production deck/master graph. Compare send=0 against a controlled nonzero send using identical deterministic input and fixed render settings.
+2. Measure dry-window RMS, post-source tail RMS in multiple time windows, tail decay slope, peak/true-peak estimate, stereo correlation/width, and residual output after the expected tail duration. Prove the delay path is disabled for the reverb-only case.
+3. Test Deck A and Deck B independently; assert the inactive deck's send remains zero and changing one deck cannot change the other deck's send AudioParam. Include send ramp-up/ramp-down, abrupt deck stop, transition abort/cleanup and subsequent deck reuse.
+4. Test at explicit 44.1 kHz and 48 kHz OfflineAudioContext/browser contexts and verify the created context's actual sampleRate. Do not label a requested rate as evidence unless the context confirms it.
+5. Inspect the exact PR #8 head and rerun the full CI after the PCM test is added. Then run physical iPhone Safari and Android Chrome checks; Chromium 4× CPU emulation is not a substitute.
+6. Continue remaining production-graph PCM acceptance: loop seams, combined EQ/filter/fader/echo/reverb operation, transition direction/trim matrix, clipping/true-peak, loudness and representative real-track listening. Keep evidence levels separate.
+
+### Gate and merge policy
+- Stage 1 remains **not passed**. PR #8's green CI does not close the outstanding manual-reverb PCM, production-graph combined-tool, representative listening or physical-device gates.
+- Detection robustness remains next only after Stage 1 acceptance; DJ-technique intelligence remains after Detection. Do not start either stage now.
+- Keep PRs #5–#8 draft/unmerged and `main` untouched until the branch comparison/report is complete and the user explicitly approves a merge.
+- No production DSP change was made in this checkpoint; this is a source/CI reconciliation and a precise acceptance-test plan, not a claim that the remaining work has been implemented.
