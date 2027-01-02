@@ -134,3 +134,27 @@ The user supplied Claude's cumulative report and batch 001. This is a separate, 
 - Claude's report states that `9952492` text-merges with PR #6 and that PR #8's workflow file conflicts at the time of its check. A clean text merge is not runtime evidence. Do not merge or cherry-pick this branch into PR #8 until its 8 ms global latency trade-off and interaction with PR #8's latest graph, CI and PCM capture tests are evaluated on a combined head.
 
 **Evidence boundary:** this is a separate desktop/CI result on Claude's branch. It does not establish that the change is present in PR #8, that combined branches pass, that phone output is click-free, or that Stage 1 passes. Stage 1 remains NOT PASSED; Stage 2/3 remain blocked.
+
+
+### Claude transport de-click implementation — independent code review — 2027-01-02
+
+Reviewed the actual `9952492` commit patch and relevant `djAudioEngine.ts` call paths, in addition to the supplied batch report.
+
+**What the patch actually does:** it inserts a 384-frame master delay before the headroom/compressor/peak-guard/output chain, then automates a master transport gate. The delay is approximately 8.71 ms at 44.1 kHz and 8.00 ms at 48 kHz. It applies to the complete signal path, not only the deck source being stopped. Echo has a newly isolated return gain; `flushEcho()` temporarily mutes that return and sets feedback to zero before restoring the configured neutral feedback value. Pause does not unconditionally flush the echo return.
+
+**What the new test establishes:** the new OfflineAudioContext test renders a steady 1 kHz stereo tone through the production engine and tests eight transport scenarios at 44.1 and 48 kHz (16 cases). It compares the largest second-difference edge to a steady-tone baseline and checks post-action programme/tail/silence level. The runner uses the real engine, but synthetic tone and offline rendering do not establish subjective click audibility, physical device output, real-time scheduling under load, or compatibility with PR #8's newer graph.
+
+**Integration questions to verify before adopting the patch:**
+
+1. The fixed delay adds ~8–9 ms to all master output and recording. Measure end-to-end monitoring and recorded-file timing/latency, and ensure any UI/recording timestamps remain correctly aligned.
+2. `openTransport()` schedules reopening relative to the current context time, while `startDeckPlayback()` can accept a future `whenCtx`. Verify all future-scheduled starts and rapid successive pause/seek/restart/cancel sequences; the current 16-case test does not cover rapid overlapping gate automation or a source scheduled materially in the future.
+3. Verify gate state after repeated operations, particularly cancellation/replacement of existing AudioParam automation. The patch uses `gain.value` after `cancelScheduledValues()`; rendered tests should confirm no discontinuity or premature reopening across repeated commands.
+4. Verify echo feedback restoration and wet-return behaviour when delay time or echo-freeze state changes during a flush. The patch restores a fixed neutral feedback value of 0.56; confirm that this is the intended baseline for all relevant states.
+5. Verify every non-deck source that routes through the master path (one-shot FX, scrub and any future monitor/preview path) under pause, seek and transport restart. A single master gate changes their timing too.
+6. Combine this patch with PR #8 and rerun EQ/reverb isolation, capture continuity, Phrase Fade envelope, lifecycle and CPU tests. A pass on the independent `9952492` branch cannot be transferred to a combined commit.
+
+These are integration-test requirements, not claims that the listed defects are present. No merge/cherry-pick was performed. The transport patch remains separate and unmerged.
+
+### Latest exact-head CI re-poll — 2027-01-02
+
+Run [#53249965990](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53249965990) still tests PR #8 head `e241c0a0a81ea2d9dca71d3154a2443f4cd656a2`. At the latest poll, steps 1–13 were successful; step 14 (production Phrase Fade capture after 1-second / 128-contiguous-callback readiness) remained in progress; steps 15–20 remained pending. GitHub still returned BlobNotFound for the active job logs and no artifact had yet been published. No final test verdict or PCM interpretation is available. Preserve this run and do not push another PR-head commit while it is active.
