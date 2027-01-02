@@ -11,10 +11,13 @@ test('deleting an incoming track cancels a transition without a key-locked copy'
   engine.preparing = false;
   engine.isTransitioning = true;
   engine.abortCalled = false;
+  const snapshots: boolean[] = [];
   engine.abortTransition = () => { engine.abortCalled = true; };
+  engine.emitSnapshot = (force: boolean) => { snapshots.push(force); };
   engine.removeTrackCache('incoming');
   assert.equal(engine.abortCalled, true);
   assert.equal(engine.bufferCache.has('incoming'), false);
+  assert.deepEqual(snapshots, [true]);
 });
 
 test('deleting an incoming track cancels while it is still preparing', () => {
@@ -26,9 +29,12 @@ test('deleting an incoming track cancels while it is still preparing', () => {
   engine.preparing = true;
   engine.isTransitioning = false;
   engine.abortCalled = false;
+  const snapshots: boolean[] = [];
   engine.abortTransition = () => { engine.abortCalled = true; };
+  engine.emitSnapshot = (force: boolean) => { snapshots.push(force); };
   engine.removeTrackCache('incoming');
   assert.equal(engine.abortCalled, true);
+  assert.deepEqual(snapshots, [true]);
 });
 
 test('abort restores the outgoing deck level and neutral processing state', () => {
