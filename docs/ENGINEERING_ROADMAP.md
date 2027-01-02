@@ -2,7 +2,7 @@
 
 **Repository:** `fakeguru69/DJ-Mix`  
 **Default branch:** `main`  
-**Working branch:** `repair/audio-engine-stage-1`  
+**Working branch:** `repair/audio-engine-stage-1-envelope-validation`  
 **Updated:** 2027-01-02
 
 ## Product objective
