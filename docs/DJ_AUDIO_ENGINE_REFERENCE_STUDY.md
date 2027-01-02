@@ -2088,3 +2088,15 @@ At the latest poll, PR #15 run `53268162601` remains `in_progress` at the 20-con
 
 
 PR #16 was retargeted to `test/standard-loop-pcm-periodicity`, its exact parent commit. A commit comparison now confirms it is one commit ahead and changes only `scripts/verification/run-production-transition-pcm-readiness-ab.mjs` (one insertion, one deletion). This removes unrelated PR #15 changes from its review diff. PR #15's active run has progressed from the A/B step to `Verify real audio engine at 48 kHz`; it remains `in_progress`, while the reported run `updated_at` timestamp is still unchanged. Fetching the job log again returned GitHub `BlobNotFound`, so no fresh detailed trace is available. Do not infer a failure or success from that response.
+
+
+### Echo Out source-audit refinement — 2 January 2027
+
+A fresh read of `src/audio/djAudioEngine.ts` on the PR #15 head confirms several details the future PCM fixture must explicitly account for:
+
+- The shared transition setup first cancels delay-time automation and sets a generic delay of one incoming beat for `echo_out`; the technique branch subsequently schedules the effective delay using `resolveEchoDelaySeconds(60 / toTrack.bpm, this.echoDivision)`. The audible repeat period must therefore be asserted against the effective `echoDivision` result, not the generic one-beat setup value or the schedule helper's unrelated timing fields.
+- The branch uses `this.echoFeedback` at `throwAt` and transition start, holds it until `feedbackHoldUntil`, then ramps toward `feedbackEnd`. The helper's returned `feedbackStart: 0.62` is not the effective source of the configured feedback value. The fixture must capture the AudioParam event timeline or otherwise verify the actual effective value, rather than treating that helper field as the public control setting.
+- The outgoing deck's `delaySend` opens from zero, ramps to `sendPeak`, is held at transition start and closes by `sendEnd`; the outgoing dry programme gain fades to near-zero over half an incoming beat. The shared `delayFilter` is the wet-return tap point; the outgoing deck's `nodes.chopperGate` is the pre-shared-FX dry programme tap.
+- Since the delay node, feedback gain and wet-return filter are shared between decks, a wet RMS increase alone is not sufficient. The fixture needs a known outgoing-only signal, flushed/baselined shared delay state, separate dry/wet PCM captures, and an incoming-only negative control after the outgoing send and feedback are zero.
+
+The active PR #15 run is still `in_progress`; its latest visible step is 4× CPU-emulated mobile exercise. The run-level `updated_at` timestamp remains unchanged and job logs are not available. No test code was pushed to the active branch. The source-audit findings above are documentation only and do not imply Echo Out has passed audible verification.
