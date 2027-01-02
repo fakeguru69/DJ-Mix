@@ -16,6 +16,8 @@ let serverOutput = '';
 server.stdout.on('data', (chunk) => { serverOutput += String(chunk); });
 server.stderr.on('data', (chunk) => { serverOutput += String(chunk); });
 let browser;
+const requestedSampleRate = Number(process.env.DJ_TRANSITION_SAMPLE_RATE || 0);
+const cpuThrottleRate = Number(process.env.DJ_TRANSITION_CPU_THROTTLE_RATE || 0);
 
 function writeFloat32Wav(samples, sampleRate) {
   const wav = Buffer.alloc(44 + samples.byteLength);
@@ -68,8 +70,6 @@ try {
   const noObserver = process.env.DJ_TRANSITION_NO_OBSERVER === '1';
   const mixRecorderDisabled = process.env.DJ_TRANSITION_MIX_RECORDER === '0';
   const copyDisabled = process.env.DJ_TRANSITION_PCM_COPY_DISABLED === '1';
-  const requestedSampleRate = Number(process.env.DJ_TRANSITION_SAMPLE_RATE || 0);
-  const cpuThrottleRate = Number(process.env.DJ_TRANSITION_CPU_THROTTLE_RATE || 0);
   if (timelineOnly) await page.addInitScript(() => { window.__DJ_TRANSITION_TIMELINE_ONLY__ = true; });
   if (noObserver) await page.addInitScript(() => { window.__DJ_TRANSITION_NO_OBSERVER__ = true; });
   if (Number.isFinite(requestedSampleRate) && requestedSampleRate > 0) await page.addInitScript((value) => { window.__DJ_TRANSITION_SAMPLE_RATE__ = value; }, requestedSampleRate);
