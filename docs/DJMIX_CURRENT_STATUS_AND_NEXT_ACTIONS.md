@@ -192,3 +192,34 @@ The corrected audit interpretation is retained: echo/reverb tails after Pause ar
 4. Keep the open manual-control concerns and all remaining Stage 1 acceptance items on the checklist. Do not start Stage 2/3.
 
 **Gate unchanged:** Stage 1 NOT PASSED; PR #8 remains draft/unmerged; `main` untouched.
+
+
+## Research-led engineering process update — 2027-01-02
+
+**Decision: increase reference research and restructure verification; do not pause all implementation.** Repeated failures have mixed different fault classes: an earlier deck-pair PCM observer gap (128 frames) is not itself proof of physical programme-output dropout; an earlier EQ lifecycle test measured silence because its fixture did not use the public playback path; Phrase Fade capture needed an AudioWorklet readiness gate. The current PR head now uses public `playTrack()` for EQ fixture playback, and the latest CI has passed the Phrase Fade capture step. These are distinct issues, not one recurring generic audio failure.
+
+### Reference research completed this turn
+
+Inspected Mixxx upstream `EngineMixer`, `EngineDeck`, and `EngineBuffer` source plus its Engine Developer Guide and Effects Framework. Key pattern: separate deck/channel processing from main/crossfader, headphone/PFL, talkover, effects and recording/side-chain buses; keep the real-time callback bounded; ramp controls continuously across processing blocks. Web Audio AudioWorklet runs custom processing on the audio rendering thread; latency accumulates across nodes and buffering. Serato documents the buffer-size/CPU/dropout trade-off. Algoriddim's Neural Mix demonstrates dedicated mobile engineering but does not justify starting detection/stems before the audio foundation is accepted.
+
+See the cumulative master report for source links, code-level observations and proposed architecture.
+
+### Process changes
+
+Use a layered test ladder: (1) pure unit/math, (2) offline production-graph DSP renders, (3) graph routing/lifecycle, (4) browser real-time output vs observer continuity, (5) constrained-CPU and long-session tests, (6) physical-device and listening tests. Every failure must name the layer and distinguish programme-output failure from capture-observer failure. Use a targeted reproducer and regression test before rerunning the full CI matrix.
+
+Architecture review should assess explicit deck ownership, separate channel/main/headphone/record buses, explicit effect send/return and tail policy, ramp/cancel semantics, bounded render-path work, and independent output/recording instrumentation. This is a design direction, not approval for a broad migration yet.
+
+### Current exact-head CI
+
+Run #53249965990 on PR #8 SHA `e241c0a0a81ea2d9dca71d3154a2443f4cd656a2`: steps 1–14 passed, including production Phrase Fade PCM capture; readiness A/B step 15 is running; artifact upload and lifecycle / 44.1 kHz / 48 kHz / 4x CPU tests pending. Do not push to this branch until the run completes.
+
+### Next actions
+
+1. Preserve and inspect the full CI run and its artifacts.
+2. Use its evidence to fix only isolated, reproduced defects.
+3. Build targeted offline DSP tests for gain envelopes, EQ/filter, echo/reverb, loop seams, clipping and combined-control interactions.
+4. Compare Claude's 8 ms transport-gate patch with the current graph and measure end-to-end latency/recording alignment before integration.
+5. Plan physical iPhone Safari and Android Chrome acceptance.
+
+Stage 1 NOT PASSED. Stage 2 detection and Stage 3 DJ technique remain blocked.
