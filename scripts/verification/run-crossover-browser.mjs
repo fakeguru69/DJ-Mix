@@ -960,14 +960,18 @@ try {
       const result = channels.map((samples) => {
         const jumps = boundaries.map((frame) =>
           Math.abs(samples[Math.min(samples.length - 1, frame)] - samples[Math.max(0, frame - 1)]));
-        const boundarySet = new Set(boundaries);
+        const excludedRanges = boundaries
+          .map((frame) => [Math.max(1, frame - 64), Math.min(samples.length - 1, frame + 64)])
+          .sort((a, b) => a[0] - b[0]);
         const localSteps = [];
         let peak = 0;
+        let rangeIndex = 0;
         for (let i = 1; i < samples.length; i++) {
           peak = Math.max(peak, Math.abs(samples[i]));
-          if (![...boundarySet].some((frame) => Math.abs(i - frame) <= 64)) {
-            localSteps.push(Math.abs(samples[i] - samples[i - 1]));
-          }
+          while (rangeIndex < excludedRanges.length && i > excludedRanges[rangeIndex][1]) rangeIndex += 1;
+          const activeRange = excludedRanges[rangeIndex];
+          const nearBoundary = activeRange && i >= activeRange[0] && i <= activeRange[1];
+          if (!nearBoundary) localSteps.push(Math.abs(samples[i] - samples[i - 1]));
         }
         localSteps.sort((a, b) => a - b);
         const atQuantile = (q) => localSteps[Math.min(localSteps.length - 1,
