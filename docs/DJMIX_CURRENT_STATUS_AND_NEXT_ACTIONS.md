@@ -129,3 +129,10 @@ Run [#53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161
 No new root-cause conclusion is justified. The failure is an actual failed CI step, but its exact assertion, PCM metrics and event trace remain unavailable. Do not modify production audio or relax capture-continuity thresholds speculatively. Wait for step 15 and the job to finish, then retrieve complete logs and artifacts and classify the failure. Avoid pushing to this workflow's branch while it is active because the workflow's cancel-in-progress concurrency may terminate the run.
 
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 blocked; PR #8 draft/unmerged; `main` untouched.
+
+
+## Readiness experiment harness review — 2027-01-02
+
+Inspected the exact PR #8 head's CI workflow and `scripts/verification/run-production-transition-pcm-readiness-ab.mjs`. Step 15 runs 20 fresh Chromium/Vite child processes sequentially on ports 4200–4219. Each child invokes the production PCM runner, which has a 90-second browser-result wait; the enclosing CI job has a 20-minute timeout. The experiment emits per-trial stdout summaries and writes per-trial PCM/trace files, but GitHub Actions uploads the artifact directory only in the later step 16. Therefore an empty Actions artifact list while step 15 is still running is expected and does not show that step 14 produced no local trace. The A/B script currently has no explicit per-child process timeout, so a stuck child can consume the job's overall timeout; this is a test-harness robustness item to revisit after the current run, not evidence explaining step 14's failure.
+
+No code was changed and no new workflow was started. The current run remains authoritative and in progress; preserve its evidence until completion. Next: inspect its complete logs and uploaded artifact, then decide whether to add bounded child-process timeouts and failure-path artifact upload as separate harness hardening, without conflating that with the phrase-fade failure diagnosis.
