@@ -1999,3 +1999,25 @@ Run `53268162601` has advanced:
 - artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU steps remain pending.
 
 The phrase-fade step pass is not the final readiness A/B result and does not yet establish the stricter 10/10 gated armed-capture continuity gate. Wait for the A/B metrics and the complete matrix before deciding whether the capture readiness policy is accepted.
+
+
+### Readiness A/B runner acceptance-contract audit — 2 January 2027
+
+Inspected `scripts/verification/run-production-transition-pcm-readiness-ab.mjs` directly while PR #15's A/B job is running. The runner has two distinct levels of acceptance:
+
+**All 20 trials (valid experiment):**
+- exactly 20 ordered trials are run (5 immediate, 10 gated, 5 delayed);
+- each must return metrics and callback trace;
+- no trial may time out;
+- every trial must have a contiguous transition-window capture.
+
+**Gated condition (actual stronger readiness acceptance):**
+- exactly 10 gated trials and 10 metrics;
+- all 10 full armed captures must be contiguous with zero dropped frames and no capture-limit overflow (via `metrics.contiguous`, `droppedFrames`, `limitExceeded`);
+- all 10 traces must have zero armed gap frames and zero armed overlap callbacks.
+
+Immediate and delayed trials are comparison controls; their full armed capture can be discontinuous without invalidating the gated policy, provided each still returns complete metrics/trace and a contiguous transition window. Their gap statistics remain diagnostic.
+
+A small reporting-contract inconsistency exists in the JSON `scope` string: it says “only transition-window integrity gates A/B success,” but the final `process.exitCode` condition also requires the stricter 10/10 gated full-armed-capture integrity. The actual executable gate is stricter than that scope string. Do not interpret the scope label as authoritative; the explicit final predicate is. Correct this wording in a follow-up test-only commit after run `53268162601` finishes, so the active PR #15 run is not cancelled/superseded.
+
+This is an acceptance-description defect only; it does not weaken or change the current executable checks.
