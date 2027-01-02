@@ -18,10 +18,10 @@ This is evidence of a capture-timeline integrity problem. It does not prove audi
 
 ## Defects fixed in this branch
 
-1. `PcmCaptureTap` previously derived `contiguous` from positive dropped-frame count and the first/last frame span only. It did not invalidate a capture when callback telemetry contained backwards `currentFrame` movement. A duplicated timeline block could therefore be misclassified as contiguous.
+1. `PcmCaptureTap` previously did not expose an explicit armed-window overlap count. The existing positive-gap and frame-span checks already rejected the observed overlap-plus-gap trial, so the evidence does not show that a bad capture was previously accepted. This change makes the overlap failure explicit and also rejects any armed overlap even if another timeline anomaly would otherwise make the net frame span appear consistent.
 2. The manual-reverb lifecycle fixture attached both a PCM capture worklet and a separate timeline-probe worklet to the same production graph. That second observer added render-graph workload to an acceptance capture. The timeline probe is removed from that fixture; acceptance now uses one observer.
 
-The capture result now exposes `overlapCallbacks` and `overlappedFrames`, and `contiguous` is false for any backwards callback, telemetry overflow, positive gap, or inconsistent frame span.
+The capture result now explicitly exposes `overlapCallbacks` and `overlappedFrames` for the armed capture window. `contiguous` is false for any armed backwards callback, telemetry overflow, positive gap, or inconsistent frame span. Pre-arm observer history is retained for diagnostics but does not invalidate a capture that has not yet started.
 
 ## Validation status
 
