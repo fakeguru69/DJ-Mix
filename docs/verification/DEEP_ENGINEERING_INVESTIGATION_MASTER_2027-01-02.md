@@ -103,3 +103,18 @@ Batch 3 fault tree separates production render deadline, MixRecorder, test obser
 Compressor automatic makeup gain and Claude's shared 8 ms output delay are separate investigations. Do not change compressor/headroom or accept the global delay until deterministic pre/post chain and device/loopback latency/alignment measurements exist.
 
 **Next:** Batch 4 controlled experiment implementation. Use a verification-only MixRecorder enable/disable seam defaulting to enabled; no production DSP behavior change. Do not merge any PR without explicit user approval.
+
+
+---
+
+## Batch 4 — Controlled experiment implementation (2027-01-02)
+
+**Status: implementation committed; CI validation pending.** Full report: [DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md](./DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md).
+
+Added a verification-only `enableMixRecorder` constructor option to `DjAudioEngine`, defaulting to `true`. Existing production call sites preserve the current recorder behavior. The browser fixture can disable it explicitly and reports the condition; the runner checks the reported condition.
+
+Added sample-rate and Chromium CPU-throttling controls to the production transition runner and a randomized, reproducible paired experiment: 10 MixRecorder-enabled and 10 MixRecorder-disabled trials, shuffled with a fixed seed, each in a fresh browser process/context, with no test-only audio observers. CI is configured to run the staged first comparison at requested 48 kHz and 4× CPU emulation, retaining per-trial JSON and logs plus a summary.
+
+This is deliberately a staged experiment, not the complete observer-topology factorial. 44.1 kHz and timeline/PCM observer conditions are not yet included in the randomized repeated experiment. No causal conclusion is available until CI artifacts are inspected. No production DSP changes were made.
+
+**Validation status:** pending GitHub Actions for the experiment branch. Do not treat implementation or typechecking alone as evidence of a recorder effect. No PR is to be merged without explicit user approval.
