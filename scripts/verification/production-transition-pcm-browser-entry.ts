@@ -573,6 +573,12 @@ async function run(): Promise<void> {
         const outgoingDeckId = internal.activeDeckId;
         const outgoingDeck = outgoingDeckId === 'A' ? internal.deckA : internal.deckB;
         const incomingDeck = outgoingDeckId === 'A' ? internal.deckB : internal.deckA;
+        // Deck objects are reused across transitions. Explicitly restore neutral
+        // channel processing before establishing the pre-transition reference.
+        engine.setDeckEq(outgoingDeckId, 'low', 0);
+        engine.setDeckEq(outgoingDeckId, 'mid', 0);
+        engine.setDeckEq(outgoingDeckId, 'high', 0);
+        engine.setDeckReverbSend(outgoingDeckId, 0);
         const merger = ctx!.createChannelMerger(2);
         merger.channelInterpretation = 'speakers';
         let pairTap: PcmCaptureTap | null = null;
