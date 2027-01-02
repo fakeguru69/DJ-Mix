@@ -266,3 +266,16 @@ Run [#53250484593](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53250484593
 5. Keep physical iPhone Safari and Android Chrome validation as an explicit gate. Do not start Stage 2 detection or Stage 3 technique intelligence until Stage 1 is accepted.
 
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 blocked; PR #8 remains draft/unmerged; `main` untouched.
+
+
+## Exact-head CI checkpoint — Phrase Fade capture passed — 2027-01-02
+
+Run [#53250484593](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53250484593) is testing PR #8 head `39caccf2f744ef61125557bc736e5a7d91ecba88`. The latest observed step state is:
+
+- Steps 1–14 passed: dependency install, typecheck, unit tests, production build, browser runner/Chromium install, crossover render, raw PCM calibration, same-context observer comparison, PCM topology with sample copying disabled, and production Phrase Fade capture after 1 s / 128 contiguous AudioWorklet callbacks.
+- Step 15, the 20-context readiness A/B experiment (5 immediate, 10 gated, 5 delayed), was in progress.
+- Artifact upload and lifecycle / 44.1 kHz / 48 kHz / 4× CPU checks had not yet run. No artifacts were available at this checkpoint; active-job log download returned GitHub BlobNotFound, so no unobserved metrics are inferred.
+
+The Phrase Fade step passing establishes that this configured production capture test completed successfully on this exact head. It does not establish that all readiness conditions are universally required, that programme output is physically gap-free, or that Stage 1 passes. The A/B experiment separately reports full armed-capture continuity and scheduled transition-window continuity; inspect its summary and per-trial traces before changing the capture gate. Do not weaken continuity assertions to make the test pass.
+
+The next actions remain: allow run #53250484593 to finish without pushing to the PR head; inspect A/B summary and PCM/event artifacts; diagnose any lifecycle, sample-rate or CPU failure at its own layer; then rerun only after a narrow evidence-backed correction. Stage 1 remains NOT PASSED, Stage 2/3 remain blocked, PR #8 remains draft/unmerged, and `main` remains untouched.
