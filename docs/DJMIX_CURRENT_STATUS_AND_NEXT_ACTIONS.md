@@ -110,3 +110,8 @@ The current browser runner writes the detailed result and PCM/event trace only a
 Code inspection confirms the readiness A/B runner records each trial's exit code, metrics, callback telemetry, full armed-capture integrity, and separately the scheduled transition-window continuity. Its final exit code is nonzero if any trial lacks metrics/trace or any transition window is discontinuous. These are diagnostic experiment gates, not evidence that the production audio itself is defective. The main step-14 runner starts its strict capture only after the 1s/128-contiguous-callback readiness gate, then asserts complete capture continuity and successful production transition. No assertion should be relaxed without the failing trial's error and telemetry.
 
 **Next:** allow the A/B step to complete; fetch logs and artifact summary; classify failures by condition and exact callback/frame gap; then make the smallest test-harness or production fix justified by evidence and rerun the exact updated head. Do not launch another workflow while this run is active because workflow concurrency may cancel it.
+
+
+## External architecture research — 2027-01-02
+
+Added [Batch 003: Mixxx audio-engine architecture study](batches/DJMIX_BATCH_003_MIXXX_AUDIO_ENGINE_ARCHITECTURE_RESEARCH.md). Main reusable lessons: strict real-time render-path discipline; independent deck/channel state; explicit master and monitoring buses; deliberate pre-/post-fader FX placement; and verification of actual signal flow rather than UI feature declarations. Mixxx's native C++ callback architecture is a design reference, not code to port wholesale into Web Audio. The research adds no claim of Stage 1 acceptance and does not change the current CI blocker.
