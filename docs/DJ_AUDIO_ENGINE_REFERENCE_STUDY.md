@@ -1039,3 +1039,24 @@ At 1×, the largest seam jump is approximately 2.37× the left-channel p99 local
 **Interpretation limits:** this is an offline synthetic fixture that measures the native loop primitive, not the full production deck/master graph, real music or a physical output device. It intentionally sets no perceptual pass/fail threshold. A boundary jump above local-step percentiles is a diagnostic signal, not by itself proof of an audible click. The existing product loop path still needs representative material and actual production-graph PCM.
 
 **Next test increment:** repeat the measurement through the real production deck/master graph on multiple music-like fixtures (tonal bass, sustained pad, percussive transient and mixed programme), include both naturally favourable and deliberately mismatched loop boundaries, and measure at both sample rates. Use controlled safe/unsafe fixtures and listening to justify a threshold before asserting acceptance. If the production path exhibits unacceptable seams, compare a beat-grid-constrained seam search, short source-frame-correct overlap/crossfade, and worklet/resampler-owned looping. Do not use animation-frame timers to schedule loop transport.
+
+
+## 26. PCM estimator adversarial case: DC offset with a non-integer-cycle window
+
+A follow-up numerical check of the Stage 1 verification estimator identified a missing regression case. The current two-basis least-squares fit solves for sine and cosine coefficients, but it does not include a constant/DC basis. Its existing DC-offset unit fixture uses a two-second 1 kHz tone at 48 kHz, i.e. an integer number of cycles, so the constant component is orthogonal to the sine/cosine basis and the test does not expose the limitation.
+
+A deterministic non-integer-cycle experiment used:
+- sample rate: 48,000 Hz;
+- tone frequency: 997 Hz;
+- sample count: 12,345 frames;
+- true peak amplitude: 0.030000;
+- DC offset: 0.17;
+- phase: 1.13 radians.
+
+The current two-basis estimator returned 0.0302852, approximately +0.95% amplitude error (about +0.082 dB). This is a modest bias, not an explanation for the earlier approximately -85 dB failure; that much larger failure was caused by the additional incorrect DFT-style normalization already corrected on PR #8. The new case is an independent accuracy issue in the verification estimator.
+
+**Recommended correction:** fit three basis functions together—sine, cosine and a constant—using a 3×3 least-squares normal-equation solve (or a numerically stable equivalent). Do not subtract a simple arithmetic mean first and assume that this is equivalent, because a finite non-integer-cycle sine window itself can have a non-zero sample mean. Keep the output amplitude as the Euclidean magnitude of the fitted sine and cosine coefficients. Add deterministic tests for non-integer-cycle windows with positive and negative DC offsets, multiple phases, both sample rates and interleaved stereo. Include ill-conditioned/short-window rejection.
+
+**Change-control:** run #53257048763 is still active on PR #8 head `7f7e03cbc8b75c4b65589013d8c5a5abdae8a52c`; step 15 (20-context PCM readiness A/B) is running and steps 16–20 have not started. Do not push a new commit to that branch until this exact-head run has completed and its results/artifacts have been inspected. This note is documentation-only on the separate reference-study branch; it does not change production DSP or the active CI head.
+
+**Current acceptance status:** Stage 1 remains OPEN. A corrected estimator and green CI are necessary measurement gates, not proof of physical output continuity or complete loop/EQ/FX acceptance. Continue in order: finish the current exact-head run, harden the estimator, then add production-graph ordinary-loop seam and individual EQ response tests before combined-tool stress testing and physical-device validation.
