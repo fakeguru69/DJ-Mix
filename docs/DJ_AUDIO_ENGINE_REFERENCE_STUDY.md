@@ -1337,3 +1337,19 @@ The timeout-guard PR #10's 20-trial A/B step also completed successfully, meanin
 ### EQ graph boundary sanity check
 
 Inspected the production deck graph in `src/audio/djAudioEngine.ts`: the three channel EQ biquads (`channelLow`, `channelMid`, `channelHigh`) and the crossover recombination feed the channel filter and sweep paths; the combined programme then passes through deck gain, crossfader gain, and `chopperGate`, before the shared `liveFilter` and master chain. The new PR #11 tap at `eqDeck.nodes.chopperGate` is therefore downstream of channel EQ, crossover recombination, deck gain and crossfader, but upstream of the shared live filter/master chain. The measurement's neutral reference is 0 dB at this point; the separate master-chain taps remain responsible for headroom/compressor behaviour. This topology check supports the test boundary choice, but the forthcoming PCM lifecycle result must still validate it.
+
+
+### PR #10 completed: timeout guard exercised; observer failure classified
+
+Run `53259655867` completed with overall failure. The 20-trial readiness A/B step passed, so the per-trial timeout/progress guard has now been exercised end-to-end without aborting the A/B suite. All four lifecycle profiles then reached the known post-master EQ baseline assertion and failed at `-1.042 dB` versus the old `-2.499 dB` expectation; PR #10 predates the PR #11 measurement-boundary correction.
+
+The observer step's detailed log shows:
+- Five fresh-context minimal timeline probes each recorded the same initial 896-frame startup gap.
+- Five alternating steady-programme same-context pairs had zero timeline gaps/overlaps and zero dropped frames in the no-copy capture.
+- Both transition-loaded same-context capture probes (no-copy then copy-enabled) were contiguous with zero dropped frames.
+- The strict production timeline-only transition probe recorded one 128-frame gap at frame `1,050,880` (one 128-frame render quantum); the paired production capture probes remained contiguous.
+- The observer step failed on the timeline-only strict continuity assertion, not on the steady-state paired observer comparison.
+
+Interpretation: there is a repeatable fresh-context startup discontinuity in the minimal probe and one isolated timeline-only callback discontinuity during the long production observation. The separate PCM capture observer remained contiguous in the same run. This is a real test-observer scheduling signal, but cannot be equated with a physical speaker underrun because the browser's playback underrun counters are unsupported. Keep the gap visible and investigate observer scheduling / graph load; do not suppress or silently forgive the missing quantum.
+
+PR #10 overall remains failed because of the known EQ measurement-boundary assertion plus the timeline-only observer failure; its 20-trial A/B test itself passed. PR #11's corrected EQ boundary branch has already passed the same-context observer step on its new head and is now running the stable-readiness phrase-fade capture.
