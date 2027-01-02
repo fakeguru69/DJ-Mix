@@ -218,3 +218,24 @@ The 20-trial artifact distinguishes full armed-capture integrity from scheduled 
 All 20 scheduled phrase-fade transition windows were contiguous with zero transition-window gap frames. However, the stronger readiness gate still had one full-capture 128-frame gap, and a 3 s delay was not a monotonic improvement. The readiness hypothesis therefore explains much of the observed capture-boundary sensitivity but does not establish a deterministic full-capture fix. Keep zero-drop criteria strict; inspect the offending gated trial's callback telemetry against its arm/readiness frame before making another readiness change.
 
 **Current status after correction:** C1 remains unaccepted pending a new full CI run for commit `17ef18c68cc92f2fefb29682503b918445877b26`. Audio Stage 1 remains open. C2 (Echo Out + phrase fade) and C3 (manual reverb + loop) remain unimplemented combined-operation acceptance tests. Physical-device validation remains outstanding.
+
+
+### C1 corrected combined EQ + phrase-fade result — 2027-01-02 (44.1 kHz)
+
+The corrected production browser diagnostic in run **53298411322**, code commit `17ef18c68cc92f2fefb29682503b918445877b26`, now passes its actual combined-operation spectral checks in both directions at 44.1 kHz. This is measured from the uploaded trace `production-phrase-fade-trace.json`, not inferred from the workflow step alone.
+
+| Measurement | B → A | A → B |
+|---|---:|---:|
+| +6 dB low-EQ measured relative response | +5.8249 dB | +5.8317 dB |
+| −12 dB low-EQ measured relative response | −11.6008 dB | −11.5579 dB |
+| 1 kHz control delta at boost | +0.0210 dB | +0.0171 dB |
+| 1 kHz control delta at cut | −0.0203 dB | −0.0255 dB |
+| Independent deck-pair PCM frames | 768,640 | 766,464 |
+| Dropped frames | 0 | 0 |
+| Contiguous | yes | yes |
+
+Acceptance tolerances remain ±0.75 dB on the 80 Hz target and ±0.35 dB on the 1 kHz control. Both directions pass with margin. The measurements occur about 0.158 s after the derived four-beat outgoing ramp start for boost and about 0.907 s after it for cut, before the ramp end / source teardown. This confirms that the prior zero measurements were caused by the diagnostic sampling after outgoing-deck stop/reset; it does not indicate a production EQ defect.
+
+The independent master phrase-fade PCM artifact also reports 493,824 frames at 44.1 kHz, zero dropped frames, no gap ranges, no telemetry overflow, and a contiguous transition window (170,710 frames / 3.871 s). Its callback telemetry records a 512-frame gap before the capture was armed; the armed capture begins at frame 58,752 after readiness and is itself contiguous. This is consistent with the current gate excluding pre-arm observer startup from the captured programme; it is not evidence of a gap in the scheduled transition output.
+
+**Scope limitation:** only the 44.1 kHz browser diagnostic artifact has been inspected and accepted here. Run 53298411322 is still in progress through the remaining lifecycle and 44.1/48 kHz/4× CPU profile steps; do not extend this C1 result to those profiles or physical devices until they complete. C1 is provisionally accepted at 44.1 kHz only. C2 and C3 remain open.
