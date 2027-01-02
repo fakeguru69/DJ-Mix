@@ -544,6 +544,7 @@ export class DjAudioEngine {
     manualReverbSend.gain.value = 0;
 
     channelLow.connect(low);
+    channelLow.connect(crossover);
     low.connect(body);
     body.connect(body2);
     body2.connect(mid);
