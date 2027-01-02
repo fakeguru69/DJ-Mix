@@ -730,3 +730,12 @@ The current diagnostic correction is already committed on PR #18 as `f4553926081
 Run identities matter: run `53302901171` is testing SHA `0fdfda85a332783d326c4a0ad1db47371720c5ce` (EQ readiness correction) and was still in progress at the latest poll. Run `53304233260` is the exact-head run for `f45539260816e6e745e8e7c24239a95ea471fe60` (Echo Out readiness + gap diagnostics) and is queued. The first run does not validate the later Echo Out instrumentation commit. No new source change is justified until the diagnostic run reports the gap ranges and callback telemetry.
 
 Stage 1 remains **not accepted**. Preserve the order: audio engine robustness first, detection second, DJ techniques third. Keep PR #18 draft and do not merge or relax PCM acceptance.
+
+
+## Latest CI poll — exact-head verification still in readiness experiment — 2 January 2027
+
+At 13:35 UTC, run `53302901171` (tested SHA `0fdfda85a332783d326c4a0ad1db47371720c5ce`) remains in progress. Typecheck, unit tests, production build, Chromium setup, crossover render, PCM calibration, same-context observer comparison, no-copy topology, and phrase-fade capture have passed. The 20-trial readiness A/B step (5 immediate, 10 gated, 5 delayed contexts) is still running; artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU steps have not started. The log endpoint is still unavailable while the job is active. This run is the EQ-readiness head and does not include the later Echo Out gap-range instrumentation.
+
+Run `53304233260`, exact head `f45539260816e6e745e8e7c24239a95ea471fe60`, remains queued and has not yet created a job. It is the authoritative run for the Echo Out readiness and gap-diagnostics correction. Do not describe either correction as validated until its own exact-head run completes the full matrix.
+
+No further code patch is justified by the current evidence. The matching 384-frame dry/wet gap remains consistent with a shared AudioContext render-timeline interruption, but the underlying cause is not yet isolated. In particular, the 1s/128-callback readiness gate is a capture-start criterion, not proof that callbacks cannot later be skipped. The new telemetry must be used to correlate the exact gap frames and callback deltas before changing production graph or DSP code. Preserve strict zero-drop acceptance; Stage 1 remains open.
