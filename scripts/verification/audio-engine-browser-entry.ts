@@ -2013,6 +2013,141 @@ async function run() {
     details.push(`DIAGNOSTIC: manual reverb multi-window production PCM metrics; dry=${JSON.stringify(dryReverbTail.metrics)}, wet=${JSON.stringify(wetReverbTail.metrics)}. Decay-shape thresholds remain diagnostic pending observed browser baselines.`);
 
 
+    // Audible Echo Out PCM acceptance. Observe the production outgoing dry path
+    // and shared wet-return path while the public transition actually renders.
+    const echoInternals = engine as unknown as {
+      ctx: AudioContext | null;
+      activeDeckId: 'A' | 'B';
+      transitionStartCtx: number;
+      transitionDurSec: number;
+      delayNode: DelayNode;
+      delayFilter: BiquadFilterNode;
+      delayFeedback: GainNode;
+      deckA: { nodes: { chopperGate: GainNode; delaySend: GainNode } };
+      deckB: { nodes: { chopperGate: GainNode; delaySend: GainNode } };
+    };
+    engine.pause();
+    const echoContext = echoInternals.ctx;
+    assert(Boolean(echoContext && echoInternals.delayNode && echoInternals.delayFilter),
+      'Echo Out PCM fixture has the production context, delay and wet-return graph');
+    const flushAt = echoContext!.currentTime;
+    for (const deck of [echoInternals.deckA, echoInternals.deckB]) {
+      deck.nodes.delaySend.gain.cancelScheduledValues(flushAt);
+      deck.nodes.delaySend.gain.setValueAtTime(0, flushAt);
+    }
+    echoInternals.delayFeedback.gain.cancelScheduledValues(flushAt);
+    echoInternals.delayFeedback.gain.setValueAtTime(0, flushAt);
+    await wait(4300);
+    await engine.playTrack(track);
+    await wait(300);
+    engine.setEchoDivision('1/4');
+    engine.setEchoFeedback(0.68);
+    const echoOutgoingId = latest?.activeDeck ?? echoInternals.activeDeckId;
+    const echoOutgoingDeck = echoOutgoingId === 'A' ? echoInternals.deckA : echoInternals.deckB;
+    assert(echoOutgoingDeck.nodes.chopperGate !== echoInternals.delayFilter,
+      'Echo Out dry and wet PCM observation points are distinct production graph nodes');
+    const echoDryTap = await PcmCaptureTap.attach(echoContext!, echoOutgoingDeck.nodes.chopperGate, {
+      maxFrames: Math.ceil(echoContext!.sampleRate * 16), timeoutMs: 35000, copySamples: true,
+      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+    });
+    const echoWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
+      maxFrames: Math.ceil(echoContext!.sampleRate * 16), timeoutMs: 35000, copySamples: true,
+      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+    });
+    try {
+      const [dryReady, wetReady] = await Promise.all([
+        echoDryTap.waitUntilReady(), echoWetTap.waitUntilReady(),
+      ]);
+      assert(dryReady.consecutiveCallbacks >= 32 && wetReady.consecutiveCallbacks >= 32,
+        'Echo Out dry and wet PCM observers both reach stable readiness before transition');
+      const echoContextBefore = echoContext!.currentTime;
+      echoDryTap.start();
+      echoWetTap.start();
+      const echoPlan: TransitionPlan = {
+        fromTrackId: track.id, toTrackId: nextTrack.id, technique: 'echo_out',
+        bars: 1, mixOutSec: 1.2, mixInSec: 0, syncRate: 1, punch: false,
+        midCutDb: 0, showcase: false, scratchPattern: 'baby', entryPoint: 'auto',
+        fx: { riserRoll: false, subBoom: false, reverseSwell: false },
+        reason: 'audible Echo Out PCM acceptance fixture',
+        isManualOverride: true, bpmRatio: 1, harmonicLabel: 'compatible',
+        check: { verdict: 'works', items: [], penalty: 0 },
+        cueShift: { applied: 0, canEarlier: false, canLater: false },
+        inShift: { applied: 0, canEarlier: false, canLater: false }, alternatives: [],
+      };
+      await engine.executeTransition(nextTrack, echoPlan, 1.2);
+      assert(Boolean(engine.getRunningMix()) && latest?.activeTransition === 'echo_out',
+        'Echo Out PCM fixture schedules the public production Echo Out transition');
+      const echoStartCtx = echoInternals.transitionStartCtx;
+      const echoBeatSec = 60 / nextTrack.bpm;
+      const echoDelaySec = echoBeatSec;
+      const echoThrowCtx = Math.max(echoContextBefore, echoStartCtx - (60 / track.bpm));
+      const echoFirstRepeatCtx = echoThrowCtx + echoDelaySec;
+      const echoTailEndCtx = echoStartCtx + echoBeatSec * 8;
+      await wait(Math.max(100, (echoTailEndCtx + 0.25 - echoContext!.currentTime) * 1000));
+      const [echoDry, echoWet] = await Promise.all([echoDryTap.stop(), echoWetTap.stop()]);
+      const validEchoCapture = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) =>
+        capture.ready && capture.contiguous && capture.droppedFrames === 0 &&
+        !capture.limitExceeded && !capture.telemetryOverflow;
+      const echoCaptureIntegrity = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) => ({
+        ready: capture.ready, contiguous: capture.contiguous, droppedFrames: capture.droppedFrames,
+        limitExceeded: capture.limitExceeded, telemetryOverflow: capture.telemetryOverflow,
+        frames: capture.frames, sampleRate: capture.sampleRate, callbackCount: capture.callbackCount,
+        totalCallbackCount: capture.totalCallbackCount, armFrame: capture.armFrame,
+        firstFrame: capture.firstFrame, lastFrameExclusive: capture.lastFrameExclusive,
+      });
+      const echoDryIntegrity = echoCaptureIntegrity(echoDry);
+      const echoWetIntegrity = echoCaptureIntegrity(echoWet);
+      console.log('ECHO_OUT_CAPTURE_INTEGRITY:', JSON.stringify({ dry: echoDryIntegrity, wet: echoWetIntegrity }));
+      assert(validEchoCapture(echoDry) && validEchoCapture(echoWet),
+        `Echo Out dry/wet PCM capture integrity failed: ${JSON.stringify({ dry: echoDryIntegrity, wet: echoWetIntegrity })}`);
+      const rmsWindow = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>, startCtx: number, endCtx: number) => {
+        const first = Math.max(0, Math.round(startCtx * capture.sampleRate) - capture.armFrame);
+        const last = Math.min(capture.frames, Math.round(endCtx * capture.sampleRate) - capture.armFrame);
+        if (last <= first) return 0;
+        let energy = 0;
+        for (let frame = first; frame < last; frame += 1) {
+          const left = capture.samples[frame * 2];
+          const right = capture.samples[frame * 2 + 1];
+          energy += left * left + right * right;
+        }
+        return Math.sqrt(energy / ((last - first) * 2));
+      };
+      const dryBefore = rmsWindow(echoDry, echoStartCtx - 0.22, echoStartCtx - 0.06);
+      const dryAfter = rmsWindow(echoDry, echoStartCtx + echoBeatSec * 0.65, echoStartCtx + echoBeatSec * 0.9);
+      const repeatWindows = [0, 1, 2].map((repeat) => ({
+        start: echoFirstRepeatCtx + repeat * echoDelaySec,
+        end: echoFirstRepeatCtx + repeat * echoDelaySec + 0.09,
+      }));
+      const repeatRms = repeatWindows.map((window) => rmsWindow(echoWet, window.start, window.end));
+      console.log('ECHO_OUT_PCM_DIAGNOSTICS:', JSON.stringify({
+        sampleRate: echoWet.sampleRate, division: '1/4', incomingBpm: nextTrack.bpm,
+        expectedDelaySec: echoDelaySec, transitionStartCtx: echoStartCtx,
+        throwCtx: echoThrowCtx, firstRepeatCtx: echoFirstRepeatCtx, tailEndCtx: echoTailEndCtx,
+        dryBeforeRms: dryBefore, dryAfterRms: dryAfter, repeatWindowRms: repeatRms,
+        dryFrames: echoDry.frames, wetFrames: echoWet.frames,
+      }));
+      assert(dryBefore > 1e-5,
+        `Echo Out outgoing dry programme is measurable before transition (rms=${dryBefore.toExponential(3)})`);
+      assert(dryAfter < dryBefore * 0.35,
+        `Echo Out outgoing dry programme is substantially reduced after its scheduled fade (before=${dryBefore.toFixed(6)}, after=${dryAfter.toFixed(6)})`);
+      assert(repeatRms.slice(0, 2).every((value) => value > 1e-6),
+        `Echo Out wet return contains measurable first and second quarter-note repeat windows (rms=${repeatRms.map((value) => value.toExponential(2)).join(',')})`);
+      details.push(`DIAGNOSTIC: Echo Out wet repeat windows and dry fade; ${JSON.stringify({ repeatRms, dryBefore, dryAfter, expectedDelaySec: echoDelaySec })}. Repeat decay shape remains diagnostic pending listening-verified reference fixtures.`);
+    } finally {
+      await Promise.all([
+        echoDryTap.stop().catch(() => undefined),
+        echoWetTap.stop().catch(() => undefined),
+      ]);
+    }
+
+    // Echo Out consumes/replaces deck sources. Restore a known live deck before
+    // the later disposal fixture so that its source-ownership precondition remains
+    // independent of the transition's intended deck lifecycle.
+    await engine.playTrack(track);
+    await wait(100);
+    assert(activeSourceNodes.size >= 1,
+      `Echo Out fixture restores a live deck source before disposal coverage (active=${activeSourceNodes.size})`);
+
     // The reverb-tail fixture deliberately pauses the deck. Resume it explicitly
     // before the final disposal check so this fixture really has both a persistent
     // deck source and the short-lived scrub source alive at the same time.
