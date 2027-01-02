@@ -2726,3 +2726,12 @@ Corrected in PR #20 commit `f9991c054c1919ac1e7f2b6779b30e94dbe248d1`:
 A new workflow run `53278916632` was created for this commit and was pending at the latest poll (jobs not yet published). Prior run `53278744580` is still testing commit `6a43a52b...`, not the latest code. No runtime/full-matrix result is claimed for `f9991c0` yet.
 
 Current loop diagnostic status remains diagnostic-only. The Web Audio spec treats loopEnd as exclusive, loop endpoints are subsample-accurate, and interpolation occurs at the splice; nevertheless the app-level source restart/seek path and browser output still require direct PCM evidence. References: https://www.w3.org/TR/webaudio-1.0/#Looping ; https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode/loopEnd .
+
+
+## 2027-01-02 17:46 SGT — TypeScript follow-up on actual loop source offset
+
+The first CI run for source-clock alignment (`53278916632`, commit `f9991c054c1919ac1e7f2b6779b30e94dbe248d1`) reported the Typecheck step as failed. GitHub's job-log download was not yet available, so the exact compiler diagnostic could not be retrieved. A direct source audit identified a concrete mismatch introduced by the correction: the test-only structural cast for each deck exposed `startedAtCtx` and `playbackRate`, but not the already-existing `startOffset` field that the new first-pass calculation reads. This would produce a TypeScript property-not-found error.
+
+Corrected in PR #20 commit `0e5fdc089d7bdab36820a45fe2adaf2c418cb0df` by adding `startOffset: number` to both deck shapes in that diagnostic-only cast. This is a test typing correction, not a production engine change. New workflow run `53279061848` was pending at the time of this update. The previous run's Typecheck failure remains a recorded failure; the new commit must pass its own Typecheck and runtime matrix before acceptance.
+
+The failed run continued its independent AudioWorklet readiness/capture diagnostic steps despite the Typecheck failure. Do not treat those partial diagnostic steps as an overall pass or as a substitute for the gated Chromium lifecycle matrix.
