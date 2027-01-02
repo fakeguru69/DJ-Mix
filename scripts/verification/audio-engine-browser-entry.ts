@@ -1119,8 +1119,15 @@ async function run() {
         }
         return maxJump;
       };
-      const entryFrame = Math.round((loopEntryContextTime - boundaryPcm.firstFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
-      const releaseFrame = Math.round((loopReleaseContextTime - boundaryPcm.firstFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
+      // PcmCaptureResult.firstFrame is nullable by contract. The contiguous
+      // capture gate above should guarantee it, but TypeScript 7 strict mode
+      // needs the invariant expressed explicitly before frame arithmetic.
+      const firstCapturedFrame = boundaryPcm.firstFrame;
+      if (firstCapturedFrame === null) {
+        throw new Error('loop boundary diagnostic capture has no first PCM frame');
+      }
+      const entryFrame = Math.round((loopEntryContextTime - firstCapturedFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
+      const releaseFrame = Math.round((loopReleaseContextTime - firstCapturedFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
       const windowFrames = Math.ceil(boundaryPcm.sampleRate * 0.04);
       const baselineMaxJump = adjacentJumpMax(Math.ceil(boundaryPcm.sampleRate * 0.05), Math.ceil(boundaryPcm.sampleRate * 0.25));
       const entryMaxJump = adjacentJumpMax(entryFrame - windowFrames, entryFrame + windowFrames);
