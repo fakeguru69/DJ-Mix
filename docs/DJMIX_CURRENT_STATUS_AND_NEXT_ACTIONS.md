@@ -561,3 +561,18 @@ The main PCM capture is frame-contiguous and its projection window is within the
 ### Gate and scope
 
 No production code, DSP, PR metadata, merge state or `main` branch was changed in this study. The next code change should be a narrowly scoped test-harness isolation correction, followed by a focused reproducer. Stage 1 remains **NOT PASSED**. Stage 2 detection and Stage 3 DJ technique intelligence remain blocked. PR #8 remains draft/unmerged.
+
+
+### Causal-path detail from source inspection
+
+A second pass through the exact PR #8 source confirms the isolation risk is not merely a stale variable in an inactive test scope:
+
+- The shared engine callback returns `plannedNext` directly. The earlier Mix Now fixture assigns a real plan, and the only assignments in the browser test are the initial `null` declaration and two assignments to real plans; there is no reset to `null` before the EQ test.
+- `playTrack()` calls the same callback for the incoming fixture and starts the engine's 60 ms loop ticker. The ticker calls `checkAutoTransition()` on every tick.
+- The EQ test's fixture metadata says 2 seconds while its injected buffer is 1.5 seconds. `fireAtSec()` uses the buffer duration and subtracts a 6-second safety margin, yielding −4.5 seconds. For any non-looping active fixture, the scheduler's due check is therefore immediately true once the stale next-track buffer is available.
+- When due, the real `executeTransitionInternal()` path sets transition state and calls `neutralizeCrossfaderForTransition()`, which changes both deck crossfader gains to 1, before scheduling the technique's gain/EQ automation. That is a real graph/state mutation during what is intended to be a neutral-EQ measurement.
+- The fixture is measured repeatedly through `playTrack()`; each call restarts the ticker while the stale callback remains active. The first measurement can therefore be contaminated before the 950 ms sample window completes.
+
+This establishes a concrete route by which the test can invoke an unrelated transition during EQ measurement. It still does not establish that this is the sole or direct cause of the near-silent −85 dB projection. The next focused run must prove the isolation correction before drawing a production-DSP conclusion.
+
+**Test-harness repair acceptance:** assert that the EQ engine's transition-plan callback returns null throughout each measurement; assert `isTransitioning === false` and `preparing === false` immediately before and after capture; assert fixture `track.duration` matches `AudioBuffer.duration`; and record whether any transition automation writes occur during the measurement. Keep a regression that deliberately supplies a stale plan to a separate scheduler test, rather than allowing it to leak into the EQ fixture.
