@@ -2254,3 +2254,20 @@ Corrected both taps to identical 16-second frame capacity and 35-second timeout:
 - No production DSP changes.
 
 The earlier corrected-head CI run `53272762207` had reached the same-context production-observer comparison step without reporting a failure at the last poll, but it was still running. The newer run is the relevant verification for the latest head. Do not mark Echo Out accepted until this exact commit completes the full configured matrix and its PCM diagnostics are reviewed.
+
+
+### Echo Out repeat-window timing audit — pending refinement
+
+A source-level cross-check of the new PCM fixture against `resolveEchoOutSchedule` and the production transition scheduler found a timing caveat worth resolving before treating the repeat-window RMS values as a timing-accurate acceptance test.
+
+Production computes the Echo Out throw time as:
+
+`throwAt = max(ctx.currentTime at transition scheduling, transitionStartCtx - outgoingBeatSec)`
+
+The fixture currently approximates this with:
+
+`max(captureStartCtx, transitionStartCtx - outgoingBeatSec)`
+
+Those two reference times are not guaranteed to be identical: `executeTransition` may perform asynchronous preparation before it schedules the transition, and the transition lead is at least 0.35 seconds. This does not invalidate the current hard assertions that captures are contiguous and that dry fade / wet-return energy exists. It can, however, shift the diagnostic repeat windows and weaken conclusions about exact repeat timing.
+
+Next correction should use a timing reference captured at the actual scheduling boundary, or search for repeat energy around the predicted window with a bounded tolerance and report the measured peak offset. Do not tighten timing or decay thresholds until this reference is validated. The Echo Out CI run `53272876060` was still in progress when this note was added.
