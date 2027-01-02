@@ -158,3 +158,62 @@ These are integration-test requirements, not claims that the listed defects are 
 ### Latest exact-head CI re-poll — 2027-01-02
 
 Run [#53249965990](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53249965990) still tests PR #8 head `e241c0a0a81ea2d9dca71d3154a2443f4cd656a2`. At the latest poll, steps 1–13 were successful; step 14 (production Phrase Fade capture after 1-second / 128-contiguous-callback readiness) remained in progress; steps 15–20 remained pending. GitHub still returned BlobNotFound for the active job logs and no artifact had yet been published. No final test verdict or PCM interpretation is available. Preserve this run and do not push another PR-head commit while it is active.
+
+
+## Reference architecture research — Mixxx / Web Audio / commercial DJ software — 2027-01-02
+
+### Why the project has repeatedly failed to reach Stage 1
+
+The evidence so far points to a process/verification problem as well as individual code defects. We have been using a broad end-to-end browser job to discover several different classes of failure at once. Some earlier failures were not proof that programme audio was silent: the deck-pair PCM observer had a 128-frame discontinuity and correctly refused to calculate an envelope across a gap. Another earlier lifecycle EQ failure was a silent measurement caused by the test fixture not going through the public transport path; the current PR head now uses cached deterministic audio plus `playTrack()` and asserts active-deck routing. A further phrase-fade issue concerned readiness and capture continuity. These are different failure classes and must not be collapsed into one diagnosis.
+
+We also lack sufficient separation between: (a) deterministic DSP/parameter correctness, (b) graph routing and lifecycle, (c) rendered PCM continuity, (d) recording/observer integrity, (e) real-time CPU/latency, and (f) audible quality on real music/devices. A green result in one category does not prove the others.
+
+### Findings from Mixxx source inspection
+
+Inspected upstream Mixxx `src/engine/enginemixer.cpp`, `src/engine/channels/enginedeck.cpp`, and `src/engine/enginebuffer.cpp` (upstream `main`, retrieved 2027-01-02), alongside the Mixxx Engine Developer Guide.
+
+- Mixxx treats each deck as an EngineChannel with a deck pipeline (EngineBuffer for decoding/playback/loops/cues/sync; EnginePregain; pre-fader effects; metering). The mixer processes active channels, then separately constructs headphone/PFL, talkover and main/crossfader buses, applies bus effects, and handles main/booth/side-chain outputs. This separation makes routing and effect placement explicit.
+- The engine guide warns that the audio callback is real-time and blocking I/O or mutex waits can cause audible underruns/xruns. The callback buffer size directly trades latency against processing time.
+- Mixxx's stem pipeline applies per-stem gain with ramping and caches the previous gain between blocks. This is an important practical pattern: abrupt control changes need a continuous envelope across callback boundaries, not only a target state update.
+- Mixxx's effects framework separates effect instances, effect slots/chains and routing destinations (deck, master, headphone, crossfader buses). This is more extensible and testable than an undifferentiated global effects chain.
+
+References: [Mixxx Engine Developer Guide](https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine), [EngineMixer source](https://github.com/mixxxdj/mixxx/blob/main/src/engine/enginemixer.cpp), [EngineDeck source](https://github.com/mixxxdj/mixxx/blob/main/src/engine/channels/enginedeck.cpp), [EngineBuffer source](https://github.com/mixxxdj/mixxx/blob/main/src/engine/enginebuffer.cpp), [Mixxx Effects Framework](https://github.com/mixxxdj/mixxx/wiki/Effects-Framework).
+
+### Web and commercial reference findings
+
+- Web Audio AudioWorklet executes custom DSP on the audio rendering thread rather than the UI main thread; processor code must handle actual channel/frame array lengths and avoid assuming a fixed block size forever. Reference: [MDN AudioWorklet](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet) and [Using AudioWorklet](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Using_AudioWorklet).
+- The Web Audio specification lists cumulative latency sources, including internal buffering, AudioWorklet buffering, DelayNode, filters, convolution and compressor look-ahead. This is directly relevant to assessing Claude's global 8 ms transport delay: measure total end-to-end latency and recording alignment, not the delay node in isolation. Reference: [Web Audio API performance considerations](https://webaudio.github.io/web-audio-api/).
+- Serato documents the same practical buffer trade-off: lower buffer size improves response but increases CPU load and risk of dropouts. Reference: [Serato Audio settings](https://support.serato.com/hc/en-us/articles/223447488-Audio).
+- Algoriddim documents live Neural Mix controls and mobile device support. Its product material attributes mobile real-time source separation to years of dedicated work with AudioShake and platform acceleration; it is not evidence that a similar model can be casually added to this web engine. Keep source separation/detection behind the Stage 1 gate. References: [Neural Mix overview](https://help.algoriddim.com/user-manual/djay-ios/neural-mix/overview), [Algoriddim Neural Mix engineering overview](https://www.algoriddim.com/neural-mix).
+
+### Recommended engineering process change
+
+Stop using a single large browser workflow as the primary debugging loop. Build and run a layered acceptance ladder, with a small targeted test for each failure and the full browser workflow as an integration gate:
+
+1. **Pure math/unit layer:** gain curves, crossfader laws, EQ coefficient/response targets, loop boundary calculations, ramp endpoint/continuity and transition-state decisions. No browser/audio device dependency.
+2. **Offline rendered DSP layer:** render known impulses, tones, sweeps and music-like fixtures through the production graph. Assert RMS/peak/frequency response, channel isolation, DC/NaN, clipping, click/edge metrics, latency and tail decay. Include 44.1/48 kHz.
+3. **Graph/lifecycle layer:** prove deck routing, effect send/return isolation, source ownership, cancel/reuse, pause/seek/restart, node cleanup and no stale automation. Use public engine commands for fixtures; avoid private source shortcuts that bypass real transport.
+4. **Browser real-time layer:** production Chromium/Safari/Firefox as relevant; separately measure actual output continuity and observer/recording continuity. A tap gap must be reported as observer discontinuity unless independent evidence demonstrates output underrun.
+5. **Performance layer:** repeat representative combined workloads at normal and constrained CPU, track callback/render deadlines, memory and long-session stability. CPU throttling is a proxy, not a phone certification.
+6. **Listening/device layer:** representative full tracks and transitions on actual iPhone Safari and Android Chrome; include external audio routing and recording where supported. Document device/browser/OS/sample rate, subjective defects and measured latency.
+
+Every failure report must identify the layer, exact commit, test fixture, expected/observed values, whether the programme output or only the observer failed, and a minimal reproducer. Fix the narrow cause, add a regression test at that layer, then rerun the integration gate.
+
+### Architecture direction to assess (not yet a code migration)
+
+Use Mixxx as the reference for explicit ownership and routing, adapted to Web Audio rather than copied literally:
+
+- Deck A/B each own transport/source state, pre-gain, channel EQ/filter, channel fader, crossfader assignment and per-deck FX sends.
+- Separate buses for deck/channel processing, crossfader/main mix, headphone/PFL (if platform permits), master processing, and recording/analysis taps. Document exact pre/post-fader placement for each effect and tap.
+- Effects are explicit units with declared input/output, send/return, wet/dry and tail policy; transport actions must state whether tails are preserved, flushed or stopped.
+- All control automation has a defined ramp law, start/end time, cancellation semantics and ownership. No abrupt AudioParam discontinuity unless explicitly intended and tested.
+- Real-time render paths do bounded work only: no decoding, file/network I/O, allocation-heavy operations or blocking waits in the audio render callback. Predecode/prewarm off the render path; use AudioWorklet only for DSP that needs custom sample-level behaviour.
+- Instrument the programme output and the capture/recording observer independently. Report audio output gaps and capture gaps as separate metrics.
+
+### Current CI update
+
+Exact PR #8 head remains `e241c0a0a81ea2d9dca71d3154a2443f4cd656a2`, run [#53249965990](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53249965990). Latest poll: steps 1–14 passed, including production Phrase Fade capture after stable AudioWorklet readiness; step 15 (20-run immediate/gated/delayed readiness A/B) is in progress; artifact upload and lifecycle/sample-rate/4x CPU checks are pending. The run is not complete; no final Stage 1 verdict.
+
+### Decision
+
+Yes, conduct deeper reference research before large architecture changes, but continue small, evidence-led fixes and tests in parallel. First complete the current CI run. Then freeze the existing Stage 1 graph long enough to produce the layered acceptance matrix above. Do not begin detection or DJ-technique work until audio engine acceptance is complete. Stage 1 remains NOT PASSED.
