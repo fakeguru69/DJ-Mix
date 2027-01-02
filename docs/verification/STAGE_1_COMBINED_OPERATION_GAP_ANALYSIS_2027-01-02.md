@@ -1,0 +1,84 @@
+# Audio Stage 1 — Combined-operation verification gap analysis
+Date: 2027-01-02
+Candidate: `test/loop-boundary-transient-diagnostics`
+PR: #20 (draft; unmerged)
+
+## Decision
+
+**Stage 1 remains open.** The latest recorded CI run (53288865742) passed its individual-operation browser matrix and readiness A/B diagnostics. That is useful evidence for engine lifecycle, low-EQ settings, manual reverb send levels, phrase-fade rendering, and the capture instrumentation. It does not establish that simultaneous controls preserve their intended signal behaviour.
+
+No production DSP change is justified by the evidence currently available. In particular, the earlier one-quantum capture gaps in EQ and reverb runs have not been reproduced in the later full matrix. The readiness experiment shows that capture arming before stable contiguous AudioWorklet callbacks can produce misleading full-capture gaps, while transition windows themselves remained contiguous. This is evidence for a capture-start/readiness boundary problem, not proof that every historical gap was observer-only or that physical output never glitched.
+
+## Evidence boundary
+
+- Individual-operation browser checks passed at default, 44.1 kHz, 48 kHz and 4x CPU-emulated profiles in run 53288865742.
+- The readiness A/B artifact contains 20 trials: 10/10 warm-up plus 128-contiguous-callback gated captures were fully contiguous after arming; immediate and delayed-attach cohorts had armed capture gaps in all five trials each. All 20 scheduled transition windows were gap-free.
+- Phrase-fade PCM evidence previously passed with 493,440 stereo frames, zero dropped frames, and both fade directions checked.
+- Standard-loop periodicity evidence passed its existing 5% steady-state RMS-difference criterion. That criterion is not a click-free entry/release criterion.
+- Chromium 4x CPU throttling is not a physical-phone test. The physical-device checklist remains unexecuted.
+- PlaybackStats underrun telemetry is unsupported in the tested Chromium environment; PCM capture continuity is not proof of audible output continuity.
+
+## Why the next failures may occur
+
+1. **Shared control scheduling:** two automation sources can target the same AudioParam or graph edge. A test that exercises each control separately will not expose ordering, cancellation, or overlapping-ramp defects.
+2. **Gain staging and masking:** EQ boosts plus crossfade gain can clip or create an unintended loudness dip even when each control is correct alone.
+3. **Effect routing:** Echo Out must attenuate the dry path while preserving the intended wet feedback/repeat tail. Fade automation can accidentally mute the return or leave it audible indefinitely.
+4. **Loop/effect interaction:** a loop boundary transient must be measured separately from reverb-tail energy. A single maximum-sample-jump metric over the whole window would conflate those sources and can create a false failure.
+5. **Capture validity:** every fixture must establish readiness before arming, then independently assert no dropped frames, no gap/overlap, no telemetry overflow, and exact expected frame count. A passing capture-integrity gate is necessary but not sufficient for sound-quality acceptance.
+
+These are risks and hypotheses, not claims that the current engine has those defects.
+
+## Required combined-operation fixtures
+
+### C1 — Low EQ + phrase fade
+
+- Render two deterministic, non-identical deck fixtures through the production graph.
+- Apply a known low-band setting to the outgoing deck while executing phrase fade in both directions.
+- Capture deck-isolated and master PCM, or use independently routed reference taps that do not alter the production path.
+- Assert: outgoing/incoming master envelopes are monotonic within a documented tolerance; low-band response matches the single-operation reference; the untouched deck remains within its reference tolerance; no clipping; no capture gaps, overlaps, truncation or telemetry overflow.
+- Include neutral, +6 dB and -12 dB EQ cases; do not assume exact dB from broadband RMS. Measure the low-band response with a deterministic low-frequency probe and a separate out-of-band control.
+
+### C2 — Echo Out + phrase fade
+
+- Use a deterministic transient/impulse-like source followed by silence so dry and repeat windows are separable.
+- Trigger Echo Out on the outgoing deck while the phrase fade progresses and the incoming deck continues.
+- Assert: outgoing dry energy decays according to the fade; wet repeat windows remain measurable and decay within the effect's configured feedback envelope; incoming deck continuity and level stay within its solo reference; no stale wet tail after the specified drain window; no capture-integrity failure.
+- Retain a negative control with sends/feedback disabled. Do not use a single aggregate RMS value that merges dry and wet regions.
+
+### C3 — Manual reverb + loop
+
+- Run a deterministic loop fixture with manual reverb send at zero and at a non-zero value.
+- Capture a pre-entry baseline, loop steady state, entry boundary, release boundary, and a separate reverb-tail drain window.
+- Assert: loop period and steady-state periodicity remain within the existing reference; the reverb return is present only when enabled and decays after release; capture is contiguous; entry/release transient metrics are reported separately from tail energy.
+- Do not add a universal transient threshold until the metric is correlated with listening-validated fixtures across representative material. Establish baseline distributions and retain raw PCM for review.
+
+## Execution matrix and gate
+
+Run C1–C3 at:
+- default sample rate;
+- 44.1 kHz;
+- 48 kHz;
+- Chromium 4x CPU emulation.
+
+Each profile must use the stable readiness gate (1,000 ms warm-up plus 128 contiguous callbacks) before capture arming. Each fixture must report sample rate, frame count, channel count, exact automation times, capture arm frame/callback, gap and overlap ranges, dropped frames, overflow/truncation flags, relevant RMS/band-energy windows, peak level, and pass/fail reason.
+
+A failed sound-behaviour assertion with a valid contiguous capture is an engine/automation investigation. A capture-integrity failure is an instrumentation/readiness investigation first; do not silently retry it into a pass. Preserve both the failed and rerun artifacts.
+
+## Fix policy
+
+- Do not change production DSP to address a test-harness-only capture-start failure.
+- Do not relax zero-drop capture integrity or existing signal-response tolerances to obtain green CI.
+- If C1/C2 exposes shared automation cancellation or ordering, fix the specific AudioParam scheduling/lifecycle path and add a deterministic regression test.
+- If C3 exposes loop-boundary discontinuity, first localize it to loop scheduling, source phase/offset, or effect-return routing using the separate taps; only then change the responsible production path.
+- No Stage 1 sign-off until combined-operation fixtures pass and the physical-device checklist has actual evidence for supported target platforms.
+
+## Work order
+
+1. Implement C1 and verify the signal measurements against single-operation controls.
+2. Implement C2 and verify dry/wet separation and incoming-deck continuity.
+3. Implement C3 and separate loop boundary metrics from effect-tail energy.
+4. Run the full four-profile matrix and inspect raw PCM for every failure.
+5. Complete physical-device checks.
+6. Only after Stage 1 sign-off, proceed to detection-engine robustness, then DJ technique logic.
+
+This report records the current verification gap and the acceptance contract. It does not claim that combined fixtures have already been implemented or passed.
