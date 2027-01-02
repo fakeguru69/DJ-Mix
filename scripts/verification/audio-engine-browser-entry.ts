@@ -1542,8 +1542,8 @@ async function run() {
     const eqInternals = engine as unknown as {
       masterGain: GainNode;
       activeDeckId: 'A' | 'B';
-      deckA: unknown;
-      deckB: unknown;
+      deckA: { nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode } };
+      deckB: { nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode } };
       startDeckPlayback: (
         deck: unknown, buffer: AudioBuffer, track: Track, offsetSec: number,
         rate?: number, loop?: boolean, loopBars?: number, whenCtx?: number,
@@ -1552,8 +1552,6 @@ async function run() {
     const eqContext = capturedContext;
     assert(Boolean(eqContext && eqInternals.masterGain),
       'production EQ PCM test has a live DjAudioEngine context and master graph');
-    const eqDeckId = latest?.activeDeck ?? eqInternals.activeDeckId;
-    const eqDeck = eqDeckId === 'A' ? eqInternals.deckA : eqInternals.deckB;
     const eqFixture: Track = {
       ...track,
       id: 'browser-engine-channel-eq-tone-fixture',
@@ -1566,6 +1564,18 @@ async function run() {
     // controlled PCM fixture below.
     await engine.playTrack(eqFixture);
     engine.pause();
+    // Read the authoritative internal active deck after public transport setup.
+    // A stale snapshot here would direct the fixture into the muted deck and
+    // produce a misleading near-silent "EQ response".
+    const eqDeckId = eqInternals.activeDeckId;
+    const eqDeck = eqDeckId === 'A' ? eqInternals.deckA : eqInternals.deckB;
+    await wait(120);
+    assert(latest?.activeDeck === eqDeckId,
+      `production EQ fixture uses the snapshot's active deck (internal=${eqDeckId}, snapshot=${latest?.activeDeck})`);
+    assert(eqDeck.nodes.gain.gain.value > 0.9 &&
+      eqDeck.nodes.crossfaderGain.gain.value > 0.9 &&
+      eqDeck.nodes.chopperGate.gain.value > 0.9,
+      `production EQ fixture deck is routed audibly (deck=${eqDeckId}, gain=${eqDeck.nodes.gain.gain.value.toFixed(3)}, crossfader=${eqDeck.nodes.crossfaderGain.gain.value.toFixed(3)}, gate=${eqDeck.nodes.chopperGate.gain.value.toFixed(3)})`);
     const eqBuffer = eqContext!.createBuffer(2, Math.ceil(eqContext!.sampleRate * 1.5), eqContext!.sampleRate);
     const eqFrequencies = [80, 1000, 10000] as const;
     for (let channel = 0; channel < 2; channel++) {
