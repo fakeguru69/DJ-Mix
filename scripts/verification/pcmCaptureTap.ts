@@ -169,7 +169,8 @@ export class PcmCaptureTap {
     let overlapCallbacks = 0;
     let overlappedFrames = 0;
     const armCallbackIndex = message.armCallbackIndex ?? -1;
-    for (let index = Math.max(0, armCallbackIndex); index < callbackCount; index += 1) {
+    // A telemetry delta belongs to the interval ending at this callback. The arm callback's delta is therefore pre-arm; only later callbacks can create an overlap inside the captured PCM window.
+    for (let index = Math.max(0, armCallbackIndex + 1); index < callbackCount; index += 1) {
       const offset = index * 6;
       const delta = telemetry[offset + 4];
       const flags = telemetry[offset + 5];
