@@ -470,3 +470,51 @@ Step 17, “Exercise real audio engine lifecycle in Chromium”, has now complet
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2/3 blocked; PR #8 draft/unmerged; `main` untouched.
 
 **Matrix update:** In the same run, step 18 (explicit 44.1 kHz engine verification) has now also completed with **failure**. Step 19 (48 kHz) is running; step 20 (4× CPU emulation) is pending. Exact assertion output is still unavailable because GitHub does not expose the job log until the job completes. Keep each profile's result separate until the final logs establish whether they share a cause.
+
+
+## CI failure root-cause investigation — 2027-01-02 (supersedes the in-progress checkpoint above)
+
+**Run:** [#53251907599](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53251907599)  
+**Exact tested PR #8 SHA:** `d742652c2dbc45aefdceb8286c8c4d98ae9a191e`  
+**Final result:** completed / failure. The workflow log is now available.
+
+### What actually failed
+
+The four browser invocations (default desktop, explicit 44.1 kHz, explicit 48 kHz, and 4× CPU mobile emulation) all stop at the **same first failing assertion** in `scripts/verification/audio-engine-browser-entry.ts:1740`:
+
+- Expected 80 Hz low-band neutral reconstruction: `-2.499 dB ±0.45 dB` (master headroom baseline).
+- Desktop default 44.1 kHz: `-85.421 dB`.
+- Explicit 44.1 kHz: `-85.421 dB`.
+- Explicit 48 kHz: `-86.172 dB`.
+- Mobile profile / 4× CPU: `-85.313 dB`.
+
+This is **one deterministic failure repeated across four profiles**, not four independent defects. The step name “Exercise real audio engine lifecycle” is misleading for this failure: the page runs a long sequence of lifecycle and transition checks, then reaches the production channel-EQ PCM test and throws on its first 80 Hz neutral assertion. The error object contains 364 preceding successful detail checkpoints. The later EQ bands, reverb tests and remaining checks do not run after that thrown assertion. Do not classify this as a generic lifecycle failure.
+
+### What the evidence rules out or supports
+
+- TypeScript, unit tests, production build, standalone rendered crossover test, PCM calibration, observer comparisons and phrase-fade/readiness tests passed earlier in the same job.
+- The standalone rendered EQ check reports its 80 Hz low-band neutral/boost/cut responses correctly. That does not prove the full live deck-to-master route is correct.
+- The live EQ test confirms the selected deck is the snapshot's active deck, the deck gain/crossfader/chopper gates are open, the source buffer identity matches the injected fixture, playback rate is 1, the PCM capture is contiguous, and the measurement window is inside the capture.
+- The 80 Hz route diagnostic reports roughly (1.8\times10^{-6}) amplitude at every tap, including the raw source. However, those AnalyserNodes use `fftSize=8192` and are attached only about 40 ms before reading. An 8192-frame window spans about 186 ms at 44.1 kHz (171 ms at 48 kHz). That diagnostic was therefore sampled before its full observation window could be populated and **cannot identify the first failing production node**. Its near-identical values must not be treated as proof that the raw source is silent or that every graph stage has the same gain.
+- The test fixture itself is a 1.5-second AudioBuffer containing 80 Hz / 1 kHz / 10 kHz tones, injected into the engine cache and played through public `playTrack()`. The expected 80 Hz input amplitude is 0.035.
+- The `FLAT_Q = 20 * log10(sqrt(1/2)) = -3.0103` setting is intentional for Web Audio low-pass/high-pass filters: their Q parameter is interpreted as resonance in dB. **Do not “fix” this to +0.7071.** The Web Audio specification explicitly defines this interpretation.
+
+### Current diagnosis
+
+The repeatable failure is in the live 80 Hz neutral PCM measurement path, but the available instrumentation does not yet distinguish among:
+1. a real production low-frequency routing/response defect;
+2. a test fixture/source-start or capture alignment problem;
+3. an observer/projection implementation problem.
+
+The failure is not caused by a 44.1-vs-48 kHz difference or the 4× CPU profile: all four produce essentially the same result. The 40 ms AnalyserNode diagnostic is insufficient evidence to select among the three causes.
+
+### Next diagnostic work — no speculative DSP edits
+
+1. Add a fixture self-check before playback: project the actual AudioBuffer samples over the intended 80 Hz window and assert the known 0.035 amplitude.
+2. Capture the raw AudioBufferSourceNode output and master output concurrently with the existing AudioWorklet PCM tap, or attach diagnostic analysers before playback and warm them for at least one complete FFT window. Do not use the current 40 ms / 8192-frame analyser reading.
+3. Record `source.start()` offset, `startAt`, actual context frame at start, `sourceDeck.startOffset`, and capture `armFrame`; verify the capture projection's phase/time origin against the actual source offset.
+4. Measure the signal at the raw source, after `channelLow`, after the low crossover, after `bassLp`, after `bass`, and at master output using one consistent capture/timebase. Identify the first boundary with material loss.
+5. If the source tap is already wrong, repair the fixture/playback/capture test. If the source is correct and a production node first loses the tone, fix that production route and add a targeted rendered-PCM regression.
+6. Rerun the exact four-profile matrix. Do not relax the ±0.45 dB threshold or alter production DSP until the first failing boundary is established.
+
+**No production DSP change made.** PR #8 remains draft/open/unmerged and `main` untouched. Stage 1 remains NOT PASSED; Stage 2 Detection and Stage 3 DJ Technique Intelligence remain blocked.
