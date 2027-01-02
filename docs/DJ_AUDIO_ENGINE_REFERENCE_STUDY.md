@@ -2299,3 +2299,18 @@ A later poll of run `53272876060` shows the matrix has advanced:
 - The run itself remains `in_progress`; no final conclusion is available.
 
 The job-log endpoint still returns `BlobNotFound` while the run is active, so neither failure has an identified assertion/root cause yet. Do not infer that both failures share a cause. Wait for the run to complete, retrieve the logs, and diagnose each failing configuration independently. A successful 48 kHz or 4× result cannot erase the default/44.1 kHz failures. Echo Out remains unaccepted, and no production DSP change or threshold relaxation is justified until the logs identify the defect.
+
+
+### Echo Out expanded-capture CI result and diagnostic correction — 2 January 2027
+
+Run `53272876060` completed with **failure** on exact test head `ccb28f93dfd5f8b8b3add596c50ff963ba077132`. All four configured engine lifecycle variants failed: default sample rate, 44.1 kHz, 48 kHz, and 4× CPU emulation. The earlier report that 48 kHz was still running was superseded by this completed result.
+
+Recovered job log identifies the failing assertion at `scripts/verification/audio-engine-browser-entry.ts:2086`: the aggregate Echo Out dry/wet capture-integrity gate. Both taps returned 133,952 frames and zero reported dropped frames, but the assertion also requires readiness, continuity, no frame-limit overflow, and no telemetry overflow. The old failure text printed only dropped-frame counts, so it did not reveal which remaining flag failed. This is not enough evidence to call it a production audio-engine defect or merely a fixture defect.
+
+Diagnostic-only follow-up committed to the Echo Out branch:
+- Commit: `193b45e16b977702cc72d3dd3cccbd76993a6b3c`.
+- The assertion now emits each tap's readiness, continuity, dropped frames, frame-limit/telemetry overflow, frame count, callback counts, arm frame, and captured frame range.
+- It adds a structured integrity log before the unchanged hard gate.
+- No acceptance condition was relaxed; no production DSP was changed.
+
+Next: inspect the structured fields from the rerun, determine whether the failing condition is telemetry accounting, frame continuity, capture limit, or readiness, then correct only the demonstrated cause. Do not add the incoming-only negative control or accept Echo Out until both capture integrity and audible signal assertions pass across all four configurations. This completed run is a failure, not a pass.
