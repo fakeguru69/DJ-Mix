@@ -4,12 +4,35 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
 import { waitForChildWithWatchdog } from './child-process-watchdog.mjs';
 
 const repetitions = Number(process.env.DJ_MIXRECORDER_REPETITIONS || 10);
 const sampleRate = Number(process.env.DJ_TRANSITION_SAMPLE_RATE || 48000);
 const cpuThrottleRate = Number(process.env.DJ_TRANSITION_CPU_THROTTLE_RATE || 4);
-const basePort = Number(process.env.DJ_TRANSITION_PCM_TEST_PORT || 4190);
+const configuredBasePort = process.env.DJ_TRANSITION_PCM_TEST_PORT === undefined
+  ? null
+  : Number(process.env.DJ_TRANSITION_PCM_TEST_PORT);
+if (configuredBasePort !== null) {
+  assert.ok(Number.isInteger(configuredBasePort) && configuredBasePort >= 1 && configuredBasePort <= 65535, 'configured base port must be 1..65535');
+  assert.ok(configuredBasePort + repetitions * 2 - 1 <= 65535, 'configured trial port range must not exceed 65535');
+}
+
+async function findAvailableLoopbackPort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    throw new Error('OS did not return an IPv4 loopback port');
+  }
+  const port = address.port;
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  return port;
+}
 const root = process.env.DJ_MIXRECORDER_ARTIFACT_DIR || 'artifacts/dj-mixrecorder-ab';
 const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
 const trialTimeoutMs = Number(process.env.DJ_MIXRECORDER_TRIAL_TIMEOUT_MS || 110000);
@@ -36,13 +59,19 @@ for (let i = 0; i < trials.length; i++) {
   const trial = trials[i];
   const artifactDir = join(root, trial.id);
   await mkdir(artifactDir, { recursive: true });
+  // CI's fixed first port (4190) repeatedly announced Vite readiness but refused
+  // HTTP connections. Ask the OS for a fresh loopback port per trial by default;
+  // retain an explicit base-port override for controlled reproductions.
+  const trialPort = configuredBasePort === null
+    ? await findAvailableLoopbackPort()
+    : configuredBasePort + i;
   const env = {
     ...process.env,
     DJ_TRANSITION_NO_OBSERVER: '1',
     DJ_TRANSITION_MIX_RECORDER: trial.enabled ? '1' : '0',
     DJ_TRANSITION_SAMPLE_RATE: String(sampleRate),
     DJ_TRANSITION_CPU_THROTTLE_RATE: String(cpuThrottleRate),
-    DJ_TRANSITION_PCM_TEST_PORT: String(basePort + i),
+    DJ_TRANSITION_PCM_TEST_PORT: String(trialPort),
     DJ_PCM_ARTIFACT_DIR: artifactDir,
   };
   const remainingBudgetMs = totalBudgetMs - (Date.now() - experimentStartedAt);
