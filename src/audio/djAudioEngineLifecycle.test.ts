@@ -101,3 +101,66 @@ test('aborting one-shots stops sources and disconnects their processing nodes', 
   assert.equal(engine.transientSources.size, 0);
   assert.equal(engine.transientNodes.size, 0);
 });
+
+
+test('per-deck channel EQ clamps dB and schedules independent filter parameters', () => {
+  const engine = Object.create(DjAudioEngine.prototype) as any;
+  const writes: Array<{ value: number; time: number; constant: number }> = [];
+  const param = () => ({
+    cancelScheduledValues() {},
+    setTargetAtTime(value: number, time: number, constant: number) { writes.push({ value, time, constant }); },
+  });
+  const channelLow = { gain: param() };
+  const channelMid = { gain: param() };
+  const channelHigh = { gain: param() };
+  const manualReverbSend = { gain: param() };
+  engine.ctx = { currentTime: 12 };
+  engine.deckA = {
+    eq: { lowDb: 0, midDb: 0, highDb: 0 },
+    reverbSendValue: 0,
+    nodes: { channelLow, channelMid, channelHigh, manualReverbSend },
+  };
+  engine.deckB = null;
+  const snapshots: boolean[] = [];
+  engine.emitSnapshot = (force: boolean) => snapshots.push(force);
+
+  engine.setDeckEq('A', 'low', 12);
+  engine.setDeckEq('A', 'mid', -42);
+  engine.setDeckEq('A', 'high', 3.5);
+
+  assert.deepEqual(engine.deckA.eq, { lowDb: 6, midDb: -36, highDb: 3.5 });
+  assert.deepEqual(writes, [
+    { value: 6, time: 12, constant: 0.02 },
+    { value: -36, time: 12, constant: 0.02 },
+    { value: 3.5, time: 12, constant: 0.02 },
+  ]);
+  assert.deepEqual(snapshots, [false, false, false]);
+});
+
+test('per-deck manual reverb send is clamped and independent of transition send', () => {
+  const engine = Object.create(DjAudioEngine.prototype) as any;
+  const writes: Array<{ value: number; time: number; constant: number }> = [];
+  const manualReverbSend = {
+    gain: {
+      cancelScheduledValues() {},
+      setTargetAtTime(value: number, time: number, constant: number) { writes.push({ value, time, constant }); },
+    },
+  };
+  engine.ctx = { currentTime: 7 };
+  engine.deckA = null;
+  engine.deckB = { reverbSendValue: 0, nodes: { manualReverbSend, reverbSend: { gain: { value: 0.4 } } } };
+  const snapshots: boolean[] = [];
+  engine.emitSnapshot = (force: boolean) => snapshots.push(force);
+
+  engine.setDeckReverbSend('B', 1.4);
+  engine.setDeckReverbSend('B', -0.2);
+
+  assert.equal(engine.deckB.reverbSendValue, 0);
+  assert.deepEqual(writes, [
+    { value: 1, time: 7, constant: 0.02 },
+    { value: 0, time: 7, constant: 0.02 },
+  ]);
+  assert.equal(engine.deckB.nodes.reverbSend.gain.value, 0.4,
+    'manual reverb control must not overwrite transition-owned reverb automation');
+  assert.deepEqual(snapshots, [false, false]);
+});
