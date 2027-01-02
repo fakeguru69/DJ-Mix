@@ -212,3 +212,14 @@ The exact 48 kHz failure message is not available: GitHub's job-log endpoint con
 PR #18 has passed through the readiness A/B and artifact upload (16 steps), and lifecycle verification has passed (17 steps); 44.1 kHz verification is now in progress. 48 kHz and 4× CPU remain pending on #18.
 
 Immediate next action: retrieve the #20 job log when GitHub exposes it, identify the exact failing assertion and associated PCM trace, and compare the #18 44.1/48 kHz results before proposing a narrow fix. Keep Stage 1 blocked and do not merge either PR.
+
+
+## Follow-up poll and log-retrieval retry — 18:54 Singapore time
+
+The latest poll confirms no further matrix movement since the prior snapshot:
+- PR #18: 18 successful steps; 48 kHz verification is in progress; no failed step.
+- PR #20: 18 successful steps; 48 kHz verification remains failed; 4× CPU emulation is in progress; no additional failed step.
+
+I retried both job-log downloads. Both still return GitHub temporary artifact-storage `BlobNotFound`. The only available artifacts remain the two phrase-fade/readiness bundles already analysed; no 48 kHz failure trace has appeared. Therefore the #20 failure's root cause remains unknown. No source change is justified until the failing assertion and its evidence can be retrieved.
+
+No duplicate CI run was launched. No acceptance threshold was changed. PR #18/#20 remain draft and unmerged; PR #19 remains a draft with its previously recorded full pass. Stage 1 remains blocked pending #20's 48 kHz diagnosis and successful completion of the remaining matrix, plus the outstanding combined-operation PCM scenarios.
