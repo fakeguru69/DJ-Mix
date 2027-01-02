@@ -76,3 +76,25 @@ PR #19's corrected position-aware Echo Out fixture passed its full CI matrix (ru
 - PR #20: resolve the one-of-ten gated readiness gap; preserve the actual first-wrap diagnostic and add callback-level/per-channel transient reporting. No click-free threshold until listening correlation exists.
 - After these individual tests are stable: add combined production PCM tests for EQ + fade, echo + fade, and reverb + loop; repeat default, 44.1 kHz, 48 kHz and 4× CPU matrix.
 - Stage 1 remains blocked. Do not begin detection or DJ technique implementation and do not merge these draft PRs.
+
+
+## Independent observer instrumentation added — 2 January 2027
+
+The next diagnostic step is now implemented on the two branches with intermittent capture gaps; it has not yet been validated by completed browser CI.
+
+- PR #18 branch head: `7de0968444b2e070e69f0341361cc68f39f18911`. Commit `2a66860926253cfdebb62683bb6708e0e6ac3ca1` adds a reusable verification-only `PcmTimelineProbe` wrapper for the already-registered `dj-pcm-timeline-probe` AudioWorklet. Commit `7de0968444b2e070e69f0341361cc68f39f18911` attaches it in each manual-reverb capture, alongside the PCM tap.
+- PR #20 branch head: `3b2396ec83ecdcdebc70472ab2b01899e9260399`. Commit `3b500e94f4a67977028b8df985e5670a4c511972` adds the same wrapper. Commit `3b2396ec83ecdcdebc70472ab2b01899e9260399` attaches it to the loop-boundary diagnostic.
+- Both test paths now log the capture observer's gap ranges, dropped-frame count and arm frame/index alongside the independent probe's observed and armed gap counts/ranges, overlap count, arm frame/index, AudioContext state, page visibility and performance timestamp.
+- The probe is a separate silent-output AudioWorklet branch connected to the same source node and AudioContext. The production signal path is not rerouted. The existing contiguous/zero-drop assertions remain unchanged.
+
+### Validation status of the instrumentation
+
+PR #20 run `53285862405` is in progress. The TypeScript, unit-test and production-build steps have passed; browser installation and runtime PCM steps have not yet completed. Do not treat this as a full pass.
+
+No workflow run was returned for the new PR #18 head commit at the time of this update, so its new instrumentation is pending CI validation. PR #19 remains the known-good position-aware Echo Out fixture at its previous head, but its PR metadata now reports `mergeable=false` after PR #18 advanced. It is still draft and unmerged; preserve its passing evidence and resolve the stacked-branch synchronization separately rather than retargeting or merging it without authorization.
+
+### Interpretation guard
+
+The probe currently reports first/last observed gap intervals and counts; when there is only one observed gap, this can directly test whether the PCM tap's 128-frame interval is shared by an independent observer. If multiple gaps occur, aggregate first/last intervals alone may not establish one-to-one correspondence. A matching observer gap is evidence of a shared AudioWorklet frame-timeline discontinuity, not proof of an audible hardware-output dropout. A probe-only clean timeline points toward the PCM tap's observer/accounting path. Either result must be repeated before changing the Stage 1 diagnosis.
+
+The next step is to inspect completed CI logs for both instrumented branches, correlate frame intervals, and repeat the original readiness/reverb cases. Do not relax capture integrity, add a transient pass threshold without listening correlation, or begin detection/technique work.
