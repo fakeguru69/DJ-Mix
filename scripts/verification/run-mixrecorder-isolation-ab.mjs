@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 
 const repetitions = Number(process.env.DJ_MIXRECORDER_REPETITIONS || 10);
@@ -60,22 +59,42 @@ for (let i = 0; i < trials.length; i++) {
   child.stderr.on('data', chunk => { output += String(chunk); });
   const code = await new Promise((resolve, reject) => {
     const timeoutMs = Math.min(trialTimeoutMs, remainingBudgetMs);
+    let escalation = null;
+    let closeWatchdog = null;
+    const signalTree = (signal) => {
+      if (!child.pid) return;
+      try {
+        if (process.platform === 'win32') child.kill(signal);
+        else process.kill(-child.pid, signal);
+      } catch {
+        try { child.kill(signal); } catch {}
+      }
+    };
     const timeout = setTimeout(() => {
       termination = timeoutMs < trialTimeoutMs ? 'total-budget-timeout' : 'trial-timeout';
-      if (child.pid && child.exitCode === null) {
-        try {
-          if (process.platform === 'win32') child.kill('SIGKILL');
-          else process.kill(-child.pid, 'SIGKILL');
-        } catch { child.kill('SIGKILL'); }
-      }
-      if (!settled) { settled = true; resolve(null); }
+      signalTree('SIGTERM');
+      escalation = setTimeout(() => {
+        signalTree('SIGKILL');
+        // A final watchdog prevents inherited child stdio handles from
+        // blocking the experiment forever after the process group is killed.
+        closeWatchdog = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve(null);
+          }
+        }, 5000);
+      }, 1500);
     }, timeoutMs);
     child.on('error', error => {
       clearTimeout(timeout);
+      if (escalation) clearTimeout(escalation);
+      if (closeWatchdog) clearTimeout(closeWatchdog);
       if (!settled) { settled = true; reject(error); }
     });
     child.on('close', exitCode => {
       clearTimeout(timeout);
+      if (escalation) clearTimeout(escalation);
+      if (closeWatchdog) clearTimeout(closeWatchdog);
       if (!settled) { settled = true; resolve(exitCode); }
     });
   });
