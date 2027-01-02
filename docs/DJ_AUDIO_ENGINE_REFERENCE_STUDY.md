@@ -2439,3 +2439,32 @@ The recorder should eventually expose separate counters such as `timelineGapFram
 - no telemetry overflow.
 
 That reporting improvement would make future failures much easier to classify. Do not weaken the current hard gate.
+
+
+### Fixture correction plan refined from the actual engine implementation
+
+A source review confirms the stale-position branch exactly:
+
+```ts
+const planned =
+  mixAtSec !== undefined && mixAtSec > outPos + 0.3
+    ? mixAtSec
+    : this.nextBlockSec(outDeck, 0.6, mixAtSec === undefined ? 4 : 8);
+```
+
+The fallback helper's eight-bar path searches `phraseBoundaries(track)`; for a track with no measured sections, `phraseBoundaries` returns every eight bars. This makes the fixture's fixed 1.2s position a brittle dependency on how long the two observer attachments and negative control take.
+
+The correction should be implemented in the browser fixture (not production engine):
+1. Extend the fixture's test-only engine inspection to call the existing private `getDeckPosition(activeDeck)` through a narrow test cast, so the position is read using the engine's own rate/curve accounting rather than a duplicated approximation.
+2. Explicitly call and await `engine.ensureBuffer(nextTrack)` before starting the positive PCM taps. Assert the buffer is available. This prevents incoming decode/demo rendering and analysis from consuming the scheduled lead after capture starts.
+3. Immediately before `executeTransition`, read the outgoing deck position and choose a target with a deliberate future margin (initial candidate: current position + 2 seconds; assert it remains > outPos + 0.3 immediately before invoking).
+4. Keep the positive taps armed only across that bounded lead plus the actual tail; log current position, requested position, accepted/fallback decision, actual `transitionStartCtx`, context time before/after setup, throw time and tail end.
+5. Keep the 24s/45s bound temporarily until the new fixture proves the capture is short and valid at 44.1/48 kHz and 4x. Then reduce it to the minimum evidence-based capacity with headroom.
+
+Do not add a production-engine test hook just for this fixture. The source-level private cast remains test-only. Do not change any Echo Out send/feedback automation or acceptance thresholds.
+
+### Platform evidence refreshed
+
+MDN confirms that `AudioWorkletProcessor.process()` runs synchronously on the audio rendering thread for each render block, and explicitly says implementations must inspect actual array lengths rather than assume 128 frames forever. The Web Audio specification describes render quanta and distinguishes rendering-thread deadlines from ordinary main-thread work. This supports the current policy: preallocate bounded capture memory, inspect real frame lengths, and fail invalid recordings rather than silently dropping data:
+- https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor/process
+- https://www.w3.org/TR/webaudio/
