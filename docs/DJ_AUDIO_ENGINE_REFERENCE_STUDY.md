@@ -1988,3 +1988,14 @@ The latest poll of run `53268162601` shows:
 - readiness A/B, artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU steps remain pending.
 
 The run is still in progress. This is a step-level checkpoint only; no overall CI pass is claimed.
+
+
+### PR #15 latest live CI checkpoint — 2 January 2027 (second poll)
+
+Run `53268162601` has advanced:
+- production phrase-fade capture after the 1 s + 128-contiguous-callback readiness gate: **passed**;
+- immediate vs gated vs delayed 20-context readiness A/B: **in progress**;
+- earlier observer comparison and PCM topology steps remain passed;
+- artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU steps remain pending.
+
+The phrase-fade step pass is not the final readiness A/B result and does not yet establish the stricter 10/10 gated armed-capture continuity gate. Wait for the A/B metrics and the complete matrix before deciding whether the capture readiness policy is accepted.
