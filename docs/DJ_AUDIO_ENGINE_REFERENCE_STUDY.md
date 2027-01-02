@@ -2545,3 +2545,14 @@ Rechecked the three active workflow runs and their latest job-step states. The r
 - PR #20 / run `53277305889` / head `a8db671c4b6fe5739e22a56a3bb7beb5e70d9918`: typecheck failed; unit tests, production build and dependent browser checks were skipped. The independent 20-trial readiness A/B is still running. The job-log download still returns 404/BlobNotFound, leaving the exact TypeScript error unknown. This branch must not be treated as passing because the independent diagnostic continues.
 
 Attempted fresh log retrieval for all three jobs (IDs `164990361911`, `164988744376`, `164991678634`); GitHub returned 404/BlobNotFound for each. No source changes are made based on an unknown error. Next actions: re-fetch logs after completion; isolate PR #18 lifecycle and 44.1 kHz failures from their exact output; repair PR #20's exact compiler error; then rerun complete matrices and inspect uploaded PCM artifacts. Preserve all existing capture-integrity, signal, sample-rate and 4x gates. Stage 1 remains unaccepted; detection and technique work remain blocked by the agreed sequence.
+
+
+## 2027-01-02 17:26 SGT — follow-up CI step progression
+
+A further poll shows that the workflow jobs are still running, but additional individual steps have completed since the 17:23 note:
+
+- PR #19 / run `53276899649`: the 20-trial readiness A/B has completed successfully, but the real-engine lifecycle step has now failed. The 44.1 kHz step is currently running; 48 kHz and 4x remain pending. Thus the earlier broad checks remain successful, but this branch has an unresolved lifecycle failure and is not accepted.
+- PR #18 / run `53276397083`: lifecycle, 44.1 kHz, and now 48 kHz steps have all failed. The 4x step is running. This broadens the failure beyond the lifecycle step; exact assertions remain unknown. A workflow artifact named `production-phrase-fade-pcm-and-trace` (79,893,660 bytes) is now listed, but it is only the phrase-fade artifact and does not by itself expose the missing lifecycle/44.1/48 failure output or establish Echo Out acceptance.
+- PR #20 / run `53277305889`: Typecheck remains failed; the independent readiness A/B remains running. Check-run output has no annotations, and job-log retrieval still returns 404/BlobNotFound. The changed TypeScript block was inspected, but without compiler output it would be unsafe to guess which expression fails typecheck or make a speculative patch.
+
+Retried check-run metadata and job logs. Check-run annotations count is zero for each job; job-log downloads still return 404/BlobNotFound. No source changes are justified until exact diagnostics are available. Keep all three PRs open and unmerged. Next work remains: obtain logs/artifacts containing the actual failure details, correct only evidenced causes, and rerun the complete matrix. Stage 1 remains unaccepted; detection and DJ technique remain out of scope until audio-engine gates pass.
