@@ -2324,3 +2324,13 @@ https://github.com/FakeGuru69/DJ-Mix/actions/runs/53274627135
 At this poll the run is still **in progress**. Typecheck, unit tests, production build, production crossover rendering, bounded raw-PCM capture calibration, same-context observer comparison, and sample-copy-disabled PCM topology have completed successfully. The phrase-fade PCM capture step is currently running. The readiness A/B, artifact upload, default-rate lifecycle/Echo Out fixture, 44.1 kHz, 48 kHz, and 4× CPU-emulation steps have not yet completed.
 
 The new commit is intended to expose each independent capture-integrity field (readiness, continuity, dropped frames, frame-limit overflow, telemetry overflow, callback/frame counts, and capture range) in the diagnostic output and assertion. The hard integrity gate is unchanged. Do not infer the specific failed flag from the earlier aggregate error, and do not mark Echo Out accepted until the new structured output is inspected and the complete matrix passes. No production DSP change and no threshold relaxation.
+
+
+### Echo Out diagnostic rerun progress — 2 January 2027, 16:55 Singapore
+
+A fresh poll of CI run `53274627135` (head `193b45e16b977702cc72d3dd3cccbd76993a6b3c`) shows continued progress:
+https://github.com/FakeGuru69/DJ-Mix/actions/runs/53274627135
+
+The phrase-fade production PCM capture has now completed successfully. The workflow has advanced to the 20-context readiness A/B comparison (5 immediate, 10 readiness-gated, 5 delayed), which is currently running. Earlier typecheck, unit tests, production build, Chromium crossover, PCM calibration, same-context observer comparison, and sample-copy-disabled topology steps remain passed. The Echo Out lifecycle and sample-rate/4× matrix steps have not yet started.
+
+The GitHub job-log endpoint currently returns a temporary-blob 404 while the job is active, so no new fixture assertion output can be inspected yet. Do not interpret that as a test failure. The next evidence checkpoint is the readiness A/B result, followed by the Echo Out fixture's per-tap integrity report. No production DSP change or acceptance-threshold change.
