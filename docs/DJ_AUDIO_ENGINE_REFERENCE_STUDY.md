@@ -2048,3 +2048,33 @@ This matrix separates evidence already captured from the remaining proof require
 4. Repeat each pair with contiguous captures and zero dropped frames; invalidate incomplete captures rather than interpreting them as audio defects or passes. Run 44.1 kHz, 48 kHz and the 4× CPU profile before browser-harness acceptance.
 
 This is a deliberately conservative readiness checklist. A browser-emulated 4× CPU profile is a stress proxy, not a substitute for testing representative physical phones/tablets and their audio output paths.
+
+
+### Echo Out PCM fixture implementation notes — 2 January 2027
+
+A second source-level pass compared the production Echo Out branch with the existing browser harness and PcmCaptureTap contract. This narrows the next implementation step without pretending the current schedule-only test is audible acceptance.
+
+**Production schedule facts (from src/audio/djAudioEngine.ts):**
+- Incoming tempo determines the echo subdivision: resolveEchoDelaySeconds(60 / toTrack.bpm, this.echoDivision).
+- The outgoing deck's delay send is opened to sendPeak, held at transition start, then ramped near zero at sendEnd.
+- Shared feedback uses the engine's configured this.echoFeedback, is held through feedbackHoldUntil, then ramps to feedbackEnd at tailEnd.
+- Outgoing dry programme gain ramps to near zero over half an incoming beat; outgoing bass is reduced separately.
+- Incoming programme starts at near zero, reaches 60% in 40 ms, then reaches target over four incoming beats.
+- The delay bus is shared. Therefore, wet-return RMS alone cannot prove which deck contributed the signal.
+
+**Existing harness facts:**
+- PcmCaptureTap.attach(context, source, options) adds a parallel AudioWorklet tap without disconnecting the source's existing route. It has a bounded frame buffer, readiness promise, callback telemetry, dropped-frame/gap accounting and explicit stop/dispose lifecycle.
+- The harness already obtains production deck internals for test-only assertions, and captures deck output at nodes.chopperGate for dry-channel measurements.
+- Existing echo_out coverage only checks that delay and feedback nodes exist, delay time is positive, a send automation is written, and a scheduled source is created. It does not render or inspect the audible echo.
+
+**Recommended fixture, in implementation order:**
+1. Use a fresh engine/context and wait for the same stable AudioWorklet readiness policy used by the accepted PCM fixtures. Start with both deck delay sends and shared feedback explicitly zero; allow the shared delay line to flush before the trial. If a fresh context is not used, measure a quiet baseline before arming and reject residual wet energy above the baseline bound.
+2. Attach separate bounded taps to the outgoing deck's nodes.chopperGate (dry programme) and the shared delay wet-return node (delayFilter, before it is mixed into the live/master path). Confirm the exact graph node identity in the fixture; do not silently substitute final master output.
+3. Arm both taps before invoking engine.executeTransition() with the public echo_out plan. Do not hand-write delay/feedback/send automation in the test; the objective is to observe the production scheduler. Use deterministic fixture tracks with known BPM and a known non-silent outgoing passage. Record transitionStartCtx, incoming BPM, selected echo division, and expected delay period.
+4. Capture through the scheduled send close and several feedback repeats. Verify outgoing dry energy falls on the scheduled envelope, wet energy has repeat peaks separated by the selected delay period (within a sample-rate-derived timing tolerance), and late wet windows decay rather than grow. Keep thresholds diagnostic until measured against deterministic reference signals; do not invent a decay percentage.
+5. Run a separate incoming-only isolation control after flushing the shared delay: keep outgoing send/feedback at zero, play a known incoming-only signal, and show that it does not appear as a delayed outgoing echo. A paired capture or signal correlation is required; aggregate master RMS is insufficient.
+6. Require both captures to be ready, contiguous, zero dropped frames, and not limit-exceeded. Include capture metadata and traces in the artifact. Repeat at 44.1 kHz, 48 kHz and the 4× CPU profile.
+
+**Important fixture risk:** Echo Out's schedule starts the incoming source and uses a shared delay feedback bus. A test that simply observes nonzero wet RMS after the transition could pass because of residual delay-line content, incoming-deck send leakage, or unrelated programme material. The flush/baseline and incoming-only control are essential. Echo Freeze's existing PCM proof is not a substitute.
+
+**Implementation sequencing:** wait for PR #15's active CI run to finish before changing its branch. Echo Out PCM should be added as a separate test-only change based on the completed loop/readiness branch, then run the full existing matrix. No production DSP modification is justified by the present schedule-only evidence alone.
