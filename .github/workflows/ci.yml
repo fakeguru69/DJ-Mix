@@ -48,6 +48,13 @@ jobs:
         run: node scripts/verification/run-crossover-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Capture ordinary production deck-loop PCM across wraps and release
+        if: hashFiles('scripts/verification/run-production-loop-pcm-browser.mjs') != ''
+        run: node scripts/verification/run-production-loop-pcm-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          DJ_LOOP_PCM_TEST_PORT: '4187'
+          DJ_PCM_ARTIFACT_DIR: artifacts/dj-pcm
       - name: Calibrate bounded raw PCM capture in Chromium
         if: hashFiles('scripts/verification/run-pcm-capture-browser.mjs') != ''
         run: node scripts/verification/run-pcm-capture-browser.mjs
