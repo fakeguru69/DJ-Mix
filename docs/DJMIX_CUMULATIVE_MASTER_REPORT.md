@@ -12,6 +12,8 @@ This file is cumulative. New batches append dated findings and preserve prior en
 
 ## Batch index
 
+- [Batch 003 — Mixxx audio-engine architecture study](batches/DJMIX_BATCH_003_MIXXX_AUDIO_ENGINE_ARCHITECTURE_RESEARCH.md), 2027-01-02.
+
 - [Batch 001 — adversarial review of manual reverb PCM acceptance](batches/DJMIX_BATCH_001_MANUAL_REVERB_PCM_REVIEW.md), 2027-01-02.
 - [Batch 002 — expanded manual-reverb PCM envelope and deck-isolation test](batches/DJMIX_BATCH_002_MANUAL_REVERB_PCM_ENVELOPE.md), 2027-01-02.
 
@@ -72,3 +74,12 @@ Distinguish unit/mocked tests, source guards, OfflineAudioContext renders, live-
 - Inspected the readiness A/B runner. It runs 20 sequential fresh Chromium contexts (5 immediate, 10 gated at 1 s / 128 contiguous callbacks, 5 delayed attachment at 3 s). It exports per-trial metrics and callback traces, and separately checks full armed-capture continuity and transition-window continuity. Its aggregate exit condition requires metrics, callback trace, and contiguous transition window for every trial.
 - This experiment can localize startup/observer timing sensitivity; it cannot by itself establish physical output continuity or DJ technique quality. Do not treat the step-14 failure as a production-engine defect until its error and trace are available.
 - Next: wait for the current run, inspect logs and A/B artifacts, then fix the evidenced cause. Do not start another workflow and risk cancelling this run.
+
+
+### Batch 003 — Mixxx audio-engine architecture study — 2027-01-02
+
+- Studied Mixxx's public engine and effects architecture as a mature open-source reference: real-time callback discipline, independent deck/channel objects, central mixer/buses, explicit pre-/post-fader effects and EQ topology.
+- Translated these principles into DJ-Mix verification criteria without proposing a wholesale rewrite or treating native C++ callback design as directly portable to Web Audio.
+- Added graph-routing, deck-isolation, effect-tail ownership, real-time safety, headroom, sample-rate, CPU and physical-device checks to the engineering review criteria.
+- Research note: [Batch 003](batches/DJMIX_BATCH_003_MIXXX_AUDIO_ENGINE_ARCHITECTURE_RESEARCH.md).
+- Stage 1 remains NOT PASSED. Current exact-head phrase-fade capture failure and readiness A/B experiment remain the immediate blocker; Stage 2/3 stay blocked.
