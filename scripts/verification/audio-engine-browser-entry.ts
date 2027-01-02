@@ -75,6 +75,7 @@ let sourceNodesStarted = 0;
 let sourceNodesDisconnected = 0;
 const activeAuxSources = new Set<AudioScheduledSourceNode>();
 const auxSourceIds = new Map<AudioScheduledSourceNode, number>();
+const auxSourceDiagnostics = new Map<AudioScheduledSourceNode, string>();
 let nextAuxSourceId = 1;
 let auxSourcesStarted = 0;
 let auxSourcesDisconnected = 0;
@@ -95,6 +96,7 @@ const trackGraphNode = <T extends AudioNode>(node: T): T => {
 const trackAuxSource = <T extends AudioScheduledSourceNode>(source: T): T => {
   createdGraphNodes.add(source);
   auxSourceIds.set(source, nextAuxSourceId++);
+  auxSourceDiagnostics.set(source, `${source.constructor.name} | ${new Error().stack?.split('\\n').slice(2, 5).join(' <- ') ?? 'stack unavailable'}`);
   const originalStart = source.start.bind(source);
   const originalDisconnect = source.disconnect.bind(source);
   source.start = ((when?: number) => {
@@ -1252,7 +1254,7 @@ async function run() {
     await wait(40);
     assert(activeSourceNodes.size === 0 && transientRegistry.transientSources.size === 0 &&
       persistentAuxSourcesPreserved(),
-      `Pause stops all one-shot FX sources while preserving the deck's persistent graph sources (bufferSources=${activeSourceNodes.size}, transientRegistry=${transientRegistry.transientSources.size}, auxiliaryGraphSources=${activeAuxSources.size}, persistentAuxIds=[${persistentAuxSources.map((source) => auxSourceIds.get(source) ?? 'unknown').join(',')}], activeAuxIds=[${[...activeAuxSources].map((source) => auxSourceIds.get(source) ?? 'unknown').join(',')}], auxStarted=${auxSourcesStarted}, auxDisconnected=${auxSourcesDisconnected})`);
+      `Pause stops all one-shot FX sources while preserving the deck's persistent graph sources (bufferSources=${activeSourceNodes.size}, transientRegistry=${transientRegistry.transientSources.size}, auxiliaryGraphSources=${activeAuxSources.size}, persistentAuxIds=[${persistentAuxSources.map((source) => `${auxSourceIds.get(source) ?? 'unknown'}:${auxSourceDiagnostics.get(source) ?? 'unknown'}`).join(' | ')}], activeAuxIds=[${[...activeAuxSources].map((source) => `${auxSourceIds.get(source) ?? 'unknown'}:${auxSourceDiagnostics.get(source) ?? 'unknown'}`).join(' | ')}], auxStarted=${auxSourcesStarted}, auxDisconnected=${auxSourcesDisconnected})`);
     assert(sourceNodesStarted === sourceNodesDisconnected,
       'Pause disconnects every started buffer source, including the active deck and one-shot FX');
     await engine.togglePlay(null);
