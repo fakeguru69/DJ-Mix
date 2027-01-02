@@ -312,3 +312,29 @@ Added `docs/STAGE1_PHYSICAL_DEVICE_TEST_PROTOCOL.md` on this documentation branc
 A stale copy of the old protocol remains on PR #8's branch. It should be synchronised after run #53250484593 completes, because pushing to the active PR branch now would cancel that run under the workflow's concurrency policy.
 
 The readiness A/B script was inspected: it executes 20 fresh Chromium contexts serially (5 immediate, 10 gated, 5 delayed), and records full armed-capture continuity separately from scheduled transition-window integrity. This is intentionally stricter than counting successful captures alone. It reports transition-window integrity separately; its results are not physical output continuity evidence. At the latest poll, run #53250484593 remained in the A/B step with no artifacts yet, so no metrics are inferred.
+
+
+## Exact-head CI re-poll and channel signal-path audit — 2027-01-02
+
+Run [#53250484593](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53250484593) remains **in progress** on exact PR #8 SHA `39caccf2f744ef61125557bc736e5a7d91ecba88`. At the latest poll, steps 1–14 are successful, step 15 (20-context immediate/gated/delayed capture-readiness comparison) is still running, and steps 16–20 are pending. No artifacts are listed yet. The active-job log endpoint returned BlobNotFound, so no additional trace metrics or failure details are available. Do not push to PR #8 while this workflow remains active.
+
+### Source audit: current channel EQ and manual reverb topology
+
+Inspected the exact tested source revision, `src/audio/djAudioEngine.ts`.
+
+- The source enters a per-deck low-shelf EQ before it splits into the high/full-band and low-frequency crossover branches. The two branches are recombined at the deck filter. The mid peaking EQ and high shelf EQ sit in series on the high/full-band branch after the existing transition EQ stages. This placement means the user EQ is not simply another automation writing to the transition EQ nodes; the controls have distinct AudioParams and can be reset independently.
+- Ordinary deck playback, loop-roll one-shots and drop-tease sources all feed the channel EQ entry node. This is important: a source that bypassed the channel EQ would sound different from the normal deck.
+- Manual reverb uses a separate per-deck send node and state from the transition-owned reverb send. Both feed the shared convolution reverb return. The send tap is taken from the deck filter before deck gain/crossfader/chopper stages; this is a pre-fader send by current topology. That is consistent with the existing transition reverb send and allows tails to persist after the deck is faded, but the precise manual-control behaviour on pause, abrupt stop, abort and deck reuse still needs PCM verification.
+- The shared convolution return is high-passed at 320 Hz, then passed through a wet gain into the live/master path. Deck A/B sends are independent, but their return is shared; current tests of independent send values do not, by themselves, prove return isolation or decay correctness.
+
+### Audit implications / tests still required
+
+1. Measure each EQ band across a frequency sweep, not only one representative tone per band. Verify neutral response, boost/cut, crossover-region summation, phase and stereo consistency at both 44.1 and 48 kHz.
+2. Test EQ interaction with the existing transition low/mid/high automation and verify the user's physical channel settings survive deck reuse and transition reset without stale automation.
+3. Capture the manual reverb return and master separately where feasible. Test send ramps up/down, wet/dry level, tail decay, pause, abrupt stop, transition abort and deck reuse. Distinguish shared-return energy from the other deck and from delay.
+4. Test combined EQ, filter, fader/crossfader, echo and reverb at realistic overlapping levels; inspect peak and true-peak/clipping behaviour.
+5. Keep the current pre-fader send placement as a documented implementation fact, not a blanket claim that it is the correct final UX. Compare it against the intended DJ-console behaviour with listening and PCM tests before changing it.
+
+No production code was changed in this audit. It identified test obligations, not a demonstrated EQ or reverb defect. The native Web Audio graph remains the implementation; no Mixxx-shaped rewrite is proposed.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 detection and Stage 3 DJ techniques remain blocked. PR #8 remains draft/unmerged; `main` untouched.
