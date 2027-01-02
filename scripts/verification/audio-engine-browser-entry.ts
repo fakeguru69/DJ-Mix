@@ -1,6 +1,6 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
-import { PcmCaptureTap } from './pcmCaptureTap';
+import { PcmCaptureTap, PcmTimelineProbe } from './pcmCaptureTap';
 import { estimateSineAmplitude } from './sineAmplitude';
 import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
@@ -1936,9 +1936,11 @@ async function run() {
         readyWarmupMs: 250,
         readyConsecutiveCallbacks: 32,
       });
+      const timelineProbe = await PcmTimelineProbe.attach(ctx!, reverbInternals.masterGain, 20000);
       try {
         const ready = await tap.waitUntilReady();
         assert(ready.consecutiveCallbacks >= 32, 'manual reverb PCM observer reaches a stable readiness gate');
+        timelineProbe.start();
         tap.start();
         await wait(100);
         const reverbFixture: Track = {
@@ -1959,6 +1961,24 @@ async function run() {
         // one aggregate window. 1.5 s is within the configured 2.4 s impulse.
         await wait(1700);
         const capture = await tap.stop();
+        const timeline = await timelineProbe.stop();
+        console.log('MANUAL_REVERB_PCM_TIMELINE_PROBE:', JSON.stringify({
+          send: amount,
+          captureGaps: capture.gapRanges,
+          captureDroppedFrames: capture.droppedFrames,
+          captureArmFrame: capture.armFrame,
+          captureArmCallbackIndex: capture.armCallbackIndex,
+          probeObservedGapCount: timeline.observedGapCount,
+          probeObservedDroppedFrames: timeline.observedDroppedFrames,
+          probeObservedFirstGap: timeline.observedFirstGap,
+          probeObservedLastGap: timeline.observedLastGap,
+          probeObservedOverlapCount: timeline.observedOverlapCount,
+          probeArmFrame: timeline.armFrame,
+          probeArmCallbackIndex: timeline.armCallbackIndex,
+          contextState: ctx!.state,
+          pageVisibility: document.visibilityState,
+          performanceNowMs: performance.now(),
+        }));
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
         const windows = [
@@ -2001,6 +2021,7 @@ async function run() {
           `inactive deck manual reverb send remains zero (deck=${otherDeckId}, send=${otherDeckSnapshot?.reverbSend})`);
         return { amount, deckId, metrics, frames: capture.frames, sampleRate: capture.sampleRate };
       } finally {
+        await timelineProbe.stop().catch(() => undefined);
         tap.dispose();
       }
     };
