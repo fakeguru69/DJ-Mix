@@ -88,3 +88,13 @@ Distinguish unit/mocked tests, source guards, OfflineAudioContext renders, live-
 ### Open-source DJ engine source review — Mixxx
 
 A direct source review of Mixxx revision `c639375e5bfe3a642beda3ee8a7572a26c51b11f` was added at `docs/research/MIXxx_AUDIO_ENGINE_REFERENCE_NOTES.md` (commit `f0227e5`). The note records signal-chain ordering, post-fader effect-tail behaviour, buffer-level gain ramps, preallocated real-time mixer buffers, callback telemetry, and sample-position-based loop state. It derives tests for DJ-Mix but does not claim Mixxx's native architecture can be copied directly into Web Audio. This is parallel reference research; the current phrase-fade CI failure remains unresolved and Stage 1 remains blocked.
+
+
+### Current-head CI re-poll — 2027-01-02 04:24 UTC
+
+- Re-polled job 164895803276 in run [#53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161), still testing exact head `cc07b50b18cf6ffe772bd121119de4d777c716c2`.
+- Steps 1–13 are now confirmed complete and successful, including the observer comparison and production PCM topology measurement.
+- Step 14 remains failed: phrase-fade PCM capture after the 1-second / 128-contiguous-callback readiness gate. Step 15's 20-trial immediate/gated/delayed readiness experiment remains in progress; steps 16–20 remain pending.
+- The artifact list is empty and job-log retrieval still returns BlobNotFound while the job is active. Exact failure assertion, PCM metrics and event trace remain unknown. This is not sufficient to diagnose a production defect.
+- Do not push a new run, weaken assertions or alter production audio speculatively. Once this job finishes, retrieve its logs and trace; then fix the evidenced cause and rerun the exact updated head.
+- Stage 1 remains NOT PASSED; Stage 2/3 blocked; PR #8 remains draft/unmerged; `main` untouched.
