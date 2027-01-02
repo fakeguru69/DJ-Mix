@@ -37,9 +37,9 @@ The primary production Phrase Fade capture in the same run was contiguous at 44.
 
 `toggleLoop()` aligns the start to a locally fitted beat or track grid, then calls `restartActive(loopStart, true, bars)`. `startDeckPlayback()` uses native `AudioBufferSourceNode.loop`, `loopStart` and `loopEnd`. No explicit seam crossfade or seam search was found in this ordinary loop path.
 
-The existing rendered-PCM Loop Roll test checks equal-power one-shot handoff envelopes, not repeated native deck-loop wraps. The lifecycle test checks loop state and beat-grid alignment, not click/no-click quality.
+The rendered-PCM Loop Roll test checks equal-power one-shot handoff envelopes. A new ordinary-loop diagnostic was added to `run-crossover-browser.mjs`: it renders native `AudioBufferSourceNode.loopStart/loopEnd` in an `OfflineAudioContext` with a synthetic mixed-tone buffer, at 1×, 1.25×, a 1×→1.25× rate change and loop release. In CI run [53241679281](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53241679281), 48 kHz / BPM 124, measured 1× repeated-wrap max boundary jump L/R 0.0919/0.0539 (p99 local step 0.0387/0.0387; min boundary-window RMS 0.1574/0.1867; peak 0.4087/0.4095). At 1.25× the jump was 0.0825/0.0482; during 1×→1.25× it was 0.0175/0.0333; loop release/source replacement 0.0133/0.0186. These are diagnostic values, not a click-quality pass: no perceptual threshold is set, and this offline synthetic test does not traverse the production deck graph or live output.
 
-Required next test: render the ordinary production loop path over repeated wraps on tonal bass, sustained, percussive and mixed fixtures; measure boundary sample discontinuity, short-window RMS/energy dips, peaks/clipping and stereo continuity. Include non-zero-crossing and phase-mismatched boundaries, rate change and loop exit. If quality fails, evaluate source-frame-correct seam search/crossfade or a worklet/resampler loop implementation. Do not move transport timing to UI timers.
+Required next test: capture the actual production deck/master graph through repeated native loop wraps on tonal bass, sustained, percussive and mixed fixtures; measure boundary sample discontinuity, short-window RMS/energy dips, peaks/clipping and stereo continuity. Include non-zero-crossing and phase-mismatched boundaries, rate change and loop exit. Then justify a PCM threshold using controlled safe/unsafe fixtures and listening. If quality fails, evaluate source-frame-correct seam search/crossfade or a worklet/resampler loop implementation. Do not move transport timing to UI timers.
 
 ### EQ
 
@@ -77,7 +77,7 @@ The 4× emulation step completed in Chromium at a 390×844, 3× viewport with CP
 ## Remaining Stage 1 gates
 
 1. Preserve the successful current-head CI and inspected artifact evidence on every subsequent source/test change.
-2. Add ordinary-loop rendered-PCM seam tests and rate-change/loop-exit coverage.
+2. Extend the ordinary-loop diagnostic from the OfflineAudioContext native primitive to the actual production deck/master graph; set evidence-based seam thresholds and cover rate change/loop exit.
 3. Add direct positive/negative EQ response and neutral-reconstruction PCM tests; verify actual transition automation and bass crossover separately.
 4. Add combined-control tests only after individual controls pass.
 5. Inspect complete transition PCM and event traces for cancellation, echo/reverb tails, fade/EQ/bass paths and combined operation; do not infer sound quality from scheduling assertions.
