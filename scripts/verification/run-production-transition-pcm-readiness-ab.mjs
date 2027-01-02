@@ -45,10 +45,14 @@ function execute(condition,rep,port) {
         const trace=JSON.parse(await readFile(join(artifactDir,'production-phrase-fade-trace.json'),'utf8'));
         const records=trace.callbackTelemetry?.records??[],armCallbackIndex=trace.callbackTelemetry?.armCallbackIndex??-1;
         traceAvailable=Array.isArray(records)&&records.length>0&&Number.isInteger(armCallbackIndex)&&armCallbackIndex>=0;
+        // Each telemetry delta describes the interval ending at its callback.
+        // The arm callback's delta is therefore still pre-arm; the captured
+        // interval begins with the following callback, matching PcmCaptureTap.
         for(let i=0;i+5<records.length;i+=6){
           const frameDelta=records[i+4],callbackIndex=records[i];
-          if(frameDelta>0){if(callbackIndex<armCallbackIndex){startupGapFrames+=frameDelta;startupGapCount+=1;}else{armedGapFrames+=frameDelta;armedGapCount+=1;}}
-          else if(frameDelta<0){if(callbackIndex<armCallbackIndex)preArmOverlapCount+=1;else armedOverlapCount+=1;}
+          const preArmInterval=callbackIndex<=armCallbackIndex;
+          if(frameDelta>0){if(preArmInterval){startupGapFrames+=frameDelta;startupGapCount+=1;}else{armedGapFrames+=frameDelta;armedGapCount+=1;}}
+          else if(frameDelta<0){if(preArmInterval)preArmOverlapCount+=1;else armedOverlapCount+=1;}
         }
         const window=trace.transitionWindow??{};
         const windowGaps=Array.isArray(window.gapRanges)?window.gapRanges:[];
@@ -111,7 +115,7 @@ const summarize=(condition)=>{
     totalArmedOverlapCallbacks:complete.reduce((n,x)=>n+x.armedOverlapCount,0),
     readinessFrames:complete.map(x=>x.metrics.readyFrame??null),armFrames:complete.map(x=>x.metrics.armFrame??null)};
 };
-const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, stronger 1s/128-callback readiness-gated, and 3-second pre-attach warm-up; full armed-capture continuity and scheduled transition-window continuity are reported separately; only transition-window integrity gates A/B success; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
+const report={schemaVersion:2,captureBoundaryRule:'arm callback delta is pre-arm; only callback indices greater than armCallbackIndex belong to the armed capture interval',scope:'test-only production phrase_fade PCM capture A/B: immediate, stronger 1s/128-callback readiness-gated, and 3-second pre-attach warm-up; full armed-capture continuity and scheduled transition-window continuity are reported separately; only transition-window integrity gates A/B success; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
 await writeFile(join(artifactRoot,'readiness-ab-summary.json'),JSON.stringify(report,null,2)+'\n');
 console.log('READINESS_AB_SUMMARY: '+JSON.stringify(report.summary));
 const gatedSummary=report.summary.gated;
