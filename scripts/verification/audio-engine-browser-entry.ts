@@ -2,7 +2,6 @@ import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 import { PcmCaptureTap } from './pcmCaptureTap';
 import { estimateSineAmplitude } from './sineAmplitude';
-import { MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
 import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
 const browserParams = new URLSearchParams(window.location.search);
@@ -1619,7 +1618,7 @@ async function run() {
       engine.setDeckEq(eqDeckId, 'high', 0);
       engine.setDeckReverbSend(eqDeckId, 0);
       engine.setDeckEq(eqDeckId, band, gainDb);
-      const tap = await PcmCaptureTap.attach(eqContext!, eqInternals.masterGain, {
+      const tap = await PcmCaptureTap.attach(eqContext!, eqDeck.nodes.chopperGate, {
         maxFrames: eqContext!.sampleRate * 2,
         timeoutMs: 15000,
         copySamples: true,
@@ -1784,9 +1783,9 @@ async function run() {
       for (const [channelIndex, channelLabel] of [[0, 'L'], [1, 'R']] as const) {
         const boostDeltaDb = boostDb[channelIndex] - neutralDb[channelIndex];
         const cutDeltaDb = cutDb[channelIndex] - neutralDb[channelIndex];
-        const expectedNeutralDb = 20 * Math.log10(MASTER_OUTPUT_CONFIG.headroomGain);
+        const expectedNeutralDb = 0;
         assert(Math.abs(neutralDb[channelIndex] - expectedNeutralDb) < 0.45,
-          `actual production ${band} EQ neutral reconstruction matches the ${expectedNeutralDb.toFixed(3)} dB master-headroom baseline within ±0.45 dB on ${channelLabel} (measured=${neutralDb[channelIndex].toFixed(3)} dB)${band === 'low' ? `; 80 Hz route diagnostic=${lowNeutralRouteDiagnostic}` : ''}`);
+          `actual production ${band} EQ neutral reconstruction matches the ${expectedNeutralDb.toFixed(3)} dB post-channel-EQ deck-output baseline before master processing within ±0.45 dB on ${channelLabel} (measured=${neutralDb[channelIndex].toFixed(3)} dB)${band === 'low' ? `; 80 Hz route diagnostic=${lowNeutralRouteDiagnostic}` : ''}`);
         assert(Math.abs(boostDeltaDb - 6) < 0.55,
           `actual production ${band} EQ renders +6 dB within ±0.55 dB on ${channelLabel} (measured=${boostDeltaDb.toFixed(3)} dB)`);
         assert(Math.abs(cutDeltaDb + 12) < 0.55,
