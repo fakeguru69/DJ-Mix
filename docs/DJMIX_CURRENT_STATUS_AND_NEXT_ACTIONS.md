@@ -303,3 +303,12 @@ The ordinary deck loop path sets `AudioBufferSourceNode.loop = true`, `loopStart
 No current exact-head evidence identified in this audit measures raw PCM across repeated ordinary loop wraps, tests a seam at different sample rates, or quantifies the transient discontinuity on tonal/percussive material. Treat seam quality as **unverified**, not as a proven defect. Add a targeted production-graph PCM loop test before changing the implementation: use deterministic buffers with (a) matching loop boundary values/slopes, (b) deliberately mismatched boundary values, and (c) percussive transients; measure wrap-aligned peak step, short-window RMS dip/peak, and stereo difference over at least 20 wraps. Include both decks, short/long supported lengths, seek into/out of loop, loop resize, and release. Only introduce a crossfade or custom loop DSP if this reproduces an audible/quantified defect; otherwise retain the native loop path.
 
 This audit is documentation/review only; no PR #8 source was changed while run #53250484593 remained active. Stage 1 remains NOT PASSED.
+
+
+## Physical-device protocol refresh — 2027-01-02
+
+Added `docs/STAGE1_PHYSICAL_DEVICE_TEST_PROTOCOL.md` on this documentation branch (commit `54eee245c29229293b378abb1e4f78ac4ad998a5`). It corrects the candidate feature inventory: draft PR #8 contains independent per-deck low/mid/high EQ and manual reverb-send controls, but candidate UI presence is not an acceptance pass and does not imply availability on the deployed/default branch. The revised protocol adds direct EQ frequency/phase/crossover and two-deck swap tests, PCM loop-seam measurements over repeated wraps, manual reverb wet-return and lifecycle checks, combined-tool stress, and explicit iPhone Safari / Android Chrome evidence requirements.
+
+A stale copy of the old protocol remains on PR #8's branch. It should be synchronised after run #53250484593 completes, because pushing to the active PR branch now would cancel that run under the workflow's concurrency policy.
+
+The readiness A/B script was inspected: it executes 20 fresh Chromium contexts serially (5 immediate, 10 gated, 5 delayed), and records full armed-capture continuity separately from scheduled transition-window integrity. This is intentionally stricter than counting successful captures alone. It reports transition-window integrity separately; its results are not physical output continuity evidence. At the latest poll, run #53250484593 remained in the A/B step with no artifacts yet, so no metrics are inferred.
