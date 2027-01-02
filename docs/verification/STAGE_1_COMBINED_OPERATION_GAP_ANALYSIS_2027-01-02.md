@@ -5,9 +5,9 @@ PR: #20 (draft; unmerged)
 
 ## Decision
 
-**Stage 1 remains open.** The latest recorded CI run (53288865742) passed its individual-operation browser matrix and readiness A/B diagnostics. That is useful evidence for engine lifecycle, low-EQ settings, manual reverb send levels, phrase-fade rendering, and the capture instrumentation. It does not establish that simultaneous controls preserve their intended signal behaviour.
+**Stage 1 remains open.** The latest completed baseline run (53288865742) passed its individual-operation browser matrix and readiness A/B diagnostics. This is useful evidence for engine lifecycle, low-EQ settings, manual reverb send levels, phrase-fade rendering, and capture instrumentation. It does not establish that simultaneous controls preserve their intended signal behaviour.
 
-No production DSP change is justified by the evidence currently available. In particular, the earlier one-quantum capture gaps in EQ and reverb runs have not been reproduced in the later full matrix. The readiness experiment shows that capture arming before stable contiguous AudioWorklet callbacks can produce misleading full-capture gaps, while transition windows themselves remained contiguous. This is evidence for a capture-start/readiness boundary problem, not proof that every historical gap was observer-only or that physical output never glitched.
+No production DSP change is justified by the evidence currently available. The earlier one-quantum capture gaps in EQ and reverb runs were not reproduced in the later full matrix. The readiness experiment shows that capture arming before stable contiguous AudioWorklet callbacks can produce misleading full-capture gaps, while transition windows themselves remained contiguous. This is evidence for a capture-start/readiness boundary problem, not proof that every historical gap was observer-only or that physical output never glitched.
 
 ## Evidence boundary
 
@@ -17,6 +17,8 @@ No production DSP change is justified by the evidence currently available. In pa
 - Standard-loop periodicity evidence passed its existing 5% steady-state RMS-difference criterion. That criterion is not a click-free entry/release criterion.
 - Chromium 4x CPU throttling is not a physical-phone test. The physical-device checklist remains unexecuted.
 - PlaybackStats underrun telemetry is unsupported in the tested Chromium environment; PCM capture continuity is not proof of audible output continuity.
+- The code commit 7b8c1d5 (concurrent low-EQ command during phrase fade) did **not** receive a completed CI result: run 53290260872 was cancelled when the next commit was pushed. Cancellation is not a test failure and is not a pass.
+- The current branch-head run for 19a50c3 is 53290276047. At this report update, both jobs are still in progress: typecheck, unit tests and production build have passed; the core browser job is at production crossover rendering; the separate readiness A/B job is running its 20-trial experiment. No result is inferred for unfinished steps.
 
 ## Why the next failures may occur
 
@@ -83,11 +85,10 @@ A failed sound-behaviour assertion with a valid contiguous capture is an engine/
 
 This report records the current verification gap and the acceptance contract. It does not claim that combined fixtures have already been implemented or passed.
 
-
 ## C1 implementation progress — 2027-01-02
 
 The existing production deck-pair PCM diagnostic now applies a real outgoing-deck low-EQ command (+6 dB) 1.25 seconds after the phrase-fade start, while the fade is active. It verifies that the engine retains the commanded per-deck EQ state and records the actual AudioContext application time alongside the independent deck envelope and capture-integrity metrics. This runs the control and transition concurrently on the production graph, rather than merely testing each control in isolation.
 
 **Scope limitation:** this is an integration diagnostic, not full EQ-response acceptance. The current fixture does not yet calculate a calibrated low-band/out-of-band spectral ratio against a neutral reference. It must not be cited as proof that the +6 dB response is acoustically correct. The next C1 step is a deterministic spectral reference fixture and explicit response tolerance. The capture-integrity and deck-envelope checks remain necessary but are not substitutes for that spectral check.
 
-The change is committed in `7b8c1d5416c7d1b0c84840f2e4e74d31c1e3cce6`. CI for that exact head SHA has not yet been observed at the time of this update; do not count it as passed until the matching workflow run completes.
+The code change is committed in `7b8c1d5416c7d1b0c84840f2e4e74d31c1e3cce6`. Its workflow run 53290260872 was cancelled by a subsequent push before the jobs could complete. The documentation commit `19a50c37a2e378116e5fdf2dab51c9eb36620ec3` triggered run 53290276047, which is still in progress at the time of this update. The cancelled run is not counted as validation; the new run must complete before the code is treated as CI-verified.
