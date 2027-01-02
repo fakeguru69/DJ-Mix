@@ -62,3 +62,58 @@ test('watchdog closes pipes retained by a detached descendant', { skip: process.
     child.stderr.destroy();
   }
 });
+
+
+test('watchdog still terminates and closes inherited pipes when onTimeout throws', { skip: process.platform === 'win32' }, async () => {
+  const grandchildSource = 'setInterval(() => {}, 1000);';
+  const parentSource = [
+    "const { spawn } = require('node:child_process');",
+    `const grandchild = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildSource)}], { detached: true, stdio: 'inherit' });`,
+    "process.stdout.write('grandchild=' + grandchild.pid + '\\\\n');",
+    'setInterval(() => {}, 1000);',
+  ].join('\\n');
+  const child = spawn(process.execPath, ['-e', parentSource], {
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let grandchildPid = null;
+  let output = '';
+  let resolveReady;
+  const ready = new Promise(resolve => { resolveReady = resolve; });
+  const collect = chunk => {
+    output += String(chunk);
+    const match = output.match(/grandchild=(\\d+)/);
+    if (match && grandchildPid === null) {
+      grandchildPid = Number(match[1]);
+      resolveReady();
+    }
+  };
+  child.stdout.on('data', collect);
+  child.stderr.on('data', collect);
+  const callbackError = new Error('diagnostic callback failed');
+
+  try {
+    await Promise.race([
+      ready,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('detached descendant did not start')), 3000)),
+    ]);
+    await assert.rejects(
+      waitForChildWithWatchdog(child, {
+        timeoutMs: 100,
+        terminationGraceMs: 100,
+        closeWatchdogMs: 100,
+        onTimeout: () => { throw callbackError; },
+      }),
+      error => error === callbackError,
+    );
+    assert.equal(child.stdout.destroyed, true);
+    assert.equal(child.stderr.destroyed, true);
+  } finally {
+    if (grandchildPid !== null) {
+      try { process.kill(grandchildPid, 'SIGKILL'); } catch {}
+    }
+    try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }
+});
