@@ -1253,3 +1253,8 @@ A later poll of original run `53258904754` shows the previously slow readiness A
 For PR #10 run `53259655867`, the stable-readiness phrase-fade capture completed successfully. The same-context observer comparison failed again on this run (whereas it passed in the original run). The 20-trial readiness A/B step was still in progress at the latest poll, so the new 30-second process deadline has not yet been exercised to completion. The failure is intermittent at the observer-check stage and must be diagnosed from completed job logs; do not alter production DSP or relax test assertions based on this observation alone.
 
 This changes the interpretation of the earlier delay: the first readiness A/B step eventually completed, but consumed enough time that lifecycle/sample-rate/CPU profiles remain at risk under the 20-minute job budget. The bounded trials should make the worst-case duration explicit, but total workflow budget must be measured after completion. Stage 1 remains unaccepted.
+
+
+### Later poll correction — original run reached 4× CPU profile
+
+A subsequent poll of original run `53258904754` shows that the 48 kHz lifecycle profile also completed with failure, and the 4× CPU-emulation profile has started. Thus all three standard lifecycle profiles (default, 44.1 kHz, 48 kHz) are now observed failures after the readiness A/B and artifact upload succeeded. This is a repeated lifecycle-profile failure pattern, but the exact assertion and measured values are still unknown until the job completes and GitHub exposes its logs. The 4× profile remains in progress. Do not attribute these failures to EQ, sample-rate support, or DSP without the log evidence.
