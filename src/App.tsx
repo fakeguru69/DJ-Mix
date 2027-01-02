@@ -772,6 +772,8 @@ export default function App() {
               onSkipToDrop={() => engineRef.current?.skipToDrop()}
               onFilterChange={(v) => engineRef.current?.setLiveFilter(v)}
               onCrossfaderChange={(v) => engineRef.current?.setCrossfader(v)}
+              onDeckEqChange={(deckId, band, valueDb) => engineRef.current?.setDeckEq(deckId, band, valueDb)}
+              onDeckReverbChange={(deckId, amount) => engineRef.current?.setDeckReverbSend(deckId, amount)}
               onStartScrub={() => engineRef.current?.startScrub()}
               onScrubMove={(v) => engineRef.current?.scrubMove(v)}
               onEndScrub={() => engineRef.current?.endScrub()}
