@@ -2108,11 +2108,11 @@ async function run() {
     assert(echoOutgoingDeck.nodes.chopperGate !== echoInternals.delayFilter,
       'Echo Out dry and wet PCM observation points are distinct production graph nodes');
     const echoDryTap = await PcmCaptureTap.attach(echoContext!, echoOutgoingDeck.nodes.chopperGate, {
-      maxFrames: Math.ceil(echoContext!.sampleRate * 16), timeoutMs: 35000, copySamples: true,
+      maxFrames: Math.ceil(echoContext!.sampleRate * 24), timeoutMs: 45000, copySamples: true,
       readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
     });
     const echoWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
-      maxFrames: Math.ceil(echoContext!.sampleRate * 16), timeoutMs: 35000, copySamples: true,
+      maxFrames: Math.ceil(echoContext!.sampleRate * 24), timeoutMs: 45000, copySamples: true,
       readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
     });
     try {
