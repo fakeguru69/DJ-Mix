@@ -110,13 +110,17 @@ jobs:
           retention-days: 14
       - name: Exercise real audio engine lifecycle in Chromium
         if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
-        run: node scripts/verification/run-audio-engine-browser.mjs
+        run: |
+          mkdir -p artifacts/audio-engine-lifecycle
+          node scripts/verification/run-audio-engine-browser.mjs 2>&1 | tee artifacts/audio-engine-lifecycle/lifecycle-default.log
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_ENGINE_TEST_TIMEOUT_MS: '300000'
       - name: Verify real audio engine at 44.1 kHz
         if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
-        run: node scripts/verification/run-audio-engine-browser.mjs
+        run: |
+          mkdir -p artifacts/audio-engine-lifecycle
+          node scripts/verification/run-audio-engine-browser.mjs 2>&1 | tee artifacts/audio-engine-lifecycle/lifecycle-44100.log
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_ENGINE_SAMPLE_RATE: '44100'
@@ -124,7 +128,9 @@ jobs:
           DJ_ENGINE_TEST_PORT: '4181'
       - name: Verify real audio engine at 48 kHz
         if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
-        run: node scripts/verification/run-audio-engine-browser.mjs
+        run: |
+          mkdir -p artifacts/audio-engine-lifecycle
+          node scripts/verification/run-audio-engine-browser.mjs 2>&1 | tee artifacts/audio-engine-lifecycle/lifecycle-48000.log
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_ENGINE_SAMPLE_RATE: '48000'
@@ -132,10 +138,21 @@ jobs:
           DJ_ENGINE_TEST_PORT: '4182'
       - name: Exercise audio engine under mobile CPU emulation (4x)
         if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
-        run: node scripts/verification/run-audio-engine-browser.mjs
+        run: |
+          mkdir -p artifacts/audio-engine-lifecycle
+          node scripts/verification/run-audio-engine-browser.mjs 2>&1 | tee artifacts/audio-engine-lifecycle/lifecycle-mobile-4x.log
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_ENGINE_MOBILE_PROFILE: '1'
           DJ_ENGINE_CPU_THROTTLE_RATE: '4'
           DJ_ENGINE_TEST_TIMEOUT_MS: '300000'
           DJ_ENGINE_TEST_PORT: '4180'
+
+      - name: Upload audio engine lifecycle diagnostics
+        if: always() && hashFiles('artifacts/audio-engine-lifecycle/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio-engine-lifecycle-diagnostics
+          path: artifacts/audio-engine-lifecycle/
+          if-no-files-found: ignore
+          retention-days: 14
