@@ -1244,3 +1244,12 @@ At the latest poll, CI run `53259655867` for PR #10 head `6c518a2834f592b8206daa
 The same-context observer comparison failed in this run, although it passed in the earlier run on the parent diagnostic branch. This is evidence of a possible intermittent verification failure, not evidence of a production audio defect. The job-log endpoint was not available at the time of inspection, so the assertion and failure details remain unknown. Do not change observer acceptance thresholds or production code until the failure log is available and the differing runtime evidence is understood.
 
 The subsequent stable-readiness phrase-fade capture was still in progress at the latest poll. The bounded 20-trial A/B step had not started, so PR #10's timeout guard is not yet verified. Keep PR #10 draft and do not treat Stage 1 as accepted.
+
+
+### Additional CI progress — original run and timeout-guard run
+
+A later poll of original run `53258904754` shows the previously slow readiness A/B step eventually completed successfully, followed by successful artifact upload. This means the original run was slow rather than demonstrably stuck. The lifecycle profile then failed, the 44.1 kHz profile failed, and the 48 kHz profile was still running at the latest poll; 4× CPU emulation had not started. Job logs remain unavailable while the job is active, so the causes of the two failures are not yet established.
+
+For PR #10 run `53259655867`, the stable-readiness phrase-fade capture completed successfully. The same-context observer comparison failed again on this run (whereas it passed in the original run). The 20-trial readiness A/B step was still in progress at the latest poll, so the new 30-second process deadline has not yet been exercised to completion. The failure is intermittent at the observer-check stage and must be diagnosed from completed job logs; do not alter production DSP or relax test assertions based on this observation alone.
+
+This changes the interpretation of the earlier delay: the first readiness A/B step eventually completed, but consumed enough time that lifecycle/sample-rate/CPU profiles remain at risk under the 20-minute job budget. The bounded trials should make the worst-case duration explicit, but total workflow budget must be measured after completion. Stage 1 remains unaccepted.
