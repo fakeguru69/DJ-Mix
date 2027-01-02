@@ -1065,3 +1065,20 @@ The current two-basis estimator returned 0.0302852, approximately +0.95% amplitu
 ### CI status refresh — 2 January 2027
 
 A subsequent poll of run [53257048763](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53257048763) confirmed that step 15 (the 20-context readiness A/B) has now **passed**, and step 16 (upload production transition PCM and event trace) has **passed**. Step 17 (real audio engine lifecycle in Chromium) is **in progress**; steps 18–20 (44.1 kHz, 48 kHz and 4× CPU emulation) remain pending. The uploaded artifact `production-phrase-fade-pcm-and-trace` is present (about 79.9 MB). No interpretation of its PCM content is made here before inspection. The run remains in progress on the exact PR #8 head recorded above.
+
+
+### PCM artifact inspection — run 53257048763
+
+Downloaded and inspected the 79.9 MB `production-phrase-fade-pcm-and-trace` artifact uploaded by step 16. The primary 44.1 kHz stereo capture reports:
+- 492,928 frames / 11.1775 s;
+- contiguous capture, zero dropped frames, no gap ranges, no capture-limit overflow;
+- peak 0.74703;
+- overall RMS 0.097560; left 0.097575, right 0.097546;
+- transition window 170,710 frames / 3.87098 s, contiguous, zero gap ranges;
+- transition-window peak 0.70584; RMS 0.079267 (left 0.079263, right 0.079271).
+
+The 20-context readiness A/B summary confirms **20/20 scheduled transition windows clean and gap-free**: 5/5 immediate, 10/10 stronger-readiness-gated and 5/5 delayed-attach. However, full armed-capture continuity differs by condition: immediate 0/5 clean, gated 10/10 clean, delayed 0/5 clean. Immediate and delayed each have 2,176 armed-gap frames total; gated has zero armed-gap frames but 4,352 startup/pre-arm gap frames across its 10 traces. Those gated gaps occur before the capture is armed; they do not overlap the measured transition window. This reinforces the narrow conclusion that the readiness gate stabilizes the complete armed capture in this test, while the scheduled transition window was clean in all 20 trials even without the gate.
+
+The browser reports `playbackStatsSupported: false`, so output underrun counters are unavailable. These are browser PCM observer measurements, not physical speaker-path evidence. They do not establish that no hardware output underruns occurred, and they do not establish perceptual quality for real music.
+
+At the latest poll after artifact inspection, step 17 (real engine lifecycle in Chromium) remained in progress; 44.1 kHz, 48 kHz and 4× CPU-emulation steps remained pending. The run is not yet complete and no Stage 1 pass is claimed.
