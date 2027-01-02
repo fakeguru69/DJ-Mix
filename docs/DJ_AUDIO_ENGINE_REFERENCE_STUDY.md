@@ -1306,3 +1306,14 @@ No production DSP or audio graph changes. PR #11 is draft and awaits CI. This is
 PR #10 run `53259655867` has now completed the readiness A/B step successfully, including artifact upload. Since the script returns success only when all 20 trials return metrics/traces and contiguous transition windows without timed-out children, this verifies the 30-second per-trial process guard did not break the full A/B workload. The separate same-context observer step still failed on this PR run; its detailed cause remains to be extracted after the full job completes. The default lifecycle profile also failed at the known master-headroom-versus-compressor-makeup EQ neutral assertion; the 44.1 kHz profile failed at the same assertion; 48 kHz was in progress at the latest poll.
 
 PR #11's first CI attempt exposed a straightforward test-code compile error: the tap was changed to refer to `sourceDeck` before that local was declared. This was a test-only error, not an engine issue. Fixed by attaching to the already-selected `eqDeck.nodes.chopperGate` node. Corrected commit: `8d1ad640924591db413b409a3d99b0f9710fef13`. New CI run `53260738554` has passed TypeScript typecheck and unit tests; production build was in progress at the latest poll. Wait for the full browser lifecycle results before accepting the new EQ measurement boundary.
+
+
+### PR #11 first CI attempt: type error found and corrected
+
+The first run for the channel-EQ measurement-boundary branch checked out commit `2ace8dd9689c9036bad4848c389abe591859a055` and failed TypeScript at `scripts/verification/audio-engine-browser-entry.ts:1621`: `Cannot find name 'sourceDeck'`. The measurement callback is declared before the later per-play `sourceDeck` local; the correct already-selected fixture deck variable in this scope is `eqDeck`. The branch was corrected to use `eqDeck.nodes.chopperGate`, producing new PR #11 head `8d1ad640924591db413b409a3d99b0f9710fef13`.
+
+A new CI run `53260738554` is now testing that corrected head. At the first poll, typecheck, unit tests, and production build all passed; Chromium installation was in progress. This correction fixes a test-only compile error; it does not alter the measurement-boundary design or production audio engine.
+
+### Timeout-guard CI remains unverified
+
+Run `53259655867` for PR #10 has passed its readiness-gated phrase-fade capture and the 20-trial A/B comparison, then uploaded its artifact. However, the observer comparison failed and lifecycle/default and 44.1 kHz profiles also failed; the 48 kHz profile was in progress at the latest poll. The job has not completed and its logs are not yet downloadable. Thus the 30-second child-process guard has now been exercised by a completed A/B step, but the full run and later lifecycle profiles are not yet verified. The A/B pass confirms that this run got through the 20 trials, not that all audio-engine acceptance criteria pass.
