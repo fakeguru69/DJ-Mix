@@ -197,10 +197,10 @@ function summarizeCaptureProbe(result: Awaited<ReturnType<typeof measureCaptureP
     const delta = result.callbackTelemetry[i * 6 + 4];
     const frame = result.callbackTelemetry[i * 6 + 1];
     if (delta > 0) {
-      if (i < result.armCallbackIndex) preArmGapFrames += delta;
+      if (i <= result.armCallbackIndex) preArmGapFrames += delta;
       else armedGapFrames += delta;
     } else if (delta < 0) {
-      if (i < result.armCallbackIndex) preArmOverlapCallbacks += 1;
+      if (i <= result.armCallbackIndex) preArmOverlapCallbacks += 1;
       else armedOverlapCallbacks += 1;
     }
   }
