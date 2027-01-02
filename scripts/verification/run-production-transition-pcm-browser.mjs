@@ -201,6 +201,7 @@ try {
   if (noObserver) {
     assert.equal(result?.metrics?.diagnosticObserverCount, 0, 'no-observer mode must attach zero diagnostic observers');
     assert.equal(result?.metrics?.diagnosticAudioWorkletNodes, 0, 'no-observer mode must attach zero diagnostic AudioWorkletNodes');
+    assert.ok(result?.details?.some((item) => item.includes(mixRecorderDisabled ? 'MixRecorder disabled' : 'MixRecorder enabled')), 'run must report the actual production MixRecorder condition');
     assert.ok(typeof result?.metrics?.contextTimeAdvancedSec === 'number' && result.metrics.contextTimeAdvancedSec > 0, 'no-observer mode must demonstrate a progressing AudioContext clock');
   } else if (copyDisabled) {
     assert.equal(result?.metrics?.copySamples, false, 'PCM no-copy mode must report copying disabled');
