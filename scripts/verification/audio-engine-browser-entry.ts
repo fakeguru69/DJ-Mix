@@ -1709,13 +1709,17 @@ async function run() {
         maxFrames: eqContext!.sampleRate * 2,
         timeoutMs: 15000,
         copySamples: true,
-        readyWarmupMs: 250,
-        readyConsecutiveCallbacks: 32,
+        // Match the empirically validated observer gate used by the Stage 1
+        // capture-integrity A/B: 1 second warm-up and 128 contiguous callbacks.
+        // A shorter gate passed at 44.1 kHz but produced a one-quantum gap at
+        // 48 kHz, invalidating the EQ PCM measurement (not proving an EQ fault).
+        readyWarmupMs: 1000,
+        readyConsecutiveCallbacks: 128,
       });
       try {
         const ready = await tap.waitUntilReady();
-        assert(ready.consecutiveCallbacks >= 32,
-          `production ${band} EQ PCM observer reaches stable readiness (gain=${gainDb} dB)`);
+        assert(ready.consecutiveCallbacks >= 128,
+          `production ${band} EQ PCM observer reaches the configured 128-callback readiness gate (actual=${ready.consecutiveCallbacks}, gain=${gainDb} dB)`);
         assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
           `production ${band} EQ measurement starts without a transition plan or active transition (gain=${gainDb} dB)`);
         tap.start();
