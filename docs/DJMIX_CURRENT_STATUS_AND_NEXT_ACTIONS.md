@@ -614,3 +614,27 @@ The test-isolation change therefore **did not make the complete production-engin
 **Next diagnostic gate:** wait for the mobile-emulation step and job to finish, then retrieve the complete job log. Compare the first assertion and route-tap values across the three completed invocations. If the 80 Hz assertion remains, the warmed taps can now be used to locate the first failing boundary; if the first assertion has moved, diagnose that new assertion separately. Do not add another broad code patch before reading the log.
 
 No further source code was changed in this follow-up. Stage 1 remains **NOT PASSED**. PR #8 remains draft/unmerged.
+
+
+## Established Web Audio test references — 2027-01-02
+
+The test-engine research now explicitly references established systems rather than proposing a new generic framework:
+
+- **W3C Web Platform Tests (WPT):** primary Web Audio API conformance corpus, including AudioBufferSourceNode, AudioParam, AudioWorklet, BiquadFilterNode, GainNode, DelayNode, ConvolverNode and OfflineAudioContext cases.
+- **Google Chrome Web Audio Test Suite:** Playwright CI plus an interactive Live Suite; its 2024 project write-up says WPT Web Audio tests were ported into the suite. Its current package manifest has the generic `test` script disabled due to an upstream issue, so it is a design/source reference, not a dependency assumed to be green.
+- **Chromium WebAudio tests:** rendered-audio comparison against expected WAV baselines; useful model for known-signal and PCM regression tests.
+- **Tone.js:** reference for musical transport/scheduling design only; not a verification suite and not a reason to replace DJ-Mix.
+- **Google AudioWorklet recorder examples:** capture implementation reference. Retain DJ-Mix's existing bounded PCM tap unless independent calibration exposes a defect.
+
+Detailed study and adoption policy: [Established Web Audio test systems](research/ESTABLISHED_WEB_AUDIO_TEST_REFERENCES.md).
+
+### Next work, revised
+
+1. Inspect relevant WPT cases/helpers for AudioBufferSourceNode scheduling, AudioParam automation, BiquadFilter/Gain/Delay/Convolver and AudioWorklet capture/lifetime.
+2. Inspect the Google suite's actual Playwright templates, Live Suite, runner and PCM recorder source at a pinned revision; decide what can be reused directly without adding another framework.
+3. Independently calibrate the existing PCM tap with a minimal known-sine source → unity gain → destination test, compared against OfflineAudioContext.
+4. Prove the measurement detects negative controls (disconnected source, zero gain, stopped source) before using it to diagnose production graph output.
+5. Use a fresh engine/context for each test unless cross-operation lifecycle state is the explicit subject.
+6. Re-run the production source path only after fixture/playback/capture controls pass; do not change EQ/DSP based on the current near-zero source-tap result.
+
+**Gate unchanged:** Stage 1 audio engine NOT PASSED. Stage 2 detection and Stage 3 DJ technique intelligence remain blocked. PR #8 remains unmerged; `main` untouched.
