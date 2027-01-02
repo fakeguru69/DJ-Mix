@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 
 const repetitions = Number(process.env.DJ_MIXRECORDER_REPETITIONS || 10);
@@ -11,6 +12,10 @@ const cpuThrottleRate = Number(process.env.DJ_TRANSITION_CPU_THROTTLE_RATE || 4)
 const basePort = Number(process.env.DJ_TRANSITION_PCM_TEST_PORT || 4190);
 const root = process.env.DJ_MIXRECORDER_ARTIFACT_DIR || 'artifacts/dj-mixrecorder-ab';
 const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
+const trialTimeoutMs = Number(process.env.DJ_MIXRECORDER_TRIAL_TIMEOUT_MS || 45000);
+const totalBudgetMs = Number(process.env.DJ_MIXRECORDER_TOTAL_BUDGET_MS || 15 * 60 * 1000);
+assert.ok(Number.isInteger(trialTimeoutMs) && trialTimeoutMs >= 5000, 'trial timeout must be >= 5000 ms');
+assert.ok(Number.isInteger(totalBudgetMs) && totalBudgetMs >= trialTimeoutMs, 'total budget must be >= one trial timeout');
 assert.ok(Number.isInteger(repetitions) && repetitions >= 2 && repetitions <= 20, 'repetitions must be 2..20');
 await mkdir(root, { recursive: true });
 
@@ -26,6 +31,7 @@ for (let i = trials.length - 1; i > 0; i--) {
   [trials[i], trials[j]] = [trials[j], trials[i]];
 }
 const summary = [];
+const experimentStartedAt = Date.now();
 for (let i = 0; i < trials.length; i++) {
   const trial = trials[i];
   const artifactDir = join(root, trial.id);
@@ -39,25 +45,52 @@ for (let i = 0; i < trials.length; i++) {
     DJ_TRANSITION_PCM_TEST_PORT: String(basePort + i),
     DJ_PCM_ARTIFACT_DIR: artifactDir,
   };
-  const child = spawn(process.execPath, [runner], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const remainingBudgetMs = totalBudgetMs - (Date.now() - experimentStartedAt);
+  if (remainingBudgetMs <= 0) {
+    summary.push({ order: i + 1, id: trial.id, mixRecorder: trial.enabled ? 'enabled' : 'disabled', exitCode: null, termination: 'total-budget-exhausted', durationMs: 0 });
+    process.exitCode = 1;
+    break;
+  }
+  const startedAt = Date.now();
+  const child = spawn(process.execPath, [runner], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   let output = '';
+  let settled = false;
+  let termination = null;
   child.stdout.on('data', chunk => { output += String(chunk); });
   child.stderr.on('data', chunk => { output += String(chunk); });
   const code = await new Promise((resolve, reject) => {
-    child.on('error', reject);
-    child.on('close', resolve);
+    const timeoutMs = Math.min(trialTimeoutMs, remainingBudgetMs);
+    const timeout = setTimeout(() => {
+      termination = timeoutMs < trialTimeoutMs ? 'total-budget-timeout' : 'trial-timeout';
+      if (child.pid && child.exitCode === null) {
+        try {
+          if (process.platform === 'win32') child.kill('SIGKILL');
+          else process.kill(-child.pid, 'SIGKILL');
+        } catch { child.kill('SIGKILL'); }
+      }
+      if (!settled) { settled = true; resolve(null); }
+    }, timeoutMs);
+    child.on('error', error => {
+      clearTimeout(timeout);
+      if (!settled) { settled = true; reject(error); }
+    });
+    child.on('close', exitCode => {
+      clearTimeout(timeout);
+      if (!settled) { settled = true; resolve(exitCode); }
+    });
   });
+  const durationMs = Date.now() - startedAt;
   await writeFile(join(artifactDir, 'runner.log'), output);
-  summary.push({ order: i + 1, id: trial.id, mixRecorder: trial.enabled ? 'enabled' : 'disabled', exitCode: code });
-  console.log(`[${i + 1}/${trials.length}] ${trial.id}: exit=${code}`);
+  summary.push({ order: i + 1, id: trial.id, mixRecorder: trial.enabled ? 'enabled' : 'disabled', exitCode: code, termination, durationMs });
+  console.log(`[${i + 1}/${trials.length}] ${trial.id}: exit=${code} termination=${termination ?? 'none'} durationMs=${durationMs}`);
   if (code !== 0) {
-    await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, randomizedOrder: trials, results: summary }, null, 2) + '\n');
+    await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, trialTimeoutMs, totalBudgetMs, randomizedOrder: trials, results: summary }, null, 2) + '\n');
     process.exitCode = 1;
     // Continue the randomized schedule so one transient failure cannot censor later pairs.
   }
 }
 await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, randomizedOrder: trials, results: summary }, null, 2) + '\n');
-assert.equal(summary.length, trials.length, 'all randomized trials must complete');
+assert.equal(summary.length, trials.length, 'all randomized trials must complete within the experiment budget');
 if (summary.every(item => item.exitCode === 0)) {
   console.log(`PASS: ${summary.length} randomized no-test-observer trials; MixRecorder enabled/disabled balanced ${repetitions} each.`);
 } else {
