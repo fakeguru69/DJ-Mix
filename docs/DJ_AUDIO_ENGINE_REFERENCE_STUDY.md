@@ -2171,3 +2171,31 @@ No production DSP change is currently justified by the remaining test gaps. Next
 - `PcmCaptureTap` is a parallel observer: it leaves the original graph connection intact, writes to a bounded preallocated worklet buffer, and returns readiness, callback telemetry, dropped-frame/gap and overflow fields. Both dry and wet captures must independently pass readiness, contiguous, zero-drop and no-overflow checks; invalid capture means invalid measurement, not a DSP pass/fail.
 
 **Implementation decision:** no production DSP edit is justified by this source audit. The next code PR remains test-only. Build the Echo Out PCM fixture first, run the existing full browser CI at 44.1/48 kHz and 4×, then add loop-boundary transient diagnostics and combined-operation PCM fixtures. Do not start detection-engine work until those audio-engine gates have been reviewed.
+
+
+### Echo Out test fixture sequencing refinement — 2 January 2027
+
+A second pass over the existing browser harness identified why its current Echo Out assertion is strictly a schedule probe:
+
+- The `extendedCases` matrix calls `executeTransition(..., 1.2)`, inspects that the outgoing delay-send AudioParam was written and that a production source was created, then calls the private test-only `abortTransition()` after approximately 25 ms.
+- Its current Echo Out assertion checks only that the shared DelayNode/feedback nodes exist and that `delayTime.value > 0`. It does **not** let the send envelope, audible repeats, outgoing dry fade or wet decay render. Do not count this test as audible Echo Out coverage.
+- The public `executeTransition(toTrack, plan, mixAtSec?)` starts asynchronous preparation and schedules the transition; `mixAtSec` is a position in the outgoing track and is used only when it is more than 0.3 s ahead of the current playhead. A PCM fixture must therefore capture the actual chosen `transitionStartCtx` and source/deck identities after scheduling, rather than treating the passed position as an AudioContext timestamp.
+- The production Echo Out branch starts the incoming deck at `now`, fades incoming programme gain to 60% over 40 ms and to target over four incoming beats, opens the outgoing delay send, cuts outgoing dry programme over half an incoming beat, and retains the shared delay tail until `tailEnd = now + 8 * incomingBeatSec`.
+
+For a deterministic 124 BPM incoming fixture, the expected delay values are:
+| Echo division | Beats | Delay |
+|---|---:|---:|
+| 1/2 | 2 | 0.967742 s |
+| 1/4 | 1 | 0.483871 s |
+| 1/8 | 0.5 | 0.241935 s |
+| 1/8D | 0.75 | 0.362903 s |
+| 1/8T | 1/3 | 0.161290 s |
+| 1/16 | 0.25 | 0.120968 s |
+
+These values must be computed from the **incoming** BPM in the fixture; use sample-rate-derived timing tolerance, not a fixed frame count.
+
+**Fixture sequencing requirement:** use a fresh engine for the audible Echo Out case; select and record one explicit division and feedback value before scheduling; wait for the worklet readiness gate; attach independent outgoing-dry and shared-wet taps; invoke the public transition; capture until after the scheduled tail end; then verify (a) outgoing dry envelope falls, (b) wet energy contains repeat peaks at the selected delay interval, (c) later wet windows decay, and (d) both captures are contiguous with zero dropped frames and no overflow. Run a separate fresh-engine incoming-only negative control after setting outgoing sends to zero and proving the wet path baseline is at its noise floor. Do not reuse the same shared delay bus between positive and negative controls unless a measured flush interval is included.
+
+The transition schedule is not itself a guaranteed audible fixture: if the production demo buffers or transition plan cannot produce a stable non-silent outgoing signal at the chosen throw position, fail fixture setup explicitly rather than lowering signal thresholds. Keep positive PCM thresholds provisional until a listening-verified reference recording establishes repeat amplitude and decay envelopes.
+
+**Status remains unchanged:** current PR #15 schedule assertion is not audible Echo Out acceptance. No DSP defect has yet been demonstrated. Stage 1 remains open; Echo Out PCM is the next test-only implementation target.
