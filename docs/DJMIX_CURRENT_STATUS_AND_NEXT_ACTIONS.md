@@ -576,3 +576,21 @@ A second pass through the exact PR #8 source confirms the isolation risk is not 
 This establishes a concrete route by which the test can invoke an unrelated transition during EQ measurement. It still does not establish that this is the sole or direct cause of the near-silent −85 dB projection. The next focused run must prove the isolation correction before drawing a production-DSP conclusion.
 
 **Test-harness repair acceptance:** assert that the EQ engine's transition-plan callback returns null throughout each measurement; assert `isTransitioning === false` and `preparing === false` immediately before and after capture; assert fixture `track.duration` matches `AudioBuffer.duration`; and record whether any transition automation writes occur during the measurement. Keep a regression that deliberately supplies a stale plan to a separate scheduler test, rather than allowing it to leak into the EQ fixture.
+
+
+## Test-isolation correction committed; exact-head CI running — 2027-01-02
+
+A narrow **test-only** correction has now been committed to PR #8:
+
+- Commit: [`f9f7394`](https://github.com/FakeGuru69/DJ-Mix/commit/f9f7394612778e96b804ee1c6d9dee2a99397b54)
+- Full SHA: `f9f7394612778e96b804ee1c6d9dee2a99397b54`
+- Branch: `feat/stage1-channel-eq-reverb-controls`
+- No production DSP or transition implementation was changed.
+
+The production EQ PCM test now clears the stale shared transition plan before its fixture, asserts no plan / no active transition at the beginning and end of each measurement, aligns the fixture's declared duration with its injected AudioBuffer (12 seconds), and warms its 8192-frame diagnostic analysers for at least one full window before reading. The intent is to isolate the measurement and make the route diagnostic meaningful; these changes are **not yet validated** until CI completes.
+
+GitHub Actions run [#53254711656](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53254711656) was confirmed to target the exact new head. At the first poll, job `164919808122` was in progress at Node setup; dependency install and all subsequent checks were pending. No test outcome is claimed. A Vercel status reported a build-rate limit, which is separate from the GitHub Actions verdict.
+
+**Next:** let run #53254711656 finish; inspect all steps and the lifecycle assertion / route diagnostic. If the focused EQ measurement still fails, use the now-warmed route taps and no-transition assertions to identify the first failing boundary. Do not widen thresholds or change production DSP without that evidence.
+
+Stage 1 remains **NOT PASSED**. Stage 2 and Stage 3 remain blocked. PR #8 remains draft/unmerged; `main` remains untouched.
