@@ -1,6 +1,6 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
-import { PcmCaptureTap } from './pcmCaptureTap';
+import { PcmCaptureTap, PcmTimelineProbe } from './pcmCaptureTap';
 import { estimateSineAmplitude } from './sineAmplitude';
 import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
@@ -1709,13 +1709,17 @@ async function run() {
         maxFrames: eqContext!.sampleRate * 2,
         timeoutMs: 15000,
         copySamples: true,
-        readyWarmupMs: 250,
-        readyConsecutiveCallbacks: 32,
+        // Match the empirically validated observer gate used by the Stage 1
+        // capture-integrity A/B: 1 second warm-up and 128 contiguous callbacks.
+        // A shorter gate passed at 44.1 kHz but produced a one-quantum gap at
+        // 48 kHz, invalidating the EQ PCM measurement (not proving an EQ fault).
+        readyWarmupMs: 1000,
+        readyConsecutiveCallbacks: 128,
       });
       try {
         const ready = await tap.waitUntilReady();
-        assert(ready.consecutiveCallbacks >= 32,
-          `production ${band} EQ PCM observer reaches stable readiness (gain=${gainDb} dB)`);
+        assert(ready.consecutiveCallbacks >= 128,
+          `production ${band} EQ PCM observer reaches the configured 128-callback readiness gate (actual=${ready.consecutiveCallbacks}, gain=${gainDb} dB)`);
         assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
           `production ${band} EQ measurement starts without a transition plan or active transition (gain=${gainDb} dB)`);
         tap.start();
@@ -1933,12 +1937,18 @@ async function run() {
         maxFrames: ctx!.sampleRate * 4,
         timeoutMs: 15000,
         copySamples: true,
-        readyWarmupMs: 250,
-        readyConsecutiveCallbacks: 32,
+        // Match the experimentally validated Stage 1 observer gate: a full
+        // 1-second warm-up plus 128 contiguous render callbacks. The weaker
+        // 250ms/32-callback gate was the remaining cause of intermittent
+        // one-quantum capture gaps under 4x CPU emulation.
+        readyWarmupMs: 1000,
+        readyConsecutiveCallbacks: 128,
       });
+      const timelineProbe = await PcmTimelineProbe.attach(ctx!, reverbInternals.masterGain, 20000);
       try {
         const ready = await tap.waitUntilReady();
-        assert(ready.consecutiveCallbacks >= 32, 'manual reverb PCM observer reaches a stable readiness gate');
+        assert(ready.consecutiveCallbacks >= 128, `manual reverb PCM observer reaches the configured 128-callback readiness gate (actual=${ready.consecutiveCallbacks})`);
+        timelineProbe.start();
         tap.start();
         await wait(100);
         const reverbFixture: Track = {
@@ -1959,6 +1969,46 @@ async function run() {
         // one aggregate window. 1.5 s is within the configured 2.4 s impulse.
         await wait(1700);
         const capture = await tap.stop();
+        const timeline = await timelineProbe.stop();
+        const callbackGapRows: Array<{ index: number; frame: number; quantum: number; previousEnd: number; delta: number; flags: number }> = [];
+        for (let index = 0; index < capture.callbackCount; index += 1) {
+          const offset = index * 6;
+          const frame = capture.callbackTelemetry[offset + 1];
+          const delta = capture.callbackTelemetry[offset + 4];
+          const nearGap = capture.gapRanges.some((gap) =>
+            frame >= gap.startFrame - 256 && frame <= gap.endFrame + 256);
+          if ((delta !== 0 || nearGap) && callbackGapRows.length < 24) {
+            callbackGapRows.push({
+              index: capture.callbackTelemetry[offset],
+              frame,
+              quantum: capture.callbackTelemetry[offset + 2],
+              previousEnd: capture.callbackTelemetry[offset + 3],
+              delta,
+              flags: capture.callbackTelemetry[offset + 5],
+            });
+          }
+        }
+        // Store diagnostics in the page result consumed by CI. Browser console
+        // output is not reliably forwarded by the Playwright runner.
+        details.push(`MANUAL_REVERB_PCM_TIMELINE_PROBE: ${JSON.stringify({
+          send: amount,
+          captureGaps: capture.gapRanges,
+          captureDroppedFrames: capture.droppedFrames,
+          captureArmFrame: capture.armFrame,
+          captureArmCallbackIndex: capture.armCallbackIndex,
+          callbackGapRows,
+          probeObservedGapCount: timeline.observedGapCount,
+          probeObservedDroppedFrames: timeline.observedDroppedFrames,
+          probeObservedFirstGap: timeline.observedFirstGap,
+          probeObservedLastGap: timeline.observedLastGap,
+          probeObservedOverlapCount: timeline.observedOverlapCount,
+          probeArmFrame: timeline.armFrame,
+          probeArmCallbackIndex: timeline.armCallbackIndex,
+          contextState: ctx!.state,
+          pageVisibility: document.visibilityState,
+          performanceNowMs: performance.now(),
+        })}`);
+        report('running');
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
         const windows = [
@@ -2001,6 +2051,7 @@ async function run() {
           `inactive deck manual reverb send remains zero (deck=${otherDeckId}, send=${otherDeckSnapshot?.reverbSend})`);
         return { amount, deckId, metrics, frames: capture.frames, sampleRate: capture.sampleRate };
       } finally {
+        await timelineProbe.stop().catch(() => undefined);
         tap.dispose();
       }
     };
@@ -2040,6 +2091,67 @@ async function run() {
     await wait(4300);
     await engine.playTrack(track);
     await wait(300);
+
+    // Negative control: with both deck sends and shared feedback at zero, the
+    // production wet-return observer must remain silent while the dry deck plays.
+    // This distinguishes an actual Echo Out return from unrelated programme
+    // leakage at the shared delay-return measurement point.
+    const controlDeckId = latest?.activeDeck ?? echoInternals.activeDeckId;
+    const controlDeck = controlDeckId === 'A' ? echoInternals.deckA : echoInternals.deckB;
+    const controlDryTap = await PcmCaptureTap.attach(echoContext!, controlDeck.nodes.chopperGate, {
+      maxFrames: Math.ceil(echoContext!.sampleRate * 2), timeoutMs: 12000, copySamples: true,
+      readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
+    });
+    const controlWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
+      maxFrames: Math.ceil(echoContext!.sampleRate * 2), timeoutMs: 12000, copySamples: true,
+      readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
+    });
+    try {
+      const [controlDryReady, controlWetReady] = await Promise.all([
+        controlDryTap.waitUntilReady(), controlWetTap.waitUntilReady(),
+      ]);
+      assert(controlDryReady.consecutiveCallbacks >= 128 && controlWetReady.consecutiveCallbacks >= 128,
+        'Echo Out negative-control dry and wet observers reach 128-callback stable readiness');
+      controlDryTap.start();
+      controlWetTap.start();
+      await wait(350);
+      const [controlDry, controlWet] = await Promise.all([controlDryTap.stop(), controlWetTap.stop()]);
+      const controlValid = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) =>
+        capture.ready && capture.contiguous && capture.droppedFrames === 0 &&
+        !capture.limitExceeded && !capture.telemetryOverflow;
+      assert(controlValid(controlDry) && controlValid(controlWet),
+        `Echo Out negative-control PCM captures are complete: dry=${JSON.stringify({
+          contiguous: controlDry.contiguous, droppedFrames: controlDry.droppedFrames,
+          telemetryOverflow: controlDry.telemetryOverflow, frames: controlDry.frames,
+        })}, wet=${JSON.stringify({
+          contiguous: controlWet.contiguous, droppedFrames: controlWet.droppedFrames,
+          telemetryOverflow: controlWet.telemetryOverflow, frames: controlWet.frames,
+        })}`);
+      const captureRms = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) => {
+        let energy = 0;
+        for (let frame = 0; frame < capture.frames; frame += 1) {
+          const left = capture.samples[frame * 2];
+          const right = capture.samples[frame * 2 + 1];
+          energy += left * left + right * right;
+        }
+        return Math.sqrt(energy / Math.max(1, capture.frames * 2));
+      };
+      const controlDryRms = captureRms(controlDry);
+      const controlWetRms = captureRms(controlWet);
+      console.log('ECHO_OUT_NEGATIVE_CONTROL_PCM:', JSON.stringify({
+        sampleRate: echoContext!.sampleRate, dryRms: controlDryRms, wetRms: controlWetRms,
+        dryFrames: controlDry.frames, wetFrames: controlWet.frames,
+      }));
+      assert(controlDryRms > 1e-5,
+        `Echo Out negative control has a measurable dry programme (rms=${controlDryRms.toExponential(3)})`);
+      assert(controlWetRms < Math.max(1e-6, controlDryRms * 0.005),
+        `Echo Out wet return remains silent with sends and feedback disabled (dry=${controlDryRms.toExponential(3)}, wet=${controlWetRms.toExponential(3)})`);
+      details.push(`DIAGNOSTIC: Echo Out negative control with zero sends/feedback; ${JSON.stringify({ controlDryRms, controlWetRms })}.`);
+    } finally {
+      controlDryTap.dispose();
+      controlWetTap.dispose();
+    }
+
     engine.setEchoDivision('1/4');
     engine.setEchoFeedback(0.68);
     const echoOutgoingId = latest?.activeDeck ?? echoInternals.activeDeckId;
@@ -2047,19 +2159,19 @@ async function run() {
     assert(echoOutgoingDeck.nodes.chopperGate !== echoInternals.delayFilter,
       'Echo Out dry and wet PCM observation points are distinct production graph nodes');
     const echoDryTap = await PcmCaptureTap.attach(echoContext!, echoOutgoingDeck.nodes.chopperGate, {
-      maxFrames: Math.ceil(echoContext!.sampleRate * 16), timeoutMs: 35000, copySamples: true,
-      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+      maxFrames: Math.ceil(echoContext!.sampleRate * 24), timeoutMs: 45000, copySamples: true,
+      readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
     });
     const echoWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
-      maxFrames: Math.ceil(echoContext!.sampleRate * 16), timeoutMs: 35000, copySamples: true,
-      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+      maxFrames: Math.ceil(echoContext!.sampleRate * 24), timeoutMs: 45000, copySamples: true,
+      readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
     });
     try {
       const [dryReady, wetReady] = await Promise.all([
         echoDryTap.waitUntilReady(), echoWetTap.waitUntilReady(),
       ]);
-      assert(dryReady.consecutiveCallbacks >= 32 && wetReady.consecutiveCallbacks >= 32,
-        'Echo Out dry and wet PCM observers both reach stable readiness before transition');
+      assert(dryReady.consecutiveCallbacks >= 128 && wetReady.consecutiveCallbacks >= 128,
+        'Echo Out dry and wet PCM observers both reach 128-callback stable readiness before transition');
       const echoContextBefore = echoContext!.currentTime;
       echoDryTap.start();
       echoWetTap.start();
@@ -2090,9 +2202,12 @@ async function run() {
         !capture.limitExceeded && !capture.telemetryOverflow;
       const echoCaptureIntegrity = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) => ({
         ready: capture.ready, contiguous: capture.contiguous, droppedFrames: capture.droppedFrames,
+        gapRanges: capture.gapRanges, gapRangesTruncated: capture.gapRangesTruncated,
         limitExceeded: capture.limitExceeded, telemetryOverflow: capture.telemetryOverflow,
         frames: capture.frames, sampleRate: capture.sampleRate, callbackCount: capture.callbackCount,
-        totalCallbackCount: capture.totalCallbackCount, armFrame: capture.armFrame,
+        totalCallbackCount: capture.totalCallbackCount, readyCallbackIndex: capture.readyCallbackIndex,
+        readyFrame: capture.readyFrame, readyConsecutiveCallbacks: capture.readyConsecutiveCallbacks,
+        armCallbackIndex: capture.armCallbackIndex, armFrame: capture.armFrame,
         firstFrame: capture.firstFrame, lastFrameExclusive: capture.lastFrameExclusive,
       });
       const echoDryIntegrity = echoCaptureIntegrity(echoDry);
@@ -2148,12 +2263,10 @@ async function run() {
     assert(activeSourceNodes.size >= 1,
       `Echo Out fixture restores a live deck source before disposal coverage (active=${activeSourceNodes.size})`);
 
-    // The reverb-tail fixture deliberately pauses the deck. Resume it explicitly
-    // before the final disposal check so this fixture really has both a persistent
-    // deck source and the short-lived scrub source alive at the same time.
-    await engine.togglePlay(null);
-    assert(activeSourceNodes.size >= 1,
-      `deck playback source is live after resuming the paused disposal fixture (active=${activeSourceNodes.size})`);
+    // playTrack() above has already restored active playback. Toggling here
+    // would pause that source and invalidate the disposal fixture precondition.
+    assert(latest?.isPlaying === true && activeSourceNodes.size >= 1,
+      `deck playback source remains live after Echo Out restoration (playing=${latest?.isPlaying}, active=${activeSourceNodes.size})`);
     engine.startScrub();
     engine.scrubMove(1.1);
     assert(activeSourceNodes.size >= 2,
