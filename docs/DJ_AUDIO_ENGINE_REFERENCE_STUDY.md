@@ -783,3 +783,47 @@ The Web Audio model has one rendering thread per AudioContext. AudioWorkletProce
 ### Decision
 
 The research does not justify an AudioWorklet rewrite now. It justifies a controlled prototype after the current engine passes Stage 1. The prototype should initially own only per-deck sample transport and possibly custom time-stretch/scratch processing, while native Web Audio nodes continue to handle the mixer and conventional effects. The benchmark must demonstrate better continuity or lower CPU/memory under two-deck mobile load before any migration is approved.
+
+
+## 18. Direct Mixxx 2.5 source audit: frame-owned loops, slip and FX chain design
+
+Inspected Mixxx 2.5 source files: src/engine/controls/loopingcontrol.cpp, src/engine/controls/ratecontrol.cpp, src/engine/enginebuffer.cpp, src/engine/channels/enginedeck.cpp, src/engine/effects/engineeffectchain.cpp and src/engine/effects/engineeffectsdelay.cpp. This section records code-level observations; the native C++ threading and buffer APIs are not directly portable to browser JavaScript.
+
+### 18.1 Loop and loop-roll are transport features, not UI timers
+
+Mixxx's LoopingControl is called from the deck engine path and tracks loop start/end as frame positions. It handles quantized beat positions, loop bounds, reverse direction, track-end constraints and loop state changes. The loop-roll controls are separate from ordinary loop activation:
+- on loop-roll activation, it stores the prior loop information, enables slip, activates a temporary beat loop and pushes the active loop-roll size onto a stack;
+- on release, it removes that size from the active stack, disables the temporary loop and slip when the final roll is released, then restores the previous saved loop or the previous active roll;
+- overlapping/multiple loop-roll activations are accounted for rather than treated as one boolean.
+
+Mixxx's EngineBuffer::processSlip() advances the virtual slip position in audio-buffer frame increments. It does not rely on animation-frame time. When slip is disabled, it seeks the real playhead back to the accumulated slip position. If a regular loop or repeat was already active before slip began, it simulates that loop/repeat on the virtual timeline as well.
+
+**DJ-Mix implication:** the current loop-roll implementation should be audited against a richer state machine: previous persistent loop, one or more active temporary rolls, slip enabled by user versus implicitly by roll, and release/cancel ordering. A single activePad label or one saved offset is not enough to describe every overlapping/abort case. This is later technique work, but the transport invariants should be included in Stage 1 regression tests wherever the existing source lifecycle is touched.
+
+### 18.2 Rate control distinguishes pitch, tempo, scratch and reverse
+
+Mixxx RateControl computes playback speed from rate slider, jog/wheel and scratch inputs. It explicitly distinguishes paused scrubbing from playback, can report scratching and reverse separately, and combines these controls with vinyl-control input. EngineBuffer selects different pitch/time scaling behaviour depending on scratch state, extreme speed and keylock. It deliberately disables keylock for some extremes because time-stretching can become poor or reallocate large buffers.
+
+**DJ-Mix implication:** a single playbackRate scalar is enough for straightforward varispeed and scheduled tempo ramps, but it is not a complete model for controller scratching, keylock, reverse, paused jog and independent pitch/tempo. Keep these as separate capabilities and test their interaction before implementing hardware controller support.
+
+### 18.3 Effects have explicit chains, enable state and mix mode
+
+Mixxx's EngineEffectChain stores a list of effects and chain-level state, including enable and dry/wet mix mode/value. The effect framework supports chains assigned to channels and outputs, not just one hard-coded effect bus. The inspected chain reserves capacity to reduce allocations in processing. The native delay implementation maintains a preallocated delay buffer and processes it in audio blocks.
+
+**DJ-Mix implication:** model each effect with an explicit routing point, enable state, parameter schema, mix mode and tail policy. The current shared Web Audio delay/reverb buses are a reasonable lightweight implementation, but they should not become an opaque collection of ad hoc global setters. Per-deck send ownership, tail persistence, and the distinction between disabling new sends and killing an existing tail need explicit tests.
+
+### 18.4 Processing order and metering
+
+EngineDeck's inspected process method runs deck playback, pregain, pre-fader effects and VU metering in a deliberate order. The mixer subsequently handles channel/master routing and other output paths. This reinforces that “EQ before/after fader” and “FX before/after fader” are meaningful routing choices, not merely UI labels.
+
+### 18.5 Concrete conformance tests inspired by Mixxx
+
+- Loop-roll stack: activate 1/4-beat and 1/2-beat roll controls in overlapping order; release in both orders; confirm previous roll/loop state and virtual playhead are restored correctly.
+- Slip + existing loop: enable a persistent loop, enable slip, perform a temporary roll, release, then exit slip; compare the resumed playhead with the frame-integrated expected position.
+- Reverse and rate changes: verify loop boundaries and slip timeline while rate is negative or changing; test both directions and exact boundary equality.
+- Effect chain: enable/disable a chain while wet tail exists; change wet/dry mix; remove or replace effect; verify no stale routing and no discontinuity.
+- No-allocation render discipline: preallocate worklet-side buffers and instrument allocation-sensitive stress paths; do not infer safety from a native C++ implementation that uses different allocators and threads.
+
+### 18.6 What we should and should not port
+
+Port the semantics: sample/frame-owned loop state, separate slip timeline, stackable temporary rolls, explicit rate-control dimensions, effect chain routing and mix modes. Do not port the native C++ class hierarchy, Qt control objects, OS callback assumptions or third-party plugin loading. Implement browser-appropriate commands, AudioContext scheduling and tested state snapshots.
