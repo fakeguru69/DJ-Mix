@@ -108,3 +108,24 @@ PR #19's description was corrected to replace its stale “validation pending”
 
 
 At the latest metadata recheck, PRs #18, #19 and #20 were all still open, draft, unmerged and reported mergeable. PR #19's previous non-mergeable state was no longer present. PR #20 run `53285862405` remained in progress at the same-context production-observer comparison step; all earlier setup/typecheck/unit/build/calibration steps remained successful. No runtime outcome from the new probe has been established.
+
+
+## Instrumented-run progress check — 18:42 Singapore time
+
+The independent observer wiring is present on the current PR #18 and PR #20 heads, and both branches have active CI runs. This is an execution-status update only; the runtime comparison has not yet produced a retrievable result.
+
+- PR #18 head `7de0968444b2e070e69f0341361cc68f39f18911`, run `53285889250`: TypeScript, unit tests, production build, Chromium setup, production crossover, raw PCM calibration, same-context observer comparison, and no-copy topology all passed. The stable-readiness phrase-fade capture was in progress at the latest job snapshot; readiness A/B, lifecycle, sample-rate and 4× CPU steps had not yet run.
+- PR #20 head `3b2396ec83ecdcdebc70472ab2b01899e9260399`, run `53285862405`: the same setup and observer/topology steps passed, as did stable-readiness phrase-fade capture. The readiness A/B comparison was in progress; lifecycle, sample-rate and 4× CPU steps had not yet run.
+- A fresh attempt to retrieve the live job logs returned GitHub's temporary artifact `BlobNotFound` response. Therefore no new runtime gap-correlation numbers are available and neither run is a completed validation.
+
+### Source-level wiring check
+
+The current PR #18 browser entry contains the independent probe inside each manual-reverb capture. It starts the probe and PCM tap together, stops both, and logs each observer's gap ranges/counts, arm frame/index, context state, page visibility and performance timestamp. Cleanup stops the probe in `finally`. This is the direct comparison needed for the intermittent manual-reverb failure.
+
+The current PR #20 browser entry attaches the probe to the same production chopper-gate source as the loop-boundary PCM tap, starts both after the tap readiness gate, and stops the probe alongside the capture. Its probe is scoped to the loop-boundary measurement; it does not alter the manual-reverb fixture on this branch. The PR #20 readiness A/B test is a separate capture scenario and should be interpreted from its own output, not assumed to inherit the loop-boundary probe.
+
+### Current decision
+
+The helper and call-site code have passed typecheck, unit tests and production build on both branches. Browser runtime checks are still in progress. Do not call the independent-probe diagnosis confirmed until completed logs show whether the PCM tap and probe report the same frame interval. Keep all capture-integrity gates unchanged. PR #19 remains the known-good position-aware Echo Out fixture; its prior full-matrix pass is not invalidated by the diagnostic work, but it does not close the #18/#20 failures.
+
+Next: retrieve completed run logs, correlate exact frame intervals, and only then decide whether the issue belongs to the shared render timeline or the PCM observer. After individual integrity failures are resolved, add the combined EQ + fade, Echo + fade and reverb + loop production PCM scenarios, then repeat the full matrix. Stage 1 remains blocked; no detection or technique work and no merges.
