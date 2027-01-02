@@ -120,3 +120,17 @@ Run [#53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161
 - The 79.9 MB artifact was downloaded and inspected; it contains primary PCM/trace plus per-trial A/B traces and transition-window WAVs.
 
 **Important head mismatch:** PR #8 currently reports head `d2baa4e8373605883220f2795ef4727841725dba`; this run tested `cc07b50b18cf6ffe772bd121119de4d777c716c2`. Therefore the completed failure is evidence for the latter SHA, not the current PR head. Re-run the full suite on the actual current head after investigating the failures. Stage 1 remains NOT PASSED; Stage 2/3 blocked; PR #8 draft/unmerged; `main` untouched.
+
+
+### External parallel audit — Claude batch 001: transport de-click — 2027-01-02
+
+The user supplied Claude's cumulative report and batch 001. This is a separate, unmerged implementation branch, not part of PR #8 and not yet integrated into the tested PR #8 head.
+
+- Claude commit [9952492](https://github.com/fakeguru69/DJ-Mix/commit/9952492627ed9bfda1c843f22a46e6aff0c62fe5) on `claude/stage1-declick` adds an 8 ms master delay plus a short output gate to reduce hard edges on Pause, seek, Resume and cancel; seek/cancel during a mix also clears and reconnects the shared echo loop. The design adds 8 ms latency to all output, including recording.
+- Claude reports 16/16 post-change transport-declick test cases passing and GitHub run [#53248328293](https://github.com/fakeguru69/DJ-Mix/actions/runs/53248328293) successful on `9952492`. Tests used a steady 1 kHz tone on desktop/Linux and GitHub CI; no phone test or listening assessment was performed.
+- Reported edge ratios after the change were approximately 1.0–1.8 across Pause, seek, Resume, Phrase Fade pause/seek, bass-swap cancel and echo-out seek; the pre-change values were substantially larger in most cases. The report also measured echo-out seek residual at 0.125 after the fix, matching its stated normal level.
+- Claude explicitly corrected two earlier audit errors: echo/reverb tails after Pause are intended and tested, not a defect; and the old-song-to-silence finding applies only to pitch-corrected-copy cases for Phrase Fade, bass swap, filter blend and harmonic fade, not echo out, drop swap or vinyl brake.
+- Outstanding code-reading-only concerns in that report: echo-freeze repeat level, changing echo timing during an active echo-out, instantaneous live filter type switch, fake-out volume drop and scrub stop. Phrase Fade shape acceptance, recording-gap cause, true-peak measurement and physical-phone testing also remain open.
+- Claude's report states that `9952492` text-merges with PR #6 and that PR #8's workflow file conflicts at the time of its check. A clean text merge is not runtime evidence. Do not merge or cherry-pick this branch into PR #8 until its 8 ms global latency trade-off and interaction with PR #8's latest graph, CI and PCM capture tests are evaluated on a combined head.
+
+**Evidence boundary:** this is a separate desktop/CI result on Claude's branch. It does not establish that the change is present in PR #8, that combined branches pass, that phone output is click-free, or that Stage 1 passes. Stage 1 remains NOT PASSED; Stage 2/3 remain blocked.
