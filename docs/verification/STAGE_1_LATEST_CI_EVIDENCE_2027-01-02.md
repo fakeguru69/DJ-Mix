@@ -319,3 +319,36 @@ PR #18: 48 kHz passed; 4× CPU still running at this poll.
 PR #20: 48 kHz failed on the exact assertion above; 4× CPU passed; overall job failed.
 
 Stage 1 remains blocked. No detection-engine or DJ-technique work, and no PR merge.
+
+
+
+## Follow-up synchronized EQ capture diagnostics — 19:08 Singapore time
+
+### Previous matrix completion
+
+The PR #20 run `53285862405` is now terminal: overall **failure**. The 48 kHz production low-EQ capture step failed with one 128-frame dropped quantum; 4× mobile CPU emulation subsequently passed. PR #18 run `53285889250` has passed its 48 kHz step; its 4× CPU emulation remains in progress and the overall run has no terminal conclusion. Do not describe either overall run as passed.
+
+### Diagnostic implementation committed
+
+PR #20 branch `test/loop-boundary-transient-diagnostics` now includes commit `987ffe7cd3cbb1879ebaa944aafb54fd42f71659`:
+
+- The production low-EQ sample-rate fixture attaches the existing independent no-copy `PcmTimelineProbe` to the same deck source and AudioContext as the sample-copying PCM capture.
+- Both observers are started around the same EQ measurement and stopped after the capture.
+- Before the unchanged zero-drop acceptance assertion, the test logs capture gap ranges, overflow/truncation flags, frame bounds, arm frame/callback index, and callback telemetry records within two callbacks of each positive timeline delta.
+- It logs the independent observer's gap counts, dropped frames, first/last gap, overlap count, arm frame/index, AudioContext state, page visibility and performance timestamp.
+- Cleanup disposes the probe if the measurement exits before its normal stop.
+
+This is a diagnostic-only change. No production DSP, sample-rate conversion, capture threshold, or acceptance condition was changed. The capture still fails if it reports any dropped frames.
+
+### CI state
+
+Push-triggered run `53287591178` was created for commit `987ffe7cd3cbb1879ebaa944aafb54fd42f71659`. At the first check, its typecheck/unit/build job was still in progress; browser results are not yet available. The code is therefore committed but not yet validated. Inspect the new run for typecheck/build, then the 48 kHz browser result and its `PRODUCTION_EQ_PCM_TIMELINE_DIAGNOSTIC` log line.
+
+### Interpretation rule
+
+- Matching gap frame intervals in the tap and independent probe support a shared AudioContext render-timeline discontinuity.
+- A gap only in the copying tap supports an observer-specific capture/copy path problem.
+- No gap on rerun means the original event remains intermittent; it does not retrospectively invalidate the failed run.
+- A shared AudioContext gap is not, by itself, proof of audible output loss. Confirm with output-side evidence before claiming an audible underrun.
+
+Keep the 48 kHz zero-drop gate strict. Do not patch EQ DSP or loop DSP without correlated evidence. Stage 1 remains blocked; no detection/technique work and no merges.
