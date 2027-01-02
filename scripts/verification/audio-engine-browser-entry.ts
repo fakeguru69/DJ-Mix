@@ -1,6 +1,6 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
-import { PcmCaptureTap, PcmTimelineProbe } from './pcmCaptureTap';
+import { PcmCaptureTap } from './pcmCaptureTap';
 import { estimateSineAmplitude } from './sineAmplitude';
 import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
@@ -1944,11 +1944,9 @@ async function run() {
         readyWarmupMs: 1000,
         readyConsecutiveCallbacks: 128,
       });
-      const timelineProbe = await PcmTimelineProbe.attach(ctx!, reverbInternals.masterGain, 20000);
       try {
         const ready = await tap.waitUntilReady();
         assert(ready.consecutiveCallbacks >= 128, `manual reverb PCM observer reaches the configured 128-callback readiness gate (actual=${ready.consecutiveCallbacks})`);
-        timelineProbe.start();
         tap.start();
         await wait(100);
         const reverbFixture: Track = {
@@ -1969,46 +1967,8 @@ async function run() {
         // one aggregate window. 1.5 s is within the configured 2.4 s impulse.
         await wait(1700);
         const capture = await tap.stop();
-        const timeline = await timelineProbe.stop();
-        const callbackGapRows: Array<{ index: number; frame: number; quantum: number; previousEnd: number; delta: number; flags: number }> = [];
-        for (let index = 0; index < capture.callbackCount; index += 1) {
-          const offset = index * 6;
-          const frame = capture.callbackTelemetry[offset + 1];
-          const delta = capture.callbackTelemetry[offset + 4];
-          const nearGap = capture.gapRanges.some((gap) =>
-            frame >= gap.startFrame - 256 && frame <= gap.endFrame + 256);
-          if ((delta !== 0 || nearGap) && callbackGapRows.length < 24) {
-            callbackGapRows.push({
-              index: capture.callbackTelemetry[offset],
-              frame,
-              quantum: capture.callbackTelemetry[offset + 2],
-              previousEnd: capture.callbackTelemetry[offset + 3],
-              delta,
-              flags: capture.callbackTelemetry[offset + 5],
-            });
-          }
-        }
-        // Store diagnostics in the page result consumed by CI. Browser console
-        // output is not reliably forwarded by the Playwright runner.
-        details.push(`MANUAL_REVERB_PCM_TIMELINE_PROBE: ${JSON.stringify({
-          send: amount,
-          captureGaps: capture.gapRanges,
-          captureDroppedFrames: capture.droppedFrames,
-          captureArmFrame: capture.armFrame,
-          captureArmCallbackIndex: capture.armCallbackIndex,
-          callbackGapRows,
-          probeObservedGapCount: timeline.observedGapCount,
-          probeObservedDroppedFrames: timeline.observedDroppedFrames,
-          probeObservedFirstGap: timeline.observedFirstGap,
-          probeObservedLastGap: timeline.observedLastGap,
-          probeObservedOverlapCount: timeline.observedOverlapCount,
-          probeArmFrame: timeline.armFrame,
-          probeArmCallbackIndex: timeline.armCallbackIndex,
-          contextState: ctx!.state,
-          pageVisibility: document.visibilityState,
-          performanceNowMs: performance.now(),
-        })}`);
-        report('running');
+        // Keep the acceptance capture to one observer. A second worklet on
+        // the same source/destination graph changes the workload being measured.
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
         const windows = [
@@ -2051,7 +2011,6 @@ async function run() {
           `inactive deck manual reverb send remains zero (deck=${otherDeckId}, send=${otherDeckSnapshot?.reverbSend})`);
         return { amount, deckId, metrics, frames: capture.frames, sampleRate: capture.sampleRate };
       } finally {
-        await timelineProbe.stop().catch(() => undefined);
         tap.dispose();
       }
     };

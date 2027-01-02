@@ -3,6 +3,8 @@ export interface PcmCaptureResult {
   sampleRate: number;
   frames: number;
   droppedFrames: number;
+  overlapCallbacks: number;
+  overlappedFrames: number;
   gapRanges: Array<{ startFrame: number; endFrame: number }>;
   gapRangesTruncated: boolean;
   firstFrame: number | null;
@@ -163,23 +165,42 @@ export class PcmCaptureTap {
     const droppedFrames = message.droppedFrames ?? 0;
     const firstFrame = message.firstFrame ?? null;
     const lastFrameExclusive = message.lastFrameExclusive ?? null;
-    const contiguous = droppedFrames === 0 && firstFrame !== null &&
+    const telemetry = new Int32Array(telemetryBuffer, 0, callbackCount * 6);
+    let overlapCallbacks = 0;
+    let overlappedFrames = 0;
+    const armCallbackIndex = message.armCallbackIndex ?? -1;
+    for (let index = Math.max(0, armCallbackIndex); index < callbackCount; index += 1) {
+      const offset = index * 6;
+      const delta = telemetry[offset + 4];
+      const flags = telemetry[offset + 5];
+      if (delta < 0 && (flags & 1) !== 0) {
+        overlapCallbacks += 1;
+        overlappedFrames += -delta;
+      }
+    }
+    // A backwards currentFrame step duplicates already-rendered timeline
+    // positions. Even with zero positive gaps, that packed capture is not
+    // contiguous and must never be accepted as valid PCM evidence.
+    const contiguous = droppedFrames === 0 && overlapCallbacks === 0 &&
+      message.telemetryOverflow !== true && firstFrame !== null &&
       lastFrameExclusive !== null && lastFrameExclusive - firstFrame === frames;
     this.resolveComplete({
       samples: new Float32Array(buffer, 0, frames * 2),
       sampleRate: message.sampleRate ?? this.context.sampleRate,
       frames,
       droppedFrames,
+      overlapCallbacks,
+      overlappedFrames,
       gapRanges: message.gapRanges ?? [],
       gapRangesTruncated: message.gapRangesTruncated ?? false,
       firstFrame,
       lastFrameExclusive,
       contiguous,
       limitExceeded: message.limitExceeded ?? false,
-      callbackTelemetry: new Int32Array(telemetryBuffer, 0, callbackCount * 6),
+      callbackTelemetry: telemetry,
       callbackCount, totalCallbackCount: message.totalCallbackCount ?? callbackCount,
       telemetryOverflow: message.telemetryOverflow ?? false,
-      armCallbackIndex: message.armCallbackIndex ?? -1, armFrame: message.armFrame ?? -1,
+      armCallbackIndex, armFrame: message.armFrame ?? -1,
       ready: message.ready ?? false, readyCallbackIndex: message.readyCallbackIndex ?? -1,
       readyFrame: message.readyFrame ?? -1, readyElapsedFrames: message.readyElapsedFrames ?? 0,
       readyConsecutiveCallbacks: message.readyConsecutiveCallbacks ?? 0,
