@@ -1,6 +1,6 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
-import { PcmCaptureTap } from './pcmCaptureTap';
+import { PcmCaptureTap, PcmTimelineProbe } from './pcmCaptureTap';
 import { estimateSineAmplitude } from './sineAmplitude';
 import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
@@ -1085,10 +1085,12 @@ async function run() {
       readyWarmupMs: 250,
       readyConsecutiveCallbacks: 32,
     });
+    const loopBoundaryTimeline = await PcmTimelineProbe.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, 12000);
     try {
       const boundaryReady = await loopBoundaryTap.waitUntilReady();
       assert(boundaryReady.consecutiveCallbacks >= 32,
         'loop boundary diagnostic observer reaches stable readiness');
+      loopBoundaryTimeline.start();
       loopBoundaryTap.start();
       await wait(300);
       engine.toggleLoop(1);
@@ -1121,8 +1123,25 @@ async function run() {
       const loopReleaseSourceStartedAtCtx = loopPcmDeck.startedAtCtx;
       await wait(350);
       const boundaryPcm = await loopBoundaryTap.stop();
+      const boundaryTimeline = await loopBoundaryTimeline.stop();
       assert(boundaryPcm.ready && boundaryPcm.contiguous && boundaryPcm.droppedFrames === 0 && !boundaryPcm.limitExceeded,
         `loop entry/wrap/release diagnostic capture is complete and contiguous (frames=${boundaryPcm.frames}, dropped=${boundaryPcm.droppedFrames})`);
+      console.log('STANDARD_LOOP_BOUNDARY_TIMELINE_PROBE:', JSON.stringify({
+        captureGaps: boundaryPcm.gapRanges,
+        captureDroppedFrames: boundaryPcm.droppedFrames,
+        captureArmFrame: boundaryPcm.armFrame,
+        captureArmCallbackIndex: boundaryPcm.armCallbackIndex,
+        probeObservedGapCount: boundaryTimeline.observedGapCount,
+        probeObservedDroppedFrames: boundaryTimeline.observedDroppedFrames,
+        probeObservedFirstGap: boundaryTimeline.observedFirstGap,
+        probeObservedLastGap: boundaryTimeline.observedLastGap,
+        probeObservedOverlapCount: boundaryTimeline.observedOverlapCount,
+        probeArmFrame: boundaryTimeline.armFrame,
+        probeArmCallbackIndex: boundaryTimeline.armCallbackIndex,
+        contextState: loopPcmContext!.state,
+        pageVisibility: document.visibilityState,
+        performanceNowMs: performance.now(),
+      }));
       // The capture API deliberately exposes firstFrame as nullable. Keep this
       // guard even after the contiguous-capture assertion: it is a runtime data
       // invariant, not a type-level refinement of the contiguous flag.
@@ -1184,6 +1203,7 @@ async function run() {
       }));
     } finally {
       await loopBoundaryTap.stop().catch(() => undefined);
+      await loopBoundaryTimeline.stop().catch(() => undefined);
       if (latest?.deckA.isLooping || latest?.deckB.isLooping) engine.toggleLoop(1);
     }
 
