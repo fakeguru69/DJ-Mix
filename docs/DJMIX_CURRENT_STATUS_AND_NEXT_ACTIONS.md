@@ -518,3 +518,46 @@ The failure is not caused by a 44.1-vs-48 kHz difference or the 4× CPU profile:
 6. Rerun the exact four-profile matrix. Do not relax the ±0.45 dB threshold or alter production DSP until the first failing boundary is established.
 
 **No production DSP change made.** PR #8 remains draft/open/unmerged and `main` untouched. Stage 1 remains NOT PASSED; Stage 2 Detection and Stage 3 DJ Technique Intelligence remain blocked.
+
+
+## Follow-up study — low-EQ CI failure and test-isolation audit — 2027-01-02
+
+**Repository inspection:** PR #8 remains open/draft/unmerged. Its current head is `d742652c2dbc45aefdceb8286c8c4d98ae9a191e`. The documentation branch is separate; this update changes documentation only.
+
+### Exact completed CI evidence
+
+Run [#53251907599](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53251907599), job `164910903437`, tested the exact PR #8 head above and completed with failure.
+
+- Steps 1–16 passed: setup, typecheck, unit tests, production build, Chromium, crossover render, PCM calibration, observer comparison, topology measurement, primary Phrase Fade capture, readiness A/B and artifact upload.
+- Steps 17–20 failed in the same production-engine browser test: default, explicit 44.1 kHz, explicit 48 kHz and 4× CPU-emulated profiles.
+- The first failing assertion is the 80 Hz low-band neutral reconstruction. Expected `-2.499 dB ±0.45 dB`; measured `-85.421 dB` (default and explicit 44.1 kHz), `-86.172 dB` (48 kHz), and `-85.313 dB` (4× CPU).
+- The browser test stops at this first assertion. Later EQ bands, manual-reverb PCM checks and disposal checks are not reached in those invocations. Do not describe the four profiles as four separate defects.
+- Readiness A/B completed: all 20 scheduled transition windows were contiguous; full armed-capture continuity was 1/5 immediate, 10/10 readiness-gated, and 1/5 delayed. This is observer-capture evidence in Chromium, not proof of physical programme-output continuity.
+
+### New, independently verified test-isolation weakness
+
+The browser test creates one long-lived `DjAudioEngine` with `getNextTransitionPlan: () => plannedNext`. The test assigns `plannedNext` to a real plan in the earlier Mix Now fixture. A full scan of the test file finds no subsequent assignment clearing it before the production EQ fixture.
+
+The production engine's loop ticker runs every 60 ms and calls `checkAutoTransition()` while playback is active. The EQ fixture then declares `duration: 2` seconds but injects an AudioBuffer only 1.5 seconds long. The production `fireAtSec()` cap is `buffer.duration - 6`, which evaluates to **−4.5 seconds** for this fixture. If the stale plan is available in the buffer cache (or becomes available after warming), the transition due condition is immediately satisfied for a playing fixture. The auto-transition path can then prepare key-lock and/or begin a real transition while the test is attempting to measure neutral EQ.
+
+This is a **confirmed isolation defect in the test setup** and a credible confound. It is **not yet proven to be the direct cause** of the −85 dB measurement. Do not change production transition logic on this evidence alone.
+
+### Why the current route diagnostic cannot localise the loss
+
+The test attaches each `AnalyserNode` only about 40 ms before reading it, with `fftSize = 8192`. The nominal full observation window is about 186 ms at 44.1 kHz and 171 ms at 48 kHz. The analyser therefore has not received a full new window after attachment. Its near-identical ~(1.8\times10^{-6}) readings from raw source through master are not valid evidence that all stages are silent, nor can they identify the first faulty node.
+
+The main PCM capture is frame-contiguous and its projection window is within the capture, but the source/observer phase origin still needs an independent fixture self-check and a concurrent source-to-master measurement using one frame clock.
+
+### Narrow next diagnostic sequence — no speculative DSP change
+
+1. Make the EQ test genuinely independent of auto-transition: use a dedicated engine whose transition-plan callback always returns `null`, or otherwise clear and assert the plan is null for the entire EQ measurement. A fresh isolated engine is preferable if it can reuse the existing production graph construction without duplicating DSP.
+2. Make fixture metadata and AudioBuffer duration agree, and use a buffer comfortably longer than the engine's six-second mix-out safety margin. Assert both values before playback.
+3. Before playback, calculate the 80 Hz component directly from the injected AudioBuffer samples and assert the expected amplitude/phase for both channels.
+4. Capture source and master concurrently using frame-aligned PCM taps; if intermediate graph boundaries are needed, use pass-through worklet taps with a shared frame origin, or warm each analyser for at least one full `fftSize` window before reading.
+5. Log the actual source start frame/time, source offset, playback rate, capture arm frame, selected deck, transition state and transition-plan state for every measurement.
+6. Re-run the focused low-band neutral test first. Only after it is isolated and repeatable should the complete four-profile matrix be run.
+7. Preserve the existing ±0.45 dB threshold unless a valid calibrated baseline proves it wrong. Do not alter `FLAT_Q`; its −3.0103 dB value is intentional under Web Audio Q-in-dB semantics.
+
+### Gate and scope
+
+No production code, DSP, PR metadata, merge state or `main` branch was changed in this study. The next code change should be a narrowly scoped test-harness isolation correction, followed by a focused reproducer. Stage 1 remains **NOT PASSED**. Stage 2 detection and Stage 3 DJ technique intelligence remain blocked. PR #8 remains draft/unmerged.
