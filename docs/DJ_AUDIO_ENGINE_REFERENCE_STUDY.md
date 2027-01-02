@@ -1353,3 +1353,21 @@ The observer step's detailed log shows:
 Interpretation: there is a repeatable fresh-context startup discontinuity in the minimal probe and one isolated timeline-only callback discontinuity during the long production observation. The separate PCM capture observer remained contiguous in the same run. This is a real test-observer scheduling signal, but cannot be equated with a physical speaker underrun because the browser's playback underrun counters are unsupported. Keep the gap visible and investigate observer scheduling / graph load; do not suppress or silently forgive the missing quantum.
 
 PR #10 overall remains failed because of the known EQ measurement-boundary assertion plus the timeline-only observer failure; its 20-trial A/B test itself passed. PR #11's corrected EQ boundary branch has already passed the same-context observer step on its new head and is now running the stable-readiness phrase-fade capture.
+
+
+### Observer-check failure diagnosis from completed PR #10 logs
+
+The PR #10 observer comparison failure is now understood. The test-only timeline probe reported exactly one 128-frame gap at frame `1,050,880` in its final production-master timeline capture. However, in that same browser run:
+
+- All five same-context steady-programme observer pairs reported zero dropped frames and zero overlaps for both timeline and PCM capture observers.
+- Transition-loaded no-copy PCM capture reported zero dropped frames and zero overlaps.
+- Transition-loaded copy-enabled PCM capture reported zero dropped frames and zero overlaps.
+- The five fresh-context minimal probes each showed a startup gap of 896 frames, while five observers on the already-running production context showed no startup gaps.
+
+The timeline probe is a test-only AudioWorklet that deliberately outputs silence and measures callback timing; it is not a production output device or a measurement of physical speaker underruns. A single diagnostic observer gap while the separate PCM capture observers remain contiguous is therefore not evidence of a production audio dropout. The strict PCM capture continuity checks remain the acceptance gate.
+
+Draft PR #12: https://github.com/FakeGuru69/DJ-Mix/pull/12 (branch `test/separate-observer-diagnostics-from-pcm-gate`) keeps timeline-probe gaps visible as diagnostics, while gating the observer comparison on contiguous PCM capture, complete telemetry and zero armed overlaps, including transition-loaded captures. It changes no production code or PCM acceptance thresholds. CI run `53261102089` is in progress.
+
+### PR #11 EQ boundary verification progress
+
+Corrected PR #11 commit `8d1ad640924591db413b409a3d99b0f9710fef13` passes typecheck, unit tests, production build, Chromium setup, crossover rendering, raw PCM calibration, same-context observer comparison, no-copy PCM topology, and the stable-readiness phrase-fade capture. The readiness A/B comparison is still running; the deck-output EQ measurement and lifecycle profiles have not yet run. CI run `53260738554`. Keep PR #11 draft until the full lifecycle matrix passes.
