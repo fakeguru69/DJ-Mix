@@ -366,3 +366,36 @@ Keep the 48 kHz zero-drop gate strict. Do not patch EQ DSP or loop DSP without c
 
 - PR #20 run `53287591178`, attempt 1, was cancelled during the same-context observer comparison after typecheck, unit tests, production build, Chromium installation, crossover render and PCM calibration had passed. The remaining browser checks were skipped. No diagnostic comparison result was produced; this is not a pass or a measured failure of the audio engine.
 - The cancelled browser job was explicitly re-run as attempt 2 (same run URL). It is pending at the latest poll. The next step is to inspect attempt 2 and retrieve its logs after completion.
+
+
+## Cross-fixture 128-frame gap follow-up — 19:00 Singapore time
+
+### PR #18 exact failure is now confirmed
+
+Run `53285889250`, job `165019169851`, ended **failure**. Typecheck, unit tests, build, Chromium setup, readiness A/B, lifecycle prerequisites, 44.1 kHz and 48 kHz checks completed. The terminal lifecycle/browser result failed at the positive manual-reverb capture:
+
+```
+Error: manual reverb PCM capture is contiguous (send=0.7, dropped=128)
+    at captureManualReverbTail (.../audio-engine-browser-entry.ts:1946:5)
+```
+
+The dry/send=0 capture passed immediately before it; the send=0.7 capture reached the stable-readiness gate and then reported one 128-frame gap. The failure is not a buffer-capacity overflow: the reported capture was within its configured four-second capacity. It is a post-arm PCM timeline-contiguity failure. The wet-tail energy and decay checks were not reached after this assertion.
+
+The job log contains no `MANUAL_REVERB_PCM_TIMELINE_DIAGNOSTIC` record for this failure, so it does not expose the exact gap interval or independent-probe correlation. Do not infer a reverb DSP defect or audible output dropout from this assertion alone.
+
+### PR #20 now instruments both failing fixture families
+
+PR #20 head is now `967d24e520746c5d2f5c2ee795d536d5f5410792` (commit message: `test: correlate manual reverb PCM gaps with timeline probe`). In addition to the low-EQ capture diagnostic from `987ffe7cd3cbb1879ebaa944aafb54fd42f71659`, this follow-up attaches the independent no-copy timeline probe to the manual-reverb master-gain capture. It starts/stops alongside the PCM tap and logs both observers' gap ranges/counts, frame bounds, callback telemetry near positive deltas, arm frame/index, AudioContext state, page visibility and performance time before the unchanged strict zero-drop assertion.
+
+This is still diagnostic-only. It changes no production DSP, reverb send routing, sample-rate handling, acceptance threshold or zero-drop rule.
+
+### CI status and next actions
+
+- Run `53287591178`, attempt 2, is still in progress on the earlier EQ-only diagnostic commit `987ffe7cd3cbb1879ebaa944aafb54fd42f71659`. Typecheck, unit tests, production build, browser runner, Chromium, crossover render and PCM calibration passed; same-context observer comparison is currently running. No EQ diagnostic output has yet been retrieved.
+- Run `53287691394` for the newer manual-reverb diagnostic commit `967d24e520746c5d2f5c2ee795d536d5f5410792` was cancelled before browser verification (unit tests were cancelled; later steps skipped). It provides no validation result.
+- Next: let the active attempt finish or reach a terminal state, then run the full CI matrix on the latest PR #20 head so both EQ and manual-reverb diagnostics are exercised. Retrieve logs and correlate exact gap intervals before deciding whether the failure is observer-specific or shared by the AudioContext timeline.
+- If the independent probe also reports the same frame gap, investigate browser/AudioContext render scheduling and obtain output-side evidence before claiming audible loss. If only the copying tap reports it, investigate capture callback accounting and copy-path workload. If the gap does not recur, retain the original failure as intermittent and repeat rather than calling it fixed.
+
+### Stage 1 decision
+
+No production fix is justified yet: the available evidence localizes the failure to test PCM timeline continuity, but does not distinguish the observer from a shared render-timeline issue. Keep zero-drop assertions unchanged. Stage 1 remains blocked; do not begin detection or DJ-technique work. PRs remain draft and unmerged.
