@@ -1278,3 +1278,24 @@ The transition window was exactly 170,710 frames / 3.870975 s at 44.1 kHz in eve
 Interpretation: the 1 s / 128-contiguous-callback readiness gate is strongly supported for the *capture observer's armed interval* in this Chromium experiment (10/10 full armed captures contiguous), while a 3 s delay before attaching the observer is not a reliable substitute (1/5 full captures contiguous). All scheduled transition windows remained contiguous even when the broader armed capture had gaps. This supports keeping the transition-window integrity criterion distinct from full-capture integrity; it does not prove physical speaker/output continuity, and the browser reported no playback underrun statistics. It is not a full mix-quality or technique-quality verdict.
 
 The parent run's A/B script completed successfully and uploaded the artifact. The new PR #10 process timeout guard is still awaiting its own A/B completion. Lifecycle profiles in the parent run subsequently failed (default, 44.1 kHz, and 48 kHz), while the 4× CPU profile was still running at the latest poll; their failure causes remain unknown without completed job logs.
+
+
+### Root cause confirmed from completed lifecycle CI logs
+
+Run `53258904754` completed with failure after all four lifecycle profiles (default 44.1 kHz, explicit 44.1 kHz, explicit 48 kHz, and 4× CPU emulation) reached the same first production low-EQ neutral-reference assertion. The detailed browser error and route diagnostics were identical in all four profiles:
+
+- Expected: `-2.499 dB` (headroom gain 0.75).
+- Measured after master output: `-1.042 dB`.
+- 80 Hz at `headroom`: `0.02624767` amplitude from `0.035` input = approximately `-2.50 dB`.
+- 80 Hz after `compressor`: `0.03094809` amplitude = approximately `-1.07 dB` relative to input; measured final output after peak guard/master gain: `0.03099037`, approximately `-1.05 dB` (reported reconstructed output `-1.042 dB`).
+- Compressor configuration: threshold `-4 dB`, knee `4 dB`, ratio `12:1`, attack `3 ms`, release `250 ms`; instantaneous reduction reported `-0.0015 dB`.
+
+The stage values show the expected 0.75 headroom attenuation is present, then Chromium's compressor makeup gain raises the signal by about 1.46 dB even with negligible programme gain reduction. The peak guard/master gain adds no material further change for this low-level sine. The production EQ itself is not shown to be wrong by this failure. The test was comparing a post-master measurement against a pre-compressor-only expectation.
+
+### Test measurement-boundary correction — PR #11
+
+Created draft PR #11: https://github.com/FakeGuru69/DJ-Mix/pull/11
+
+Branch `test/isolate-channel-eq-measurement`, head `2ace8dd9689c9036bad4848c389abe591859a055`, based on PR #9. The EQ PCM tap now measures at the production deck's `chopperGate` output, after the deck's channel EQ/gain/crossfader stages and before the shared master chain. Neutral is therefore measured against 0 dB at that boundary; the existing +6 dB and -12 dB relative-response checks and ±0.55 dB tolerances remain unchanged. The separate master route diagnostics are retained to measure headroom/compressor/peak-guard effects independently.
+
+No production DSP or audio graph changes. PR #11 is draft and awaits CI. This is a correction to what the EQ test measures, not a weakening of its acceptance criteria. The master chain still needs its own explicit transfer/headroom acceptance test.
