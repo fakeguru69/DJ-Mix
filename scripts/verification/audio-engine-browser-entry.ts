@@ -1846,12 +1846,18 @@ async function run() {
         readyWarmupMs: 250,
         readyConsecutiveCallbacks: 32,
       });
+      // Pair the sample-copying PCM tap with an independent no-copy timeline
+      // observer on the same source/context. This is diagnostic only: the
+      // zero-drop PCM acceptance assertion below remains unchanged.
+      const timelineProbe = await PcmTimelineProbe.attach(eqContext!, eqDeck.nodes.chopperGate, 15000);
+      let timelineProbeStopped = false;
       try {
         const ready = await tap.waitUntilReady();
         assert(ready.consecutiveCallbacks >= 32,
           `production ${band} EQ PCM observer reaches stable readiness (gain=${gainDb} dB)`);
         assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
           `production ${band} EQ measurement starts without a transition plan or active transition (gain=${gainDb} dB)`);
+        timelineProbe.start();
         tap.start();
         await wait(50);
         await engine.playTrack(eqFixture);
@@ -1949,6 +1955,51 @@ async function run() {
           });
         }
         const capture = await tap.stop();
+        const timeline = await timelineProbe.stop();
+        timelineProbeStopped = true;
+        const gapCallbackIndices = new Set<number>();
+        for (let callback = 0; callback < capture.callbackCount; callback++) {
+          const offset = callback * 6;
+          if (capture.callbackTelemetry[offset + 4] > 0) {
+            for (let nearby = Math.max(0, callback - 2); nearby <= Math.min(capture.callbackCount - 1, callback + 2); nearby++) {
+              gapCallbackIndices.add(nearby);
+            }
+          }
+        }
+        const gapCallbacks = [...gapCallbackIndices].sort((a, b) => a - b).map((callback) => {
+          const offset = callback * 6;
+          return {
+            index: capture.callbackTelemetry[offset],
+            currentFrame: capture.callbackTelemetry[offset + 1],
+            quantumFrames: capture.callbackTelemetry[offset + 2],
+            previousEndFrame: capture.callbackTelemetry[offset + 3],
+            deltaFrames: capture.callbackTelemetry[offset + 4],
+            flags: capture.callbackTelemetry[offset + 5],
+          };
+        });
+        console.log('PRODUCTION_EQ_PCM_TIMELINE_DIAGNOSTIC:', JSON.stringify({
+          band, gainDb, sampleRate: capture.sampleRate,
+          capture: {
+            droppedFrames: capture.droppedFrames, gapRanges: capture.gapRanges,
+            gapRangesTruncated: capture.gapRangesTruncated, limitExceeded: capture.limitExceeded,
+            firstFrame: capture.firstFrame, lastFrameExclusive: capture.lastFrameExclusive,
+            frames: capture.frames, armFrame: capture.armFrame,
+            armCallbackIndex: capture.armCallbackIndex, callbackCount: capture.callbackCount,
+            totalCallbackCount: capture.totalCallbackCount, telemetryOverflow: capture.telemetryOverflow,
+            gapCallbacks,
+          },
+          independentProbe: {
+            observedGapCount: timeline.observedGapCount,
+            observedDroppedFrames: timeline.observedDroppedFrames,
+            observedFirstGap: timeline.observedFirstGap,
+            observedLastGap: timeline.observedLastGap,
+            observedLargestGapFrames: timeline.observedLargestGapFrames,
+            observedOverlapCount: timeline.observedOverlapCount,
+            armFrame: timeline.armFrame, armCallbackIndex: timeline.armCallbackIndex,
+          },
+          contextState: eqContext!.state, pageVisibility: document.visibilityState,
+          performanceNowMs: performance.now(),
+        }));
         assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
           `production ${band} EQ measurement ends without an auto-transition (gain=${gainDb} dB)`);
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
@@ -1992,6 +2043,7 @@ async function run() {
         return channelAmplitudes.map((amplitude) =>
           20 * Math.log10(Math.max(1e-12, amplitude / inputAmplitude)));
       } finally {
+        if (!timelineProbeStopped) timelineProbe.dispose();
         tap.dispose();
         engine.pause();
       }
