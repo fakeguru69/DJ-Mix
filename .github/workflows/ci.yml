@@ -57,24 +57,16 @@ jobs:
         run: node scripts/verification/run-pcm-capture-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
-      - name: Establish true no-observer production transition baseline
-        if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != '' }}
-        run: node scripts/verification/run-production-transition-pcm-browser.mjs
+      - name: Run randomized MixRecorder ON/OFF no-test-observer experiment (10 paired trials)
+        if: ${{ !cancelled() && hashFiles('scripts/verification/run-mixrecorder-isolation-ab.mjs') != '' }}
+        run: node scripts/verification/run-mixrecorder-isolation-ab.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
-          DJ_TRANSITION_PCM_TEST_PORT: '4187'
-          DJ_TRANSITION_NO_OBSERVER: '1'
-          DJ_PCM_ARTIFACT_DIR: artifacts/dj-pcm-no-observer
-      - name: Establish no-test-observer baseline with production MixRecorder disabled
-        if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != '' }}
-        run: node scripts/verification/run-production-transition-pcm-browser.mjs
-        env:
-          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
-          DJ_TRANSITION_PCM_TEST_PORT: '4188'
-          DJ_TRANSITION_NO_OBSERVER: '1'
-          DJ_TRANSITION_MIX_RECORDER: '0'
-          DJ_PCM_ARTIFACT_DIR: artifacts/dj-pcm-no-recorder
-
+          DJ_TRANSITION_PCM_TEST_PORT: '4190'
+          DJ_MIXRECORDER_REPETITIONS: '10'
+          DJ_TRANSITION_SAMPLE_RATE: '48000'
+          DJ_TRANSITION_CPU_THROTTLE_RATE: '4'
+          DJ_MIXRECORDER_ARTIFACT_DIR: artifacts/dj-mixrecorder-ab
       - name: Compare same-context production observers under transition load
         if: hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != ''
         run: node scripts/verification/run-production-transition-pcm-browser.mjs
@@ -106,15 +98,14 @@ jobs:
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
       - name: Upload production transition PCM and event trace
-        if: always() && (hashFiles('artifacts/dj-pcm/*') != '' || hashFiles('artifacts/dj-pcm-readiness-ab/**/*') != '' || hashFiles('artifacts/dj-pcm-no-observer/*') != '')
+        if: always() && (hashFiles('artifacts/dj-pcm/*') != '' || hashFiles('artifacts/dj-pcm-readiness-ab/**/*') != '' || hashFiles('artifacts/dj-mixrecorder-ab/**/*') != '')
         uses: actions/upload-artifact@v4
         with:
           name: production-phrase-fade-pcm-and-trace
           path: |
             artifacts/dj-pcm/
             artifacts/dj-pcm-readiness-ab/
-            artifacts/dj-pcm-no-observer/
-            artifacts/dj-pcm-no-recorder/
+            artifacts/dj-mixrecorder-ab/
           if-no-files-found: error
           retention-days: 14
       - name: Exercise real audio engine lifecycle in Chromium
