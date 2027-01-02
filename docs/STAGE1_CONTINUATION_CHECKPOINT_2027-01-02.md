@@ -20,33 +20,35 @@ The primary Phrase Fade PCM capture from that run was contiguous at 44.1 kHz: 49
 
 ### Latest full CI and A/B result
 
-Current PR #6 head 6527dda1a78d1fd4aaa8a78db3433d6f3f5496ce completed full CI successfully in run [53246496837](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53246496837). Typecheck, unit tests, production build, Chromium crossover, five-fixture production ordinary-loop PCM capture, bounded PCM calibration, same-context observer comparison, no-copy PCM topology, readiness-gated Phrase Fade capture, 20-context readiness A/B, artifact upload, real-engine lifecycle, explicit 44.1 kHz, explicit 48 kHz and 4× CPU-emulation all passed.
+Current PR #6 head a5c16fc34d6d964705df48fedb941b6440f65b27 completed full CI successfully in run [53248732105](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53248732105). Typecheck, unit tests, production build, Chromium crossover including the new safe/unsafe seam calibration, five-fixture production ordinary-loop PCM capture, bounded PCM calibration, same-context observer comparison, no-copy PCM topology, readiness-gated Phrase Fade capture, 20-context readiness A/B, artifact upload, real-engine lifecycle, explicit 44.1 kHz, explicit 48 kHz and 4× CPU-emulation all passed.
 
 The revised A/B assertion passed **20/20 scheduled transition windows**: each was 170,710 frames / 3.87098 s, contiguous, non-empty and gap-free. Whole armed-capture integrity by condition:
-- Immediate attachment: **2/5** clean; 1,408 armed-gap frames total.
+- Immediate attachment: **1/5** clean; 1,664 armed-gap frames total.
 - 1 s / 128-contiguous-callback readiness gate: **10/10** clean; zero armed-gap frames.
-- 3 s delayed attachment: **0/5** clean; 2,176 armed-gap frames total.
+- 3 s delayed attachment: **2/5** clean; 1,280 armed-gap frames total.
 
-The gated condition reports 3,328 startup/pre-arm observer-gap frames across the group. These occur before capture arming and do not overlap the measured transition windows. They are observer timeline diagnostics, not proof of audible output dropouts or physical speaker underruns. The conclusion is that the readiness gate reliably produced a clean armed capture window in this 10-trial group, not that the entire browser output timeline or physical speaker path is gap-free.
+The gated condition reports 3,712 startup/pre-arm observer-gap frames across the group. These occur before capture arming and do not overlap the measured transition windows. They are observer timeline diagnostics, not proof of audible output dropouts or physical speaker underruns. The conclusion is that the readiness gate reliably produced a clean armed capture window in this 10-trial group, not that the entire browser output timeline or physical speaker path is gap-free.
 
-The primary Phrase Fade capture in this run was contiguous at 44.1 kHz: 494,336 frames (11.209 s), zero dropped frames, peak 0.7470, stereo RMS 0.097437 / 0.097408. Its isolated scheduled transition window was 170,710 frames (3.871 s), contiguous, peak 0.70584, stereo RMS 0.079263 / 0.079271. Browser playback underrun counters were unavailable. Lifecycle, 44.1 kHz, 48 kHz and 4× CPU-emulation checks also passed. These measurements establish capture integrity and channel balance for the synthetic browser fixture; they do not prove musical quality, speaker continuity, real-phone performance or full tool acceptance.
+The primary Phrase Fade capture in this run was contiguous at 44.1 kHz: 493,440 frames (11.189 s), zero dropped frames, peak 0.7470, stereo RMS 0.097492 / 0.097464. Its isolated scheduled transition window was 170,710 frames (3.871 s), contiguous, peak 0.70584, stereo RMS 0.079258 / 0.079266. Browser playback underrun counters were unavailable. Lifecycle, 44.1 kHz, 48 kHz and 4× CPU-emulation checks also passed. These measurements establish capture integrity and channel balance for the synthetic browser fixture; they do not prove musical quality, speaker continuity, real-phone performance or full tool acceptance.
 
 
 ## Source audit findings: controls still needing direct PCM acceptance
 
 ### Ordinary deck loops
 
-The first production-loop capture in run 53244693762 was a flawed beat-match fixture: its Deep House demo buffer is generated at 118 BPM but the Track metadata was set to 124 BPM. Its sample-jump metrics must not be treated as valid beat-aligned loop-quality evidence. The current PR #6 head fixes this by matching each demo Track's BPM to the native demoSynth tempo and captures five actual DjAudioEngine/master paths in CI run [53246496837](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53246496837). All five captures are 44.1 kHz, contiguous, zero dropped frames and zero clipped samples. Across the three measured native one-bar wraps, maximum L/R sample jumps were:
+The first production-loop capture in run 53244693762 was a flawed beat-match fixture: its Deep House demo buffer is generated at 118 BPM but the Track metadata was set to 124 BPM. Its sample-jump metrics must not be treated as valid beat-aligned loop-quality evidence. The current PR #6 head fixes this by matching each demo Track's BPM to the native demoSynth tempo and captures five actual DjAudioEngine/master paths in CI run [53248732105](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53248732105). All five captures are 44.1 kHz, contiguous, zero dropped frames and zero clipped samples. Across the three measured native one-bar wraps, maximum L/R sample jumps were:
 
-- Hip-Hop 92 BPM: 0.00594 / 0.00535 / 0.00572; loop-release jump 0.00299; p99 local steps 0.0774 / 0.0834.
-- Deep House 118 BPM: 0 / 0 / 0; release 0.00001; p99 0.1298 / 0.1301.
-- Tech House 126 BPM: 0 / 0 / 0; release 0.00002; p99 0.1534 / 0.1545.
-- Festival 128 BPM: 0 / 0 / 0; release 0.00001; p99 0.1227 / 0.1227.
-- Drum & Bass 140 BPM: 0 / 0 / 0; release 0.00004; p99 0.1619 / 0.1714.
+- Hip-Hop 92 BPM: 0.00662 / 0.00520 / 0.00651; loop-release jump 0.00646; p99 local steps 0.07728 / 0.08322.
+- Deep House 118 BPM: 0 / 0 / 0; release 0.00002; p99 0.12983 / 0.13012.
+- Tech House 126 BPM: 0 / 0 / 0; release 0.00001; p99 0.15331 / 0.15454.
+- Festival 128 BPM: 0 / 0 / 0; release 0.00001; p99 0.12266 / 0.12266.
+- Drum & Bass 140 BPM: 0 / 0 / 0; release 0.00004; p99 0.16160 / 0.17107.
 
-These beat-aligned demo-fixture boundaries are far below ordinary transient sample steps and show no obvious sample discontinuity in this run. They are encouraging, not a universal click-free verdict: no safe/unsafe threshold calibration, deliberately non-zero-crossing or tempo-mismatched boundary, live playback-rate change, real user track, or physical-device test has been completed. Several demo fixtures start a kick at or just after the loop boundary, so smooth zero-start transient behaviour is represented; this does not cover every arbitrary loop point.
+These beat-aligned demo-fixture boundaries are far below ordinary transient sample steps and show no obvious sample discontinuity in this run. They are encouraging, not a universal click-free verdict: no deliberately non-zero-crossing or tempo-mismatched production boundary, live production playback-rate change, real user track, or physical-device test has been completed. Several demo fixtures start a kick at or just after the loop boundary, so smooth zero-start transient behaviour is represented; this does not cover every arbitrary loop point.
 
-Continue with controlled safe/unsafe fixtures and listening to justify a boundary threshold; add production rate-change and loop-exit measurements, and use representative real tracks when available. If quality fails, evaluate source-frame-correct seam search/crossfade or a worklet/resampler loop implementation. Do not move transport timing to UI timers.
+The production-equivalent graph's controlled seam calibration also passed. A safe 2.000 s periodic loop measured max L/R boundary jumps 0.0050 / 0.0021 against p99 local steps 0.0389 / 0.0390. A deliberately unsafe 1.995 s phase-mismatch loop measured 0.2217 / 0.3632 against the same p99 range. Thus the diagnostic distinguishes the known-safe and known-unsafe fixtures. The separate 124-BPM multitone diagnostic loop (1.935 s) measured 0.1062 / 0.0826; the 1.25× version measured 0.0952 / 0.0762; the 1×→1.25× rate-change boundary measured 0.0209 / 0.0239; release/source replacement measured 0.0222 / 0.0103. These are synthetic OfflineAudioContext/production-equivalent graph diagnostics, not real-track or physical-output claims.
+
+Continue with deliberately non-zero-crossing/tempo-mismatched production loop boundaries and representative real tracks; set any perceptual acceptance threshold using controlled safe/unsafe fixtures and listening. The current production loop capture still has no live rate-change path through a public playback-rate control. Do not move transport timing to UI timers.
 
 
 ### EQ
