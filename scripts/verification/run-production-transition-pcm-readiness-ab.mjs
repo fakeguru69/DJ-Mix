@@ -114,4 +114,19 @@ const summarize=(condition)=>{
 const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, stronger 1s/128-callback readiness-gated, and 3-second pre-attach warm-up; full armed-capture continuity and scheduled transition-window continuity are reported separately; only transition-window integrity gates A/B success; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
 await writeFile(join(artifactRoot,'readiness-ab-summary.json'),JSON.stringify(report,null,2)+'\n');
 console.log('READINESS_AB_SUMMARY: '+JSON.stringify(report.summary));
-if(results.length!==order.length||results.some(x=>!x.metrics||!x.traceAvailable||!x.transitionWindowIntegrity))process.exitCode=1;
+const gatedSummary=report.summary.gated;
+console.log('GATED_FULL_CAPTURE_ACCEPTANCE: '+JSON.stringify({
+  trials:gatedSummary.trials,
+  fullArmedCaptureIntegrityPasses:gatedSummary.fullArmedCaptureIntegrityPasses,
+  totalArmedGapFrames:gatedSummary.totalArmedGapFrames,
+  totalArmedOverlapCallbacks:gatedSummary.totalArmedOverlapCallbacks,
+}));
+if(
+  results.length!==order.length||
+  results.some(x=>x.timedOut||!x.metrics||!x.traceAvailable||!x.transitionWindowIntegrity)||
+  gatedSummary.trials!==10||
+  gatedSummary.metricsReturned!==10||
+  gatedSummary.fullArmedCaptureIntegrityPasses!==10||
+  gatedSummary.totalArmedGapFrames!==0||
+  gatedSummary.totalArmedOverlapCallbacks!==0
+)process.exitCode=1;
