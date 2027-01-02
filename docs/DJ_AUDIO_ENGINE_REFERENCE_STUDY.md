@@ -1060,3 +1060,8 @@ The current two-basis estimator returned 0.0302852, approximately +0.95% amplitu
 **Change-control:** run #53257048763 is still active on PR #8 head `7f7e03cbc8b75c4b65589013d8c5a5abdae8a52c`; step 15 (20-context PCM readiness A/B) is running and steps 16–20 have not started. Do not push a new commit to that branch until this exact-head run has completed and its results/artifacts have been inspected. This note is documentation-only on the separate reference-study branch; it does not change production DSP or the active CI head.
 
 **Current acceptance status:** Stage 1 remains OPEN. A corrected estimator and green CI are necessary measurement gates, not proof of physical output continuity or complete loop/EQ/FX acceptance. Continue in order: finish the current exact-head run, harden the estimator, then add production-graph ordinary-loop seam and individual EQ response tests before combined-tool stress testing and physical-device validation.
+
+
+### CI status refresh — 2 January 2027
+
+A subsequent poll of run [53257048763](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53257048763) confirmed that step 15 (the 20-context readiness A/B) has now **passed**, and step 16 (upload production transition PCM and event trace) has **passed**. Step 17 (real audio engine lifecycle in Chromium) is **in progress**; steps 18–20 (44.1 kHz, 48 kHz and 4× CPU emulation) remain pending. The uploaded artifact `production-phrase-fade-pcm-and-trace` is present (about 79.9 MB). No interpretation of its PCM content is made here before inspection. The run remains in progress on the exact PR #8 head recorded above.
