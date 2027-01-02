@@ -1115,3 +1115,24 @@ The next poll shows step 19, "Verify real audio engine at 48 kHz", has completed
 ### Latest polling checkpoint
 
 At the latest poll, the overall GitHub Actions run remains `in_progress`; step 20 (4× CPU-emulated lifecycle profile) is still running. Steps 17, 18 and 19 have all failed. A fresh attempt to retrieve the workflow job logs still returns BlobNotFound, so the root-cause assertions remain unavailable. Continue polling until the run is terminal; then retrieve the completed job log and classify each failure before editing the active lifecycle suite. No production code has been changed in response to these failures.
+
+
+### Exact-head CI failure diagnosis — run 53257048763
+
+The run is now terminal: **failure** on PR #8 head `7f7e03cbc8b75c4b65589013d8c5a5abdae8a52c`. Steps 1–16 passed (typecheck, unit tests, production build, browser crossover, PCM capture calibration, observer/topology checks, Phrase Fade capture, readiness A/B and artifact upload). Steps 17–20 all failed: browser-default lifecycle, explicit 44.1 kHz, explicit 48 kHz, and 4× CPU-emulated mobile profile.
+
+The completed job log is now available. All four profiles reach the same first terminal assertion in the production EQ PCM section:
+
+- Expected neutral low-band output: **−2.499 dB**, derived from `MASTER_OUTPUT_CONFIG.headroomGain`.
+- Measured left-channel result: **−1.042 dB** (outside ±0.45 dB tolerance).
+- The error repeats at the same rounded value in the default, 44.1 kHz, 48 kHz and 4× CPU profiles. Explicit sample-rate checks pass in the 44.1 and 48 kHz profiles, so this is not a sample-rate setup failure.
+- The route diagnostic shows approximately 0.0349–0.0350 peak through source, channel EQ, programme gain, crossfader, chopper gate and live filter, but approximately 0.03097 at the node named `masterGain`. The ratio is approximately 0.885 (about −1.06 dB).
+- PCM capture continuity and measurement-window assertions pass; the estimator now returns a plausible amplitude rather than the former near-zero value.
+
+**Interpretation:** this is no longer the old estimator-normalization failure. The first failure is at the master-output measurement boundary. However, the diagnostic taps the final `masterGain` node, while the inspected production master graph is ordered live filter → compressor → peak guard → master gain → destination, with the configured headroom gain upstream of the compressor. Therefore the current data do **not** yet isolate a production master-DSP defect from an invalid neutral-baseline assumption: the compressor/peak-guard can change a steady tone's amplitude, and a test that expects only the static headroom coefficient at the final output may be modelling the master chain incorrectly. The ~−1.06 dB reduction is repeatable across profiles and must be explained, not normalized away.
+
+The test currently compares the final master output against the static headroom-only baseline, while its route diagnostic records the final `masterGain` node. Next diagnostic should capture the 80 Hz component at both sides of the nonlinear master stages (headroom input/output, compressor output, peak-guard output, final master gain) using non-invasive analyser taps and the same clock-aligned window. Also inspect the actual compressor/peak-guard settings and steady-state transfer for the fixture's amplitude. A calibrated reference should be measured through that complete master chain, or the EQ-stage response should be measured before nonlinear master processing and its scope labelled clearly. Do not relax the ±0.45 dB threshold or modify production DSP until this is isolated.
+
+The logs also contain many later diagnostic detail strings for lifecycle scenarios, but the runner aborts at the first thrown assertion; these strings are not proof that every later condition passed in the executed run. Preserve and report the first thrown assertion per profile as the decisive failure. Since all four profiles fail at the same assertion and nearly identical output level, prioritize the shared master-path/baseline issue before investigating CPU-specific timing.
+
+**Next controlled action:** add read-only intermediate master-chain measurement taps and a dedicated master transfer calibration fixture on a separate test-only change. Keep PR #8 unchanged until a minimal reproduction demonstrates whether the observed attenuation is the intended compressor/peak-guard response or a production routing/gain defect. Then re-run the full exact-head suite. Stage 1 remains **NOT PASSED**; PR #8 remains draft/unmerged and `main` remains untouched.
