@@ -1464,3 +1464,27 @@ A CI trigger audit found the repository workflow's push allowlist did not includ
 PR #13 run `53262293818` is still in progress. Typecheck, unit tests, build, Chromium setup, crossover render, raw PCM calibration, sample-copy-disabled PCM topology, and stable-readiness phrase-fade capture have passed. The observer comparison failed; the readiness A/B comparison is running. Lifecycle, sample-rate, 4× CPU and durable-report upload steps remain pending. The log storage endpoint again returned BlobNotFound, so no new exact observer failure detail or lifecycle JSON report is available yet.
 
 **Next:** get the PR #14 branch through the actual repository CI workflow; then inspect the corrected lifecycle result and all profile reports. Keep observer continuity separate from PCM continuity, preserve the observer failure as diagnostic evidence, and do not relax PCM thresholds. Stage 1 remains unaccepted. No detection-engine or DJ-technique work is promoted. All PRs remain draft/unmerged; `main` untouched.
+
+
+### 2 January 2027 — PR #14 CI is now executing the full browser verification path
+
+A fresh poll of GitHub Actions run `53262641701` for PR #14 / branch `test/fix-disposal-scrub-fixture` confirms the CI trigger correction worked and the workflow has progressed beyond the earlier observer bottleneck.
+
+**Newly completed successfully in this run:**
+- TypeScript, unit tests and production build.
+- Browser test runner and Chromium installation.
+- Production crossover render.
+- Bounded raw PCM capture calibration.
+- Same-context production observer comparison under transition load.
+- Production PCM topology with sample copying disabled.
+- Production phrase-fade PCM capture after the stronger 1-second / 128-contiguous-callback readiness gate.
+
+**Currently running:** the 20-context immediate / stronger-readiness / delayed-attachment A/B experiment (5 immediate, 10 gated, 5 delayed).
+
+**Still pending after that experiment:** PCM/event-trace artifact upload, production engine lifecycle disposal, 44.1 kHz, 48 kHz and 4× CPU-emulation profiles. Therefore this is materially better evidence than the prior poll, but it is not yet a Stage 1 pass. In particular, the disposal fixture correction has not yet been exercised by the lifecycle step in this run.
+
+The separate PR #13 run `53262293818` has reached the same readiness A/B step; its same-context observer comparison remains failed, while no final A/B summary, lifecycle result or diagnostic artifact is available yet. Do not conflate PR #13's failure with PR #14's observer pass: the runs are separate branches/heads.
+
+The job-log download endpoint again returned a storage-level `BlobNotFound`, so this update relies only on GitHub's structured per-step status. No exact readiness A/B trial metrics are claimed.
+
+**Decision:** continue to hold Stage 1 open. Keep the observer continuity result distinct from PCM capture integrity and from actual audible technique quality. Wait for PR #14 lifecycle and sample-rate/CPU profiles before deciding whether the disposal fixture is fixed. No production DSP changes, no acceptance-threshold relaxation, no detection/technique promotion. All PRs remain draft/unmerged; `main` remains untouched.
