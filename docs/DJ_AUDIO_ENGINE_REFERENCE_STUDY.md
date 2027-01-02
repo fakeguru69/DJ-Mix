@@ -923,3 +923,10 @@ Inspected its loop.test.ts, controls/loop-roll.test.ts, playback-audio.test.ts, 
 But the inspected tests still do not prove repeated seam waveform continuity under real-time load. The loop test uses a ramp fixture and checks the resulting position; it does not assert a click metric or capture hundreds of loop boundaries. The slip tests use 48 kHz source/engine fixtures, so they do not resolve the dimensional concern in section 21.3 for 44.1/48 kHz mismatches. The rate test does cover cross-sample-rate position advancement, but it is not a slip-specific test.
 
 **Reference lesson:** DJ-Mix should adopt the separation of unit-level state tests, DSP-level PCM tests and real-browser real-time tests. Passing one layer must not be used as evidence for the others.
+
+
+### 21.7 Quantifying the slip-unit concern
+
+For a 44,100 Hz source played by a 48,000 Hz engine, baseRate is 44,100 / 48,000 = 0.91875. At normal tempo, a 128-engine-frame block should advance a source-frame timeline by 117.6 frames. The inspected slip ghost expression advances by 128 frames if it uses only abs(speed) * numFrames. That is 10.4 source frames too far per block, or 8.84% relative to the correct source-frame advance. Over one second of engine time, the difference would be approximately 3,900 source frames (about 88.4 ms).
+
+This calculation is conditional on the code's stated unit model and the normal-speed path. It is a strong reason to add a targeted regression test; it is not a substitute for running the test against the exact shipped build. The reciprocal 48,000 Hz source / 44,100 Hz engine case should be tested too.
