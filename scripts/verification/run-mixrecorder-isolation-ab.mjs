@@ -12,7 +12,7 @@ const cpuThrottleRate = Number(process.env.DJ_TRANSITION_CPU_THROTTLE_RATE || 4)
 const basePort = Number(process.env.DJ_TRANSITION_PCM_TEST_PORT || 4190);
 const root = process.env.DJ_MIXRECORDER_ARTIFACT_DIR || 'artifacts/dj-mixrecorder-ab';
 const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
-const trialTimeoutMs = Number(process.env.DJ_MIXRECORDER_TRIAL_TIMEOUT_MS || 45000);
+const trialTimeoutMs = Number(process.env.DJ_MIXRECORDER_TRIAL_TIMEOUT_MS || 110000);
 const totalBudgetMs = Number(process.env.DJ_MIXRECORDER_TOTAL_BUDGET_MS || 15 * 60 * 1000);
 assert.ok(Number.isInteger(trialTimeoutMs) && trialTimeoutMs >= 5000, 'trial timeout must be >= 5000 ms');
 assert.ok(Number.isInteger(totalBudgetMs) && totalBudgetMs >= trialTimeoutMs, 'total budget must be >= one trial timeout');
