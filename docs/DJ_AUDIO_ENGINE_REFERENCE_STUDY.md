@@ -755,3 +755,31 @@ DJ-Mix's inspected startDeckPlayback() uses the native AudioBufferSourceNode.loo
 Velyos is useful as a browser UI and feature comparator, but its current loop implementation is materially weaker than DJ-Mix's native source-loop approach. This directly answers the concern that DJ-Mix must be rebuilt from scratch: there are already areas where DJ-Mix has a more appropriate browser-audio implementation. The right path is targeted verification and repair, not replacing existing code with another project's code.
 
 No third-party source has been copied. Velyos's repository identifies its core as AGPL-3.0; this audit uses only observed architecture and behaviour.
+
+
+## 17. Browser AudioWorklet constraints: mobile performance implications
+
+Primary references:
+- MDN AudioWorkletProcessor process(): https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor/process
+- MDN AudioWorkletProcessor: https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor
+- Web Audio API 1.1: https://webaudio.github.io/web-audio-api/
+- AudioWorklet thread discussion: https://github.com/WebAudio/web-audio-api/issues/2500
+
+AudioWorklet is widely available in modern browsers and moves custom sample processing off the UI thread. That is useful for DJ playback because UI rendering, React updates and scrolling should not directly block a custom renderer. However, AudioWorklet is not a free performance upgrade and does not create one independent real-time CPU thread per deck or per worklet node.
+
+The Web Audio model has one rendering thread per AudioContext. AudioWorkletProcessors associated with that context execute in the same worklet global scope/rendering thread. Two deck processors and several custom FX processors therefore share a deadline budget; creating more AudioWorkletNodes does not parallelise their DSP across additional real-time cores. The render callback is synchronous, pull-driven and must finish quickly. Current common render quanta are 128 frames, but implementations must inspect actual output array lengths rather than hardcode 128 forever.
+
+### Implications for DJ-Mix
+
+1. **Do not move every node into AudioWorklet.** Keep native BiquadFilter, Gain, Delay, Convolver and DynamicsCompressor nodes where they meet requirements. A worklet is justified for custom sample transport, time-stretching, scratch interpolation, or DSP that cannot be expressed adequately with native nodes.
+2. **Benchmark total graph load, not a single deck.** Compare two decks + EQ + crossfader + echo/reverb + limiter + metering + UI load. Worklet DSP may compete with all other processors on the same context render thread.
+3. **No allocations or blocking in process().** Preallocate typed arrays, ring buffers, interpolation state and scratch space. Avoid closures, object/array creation, dynamic buffer growth, logging, promises, decoding, fetch and locks in steady-state render callbacks.
+4. **Keep heavy work outside the render thread.** Decode, waveform generation, BPM/beat analysis, stem separation and key-lock preparation belong on asynchronous workers or ahead-of-time preparation, with bounded handoff to playback.
+5. **Use frame-based commands.** The worklet's currentFrame/currentTime/sampleRate provide an audio-render timeline. Schedule seek, loop, rate and transition commands against frame positions or AudioContext time, not Date.now(), setInterval or requestAnimationFrame.
+6. **Avoid unnecessary AudioContexts as a parallelism hack.** Separate contexts complicate synchronization, routing, output latency and sample-clock alignment. Do not create one context per deck merely to get more worklet threads.
+7. **Validate deployment prerequisites.** AudioWorklet requires a secure context. SharedArrayBuffer additionally requires cross-origin isolation and compatible response headers. Any worklet/SAB design needs a tested fallback if hosting or embedded third-party resources prevent isolation.
+8. **Measure on actual phones.** Desktop 4× CPU throttling is a useful stress proxy, not a substitute for iPhone Safari and Android Chrome tests with screen lock, backgrounding, thermal throttling and memory pressure.
+
+### Decision
+
+The research does not justify an AudioWorklet rewrite now. It justifies a controlled prototype after the current engine passes Stage 1. The prototype should initially own only per-deck sample transport and possibly custom time-stretch/scratch processing, while native Web Audio nodes continue to handle the mixer and conventional effects. The benchmark must demonstrate better continuity or lower CPU/memory under two-deck mobile load before any migration is approved.
