@@ -1120,10 +1120,8 @@ export class DjAudioEngine {
       src.loopEnd = loopEnd;
     }
     // One playhead. The filters, not a second copy of the file, split the bass.
+    // Apply the user channel EQ before the signal splits into the high and bass branches.
     src.connect(deck.nodes.channelLow);
-    deck.nodes.channelLow.connect(deck.nodes.crossover);
-    src.connect(deck.nodes.low);
-    src.connect(deck.nodes.crossover);
     src.onended = () => {
       // A naturally completed deck source must release its node and must not
       // clear a newer source installed by an immediate restart.
