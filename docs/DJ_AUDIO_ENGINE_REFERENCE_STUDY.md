@@ -698,3 +698,60 @@ djay documents BPM-only sync separately from BPM+beat alignment, which is a usef
 - Velyos Deck declares AGPL-3.0-only.
 - Vendor feature pages and manuals establish advertised/observable product behaviour, not implementation internals or independently measured performance.
 - This study copies no third-party source code. Reuse architectural ideas and public behavioural specifications; any code reuse requires separate licence and provenance review.
+
+## 16. Direct Velyos Deck source audit and comparison with DJ-Mix — 2 January 2027
+
+Inspected current public main source files in VELYOS-AI/velyos-deck: dj/audio.js, dj/deck.js, dj/loops.js, plus the repository's tests directory. This is a code-level inspection, not an endorsement of its production readiness. The repository is small and the tests directory lists automix-planner, MIDI mapping and visualizer tests; it does not list dedicated audio-engine transport/loop/FX waveform tests.
+
+### 16.1 Actual audio graph and effects
+
+Velyos builds a per-deck graph with input gain and channel volume; serial low-shelf, peaking-mid and high-shelf EQ; one morphing low-pass/high-pass filter; parallel dry, echo-send and reverb-send paths; a gate gain driven by an oscillator LFO; crossfader gain and master output; and a cue tap after gate/effects that bypasses crossfader attenuation.
+
+Its echo is a DelayNode with feedback loop (default 0.375 s and feedback gain 0.4); its reverb uses a generated 2.5-second stereo noise impulse response. Echo time is set in seconds by a shared setter, rather than intrinsically following each deck's BPM in the inspected implementation. Gate chop frequency is set from the deck's effective BPM by the UI/control layer.
+
+Useful idea: make routing explicit. The cue path, dry path, FX send/return and crossfader position are separate concepts. DJ-Mix already has dedicated deck gain/crossfader stages and post-filter FX sends; its delay/reverb buses are shared. This gives us a meaningful comparison target for tail persistence and deck isolation.
+
+Do not copy blindly: Velyos's FX sends are tapped before the gate and crossfader, which intentionally permits tails to continue after a deck fader cut. DJ-Mix taps delay/reverb after the deck's channel filter and before its channel gain/crossfader stages; this is similar in intent, but the exact master-bus routing and tail behaviour still need PCM tests. A shared FX bus also means deck A/B send isolation and tail ownership must be checked explicitly.
+
+### 16.2 Transport and sample clock
+
+Velyos uses one AudioBufferSourceNode for a normal track, or four synchronised BufferSourceNodes for its four stem buffers. play() starts from startedAtTrack; position() derives position from AudioContext.currentTime - startedAtCtx multiplied by the current rate. Pause/seek stop and disconnect the current source(s), preserve a computed position, and create new source nodes on resume. Playback-rate changes use AudioParam target ramps.
+
+DJ-Mix also uses BufferSourceNodes and the AudioContext clock, but has a different internal model: one source feeds the deck's low and crossover/bass branches; the bass is split by filters rather than a second independently started copy of the same track. DJ-Mix models rate ramps as piecewise curves in playedSeconds() / rateAt() so its reported position can follow scheduled ramps. This is a useful design choice, but it must be validated against recorded PCM during cancellation, pause, loop and transition handoff.
+
+### 16.3 Loop implementation: an important negative example
+
+Velyos dj/loops.js explicitly says its loop is implemented by polling deck position in the animation-frame tick, and calling deck.seek(start) when the playhead crosses the loop end. The source itself acknowledges that this is not sample-accurate and is roughly animation-frame resolution (around 16 ms). Slip mode advances a shadow playhead using elapsed animation-frame time.
+
+This is not an implementation pattern to copy for DJ-Mix. It risks timing jitter, discontinuity, and loop-boundary lateness under UI load or background throttling. It is useful as a contrast because it makes the quality difference between a UI-polled loop and a source/renderer-owned loop very clear.
+
+DJ-Mix's inspected startDeckPlayback() uses the native AudioBufferSourceNode.loop, loopStart and loopEnd fields. The UI playhead is separately calculated from the AudioContext clock and wraps mathematically. This is a stronger starting point than Velyos's RAF-seek loop: the audio engine, not the UI ticker, owns the actual loop boundary. The DJ-Mix loop still needs measured tests for boundary clicks, correct beat/bar alignment, rate ramps, loop exit, track-end validation and cancellation; native loop flags alone do not prove musical quality.
+
+### 16.4 Feature and implementation comparison
+
+| Behaviour | Velyos inspected implementation | DJ-Mix inspected implementation | Decision |
+|---|---|---|---|
+| Deck playback | BufferSourceNode; recreates on pause/seek | BufferSourceNode; one source fans into filter split | Keep existing path while Stage 1 validates it |
+| Playhead | AudioContext clock × rate | AudioContext clock plus explicit rate-curve integration | Compare against captured PCM during ramps |
+| Main loop | RAF polls and seeks at end | Native BufferSource loopStart/loopEnd | Keep native loop; add seam/alignment tests |
+| Slip | RAF-updated shadow position | Separate finite loop-roll/slip-roll scheduling and preserved source state | Validate true slip timeline and abort/resume |
+| EQ | Serial 3-band BiquadFilter chain | Multi-branch low/body/bass split plus mid/high | Test phase/crossover reconstruction and tonal balance |
+| Echo/reverb | Per-deck sends to local parallel returns | Per-deck sends to shared delay/reverb buses | Verify independent sends and tail lifetime |
+| Crossfader | Equal-power sin/cos gains | Dedicated equal-power stage, neutralised during automated technique envelopes | Test manual-to-automated handoff and abort |
+| Cue | Post-gate cue tap to separate media destination | No equivalent full headphone cue system established by this audit | Separate product capability gap from engine Stage 1 |
+| Stem playback | Four BufferSourceNodes in sync | Not part of the current audio Stage 1 path | Later detection/stem phase only |
+
+### 16.5 Practical tests to adopt from this comparison
+
+1. Loop boundary test: feed an impulse and a real percussive phrase through a 1/2, 1, 2 and 4-bar loop. Capture PCM around at least 100 wraps; measure boundary discontinuity, peak jump, RMS dip, transient loss and cumulative timing drift.
+2. Rate-change loop test: change playback rate during an active loop and confirm the audio loop and UI playhead remain aligned. Verify that loop duration in seconds changes with rate while musical bar length remains correct.
+3. Slip/roll test: activate temporary loop-roll, let the underlying timeline advance, release, and compare the resumed source position with the expected virtual playhead. Repeat with pause, track replacement and transition abort.
+4. FX tail routing test: send echo/reverb from deck A, cut A's channel gain and crossfader, play deck B, and prove A's tail remains audible only where intended. Then disable sends and confirm no new echoes enter the feedback loop while existing tails decay safely.
+5. EQ reconstruction test: with all bands neutral, compare output to bypass for gain/phase deviation; sweep the crossover and check for holes/peaks around the low/body split. This is especially important for DJ-Mix's split bass branch.
+6. Source lifecycle test: repeated play/pause/seek/loop exit/eject must leave no stale BufferSourceNodes, feedback graph leaks, or late onended callbacks that mutate the new deck state.
+
+### 16.6 Research conclusion
+
+Velyos is useful as a browser UI and feature comparator, but its current loop implementation is materially weaker than DJ-Mix's native source-loop approach. This directly answers the concern that DJ-Mix must be rebuilt from scratch: there are already areas where DJ-Mix has a more appropriate browser-audio implementation. The right path is targeted verification and repair, not replacing existing code with another project's code.
+
+No third-party source has been copied. Velyos's repository identifies its core as AGPL-3.0; this audit uses only observed architecture and behaviour.
