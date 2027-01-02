@@ -1625,7 +1625,8 @@ async function run() {
           return 2 * Math.hypot(re, im) / (last - first);
         });
         const amplitude = (channelAmplitudes[0] + channelAmplitudes[1]) / 2;
-        return 20 * Math.log10(Math.max(1e-12, amplitude));
+        const inputAmplitude = band === 'low' ? 0.035 : band === 'mid' ? 0.03 : 0.025;
+        return 20 * Math.log10(Math.max(1e-12, amplitude / inputAmplitude));
       } finally {
         tap.dispose();
         engine.pause();
