@@ -151,3 +151,12 @@ A code review found that the final `summary.json` write omitted `trialTimeoutMs`
 ### Capture-boundary audit (2027-01-03)
 
 The PCM harness previously classified the frame delta on the arm callback as part of the armed capture. That delta describes the interval ending at the arm callback, which is before the first captured quantum. Updated the overlap validator to start at the callback after arming, and updated diagnostic gap/overlap summaries to classify the arm callback's delta as pre-arm. Added a regression test. This is a verification-only correction; no production DSP or playback graph behavior changed. Re-run readiness and sample-rate matrices on the corrected commit before replacing prior statistics. Positive gaps after the arm callback remain a separate unresolved issue.
+
+
+### Artifact-level readiness diagnosis — 2027-01-03
+
+Inspected the retained artifact from older run [53323138102](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53323138102), commit `ff51650189d69fc39a5db9d99e2981b6ed18753d`. The 20-context readiness A/B summary reports full armed-capture continuity of 0/5 immediate, 10/10 stable-readiness-gated, and 1/5 after a fixed 3-second attach delay. All 20 scheduled transition windows were contiguous. The immediate and delayed PCM gap ranges begin after their arm frames; this is not explained by the later arm-callback telemetry boundary correction. Delayed trials armed before their reported worklet-ready frames, showing that fixed delay is not a substitute for the explicit readiness gate.
+
+The same artifact's randomized 48 kHz / 4× CPU MixRecorder experiment had 19/20 browser baselines pass (9 enabled, 10 disabled). The sole failure occurred before the browser test: Vite printed its ready banner, but the runner's HTTP probe did not accept the test page. The runner currently does not retain the last HTTP status or fetch exception, so the precise cause remains unknown. These baseline trials report context/timestamp telemetry, not output PCM; they do not establish a MixRecorder effect or physical output continuity.
+
+Detailed trial figures, gap ranges and interpretation: [CI_ARTIFACT_REVIEW_2027-01-03.md](./CI_ARTIFACT_REVIEW_2027-01-03.md). This evidence is from an older commit and is not validation of corrected PR #26 head `6760ef7`. Keep production DSP unchanged. Next, improve readiness-probe diagnostics without relaxing its HTTP-success requirement, then rerun the full readiness and sample-rate/mobile matrix on the corrected head.
