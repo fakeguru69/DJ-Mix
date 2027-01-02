@@ -163,3 +163,14 @@ All 20 workflow steps have completed. Steps 1–13 passed; step 14 failed; step 
 5. Do not start Stage 2 or Stage 3. Add manual reverb ramp, stop/abort/reuse and separate return/master PCM coverage only after the current blockers are isolated.
 
 **Gate unchanged:** Stage 1 NOT PASSED; PR #8 remains draft/unmerged; `main` untouched.
+
+
+## Exact-head verification rerun in progress — 2027-01-02
+
+A new CI run [#53249965990](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53249965990) is testing the updated PR #8 head `e241c0a0a81ea2d9dca71d3154a2443f4cd656a2`. This is the first run on the newer head after the fixture correction.
+
+At the latest poll, the following checks passed: dependency installation, TypeScript typecheck, unit tests, production build, browser runner and Chromium installation, production crossover rendering, and raw PCM capture calibration. The same-context production observer comparison (step 12) was still running; later PCM topology, phrase-fade, readiness A/B, lifecycle, sample-rate and CPU checks had not yet run. No artifacts were available yet. Do not infer a final result from these early passes.
+
+The test now uses a deterministic tone buffer injected into the engine cache and the public `playTrack()` API for each EQ measurement. It asserts the active deck identity and audible deck gain/crossfader/gate before measuring. This replaces the earlier private source-start path that could leave the test tone on a muted deck. The previous −77.964 dB neutral result must be considered superseded only if the new exact-head test reaches and passes the corresponding rendered EQ checks.
+
+**Gate unchanged:** Stage 1 NOT PASSED pending the complete exact-head suite and the remaining real-device checks. PR #8 remains draft/unmerged; `main` untouched.
