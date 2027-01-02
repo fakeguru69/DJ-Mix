@@ -102,3 +102,8 @@ This establishes a reproducible-in-this-run **capture continuity failure in the 
 4. Do not change production DSP or remove MixRecorder based on this evidence. No production audio code change was made in this batch.
 5. Keep PR #25 draft/open/unmerged pending user approval.
 
+
+
+### Follow-up: experiment summary reproducibility fix (2027-01-03)
+
+A code review found that the final `summary.json` write omitted `trialTimeoutMs` and `totalBudgetMs`, even though interim writes included them. The final serialization now retains both timeout settings and the fixed random seed (`20270102`). This is a reporting/reproducibility fix only; it does not change audio behavior or timeout policy. Commit: `62d374c7e23b95cff7550364fc0f0dd1ce68ffdd`. CI for this exact revision is still required; no pass is claimed.

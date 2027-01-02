@@ -141,3 +141,8 @@ Run [53319263250](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53319263250)
 **Diagnosis update:** two distinct test problems are now evidenced: (1) a Vite-ready wrapper false negative in one randomized trial; (2) an intermittent 48 kHz PCM capture gap in the full-engine low-EQ measurement. Do not conflate either with a production audio defect. MixRecorder is not supported as the root cause by this randomized baseline. No production DSP changes were made.
 
 **Next:** fix and unit-test Vite readiness detection, then repeat the exact 48 kHz low-EQ capture with frame-delta diagnostics and minimal/no-copy controls, paired against 44.1 kHz. Keep PR #25 open/draft/unmerged; no merge without explicit approval. Full per-step evidence is in [Batch 4 report](./DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md).
+
+
+### Follow-up: experiment summary reproducibility fix (2027-01-03)
+
+A code review found that the final `summary.json` write omitted `trialTimeoutMs` and `totalBudgetMs`, even though interim writes included them. The final serialization now retains both timeout settings and the fixed random seed (`20270102`). This is a reporting/reproducibility fix only; it does not change audio behavior or timeout policy. Commit: `62d374c7e23b95cff7550364fc0f0dd1ce68ffdd`. CI for this exact revision is still required; no pass is claimed.
