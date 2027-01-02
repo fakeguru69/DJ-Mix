@@ -25,6 +25,7 @@ export function waitForChildWithWatchdog(child, {
     let settled = false;
     let escalation = null;
     let closeWatchdog = null;
+    let timeoutCallbackError = null;
 
     const finish = (value, error = null) => {
       if (settled) return;
@@ -33,6 +34,7 @@ export function waitForChildWithWatchdog(child, {
       if (escalation !== null) clearTimeout(escalation);
       if (closeWatchdog !== null) clearTimeout(closeWatchdog);
       if (error) reject(error);
+      else if (timeoutCallbackError) reject(timeoutCallbackError);
       else resolve(value);
     };
 
@@ -48,8 +50,8 @@ export function waitForChildWithWatchdog(child, {
 
     const timeout = setTimeout(() => {
       try { onTimeout(); } catch (error) {
-        finish(null, error);
-        return;
+        // Preserve the diagnostic failure, but never skip child cleanup.
+        timeoutCallbackError = error;
       }
       signalTree('SIGTERM');
       escalation = setTimeout(() => {
