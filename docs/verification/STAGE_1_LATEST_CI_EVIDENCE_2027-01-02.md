@@ -451,3 +451,18 @@ The same-context observer comparison and no-copy topology steps passing are usef
 Wait for step 14 and the subsequent readiness A/B to finish, then retrieve the completed job log and artifacts. Inspect the exact `PRODUCTION_EQ_PCM_TIMELINE_DIAGNOSTIC` and `MANUAL_REVERB_PCM_TIMELINE_DIAGNOSTIC` records, comparing tap and independent-probe frame intervals. If both observers report the same interval, classify it as a shared AudioContext worklet-timeline discontinuity, not yet an audible output dropout. If only the tap reports it, investigate tap accounting/copy workload. If neither reproduces it, retain the original failure as intermittent and repeat.
 
 No production DSP change or acceptance-threshold relaxation is justified at this stage. PR #20 remains draft/unmerged. Stage 1 audio-engine acceptance remains blocked; detection and DJ-technique work remain deferred. The earlier cancelled run is not a product failure, and the current in-progress run is neither a pass nor a failure.
+
+
+## Follow-up CI poll — 19:04 Singapore time
+
+The latest job-step snapshot for PR #20 run `53287691394`, attempt 2, shows further progress:
+
+- Step 14, stable-readiness production phrase-fade capture (1-second warmup and 128 contiguous callbacks): **passed**.
+- Step 15, immediate vs stronger-readiness A/B (5 immediate, 10 gated, 5 delayed contexts): **in progress**.
+- Steps 1–14 are now all completed successfully, including typecheck, unit tests, production build, Chromium setup, observer comparison and no-copy topology.
+- Artifact upload, real engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU checks remain pending.
+- The run is still in progress with no failed step reported. The live job-log endpoint continues to return temporary BlobNotFound and the run has no artifacts yet.
+
+Interpretation: the stable-readiness phrase-fade capture has completed successfully on this attempt. This is not yet evidence that the original 128-frame post-arm gaps in the low-EQ or manual-reverb fixtures are resolved; the targeted readiness A/B and instrumented lifecycle/sample-rate checks have not completed. Continue to preserve the zero-drop rule and wait for actual diagnostic records.
+
+No production changes are justified by step status alone. Stage 1 remains blocked; no detection or DJ-technique work and no merge.
