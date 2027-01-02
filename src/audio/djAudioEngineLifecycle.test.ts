@@ -164,3 +164,45 @@ test('per-deck manual reverb send is clamped and independent of transition send'
     'manual reverb control must not overwrite transition-owned reverb automation');
   assert.deepEqual(snapshots, [false, false]);
 });
+
+
+test('transition processing reset preserves user channel EQ and manual reverb settings', () => {
+  const engine = Object.create(DjAudioEngine.prototype) as any;
+  const param = (value = 0) => ({
+    value,
+    cancelScheduledValues() {},
+    setValueAtTime(next: number) { this.value = next; },
+    setTargetAtTime(next: number) { this.value = next; },
+  });
+  const gain = (value = 0) => ({ gain: param(value) });
+  const filter = (value = 0) => ({ gain: param(value), frequency: param(), Q: param(), type: 'allpass' });
+  const deck = {
+    eq: { lowDb: 5, midDb: -4, highDb: 2 },
+    reverbSendValue: 0.65,
+    gainValue: 0.8,
+    playbackRate: 1,
+    rampEndCtx: 0,
+    rampStartCtx: 0,
+    nodes: {
+      sweepDryGain: gain(0.5), sweepHighGain: gain(0.2), sweepLowGain: gain(0.1),
+      sweepHighpass: filter(), sweepLowpass: filter(), vocal: gain(0.2), low: filter(),
+      channelLow: filter(5), channelMid: filter(-4), channelHigh: filter(2),
+      manualReverbSend: gain(0.65), crossover: filter(), bassLp: filter(), bass: gain(0.2),
+      mid: filter(-8), high: filter(3), filter: filter(), lowCut: { offset: param(120) },
+      delaySend: gain(0.4), reverbSend: gain(0.7), gain: gain(0.8), chopperGate: gain(0.5),
+    },
+  };
+  engine.ctx = { currentTime: 9 };
+  engine.chopperModulator = null;
+
+  engine.resetDeckProcessing(deck, 1);
+
+  assert.deepEqual(deck.eq, { lowDb: 5, midDb: -4, highDb: 2 });
+  assert.equal(deck.nodes.channelLow.gain.value, 5);
+  assert.equal(deck.nodes.channelMid.gain.value, -4);
+  assert.equal(deck.nodes.channelHigh.gain.value, 2);
+  assert.equal(deck.reverbSendValue, 0.65);
+  assert.equal(deck.nodes.manualReverbSend.gain.value, 0.65);
+  assert.equal(deck.nodes.reverbSend.gain.value, 0,
+    'transition-owned reverb send is reset independently');
+});
