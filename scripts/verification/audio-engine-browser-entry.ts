@@ -1543,6 +1543,7 @@ async function run() {
     // setDeckEq() API and the nodes created by createDeckState().
     const eqInternals = engine as unknown as {
       masterGain: GainNode;
+      outputGraphNodes: AudioNode[];
       activeDeckId: 'A' | 'B';
       isTransitioning: boolean;
       preparing: boolean;
@@ -1644,6 +1645,24 @@ async function run() {
           // If the master projection is unexpectedly silent, measure the same
           // 80 Hz component at each production graph boundary. Analyser taps
           // are observers only: they do not replace or reroute the programme.
+          const masterGraph = eqInternals.outputGraphNodes;
+          // createMasterGraph records nodes in a stable diagnostic order:
+          // liveFilter, compressor, peakGuard, masterGain, ..., headroom.
+          const masterLiveFilter = masterGraph[0] ?? null;
+          const masterCompressor = masterGraph[1] as DynamicsCompressorNode | undefined;
+          const masterPeakGuard = masterGraph[2] as WaveShaperNode | undefined;
+          const masterOutputGain = masterGraph[3] as GainNode | undefined;
+          const masterHeadroom = masterGraph[10] as GainNode | undefined;
+          assert(masterLiveFilter && masterCompressor instanceof DynamicsCompressorNode &&
+            masterPeakGuard instanceof WaveShaperNode && masterOutputGain === eqInternals.masterGain &&
+            masterHeadroom instanceof GainNode,
+            `master graph diagnostic nodes are present with expected Web Audio types (count=${masterGraph.length})`);
+          // assert() throws on failure but is not a TypeScript assertion function.
+          // Bind narrowed aliases only after the runtime type guard above.
+          const compressorNode = masterCompressor as DynamicsCompressorNode;
+          const peakGuardNode = masterPeakGuard as WaveShaperNode;
+          const outputGainNode = masterOutputGain as GainNode;
+          const headroomNode = masterHeadroom as GainNode;
           const routeNodes: Array<[string, AudioNode | null]> = [
             ['source', sourceDeck.source],
             ['channelLow', sourceDeck.nodes.channelLow],
@@ -1656,7 +1675,10 @@ async function run() {
             ['crossfaderGain', sourceDeck.nodes.crossfaderGain],
             ['chopperGate', sourceDeck.nodes.chopperGate],
             ['liveFilter', (engine as unknown as { liveFilter: BiquadFilterNode | null }).liveFilter],
-            ['masterGain', eqInternals.masterGain],
+            ['headroom', headroomNode],
+            ['compressor', compressorNode],
+            ['peakGuard', peakGuardNode],
+            ['masterGain', outputGainNode],
           ];
           const observers = routeNodes.map(([name, node]) => {
             if (!node) return { name, analyser: null as AnalyserNode | null };
@@ -1694,6 +1716,15 @@ async function run() {
             sourcePlaybackRate: sourceDeck.source?.playbackRate.value ?? null,
             sourceStartedAtCtx: sourceStartCtx,
             contextTime: eqContext!.currentTime,
+            compressorReductionDb: Number(compressorNode.reduction.toFixed(4)),
+            compressorParameters: {
+              thresholdDb: compressorNode.threshold.value,
+              kneeDb: compressorNode.knee.value,
+              ratio: compressorNode.ratio.value,
+              attackSec: compressorNode.attack.value,
+              releaseSec: compressorNode.release.value,
+            },
+            masterGraphNodeOrder: masterGraph.map((node) => node.constructor.name),
             nodes: routeValues,
           });
         }
