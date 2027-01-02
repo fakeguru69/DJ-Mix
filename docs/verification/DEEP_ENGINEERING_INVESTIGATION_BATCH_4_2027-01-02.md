@@ -66,3 +66,39 @@ Implementation is committed to branch `test/mixrecorder-isolation-batch-4`. The 
 ## Next
 
 Wait for the earlier CI run to finish and the latest randomized run to start. Inspect every trial artifact and compare the two distributions. Then extend the same harness to observer topologies and 44.1 kHz only if this first comparison executes reliably and produces interpretable data. Keep all PRs draft/unmerged pending user approval.
+
+
+## Final inspected CI evidence — randomized run 53319263250
+
+Run [53319263250](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53319263250), commit `6477e1a50291c160dde1c483f35294eca290d207`, completed with overall failure. Typecheck, unit tests, production build, crossover rendering, PCM calibration, no-copy topology measurement, stable-readiness phrase-fade capture, readiness A/B, general lifecycle, 44.1 kHz verification, and 4× CPU lifecycle all completed successfully. Two steps failed: the randomized experiment's orchestrator and the 48 kHz full-engine lifecycle check.
+
+### Randomized MixRecorder ON/OFF result
+
+The experiment ran at 48 kHz with 4× CPU throttling and randomized 10 enabled / 10 disabled trials. The saved summary shows 19/20 trials exited successfully. The single failed trial was `pair-07-recorder-on`, first in randomized order. Its runner log reports:
+
+- Vite printed its ready banner and local URL, reporting startup in 304 ms.
+- The wrapper nevertheless raised `Vite did not become ready` and exited before launching the browser audio test.
+- No `no-observer-baseline.json` was produced for that trial.
+
+This is a harness readiness-detection failure, not an observed MixRecorder audio failure. All 19 trials that reached the audio test passed (9 enabled, 10 disabled). Their JSON reports zero diagnostic observers, zero diagnostic AudioWorkletNodes, AudioContext running at start and stop, about 12.18 s of advancing context time, and zero output-timestamp regressions. AudioPlaybackStats was unsupported in these headless Chromium contexts; physical output underruns remain unknown.
+
+Interpretation: this run provides no evidence that disabling MixRecorder improves this baseline. It is not a formal equivalence proof: 9 enabled versus 10 disabled completed, and the outcome metrics are limited to context/timestamp telemetry. The orchestrator's nonzero exit is correctly retained as a CI failure until the Vite-ready detector is fixed and all 20 trials complete.
+
+### 48 kHz full-engine failure
+
+The separate 48 kHz full-engine browser test failed in the production low-EQ PCM measurement at the neutral 0 dB setting. The exact assertion was:
+
+`production low EQ PCM capture is contiguous (gain=0 dB, dropped=128)`
+
+The same run's 44.1 kHz full-engine test passed. In the 48 kHz test, the engine setup and 48 kHz context assertions passed, as did the preceding transport/transition assertions; the failure occurred when the PCM observer found a 128-frame discontinuity in the low-EQ capture. At 48 kHz, 128 frames correspond to approximately 2.667 ms.
+
+This establishes a reproducible-in-this-run **capture continuity failure in the 48 kHz verification path**, not an EQ transfer-function failure: the assertion fired before the neutral/boost/cut PCM response measurements could be accepted. It does not prove that the actual destination output dropped those frames. PlaybackStats remained unavailable. Do not label this a 48 kHz DSP defect without an independent output-path measurement.
+
+### Updated diagnosis and next work
+
+1. Fix the runner's Vite readiness detection so a valid ready banner/URL cannot be rejected by the wrapper; add a focused regression test for ANSI-coloured Vite output and startup timing.
+2. Isolate the 48 kHz low-EQ capture gap. Repeat the exact same test at 48 kHz with observer readiness, capture start/arm timing, callback frame deltas, and minimal/no-copy observer modes saved per run. Keep the 44.1 kHz test as a paired control.
+3. Do not infer that MixRecorder is the cause. The completed randomized trials show 9/9 enabled and 10/10 disabled browser baselines passing; the one failed enabled trial did not start its browser test.
+4. Do not change production DSP or remove MixRecorder based on this evidence. No production audio code change was made in this batch.
+5. Keep PR #25 draft/open/unmerged pending user approval.
+
