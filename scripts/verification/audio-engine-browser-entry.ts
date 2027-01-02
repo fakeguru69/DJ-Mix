@@ -2045,8 +2045,9 @@ async function run() {
     // production wet-return observer must remain silent while the dry deck plays.
     // This distinguishes an actual Echo Out return from unrelated programme
     // leakage at the shared delay-return measurement point.
-    const controlDryTap = await PcmCaptureTap.attach(echoContext!, echoOutgoingId === 'A'
-      ? echoInternals.deckA.nodes.chopperGate : echoInternals.deckB.nodes.chopperGate, {
+    const controlDeckId = latest?.activeDeck ?? echoInternals.activeDeckId;
+    const controlDeck = controlDeckId === 'A' ? echoInternals.deckA : echoInternals.deckB;
+    const controlDryTap = await PcmCaptureTap.attach(echoContext!, controlDeck.nodes.chopperGate, {
       maxFrames: Math.ceil(echoContext!.sampleRate * 2), timeoutMs: 12000, copySamples: true,
       readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
     });
