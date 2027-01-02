@@ -12,7 +12,9 @@ permissions:
 
 concurrency:
   group: djmix-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  # Keep an active verification matrix alive when a follow-up documentation or test commit lands.
+  # New pushes may replace a pending run, but must not cancel an in-flight multi-profile PCM run.
+  cancel-in-progress: false
 
 jobs:
   verify:
