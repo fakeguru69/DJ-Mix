@@ -419,3 +419,24 @@ This validates improved **observer capture integrity** under the gated condition
 ## Diagnostic instrumentation CI run — 2027-01-02
 
 The follow-up run [#53251907599](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53251907599) is now testing the exact PR #8 head `d742652c2dbc45aefdceb8286c8c4d98ae9a191e`. This includes the low-band graph-boundary analyser instrumentation described above. At the latest poll, typecheck, unit tests and production build passed; Playwright installation was in progress. The browser capture and lifecycle steps have not yet run, so no diagnostic amplitudes are available. Do not push another commit to PR #8 while this run is active.
+
+## CI checkpoint — diagnostic follow-up run #53251907599
+
+**Checked:** 2027-01-02 05:11 UTC  
+**Run:** [#53251907599](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53251907599)  
+**Exact tested PR #8 head:** `d742652c2dbc45aefdceb8286c8c4d98ae9a191e`  
+**Job:** `164910903437`
+
+The run remains **in progress**. Steps 1–14 have completed successfully: setup, checkout, locked dependency install, typecheck, unit tests, production build, Chromium setup, production crossover, bounded PCM calibration, same-context observer comparison, no-copy PCM topology measurement, and primary production Phrase Fade capture. Step 15 (20-context immediate / readiness-gated / delayed capture comparison) is running. Steps 16–20 remain pending: artifact upload, production-engine lifecycle, explicit 44.1 kHz, explicit 48 kHz, and 4× mobile CPU emulation.
+
+The diagnostic instrumentation added in commits `219996d` and `d742652` has not yet produced a final low-band route diagnosis. The workflow log endpoint returned GitHub BlobNotFound while the job was active, and no artifact was published at this poll. Therefore the 80 Hz route amplitudes and lifecycle result remain **unknown**. Do not infer a production EQ defect, fixture defect, or successful correction until the completed run's logs and trace are inspected.
+
+### Immediate next actions
+
+1. Let this run finish without pushing to the PR #8 branch; its workflow uses cancel-in-progress concurrency.
+2. Fetch the complete job log and uploaded artifact after completion; extract the `80 Hz route diagnostic=` record and inspect each tap from source through master.
+3. Compare the measured tap amplitudes to identify the first stage where the 80 Hz component disappears. If the diagnostic itself is invalid, verify its measurement method before touching production DSP.
+4. Only then make a narrow, evidence-led test or production fix, add a regression at the correct test layer, and rerun the complete suite on the new exact head.
+5. Continue remaining Stage 1 PCM coverage (manual reverb ramps/tails/abort/reuse, loop seams, combined EQ/filter/fader/FX, clipping/true peak, long-session and physical-device tests) after the immediate blocker is classified.
+
+**Gate unchanged:** Stage 1 Audio Engine NOT PASSED. Stage 2 Detection Engine and Stage 3 DJ Technique Intelligence remain blocked. PR #8 remains draft/open/unmerged; `main` is untouched. No production DSP change was made by the two diagnostic commits.
