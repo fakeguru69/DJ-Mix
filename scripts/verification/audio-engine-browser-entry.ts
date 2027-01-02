@@ -1065,8 +1065,8 @@ async function run() {
 
     const loopPcmInternals = engine as unknown as {
       ctx: AudioContext | null;
-      deckA: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
-      deckB: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
+      deckA: { source: AudioBufferSourceNode | null; startedAtCtx: number; playbackRate: number; nodes: { chopperGate: GainNode } };
+      deckB: { source: AudioBufferSourceNode | null; startedAtCtx: number; playbackRate: number; nodes: { chopperGate: GainNode } };
     };
     const loopPcmDeckId = latest?.activeDeck === 'A' ? 'A' : 'B';
     const loopPcmDeck = loopPcmDeckId === 'A' ? loopPcmInternals.deckA : loopPcmInternals.deckB;
@@ -1075,14 +1075,12 @@ async function run() {
       'standard-loop PCM fixture has an active production deck source');
 
     // Diagnostic-only boundary capture. The steady-state periodicity check
-    // below does not test the source-restart transient at loop entry or release.
-    // Capture a short baseline, activate the public loop, capture its first
-    // 500ms, then release and capture the release transient. Report per-channel
-    // adjacent-sample jump maxima; do not invent a pass threshold before
-    // listening-validated reference fixtures exist.
+    // below does not test the source-restart transient at loop entry/release or
+    // the first internal loop wrap. Capture all three events against the audio
+    // clock, using the actual source schedule rather than a guessed bar delay.
     const loopBoundaryTap = await PcmCaptureTap.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, {
-      maxFrames: Math.ceil(loopPcmContext!.sampleRate * 3),
-      timeoutMs: 5000,
+      maxFrames: Math.ceil(loopPcmContext!.sampleRate * 6),
+      timeoutMs: 8000,
       copySamples: true,
       readyWarmupMs: 250,
       readyConsecutiveCallbacks: 32,
@@ -1097,7 +1095,19 @@ async function run() {
       engine.toggleLoop(1);
       assert(latest?.deckA.isLooping === true || latest?.deckB.isLooping === true,
         'loop boundary diagnostic activates the public production loop');
-      await wait(500);
+
+      const loopSourceAtEntry = loopPcmDeck.source;
+      assert(Boolean(loopSourceAtEntry?.loop && loopSourceAtEntry.loopEnd > loopSourceAtEntry.loopStart),
+        'loop boundary diagnostic has an active bounded source loop');
+      const loopPeriodSec = loopSourceAtEntry!.loopEnd - loopSourceAtEntry!.loopStart;
+      const loopRate = loopPcmDeck.playbackRate;
+      assert(Number.isFinite(loopPeriodSec) && loopPeriodSec > 0 && Number.isFinite(loopRate) && loopRate > 0,
+        `loop boundary diagnostic has a finite positive period and playback rate (period=${loopPeriodSec}, rate=${loopRate})`);
+      const loopWrapContextTime = loopPcmDeck.startedAtCtx + loopPeriodSec / loopRate;
+      const waitUntilFirstWrapMs = Math.max(0,
+        (loopWrapContextTime - loopPcmContext!.currentTime) * 1000 + 80);
+      await wait(waitUntilFirstWrapMs);
+
       const loopReleaseContextTime = loopPcmContext!.currentTime;
       engine.toggleLoop(1);
       assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
@@ -1105,42 +1115,63 @@ async function run() {
       await wait(350);
       const boundaryPcm = await loopBoundaryTap.stop();
       assert(boundaryPcm.ready && boundaryPcm.contiguous && boundaryPcm.droppedFrames === 0 && !boundaryPcm.limitExceeded,
-        `loop entry/release diagnostic capture is complete and contiguous (frames=${boundaryPcm.frames}, dropped=${boundaryPcm.droppedFrames})`);
-      const adjacentJumpMax = (fromFrame: number, toFrame: number): number => {
-        const first = Math.max(1, fromFrame);
-        const last = Math.min(boundaryPcm.frames - 1, toFrame);
-        let maxJump = 0;
-        for (let frame = first; frame <= last; frame += 1) {
-          for (let channel = 0; channel < 2; channel += 1) {
-            const jump = Math.abs(boundaryPcm.samples[frame * 2 + channel] -
-              boundaryPcm.samples[(frame - 1) * 2 + channel]);
-            if (jump > maxJump) maxJump = jump;
-          }
-        }
-        return maxJump;
-      };
-      // PcmCaptureResult.firstFrame is nullable by contract. The contiguous
-      // capture gate above should guarantee it, but TypeScript 7 strict mode
-      // needs the invariant expressed explicitly before frame arithmetic.
+        `loop entry/wrap/release diagnostic capture is complete and contiguous (frames=${boundaryPcm.frames}, dropped=${boundaryPcm.droppedFrames})`);
+      // The capture API deliberately exposes firstFrame as nullable. Keep this
+      // guard even after the contiguous-capture assertion: it is a runtime data
+      // invariant, not a type-level refinement of the contiguous flag.
       const firstCapturedFrame = boundaryPcm.firstFrame;
       if (firstCapturedFrame === null) {
         throw new Error('loop boundary diagnostic capture has no first PCM frame');
       }
-      const entryFrame = Math.round((loopEntryContextTime - firstCapturedFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
-      const releaseFrame = Math.round((loopReleaseContextTime - firstCapturedFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
+      const eventFrame = (contextTime: number): number =>
+        Math.round((contextTime - firstCapturedFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
+      const entryFrame = eventFrame(loopEntryContextTime);
+      const wrapFrame = eventFrame(loopWrapContextTime);
+      const releaseFrame = eventFrame(loopReleaseContextTime);
       const windowFrames = Math.ceil(boundaryPcm.sampleRate * 0.04);
-      const baselineMaxJump = adjacentJumpMax(Math.ceil(boundaryPcm.sampleRate * 0.05), Math.ceil(boundaryPcm.sampleRate * 0.25));
-      const entryMaxJump = adjacentJumpMax(entryFrame - windowFrames, entryFrame + windowFrames);
-      const releaseMaxJump = adjacentJumpMax(releaseFrame - windowFrames, releaseFrame + windowFrames);
+      const baselineCenterFrame = Math.round(boundaryPcm.sampleRate * 0.15);
+      const assertWindowCovered = (name: string, centerFrame: number): void => {
+        assert(centerFrame - windowFrames >= 1 && centerFrame + windowFrames <= boundaryPcm.frames - 1,
+          `loop boundary diagnostic ${name} window is fully inside captured PCM (center=${centerFrame}, frames=${boundaryPcm.frames})`);
+      };
+      assertWindowCovered('baseline', baselineCenterFrame);
+      assertWindowCovered('entry', entryFrame);
+      assertWindowCovered('first wrap', wrapFrame);
+      assertWindowCovered('release', releaseFrame);
+
+      const adjacentJumpMax = (centerFrame: number): { left: number; right: number } => {
+        const maxJump = [0, 0];
+        for (let frame = centerFrame - windowFrames; frame <= centerFrame + windowFrames; frame += 1) {
+          for (let channel = 0; channel < 2; channel += 1) {
+            const jump = Math.abs(boundaryPcm.samples[frame * 2 + channel] -
+              boundaryPcm.samples[(frame - 1) * 2 + channel]);
+            if (jump > maxJump[channel]) maxJump[channel] = jump;
+          }
+        }
+        return { left: maxJump[0], right: maxJump[1] };
+      };
+      const baselineMaxJump = adjacentJumpMax(baselineCenterFrame);
+      const entryMaxJump = adjacentJumpMax(entryFrame);
+      const wrapMaxJump = adjacentJumpMax(wrapFrame);
+      const releaseMaxJump = adjacentJumpMax(releaseFrame);
       console.log('STANDARD_LOOP_BOUNDARY_DIAGNOSTICS:', JSON.stringify({
         sampleRate: boundaryPcm.sampleRate,
-        firstFrame: boundaryPcm.firstFrame,
+        firstFrame: firstCapturedFrame,
         entryContextTime: loopEntryContextTime,
+        loopStartedAtContextTime: loopPcmDeck.startedAtCtx,
+        loopStart: loopSourceAtEntry!.loopStart,
+        loopEnd: loopSourceAtEntry!.loopEnd,
+        playbackRate: loopRate,
+        expectedFirstWrapContextTime: loopWrapContextTime,
         releaseContextTime: loopReleaseContextTime,
         entryFrame,
+        wrapFrame,
         releaseFrame,
+        baselineWindowMs: 80,
+        eventWindowMs: 80,
         baselineMaxAdjacentJump: baselineMaxJump,
         entryMaxAdjacentJump: entryMaxJump,
+        firstWrapMaxAdjacentJump: wrapMaxJump,
         releaseMaxAdjacentJump: releaseMaxJump,
         note: 'diagnostic only; no hard transient threshold until listening-validated references',
       }));
