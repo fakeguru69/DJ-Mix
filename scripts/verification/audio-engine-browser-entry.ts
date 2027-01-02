@@ -2,7 +2,6 @@ import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 import { PcmCaptureTap } from './pcmCaptureTap';
 import { estimateSineAmplitude } from './sineAmplitude';
-import { MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
 import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
 const browserParams = new URLSearchParams(window.location.search);
