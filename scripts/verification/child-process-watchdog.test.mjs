@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { waitForChildWithWatchdog } from './child-process-watchdog.mjs';
+
+test('watchdog closes pipes retained by a detached descendant', { skip: process.platform === 'win32' }, async () => {
+  const grandchildSource = 'setInterval(() => {}, 1000);';
+  const parentSource = [
+    "const { spawn } = require('node:child_process');",
+    `const grandchild = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildSource)}], { detached: true, stdio: 'inherit' });`,
+    "process.stdout.write('grandchild=' + grandchild.pid + '\\n');",
+    'setInterval(() => {}, 1000);',
+  ].join('\n');
+
+  const child = spawn(process.execPath, ['-e', parentSource], {
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', chunk => { output += chunk; });
+  child.stderr.on('data', chunk => { output += chunk; });
+
+  let terminationCount = 0;
+  const startedAt = Date.now();
+  try {
+    const exitCode = await waitForChildWithWatchdog(child, {
+      timeoutMs: 200,
+      terminationGraceMs: 100,
+      closeWatchdogMs: 150,
+      onTimeout: () => { terminationCount += 1; },
+    });
+
+    assert.equal(exitCode, null, 'timed-out child resolves with null');
+    assert.equal(terminationCount, 1, 'timeout callback runs exactly once');
+    assert.equal(child.stdout.destroyed, true, 'stdout pipe is explicitly destroyed');
+    assert.equal(child.stderr.destroyed, true, 'stderr pipe is explicitly destroyed');
+    assert.ok(Date.now() - startedAt < 2000, 'watchdog settles promptly');
+  } finally {
+    const match = output.match(/grandchild=(\\d+)/);
+    if (match) {
+      try { process.kill(Number(match[1]), 'SIGKILL'); } catch {}
+    }
+    try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }
+});
