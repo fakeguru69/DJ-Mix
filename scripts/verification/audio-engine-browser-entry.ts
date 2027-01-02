@@ -1408,7 +1408,6 @@ async function run() {
       snapshot: latest,
       activeDeckId: deleteState.activeDeckId,
       outgoingTrackId: outgoingBeforeDelete.track?.id ?? null,
-      outgoingIsPlaying: outgoingBeforeDelete.isPlaying,
       outgoingSourcePresent: outgoingBeforeDelete.source !== null,
       incomingTrackId: incomingBeforeDelete.track?.id ?? null,
       incomingSourcePresent: incomingBeforeDelete.source !== null,
