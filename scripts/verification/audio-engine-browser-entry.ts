@@ -1091,7 +1091,6 @@ async function run() {
         'loop boundary diagnostic observer reaches stable readiness');
       loopBoundaryTap.start();
       await wait(300);
-      const loopEntryContextTime = loopPcmContext!.currentTime;
       engine.toggleLoop(1);
       assert(latest?.deckA.isLooping === true || latest?.deckB.isLooping === true,
         'loop boundary diagnostic activates the public production loop');
@@ -1099,19 +1098,27 @@ async function run() {
       const loopSourceAtEntry = loopPcmDeck.source;
       assert(Boolean(loopSourceAtEntry?.loop && loopSourceAtEntry.loopEnd > loopSourceAtEntry.loopStart),
         'loop boundary diagnostic has an active bounded source loop');
+      // Use the deck's recorded source start time after restartActive() has
+      // actually scheduled the replacement source, not a timestamp sampled
+      // immediately before the public toggle call.
+      const loopEntrySourceStartedAtCtx = loopPcmDeck.startedAtCtx;
       const loopPeriodSec = loopSourceAtEntry!.loopEnd - loopSourceAtEntry!.loopStart;
       const loopRate = loopPcmDeck.playbackRate;
-      assert(Number.isFinite(loopPeriodSec) && loopPeriodSec > 0 && Number.isFinite(loopRate) && loopRate > 0,
-        `loop boundary diagnostic has a finite positive period and playback rate (period=${loopPeriodSec}, rate=${loopRate})`);
-      const loopWrapContextTime = loopPcmDeck.startedAtCtx + loopPeriodSec / loopRate;
+      const firstPassSec = loopSourceAtEntry!.loopEnd - loopPcmDeck.startOffset;
+      assert(Number.isFinite(loopPeriodSec) && loopPeriodSec > 0 &&
+        Number.isFinite(firstPassSec) && firstPassSec > 0 &&
+        Number.isFinite(loopRate) && loopRate > 0,
+        `loop boundary diagnostic has finite loop duration, first-pass duration and playback rate (period=${loopPeriodSec}, firstPass=${firstPassSec}, rate=${loopRate})`);
+      const loopWrapContextTime = loopEntrySourceStartedAtCtx + firstPassSec / loopRate;
       const waitUntilFirstWrapMs = Math.max(0,
         (loopWrapContextTime - loopPcmContext!.currentTime) * 1000 + 80);
       await wait(waitUntilFirstWrapMs);
 
-      const loopReleaseContextTime = loopPcmContext!.currentTime;
       engine.toggleLoop(1);
       assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
         'loop boundary diagnostic releases the public production loop');
+      // As with entry, use the actual replacement source's scheduled start.
+      const loopReleaseSourceStartedAtCtx = loopPcmDeck.startedAtCtx;
       await wait(350);
       const boundaryPcm = await loopBoundaryTap.stop();
       assert(boundaryPcm.ready && boundaryPcm.contiguous && boundaryPcm.droppedFrames === 0 && !boundaryPcm.limitExceeded,
@@ -1125,9 +1132,9 @@ async function run() {
       }
       const eventFrame = (contextTime: number): number =>
         Math.round((contextTime - firstCapturedFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
-      const entryFrame = eventFrame(loopEntryContextTime);
+      const entryFrame = eventFrame(loopEntrySourceStartedAtCtx);
       const wrapFrame = eventFrame(loopWrapContextTime);
-      const releaseFrame = eventFrame(loopReleaseContextTime);
+      const releaseFrame = eventFrame(loopReleaseSourceStartedAtCtx);
       const windowFrames = Math.ceil(boundaryPcm.sampleRate * 0.04);
       const baselineCenterFrame = Math.round(boundaryPcm.sampleRate * 0.15);
       const assertWindowCovered = (name: string, centerFrame: number): void => {
@@ -1157,13 +1164,13 @@ async function run() {
       console.log('STANDARD_LOOP_BOUNDARY_DIAGNOSTICS:', JSON.stringify({
         sampleRate: boundaryPcm.sampleRate,
         firstFrame: firstCapturedFrame,
-        entryContextTime: loopEntryContextTime,
+        entrySourceStartedAtContextTime: loopEntrySourceStartedAtCtx,
         loopStartedAtContextTime: loopPcmDeck.startedAtCtx,
         loopStart: loopSourceAtEntry!.loopStart,
         loopEnd: loopSourceAtEntry!.loopEnd,
         playbackRate: loopRate,
         expectedFirstWrapContextTime: loopWrapContextTime,
-        releaseContextTime: loopReleaseContextTime,
+        releaseSourceStartedAtContextTime: loopReleaseSourceStartedAtCtx,
         entryFrame,
         wrapFrame,
         releaseFrame,
