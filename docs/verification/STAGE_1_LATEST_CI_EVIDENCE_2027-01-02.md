@@ -43,3 +43,36 @@ Remaining gates:
 4. Preserve zero-drop/contiguous capture validity and repeat the full default, 44.1 kHz, 48 kHz and 4× CPU matrix after fixes.
 
 No production DSP was changed in this verification update. PRs remain draft/unmerged; do not merge into main without explicit authorization.
+
+
+## Follow-up trace inspection — observer timeline discontinuity
+
+A deeper read of PR #20 readiness A/B per-trial records narrows the remaining gated miss. Gated trial 9 is the only failing gated trial: its capture starts at frame 88,704 and records a single 128-frame gap from frame 130,688 to 130,816. The other nine gated trials are contiguous. The summary reports one armed overlap callback as well; this must be reconciled against the gap range in callback-level telemetry before drawing a causal conclusion.
+
+At 44.1 kHz, 128 frames is one 128-frame render quantum. This proves a discontinuity in the capture AudioWorklet's observed frame timeline. It does not alone prove that the physical output device emitted an audible dropout: output playback statistics are unsupported in these runs, and the capture processor is an observer connected to the master graph, not the hardware output callback.
+
+The immediate and delayed controls show repeated gaps (512 frames per immediate trial and 384 frames per delayed trial in the reported summary), while all 15 transition windows themselves remain contiguous. Thus the gap is outside the measured transition window in those controls. The gated arm window is the critical case: nine clean trials, one single-quantum gap.
+
+PR #18's first/default lifecycle invocation also failed its manual-reverb dry capture with exactly 128 dropped frames. Later lifecycle invocations in the same job include successful dry and wet reverb captures, so this is intermittent rather than a deterministic send=0/reverb defect. A common observer scheduling/accounting issue is plausible but not proven; PR #18 did not emit equivalent callback-level timeline detail at the failing assertion.
+
+### Next diagnostic, covering PRs #18 and #20
+
+1. Emit the exact callback telemetry rows around each gap: callback index, currentFrame, quantum size, previous frame end, delta and arm flag.
+2. Attach an independent timeline probe to the same AudioContext before capture arming; compare both timelines at the same frame interval.
+3. Record AudioContext state, page visibility and performance.now() at observer attach, arm, gap and stop.
+4. Repeat PR #20's gated 10-trial A/B and PR #18's manual-reverb lifecycle capture without changing the zero-gap rule.
+5. Classify a render-timeline discontinuity only if both independent observers show the same missing frame interval. If only the PCM capture observer reports it, investigate its process/arm accounting.
+
+This is a diagnostic plan, not a claim of audible hardware dropout. No production DSP changes are justified by current evidence.
+
+## PR #19 disposition
+
+PR #19's corrected position-aware Echo Out fixture passed its full CI matrix (run 53278289027), including lifecycle and the default, 44.1 kHz, 48 kHz and 4× CPU profiles. Keep this as positive Echo Out fixture evidence. It does not close PR #18's intermittent lifecycle capture gap or replace the still-missing combined-operation tests.
+
+## Work sequence across PRs #18–#20
+
+- PR #18: resolve and reproduce the intermittent manual-reverb capture gap; retain the negative-control requirement (wet RMS effectively zero when sends and feedback are zero).
+- PR #19: preserve the passing position-aware Echo Out fixture and its bounded scheduling assertion; add no production changes unless new evidence requires them.
+- PR #20: resolve the one-of-ten gated readiness gap; preserve the actual first-wrap diagnostic and add callback-level/per-channel transient reporting. No click-free threshold until listening correlation exists.
+- After these individual tests are stable: add combined production PCM tests for EQ + fade, echo + fade, and reverb + loop; repeat default, 44.1 kHz, 48 kHz and 4× CPU matrix.
+- Stage 1 remains blocked. Do not begin detection or DJ technique implementation and do not merge these draft PRs.
