@@ -12,6 +12,7 @@ assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to installed Playwright
 const { chromium } = await import(pathToFileURL(modulePath).href);
 const port = Number(process.env.DJ_LOOP_PCM_TEST_PORT || 4187);
 const artifactDir = process.env.DJ_PCM_ARTIFACT_DIR || 'artifacts/dj-pcm';
+const demoKey = process.env.DJ_LOOP_DEMO_KEY || 'deephouse';
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'] });
 let serverOutput = '';
 server.stdout.on('data', (chunk) => { serverOutput += String(chunk); });
@@ -38,7 +39,7 @@ function writeFloat32Wav(samples, sampleRate) {
 }
 
 try {
-  const url = 'http://127.0.0.1:' + port + '/scripts/verification/production-loop-pcm-browser.html';
+  const url = 'http://127.0.0.1:' + port + '/scripts/verification/production-loop-pcm-browser.html?demoKey=' + encodeURIComponent(demoKey);
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     if (server.exitCode !== null) throw new Error('Vite exited: ' + serverOutput);
@@ -79,14 +80,14 @@ try {
   const { pcmSamples, ...summary } = result ?? {};
   if (Array.isArray(pcmSamples) && summary.metrics) {
     const samples = Float32Array.from(pcmSamples);
-    const audioPath = join(artifactDir, 'production-ordinary-loop-pcm-f32.wav');
+    const audioPath = join(artifactDir, 'production-ordinary-loop-' + demoKey + '-pcm-f32.wav');
     await writeFile(audioPath, writeFloat32Wav(samples, Number(summary.metrics.sampleRate)));
     console.log('LOOP_PCM_ARTIFACT: ' + audioPath + ' (' + (samples.length / 2) + ' stereo frames)');
   }
-  const tracePath = join(artifactDir, 'production-ordinary-loop-trace.json');
+  const tracePath = join(artifactDir, 'production-ordinary-loop-' + demoKey + '-trace.json');
   await writeFile(tracePath, JSON.stringify({
     schemaVersion: 1,
-    evidence: 'real DjAudioEngine.playTrack + toggleLoop(1) + toggleLoop(1) release; parallel post-master PCM tap; diagnostic only, no click-quality verdict',
+    evidence: 'real DjAudioEngine.playTrack + toggleLoop(1) + toggleLoop(1) release; BPM-matched ' + demoKey + ' demo fixture; parallel post-master PCM tap; diagnostic only, no click-quality verdict',
     ...summary,
   }, null, 2) + '\n');
   console.log('LOOP_PCM_TRACE: ' + tracePath);
