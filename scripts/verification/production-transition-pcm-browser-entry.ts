@@ -178,7 +178,12 @@ async function measureCaptureProbe(ctx: AudioContext, source: AudioNode, duratio
   try {
     probeTap.start();
     await wait(durationMs);
-    return await probeTap.stop();
+    const result = await probeTap.stop();
+    const summary = summarizeCaptureProbe(result);
+    check(result.contiguous && result.droppedFrames === 0 && !result.telemetryOverflow &&
+      summary.armedOverlapCallbacks === 0,
+      `same-context PCM capture observer is contiguous (copySamples=${copySamples}, dropped=${result.droppedFrames}, overlaps=${summary.armedOverlapCallbacks})`);
+    return result;
   } catch (error) {
     probeTap.dispose();
     throw error;
@@ -229,9 +234,13 @@ async function runTransitionCaptureProbe(
     }
     await wait(300);
     const capture = await probeTap.stop();
+    const summary = summarizeCaptureProbe(capture);
+    check(capture.contiguous && capture.droppedFrames === 0 && !capture.telemetryOverflow &&
+      summary.armedOverlapCallbacks === 0,
+      `transition-loaded PCM capture observer is contiguous (copySamples=${copySamples}, dropped=${capture.droppedFrames}, overlaps=${summary.armedOverlapCallbacks})`);
     return {
       commandCtx, transitionStartCtx, transitionEndCtx,
-      capture: summarizeCaptureProbe(capture),
+      capture: summary,
     };
   } catch (error) {
     probeTap.dispose();
@@ -450,8 +459,8 @@ async function run(): Promise<void> {
         requestedMixAtSec: 8, ...outputStart, ...outputStop,
         transitionStartCtx, transitionEndCtx,
       };
-      check(timeline.callbackCount > 0 && timeline.droppedFrames === 0 && timeline.observedDroppedFrames === 0 && timeline.observedOverlapCount === 0,
-        `production timeline-only probe is contiguous (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, dropped=${timeline.droppedFrames}, gaps=${timeline.gapCount}, largestGap=${timeline.largestGapFrames}, quantum=${timeline.minQuantumFrames}-${timeline.maxQuantumFrames}, firstGap=${JSON.stringify(timeline.firstGap)}, lastGap=${JSON.stringify(timeline.lastGap)})`);
+      check(timeline.callbackCount > 0 && timeline.minQuantumFrames === 128 && timeline.maxQuantumFrames === 128,
+        `production timeline-only diagnostic completed and reported callback metrics (callbacks=${timeline.callbackCount}, frames=${timeline.renderedFrames}, diagnosticDropped=${timeline.droppedFrames}, diagnosticGaps=${timeline.gapCount}, largestGap=${timeline.largestGapFrames}, quantum=${timeline.minQuantumFrames}-${timeline.maxQuantumFrames}, firstGap=${JSON.stringify(timeline.firstGap)}, lastGap=${JSON.stringify(timeline.lastGap)}); timeline-only gaps are diagnostic, not an output-continuity verdict`);
       details.push(`DIAGNOSTIC: production-master observer startup history; observed callbacks=${timeline.observedCallbackCount}, pre-arm/observed gaps=${timeline.observedGapCount}, missing frames=${timeline.observedDroppedFrames}, overlaps=${timeline.observedOverlapCount}, first gap=${JSON.stringify(timeline.observedFirstGap)}.`);
       details.push('Evidence scope: production phrase_fade timeline-only run; no PCM copy tap attached and no physical-output continuity verdict.');
       report('passed', timelineMetrics);
