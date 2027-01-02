@@ -51,11 +51,11 @@ Continue with controlled safe/unsafe fixtures and listening to justify a boundar
 
 ### EQ
 
-The deck graph has a 200 Hz low-shelf, a 1 kHz peaking mid filter and a 4.6 kHz high-shelf. The low-shelf gain is reset/cancelled but static source audit found no active gain-scheduling path. Transition techniques instead use a separate sub-150 Hz bass low-pass/gain branch plus mid and selected high-shelf automation. This is a three-way bass/mid/high transition path, but the dedicated bass branch is not a conventional low-shelf control. The current browser envelope matrix requires incoming high-shelf gain ramps for `bass_swap` and `filter_blend`; these remain schedule-level assertions, not rendered frequency-response proof.
+The deck graph has a 200 Hz low-shelf, a 1 kHz peaking mid filter and a 4.6 kHz high-shelf. On the PR #6 branch, the low-shelf gain is reset/cancelled but has no active manual gain-control path; transition techniques instead use a separate sub-150 Hz bass low-pass/gain branch plus mid and selected high-shelf automation. This is a three-way bass/mid/high transition path, but the dedicated bass branch is not a conventional low-shelf control. The current browser envelope matrix requires incoming high-shelf gain ramps for `bass_swap` and `filter_blend`; these remain schedule-level assertions, not rendered frequency-response proof.
 
-The inspected UI components expose tension filter, crossfader, loops and selected effects, but no manual per-deck low/mid/high EQ controls or manual reverb amount/on-off control. Echo division/feedback are user-operable; reverb is used by internal transition paths. Therefore distinguish internal transition automation from a complete manual 3-band channel EQ or full manual FX section.
+On the PR #6 branch, the inspected UI components expose tension filter, crossfader, loops and selected effects, but no manual per-deck low/mid/high EQ controls or manual reverb amount/on-off control. Echo division/feedback are user-operable; reverb is used by internal transition paths. PR #8 is the separate draft feature branch for manual EQ and reverb controls; it has not been merged or accepted.
 
-Draft PR #8, [per-deck 3-band EQ and reverb controls](https://github.com/FakeGuru69/DJ-Mix/pull/8), adds manual low/mid/high sliders and independent manual reverb sends while preserving transition-owned controls. Its first CI head passed the separate graph-response test and full 44.1/48 kHz + mobile-emulation suite. I found that its first EQ PCM test uses a separately constructed production-equivalent OfflineAudioContext graph, not the actual `DjAudioEngine`; a direct production-engine PCM test has now been added on PR #8 to call `setDeckEq()` and measure 80 Hz / 1 kHz / 10 kHz through the real deck/master graph. That new test is pending CI and is not yet evidence of passing production EQ response. Manual reverb tail is also being tested through the real engine master output.
+Draft PR #8, [per-deck 3-band EQ and reverb controls](https://github.com/FakeGuru69/DJ-Mix/pull/8), adds manual low/mid/high sliders and independent manual reverb sends while preserving transition-owned controls. Its first CI head passed the separate graph-response test and full 44.1/48 kHz + mobile-emulation suite. I found that its first EQ PCM test uses a separately constructed production-equivalent OfflineAudioContext graph, not the actual `DjAudioEngine`; a direct production-engine PCM test has now been added on PR #8 to call `setDeckEq()` and measure 80 Hz / 1 kHz / 10 kHz through the real deck/master graph. The first direct-engine run exposed a test-harness routing error: the test selected its deck from a stale snapshot before public `playTrack()` setup, and the measured neutral output was near-silent (−77.964 dB). The latest PR #8 head selects the authoritative active deck after setup and asserts deck gain/crossfader/gate routing before PCM measurement. That corrected test is pending a fresh full CI result; manual reverb tail is also being tested through the real engine master output.
 
 Required next tests: positive/negative gain sweeps for each EQ band; neutral reconstruction; left/right magnitude and phase; crossover interaction; rendered two-deck EQ swaps with loudness, clipping and transient measurements. Add UI controls only as a separately scoped product feature after engine control semantics are proven.
 
@@ -68,7 +68,7 @@ PR #6 includes:
 - playback-rate automation restoration on abort;
 - browser lifecycle coverage for deletion and Pause/seek cleanup.
 
-The full current-head run 53240098186 passed the real-engine lifecycle assertions. Continue to require a full current-head CI run after any subsequent source/test changes.
+The full current-head PR #6 run 53246496837 passed the real-engine lifecycle assertions, explicit 44.1/48 kHz checks and 4× CPU emulation. Continue to require a full current-head CI run after any subsequent source/test changes.
 
 ## Physical-device execution guide
 
@@ -86,8 +86,8 @@ The primary production Phrase Fade capture in run 53246496837 was 494,336 stereo
 ## Remaining Stage 1 gates
 
 1. Preserve the successful current-head CI and inspected artifact evidence on every subsequent source/test change.
-2. Extend the ordinary-loop diagnostic from the OfflineAudioContext native primitive to the actual production deck/master graph; set evidence-based seam thresholds and cover rate change/loop exit.
-3. Add direct positive/negative EQ response and neutral-reconstruction PCM tests; verify actual transition automation and bass crossover separately.
+2. Calibrate the five BPM-matched production-loop captures with controlled safe/unsafe seam fixtures; add production playback-rate-change and non-zero-crossing/tempo-mismatched boundary tests, then justify thresholds using listening and representative real tracks.
+3. Complete the direct production-engine positive/negative EQ response and neutral-reconstruction PCM tests on PR #8 after the active-deck routing correction passes CI; then add a frequency sweep, phase/crossover interaction and two-deck EQ-swap measurements.
 4. Add combined-control tests only after individual controls pass.
 5. Inspect complete transition PCM and event traces for cancellation, echo/reverb tails, fade/EQ/bass paths and combined operation; do not infer sound quality from scheduling assertions.
 6. Validate on physical iPhone Safari and Android Chrome devices, including backgrounding, thermal/CPU pressure, memory and long sessions. Desktop 4× emulation is not a physical-phone test.
