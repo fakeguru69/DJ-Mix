@@ -829,3 +829,8 @@ The one gated outlier contained a 128-frame forward gap and one backwards overla
 The artifact reports `playbackStatsSupported=false` in headless Chromium, so there is no AudioPlaybackStats underrun corroboration from this run.
 
 At the time of this evidence snapshot, run 53304233260 had passed typecheck, unit tests, production build, browser setup, observer comparison, no-copy topology, stable-readiness phrase-fade capture and lifecycle. The 20-trial A/B diagnostic step failed its strict assertion. 44.1 kHz was in progress; 48 kHz and 4x CPU were still pending. Do not report the overall workflow as passed or failed until it completes.
+
+
+### Run 53304233260: later matrix status snapshot
+
+A subsequent poll showed the 44.1 kHz verification step completed with **failure**. The 48 kHz step was still in progress and 4x CPU emulation had not started. The job itself remained in progress. No completed logs or 44.1 kHz failure artifact had yet been returned, so the cause of the 44.1 kHz failure is **unknown** at this snapshot. Do not infer that it is the same startup gap, a DSP fault, or a separate CPU issue until the completed job logs/artifacts are inspected.
