@@ -92,3 +92,18 @@ The existing production deck-pair PCM diagnostic now applies a real outgoing-dec
 **Scope limitation:** this is an integration diagnostic, not full EQ-response acceptance. The current fixture does not yet calculate a calibrated low-band/out-of-band spectral ratio against a neutral reference. It must not be cited as proof that the +6 dB response is acoustically correct. The next C1 step is a deterministic spectral reference fixture and explicit response tolerance. The capture-integrity and deck-envelope checks remain necessary but are not substitutes for that spectral check.
 
 The code change is committed in `7b8c1d5416c7d1b0c84840f2e4e74d31c1e3cce6`. Its workflow run 53290260872 was cancelled by a subsequent push before the jobs could complete. The documentation commit `19a50c37a2e378116e5fdf2dab51c9eb36620ec3` triggered run 53290276047, which is still in progress at the time of this update. The cancelled run is not counted as validation; the new run must complete before the code is treated as CI-verified.
+
+## Follow-up diagnosis — existing EQ spectral coverage vs combined-operation coverage
+
+A review of `scripts/verification/audio-engine-browser-entry.ts` confirms that the repository already has a deterministic single-operation EQ response test. It renders 80 Hz, 1 kHz and 10 kHz sine fixtures through the production channel-EQ graph; compares neutral, +6 dB and -12 dB measurements on both channels; and applies ±0.45 dB neutral and ±0.55 dB boost/cut tolerances. Therefore, C1 should **reuse or reference this established measurement method**, not add a second unrelated EQ calibration suite.
+
+The remaining C1 gap is narrower: the current concurrent deck-pair diagnostic uses the production demo programme, applies +6 dB low EQ during the active phrase fade, and checks the internal EQ state plus deck-isolated envelope/capture integrity. It does not yet prove the spectral response while the fade automation is active, nor does it include a neutral/boost/cut comparison under that simultaneous condition. The next implementation should add a deterministic tone/multitone deck fixture to the *combined* transition path and measure the target-band component from the outgoing deck tap before, during and after the EQ command, with an out-of-band control and both transition directions. The existing single-operation tolerances are a starting reference, but combined-path tolerances must account for the time window and fade envelope rather than blindly comparing broadband RMS.
+
+### Historical capture failure interpretation
+
+An older 48 kHz browser matrix run (53285862405) failed at the first production low-EQ neutral capture with exactly 128 dropped frames. The assertion failed before any EQ-response delta was calculated. Later completed baseline run 53288865742 passed the low/mid/high EQ neutral, +6 dB and -12 dB PCM checks at default, 44.1 kHz, 48 kHz and Chromium 4x CPU emulation. This supports a non-repeatable capture-integrity/readiness issue in that earlier run, not a demonstrated 48 kHz EQ DSP response defect. Preserve the failure as historical evidence; do not call it fixed at the DSP level or discard it.
+
+### Current workflow checkpoint
+
+Run 53290400155 for commit 4bc36478 is still in progress. At the latest job inspection, typecheck, unit tests, production build, production crossover render and bounded raw PCM calibration had passed. The same-context production observer comparison was running; the independent readiness A/B 20-trial job was also running. No later steps or final result are claimed here.
+
