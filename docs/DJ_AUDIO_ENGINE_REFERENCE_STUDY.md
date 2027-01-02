@@ -2021,3 +2021,30 @@ Immediate and delayed trials are comparison controls; their full armed capture c
 A small reporting-contract inconsistency exists in the JSON `scope` string: it says “only transition-window integrity gates A/B success,” but the final `process.exitCode` condition also requires the stricter 10/10 gated full-armed-capture integrity. The actual executable gate is stricter than that scope string. Do not interpret the scope label as authoritative; the explicit final predicate is. Correct this wording in a follow-up test-only commit after run `53268162601` finishes, so the active PR #15 run is not cancelled/superseded.
 
 This is an acceptance-description defect only; it does not weaken or change the current executable checks.
+
+
+### Stage 1 acceptance matrix and stop/go rule — 2 January 2027
+
+This matrix separates evidence already captured from the remaining proof required before calling the browser audio engine robust. “Observed” means the current browser fixture measured a production signal or lifecycle property; it does not imply every browser/device or musical programme is accepted.
+
+| Capability | Current evidence | Remaining acceptance gap | Stage 1 status |
+|---|---|---|---|
+| Three-band channel EQ | Stereo production PCM at deck tap; neutral, +6 dB and -12 dB response in all three bands within ±0.55 dB; contiguous captures in completed prior CI | Repeat on the current PR #15 full matrix and verify EQ during simultaneous fade/FX load | Partial |
+| Phrase fade | Production PCM capture after readiness gate passed in current PR #15 run | Full A/B strict gate and combined-operation measurements | Partial |
+| Manual reverb | Production wet tail measured after dry pause; decaying tail windows in prior completed run | Validate settings range, deck isolation and coexistence with loop/fade | Partial |
+| Echo Freeze | Production wet tail measured with dry output cut; prior 4× profile passed | Validate broader feedback/decay range and simultaneous techniques | Partial |
+| Echo Out | Scheduling/topology checks only | Audible repeat timing, dry fade, decay, runaway bound and incoming-deck isolation | Not accepted |
+| Standard loop | Prior steady-state PCM periodicity below 5% at 44.1 and 48 kHz | Boundary transient/click measurement on entry and release; musical content fixtures | Partial |
+| Rapid fader automation | Existing click-bound metric passed, including prior 4× profile | Combine with EQ and wet effects; verify on physical devices | Partial |
+| Lifecycle/disposal | Prior full matrix showed exact-once disconnection and context close; corrected scrub fixture passed | Reconfirm in current PR #15 run and test interrupted/rapidly repeated technique sequences | Partial |
+| Slip Roll / loop roll / loop bridge | Scheduling, state and source ownership checks | Audible PCM for timing, continuity and release behavior | Not yet fully accepted |
+
+**Stop/go:** do not declare Stage 1 complete while Echo Out has no audible PCM test, loop entry/release transient behavior is unmeasured, the current strict readiness A/B is unresolved, or combined EQ/fade/FX captures are missing. Detection-engine work may be researched in parallel, but do not make it the implementation priority or use it to bypass the audio-engine gate.
+
+**Combined-operation minimum set (production graph, no mocked FX):**
+1. EQ + phrase fade: capture both deck dry taps; prove commanded band response remains within the calibrated EQ tolerance while both deck envelopes follow the intended transition.
+2. Echo Out + fade: paired outgoing dry and shared wet-return taps; prove outgoing dry falls while wet repeats continue and decay; incoming-only control after delay flush.
+3. Reverb + loop: prove loop-period comparison on dry deck output while reverb return remains measurable and bounded; do not allow the wet tail to contaminate the dry periodicity metric.
+4. Repeat each pair with contiguous captures and zero dropped frames; invalidate incomplete captures rather than interpreting them as audio defects or passes. Run 44.1 kHz, 48 kHz and the 4× CPU profile before browser-harness acceptance.
+
+This is a deliberately conservative readiness checklist. A browser-emulated 4× CPU profile is a stress proxy, not a substitute for testing representative physical phones/tablets and their audio output paths.
