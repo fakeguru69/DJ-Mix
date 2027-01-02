@@ -1,0 +1,88 @@
+# DJ-Mix Deep Engineering Investigation — Cumulative Master Report
+
+Last updated: 2027-01-02
+Repository: https://github.com/FakeGuru69/DJ-Mix
+
+## Objective and fixed order
+
+1. Robust audio engine and tools.
+2. Robust, efficient detection engine.
+3. Reliable DJ techniques and automatic mixing.
+
+No work in stages 2 or 3 should displace verification of stage 1.
+
+## Batch status
+
+| Batch | Scope | Status | Outcome |
+|---|---|---|---|
+| 1 | Repository and evidence audit | In progress / substantially rechecked | PRs #18–#22 and #6 are open draft/unmerged; PR #22's no-test-observer transition passes, but complete pipeline still fails under 4× CPU. |
+| 2 | Independent technical research | Complete | Mixxx, Web Audio/AudioWorklet, output telemetry, compressor makeup gain, and automatic-DJ research reviewed. New flaw found in the interpretation of "no observer". |
+| 3 | Root-cause analysis | Not started | Must rank production vs observer vs capture vs browser/device hypotheses and define discriminating experiments. |
+| 4 | Test strategy and controlled experiment | Not started | Add MixRecorder ON/OFF to observer matrix; randomize/repeat; preserve raw artifacts. |
+| 5 | Production fixes | Not started | Only after evidence demonstrates a production defect. |
+| 6 | Verification | Not started | Re-run exact acceptance tests; do not infer from compile or single green test. |
+| 7 | Final assessment | Not started | Separate proven DSP, callback continuity, browser output and physical audible continuity. |
+
+## Current repository evidence
+
+- PR #18: https://github.com/FakeGuru69/DJ-Mix/pull/18 — open, draft, unmerged.
+- PR #19: https://github.com/FakeGuru69/DJ-Mix/pull/19 — open, draft, unmerged.
+- PR #20: https://github.com/FakeGuru69/DJ-Mix/pull/20 — open, draft, unmerged.
+- PR #21: https://github.com/FakeGuru69/DJ-Mix/pull/21 — open, draft, unmerged.
+- PR #22: https://github.com/FakeGuru69/DJ-Mix/pull/22 — open, draft, unmerged.
+- PR #6: https://github.com/FakeGuru69/DJ-Mix/pull/6 — open, draft, unmerged.
+- Documentation research PR #23: https://github.com/FakeGuru69/DJ-Mix/pull/23 — open, draft, unmerged; docs only.
+
+Latest inspected PR #22 CI run: https://github.com/FakeGuru69/DJ-Mix/actions/runs/53309017072
+- Typecheck, unit tests, build, crossover, PCM calibration, no-test-observer transition, observer comparison, 44.1 kHz and 48 kHz lifecycle steps passed.
+- 4× CPU-throttled lifecycle failed at manual reverb PCM capture with 128 dropped frames.
+- Another PCM no-copy observer condition in the same run recorded 384 dropped frames; a later readiness-gated capture was contiguous.
+- No-observer telemetry: 12.228 seconds of advancing AudioContext time, 39 output timestamp samples, zero timestamp regressions, context remained running.
+- AudioPlaybackStats was unavailable in this headless Chromium run. The no-observer result is therefore not proof of no physical output underruns.
+
+## Important correction: PR #22 is not absolutely observer-free
+
+The PR removes test-only PCM/timeline AudioWorklet observers. However, `DjAudioEngine.ensureContext()` unconditionally creates `MixRecorder`. `src/audio/mixRecorder.ts` creates two AnalyserNodes and a low-pass branch, connects them to the master output, and samples them using `getFloatTimeDomainData` from the engine's 60 ms main-thread timer.
+
+Thus the accurate label is: **no test-only observer; production MixRecorder remains active**.
+
+This is a product instrumentation path, not necessarily a defect. But it prevents the current test from being the absolute no-observer control. Batch 4 should expose a verification-only option to disable MixRecorder and compare enabled/disabled conditions.
+
+## Independent technical research conclusions
+
+- Mixxx provides a useful pattern: modular in-place buffer processing and a strict real-time callback that avoids blocking I/O and mutex waits.
+- DJ-Mix's current production graph is mainly native Web Audio nodes; `DjAudioEngine` schedules native AudioParams and source nodes. No custom production AudioWorklet DSP engine has been demonstrated in the inspected path.
+- AudioWorklet normally processes 128-frame render quanta. At 44.1 kHz this is about 2.90 ms; at 48 kHz about 2.67 ms. A ring buffer resolves block-size mismatch but does not increase the callback deadline.
+- Web Audio `DynamicsCompressorNode` defaults to automatic makeup gain under the current specification. The app does not explicitly set `makeupGain`; therefore browser compressor makeup gain is an expected part of the transfer function. The reported approximately +1.5 dB needs independent PCM measurement on each supported browser. Compressor gain reduction is not the same as total transfer gain.
+- `AudioPlaybackStats` can expose output-path underrun metrics where supported, but availability is limited/experimental. Missing metrics are unavailable, not passing.
+- Automatic-DJ research (Mosaikbox, AutoMashUpper, cue-point detection and real-world DJ mix analysis) demonstrates established approaches for later detection/technique stages, but it does not resolve the current audio-engine reliability question.
+
+## Confirmed vs unproven
+
+### Confirmed
+- CI's PCM observer can report frame gaps even while AudioContext state remains running.
+- Some observer conditions pass after stronger readiness gating while earlier capture conditions in the same run fail.
+- The current no-test-observer path still has the production MixRecorder analyser branch.
+- Headless CI's AudioPlaybackStats was unavailable in the latest inspected no-observer run.
+- The compressor is instantiated without an explicit makeupGain override; automatic makeup gain is specified behaviour.
+
+### Unproven
+- Whether reported frame gaps are caused by production graph deadlines, MixRecorder, test-only observers, callback telemetry/accounting, or headless browser scheduling.
+- Whether actual hardware output has underruns or audible glitches.
+- Whether the reported +1.5 dB makeup gain is consistent across browser versions, settings and signals.
+- Whether the post-compressor peak guard provides a reliable sample-peak and true-peak ceiling.
+- Whether the global 8 ms transport gate/delay design from Claude's branch has acceptable latency and recording alignment on real devices.
+
+## Next batch
+
+Batch 3: root-cause analysis. Build a ranked fault tree and an experiment matrix that explicitly includes:
+A) MixRecorder disabled, no test observers;
+B) MixRecorder enabled, no test observers;
+C) timeline observer;
+D) PCM observer, copying disabled;
+E) PCM observer, copying enabled;
+F) combined observers.
+
+Randomize order, repeat at 44.1/48 kHz and normal/4× CPU. Separate startup from steady state. Add hardware loopback before claiming audible continuity. Investigate compressor makeup gain and the full post-compressor transfer function as a separate deterministic DSP question.
+
+No production DSP changes are authorized by the evidence collected so far.
