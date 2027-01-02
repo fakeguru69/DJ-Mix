@@ -20,16 +20,16 @@ The primary Phrase Fade PCM capture from that run was contiguous at 44.1 kHz: 49
 
 ### Latest full CI and A/B result
 
-Current PR #6 head `ec08679cbf8fc80c77c5af6131299d9dd877d19b` completed full CI successfully in run [53240098186](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53240098186). All 20 workflow steps passed: typecheck, unit tests, production build, Chromium production crossover, bounded PCM calibration, same-context observer comparison, no-copy PCM topology, readiness-gated Phrase Fade capture, 20-context readiness A/B, artifact upload, real-engine lifecycle, explicit 44.1 kHz, explicit 48 kHz and 4× CPU-emulation. The run includes the reporting-only checkpoint documentation commit; no production DSP changed.
+Current PR #6 production/test head `562d68cdc63b762806893b0582c6fcf926d9677c` completed full CI successfully in run [53241679281](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53241679281). All 20 workflow steps passed: typecheck, unit tests, production build, Chromium crossover (including the new ordinary-loop seam diagnostic), bounded PCM calibration, same-context observer comparison, no-copy PCM topology, readiness-gated Phrase Fade capture, 20-context readiness A/B, artifact upload, real-engine lifecycle, explicit 44.1 kHz, explicit 48 kHz and 4× CPU-emulation. The new loop test is verification-only; no production audio DSP changed.
 
 The revised A/B assertion passed **20/20 scheduled transition windows**: each was 170,710 frames / 3.87098 s, contiguous, non-empty and gap-free. Whole armed-capture integrity by condition:
-- Immediate attachment: **0/5** clean; 2,304 armed-gap frames total.
+- Immediate attachment: **1/5** clean; 1,664 armed-gap frames total.
 - 1 s / 128-contiguous-callback readiness gate: **10/10** clean; zero armed-gap frames.
-- 3 s delayed attachment: **2/5** clean; 1,408 armed-gap frames total.
+- 3 s delayed attachment: **0/5** clean; 1,920 armed-gap frames total.
 
-The gated condition still reports 3,584 startup/pre-arm observer-gap frames across 8/10 traces. These occur before capture arming and do not overlap the measured transition window. They are observer timeline diagnostics, not proof of audible output dropouts or physical speaker underruns. The conclusion is that the readiness gate reliably produced a clean armed capture window in this 10-trial group, not that the entire browser output timeline or physical speaker path is gap-free.
+The gated condition still reports 7,808 startup/pre-arm observer-gap frames across 9/10 traces. These occur before capture arming and do not overlap the measured transition window. They are observer timeline diagnostics, not proof of audible output dropouts or physical speaker underruns. The conclusion is that the readiness gate reliably produced a clean armed capture window in this 10-trial group, not that the entire browser output timeline or physical speaker path is gap-free.
 
-The primary production Phrase Fade capture in the same run was contiguous at 44.1 kHz: 493,440 frames (11.189 s), zero dropped frames, peak 0.747, stereo RMS 0.097525 / 0.097496. Its isolated scheduled transition window was 170,710 frames (3.871 s), contiguous, peak 0.706, stereo RMS 0.079263 / 0.079271. The engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU-emulation checks also passed. These measurements establish capture integrity and channel balance for the synthetic browser fixture; they do not prove musical quality, speaker continuity, real-phone performance or full tool acceptance.
+The primary production Phrase Fade capture in this run was contiguous at 44.1 kHz: 494,336 frames (11.209 s), zero dropped frames, peak 0.747, stereo RMS 0.097437 / 0.097408. Its isolated scheduled transition window was 170,710 frames (3.871 s), contiguous, peak 0.706, stereo RMS 0.079263 / 0.079271. The engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU-emulation checks also passed. These measurements establish capture integrity and channel balance for the synthetic browser fixture; they do not prove musical quality, speaker continuity, real-phone performance or full tool acceptance.
 
 ## Source audit findings: controls still needing direct PCM acceptance
 
