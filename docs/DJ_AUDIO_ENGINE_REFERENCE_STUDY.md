@@ -1829,3 +1829,18 @@ The PR #15 one-bar loop PCM check compares stereo waveform samples one loop peri
 Recommended next diagnostic (initially report-only; do not invent a pass threshold): identify each wrap boundary in the captured PCM using the known AudioBufferSourceNode loop period and audio-clock frame origin. Measure per-channel absolute sample jump across the boundary, short-window RMS/peak around the boundary, and compare these with the distribution of ordinary adjacent-sample differences away from the boundary (e.g. median, p95, p99 and max). Keep the existing periodicity, capture-contiguity and zero-dropped-frame gates. Use representative musical material including sustained tones, transients and vocal tails; test both zero-crossing and non-zero-crossing loop endpoints. Establish acceptable bounds against a controlled reference / listening-verified fixture before making this diagnostic a hard gate. Also test activation/release click transients separately; periodicity does not cover those control edges.
 
 This is a measurement proposal only. No loop DSP, fade, threshold or acceptance result is changed by this note.
+
+
+### Echo Out: production schedule audit (source-level, not audible acceptance)
+
+A fresh line-by-line audit of the `echo_out` branch in `src/audio/djAudioEngine.ts` confirms the production path currently:
+
+- Resolves delay time from the incoming track beat and selected `echoDivision`; invalid timing aborts the transition.
+- Starts incoming playback at transition time, ramps incoming deck gain to 60% over 40 ms, then to its target over four incoming beats.
+- Sets the shared delay feedback to the configured `this.echoFeedback` at the throw and transition start, holds it through `feedbackHoldUntil`, then ramps it to the schedule's `feedbackEnd` at the tail end.
+- Opens the outgoing deck delay send to `sendPeak`, holds it at transition start, then closes it by `sendEnd` (half an incoming beat after transition start).
+- Reduces outgoing bass over 0.35 incoming beats and outgoing dry deck gain over 0.5 incoming beats; the scheduled tail end is the transition's `endAfter`.
+
+This confirms the intended automation exists in source, but not that the browser renders the intended repeats, decay, or isolation. The generic schedule test currently checks only that a delay node and feedback node exist and delay time is positive. It is not an audible acceptance test. In particular, do not infer outgoing-only ownership from the schedule: the delay bus is shared, so the PCM fixture must explicitly flush it and prove incoming programme material does not contaminate the outgoing echo tail. Echo Freeze measurements are not a substitute for this technique.
+
+Proposed Echo Out fixture remains: deterministic outgoing-only burst; capture outgoing dry deck tap and wet delay-return tap; execute the public `echo_out` transition; assert delay spacing against selected subdivision, finite decaying wet repeats, outgoing dry attenuation, and bounded tail; flush and repeat with incoming-only signal to verify isolation. Keep contiguous/zero-drop/ready/overflow gates and repeat at 44.1 kHz, 48 kHz and 4× CPU. No production code or acceptance thresholds changed.
