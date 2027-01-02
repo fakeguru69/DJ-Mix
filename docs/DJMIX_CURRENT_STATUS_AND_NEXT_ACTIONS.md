@@ -638,3 +638,16 @@ Detailed study and adoption policy: [Established Web Audio test systems](researc
 6. Re-run the production source path only after fixture/playback/capture controls pass; do not change EQ/DSP based on the current near-zero source-tap result.
 
 **Gate unchanged:** Stage 1 audio engine NOT PASSED. Stage 2 detection and Stage 3 DJ technique intelligence remain blocked. PR #8 remains unmerged; `main` untouched.
+
+
+## Important test-harness diagnosis — 2027-01-02
+
+A source-level audit found that both the production EQ PCM estimator and its 80 Hz route diagnostic solve a least-squares sine/cosine fit, then incorrectly divide the fitted amplitude by `N/2` a second time. The least-squares coefficients are already amplitude estimates; the extra `2/N` factor predicts approximately `0.00000854` from the known `0.035` test tone with an 8192-sample window. This closely matches the reported source-tap reading of `0.00000852`.
+
+This is a strong, quantitatively matching test-measurement defect. It explains why the signal appeared almost absent at the source and stayed similarly small downstream. It is **not** evidence of a production EQ fault. The existing PCM capture worklet is not implicated by this estimator error.
+
+Detailed derivation and corrective test plan: [Established Web Audio test systems — critical estimator finding](research/ESTABLISHED_WEB_AUDIO_TEST_REFERENCES.md#critical-audit-finding--existing-eq-measurement-normalises-twice).
+
+**Next:** correct the estimator, add independent known-sine tests across phase/frequency/sample-rate/window length plus silence and zero-gain negative controls, then rerun the exact PR #8 head and inspect all route taps. Keep production DSP unchanged until the corrected measurements show a reproducible engine defect.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 remain blocked. PR #8 remains unmerged; `main` untouched.
