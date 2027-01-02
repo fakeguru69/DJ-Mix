@@ -33,3 +33,18 @@ The new code is committed as [0022bde](https://github.com/FakeGuru69/DJ-mix/comm
 - Keep changes on the working repair branch or an explicitly stacked Stage 1 feature branch.
 - Do not merge without explicit user approval.
 - Do not start detection or technique-intelligence work before Stage 1 acceptance.
+
+
+## CI follow-up — exact-head run attempt 2
+
+**Checked:** 2027-01-02 04:17 UTC  
+**Run:** [GitHub Actions #53246694240, attempt 2](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53246694240)  
+**Tested commit:** `0022bde5d1676eb3585f3ece2b3ebed24afd97dc`
+
+The run is confirmed to target the exact commit above. Steps 1–13 completed successfully: setup, checkout, Node setup, locked dependency install, typecheck, unit tests, production build, browser runner/Chromium installation, production crossover rendering, bounded raw PCM capture calibration, same-context observer comparison under transition load, and production PCM topology measurement with sample copying disabled.
+
+Step 14, production phrase-fade capture after stable AudioWorklet readiness, was still in progress at the latest poll. Steps 15–20 remain pending: readiness A/B, PCM/event-trace upload, production lifecycle, explicit 44.1 kHz, explicit 48 kHz, and 4× mobile CPU emulation. Therefore the run is **not complete and not a full pass**. No reverb PCM success claim is made until the browser entry completes and its result is inspected.
+
+The PR branch ref currently resolves to a newer head (`0d640e9c85362b4c2e7d77773ac08952e6723cf3`) than the tested commit. Treat the current run strictly as evidence for `0022bde`; rerun the acceptance suite on the actual latest PR head before relying on it for merge readiness.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 blocked; no merge and no changes to `main`.
