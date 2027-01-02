@@ -2047,7 +2047,7 @@ async function run() {
     assert(echoOutgoingDeck.nodes.chopperGate !== echoInternals.delayFilter,
       'Echo Out dry and wet PCM observation points are distinct production graph nodes');
     const echoDryTap = await PcmCaptureTap.attach(echoContext!, echoOutgoingDeck.nodes.chopperGate, {
-      maxFrames: Math.ceil(echoContext!.sampleRate * 9), timeoutMs: 18000, copySamples: true,
+      maxFrames: Math.ceil(echoContext!.sampleRate * 16), timeoutMs: 35000, copySamples: true,
       readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
     });
     const echoWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
@@ -2129,6 +2129,14 @@ async function run() {
         echoWetTap.stop().catch(() => undefined),
       ]);
     }
+
+    // Echo Out consumes/replaces deck sources. Restore a known live deck before
+    // the later disposal fixture so that its source-ownership precondition remains
+    // independent of the transition's intended deck lifecycle.
+    await engine.playTrack(track);
+    await wait(100);
+    assert(activeSourceNodes.size >= 1,
+      `Echo Out fixture restores a live deck source before disposal coverage (active=${activeSourceNodes.size})`);
 
     // The reverb-tail fixture deliberately pauses the deck. Resume it explicitly
     // before the final disposal check so this fixture really has both a persistent
