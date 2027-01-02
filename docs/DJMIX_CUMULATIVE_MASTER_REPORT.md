@@ -47,3 +47,12 @@ Distinguish unit/mocked tests, source guards, OfflineAudioContext renders, live-
 - A fresh Actions run [#53247137161](https://github.com/fakeguru69/DJ-Mix/actions/runs/53247137161) targets the current `cc07b50` head. At the latest check it was queued; no tests had yet been verified on that head.
 - The current status/next-actions document was updated in commit [`84703cc`](https://github.com/FakeGuru69/DJ-mix/commit/84703ccc6189c38ddca76c25b1f0f0b2bbbeb394).
 - Gate remains unchanged: Stage 1 NOT PASSED; Stage 2 and 3 blocked; PR #8 unmerged; `main` untouched.
+
+
+### Current-head CI progress — 2027-01-02
+
+- Run [#53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161) targets exact PR #8 head `cc07b50b18cf6ffe772bd121119de4d777c716c2`.
+- Steps 1–11 passed (setup, dependency install, typecheck, unit tests, production build, Chromium installation, production crossover render and PCM capture calibration).
+- Step 12, same-context production observer comparison under transition load, was still running at latest poll. Steps 13–20 were pending. Job logs were not yet downloadable; no PCM observer metrics or audio-quality verdict is claimed.
+- Earlier run #53246694240 on `0022bde` was cancelled before completion and is not an acceptance pass.
+- Stage 1 remains NOT PASSED; Stage 2 and Stage 3 remain blocked.
