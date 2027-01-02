@@ -1019,3 +1019,23 @@ The current production engine creates one shared tempo-synced delay bus and one 
 6. Only then add manual reverb controls if product scope requires them; keep all control changes scheduled on the audio clock.
 
 No production code changed in this audit. A successful echo automation assertion alone does not establish a complete, user-operable echo/reverb section or a clean combined FX mix.
+
+
+## 25. Ordinary native deck-loop seam diagnostic — first measured baseline
+
+The Stage 1 repair branch now contains a diagnostic in `scripts/verification/run-crossover-browser.mjs` that renders the native `AudioBufferSourceNode.loopStart/loopEnd` primitive in a stereo `OfflineAudioContext`. It measures three repeated wraps at 1× and 1.25×, a 1×→1.25× playback-rate change during a loop, and loop release/source replacement. It reports the maximum boundary sample jump, p99 local sample-step baseline, short-window boundary RMS and peak.
+
+CI run [53241679281](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53241679281) passed the diagnostic's finite-measurement assertions. On the synthetic 124 BPM mixed-tone fixture:
+
+| Scenario | Max boundary jump L/R | p99 local step L/R |
+|---|---:|---:|
+| Repeated wraps at 1× | 0.0919 / 0.0539 | 0.0387 / 0.0387 |
+| Repeated wraps at 1.25× | 0.0825 / 0.0482 | 0.0481 / 0.0482 |
+| 1×→1.25× rate change | 0.0175 / 0.0333 | 0.0478 / 0.0478 |
+| Loop release / source replacement | 0.0133 / 0.0186 | 0.0388 / 0.0388 |
+
+At 1×, the largest seam jump is approximately 2.37× the left-channel p99 local step and 1.39× the right-channel p99. At 1.25×, the left is approximately 1.71× and the right approximately 1.00×. Rate-change and release/source-replacement jumps are below the corresponding p99 local-step values in this fixture.
+
+**Interpretation limits:** this is an offline synthetic fixture that measures the native loop primitive, not the full production deck/master graph, real music or a physical output device. It intentionally sets no perceptual pass/fail threshold. A boundary jump above local-step percentiles is a diagnostic signal, not by itself proof of an audible click. The existing product loop path still needs representative material and actual production-graph PCM.
+
+**Next test increment:** repeat the measurement through the real production deck/master graph on multiple music-like fixtures (tonal bass, sustained pad, percussive transient and mixed programme), include both naturally favourable and deliberately mismatched loop boundaries, and measure at both sample rates. Use controlled safe/unsafe fixtures and listening to justify a threshold before asserting acceptance. If the production path exhibits unacceptable seams, compare a beat-grid-constrained seam search, short source-frame-correct overlap/crossfade, and worklet/resampler-owned looping. Do not use animation-frame timers to schedule loop transport.
