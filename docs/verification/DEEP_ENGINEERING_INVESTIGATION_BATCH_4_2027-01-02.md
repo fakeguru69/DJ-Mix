@@ -102,3 +102,18 @@ This establishes a reproducible-in-this-run **capture continuity failure in the 
 4. Do not change production DSP or remove MixRecorder based on this evidence. No production audio code change was made in this batch.
 5. Keep PR #25 draft/open/unmerged pending user approval.
 
+
+
+### Artifact-level inspection: readiness A/B exact outcomes (2027-01-03)
+
+Downloaded and inspected the complete `production-phrase-fade-pcm-and-trace` artifact from run `53322248358` (48 kHz, 4× CPU throttle). This supplies the exact outcomes behind the failed readiness comparison:
+
+- Immediate capture: **1/5 contiguous**. Four failures each reported a 512-frame gap.
+- Readiness-gated capture: **9/10 contiguous**. The one failure reported 128 dropped frames and one backwards/overlap callback.
+- Delayed capture: **1/5 contiguous**. Four failures reported gaps of 384 or 512 frames.
+- **All 20/20 transition windows were contiguous**, even where the full armed capture was not.
+- In the gap cases, callback telemetry places the discontinuity immediately after the arm callback; subsequent callbacks return to a contiguous 128-frame cadence. The one gated failure instead records a single overlap/regression.
+
+This is strong evidence that the readiness-gated setup substantially improves this capture harness's full-window integrity (90% vs 20% immediate and 20% delayed in this small sample), but it does not make capture universally reliable. It also shows why transition-window-only assertions can pass while the wider armed recording fails. The callback timeline is an AudioWorklet/capture diagnostic, **not proof of an audible hardware output dropout**.
+
+The randomized MixRecorder experiment artifact records 19/20 successful browser-baseline trials. The sole failure is the first trial, `pair-07-recorder-on`, which logged Vite's ready banner but failed the HTTP readiness probe; no baseline JSON was produced. The other 19 trials completed their baseline. This remains an orchestration/readiness failure, not evidence that MixRecorder causes a dropout. The experiment did not establish a measurable ON/OFF difference.
