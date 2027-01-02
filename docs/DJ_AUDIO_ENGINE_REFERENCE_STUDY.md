@@ -2659,3 +2659,10 @@ The source-order correction is committed as `430e6596726604c0628ba81af50e6644715
 - The latest PR #20 run's independent phrase-fade capture step is running despite Typecheck failure. That independent step does not make the job green or validate the loop boundary change.
 
 Next: obtain the exact PR #20 compiler output when GitHub publishes logs; inspect the PR #18 rerun for whether the disposal fixture now passes and whether any later independent assertion appears; allow PR #19's previous run to finish and retrieve its failure output, then validate its correction. Preserve all capture integrity and signal thresholds.
+
+
+## 2027-01-02 17:32 SGT — corrective CI run start
+
+- PR #18 rerun `53278283966` is now in progress against corrected head `5aae5443868fd7d950bdb16aa4c73e637e2b9463`. Typecheck has passed; the same-context observer comparison is running. Full browser/lifecycle/sample-rate/4x results remain pending.
+- PR #19 rerun `53278289027` is now visible and in progress against corrected head `ed3301c4d701c47457357017855d1492892b4bc9`. No result accepted yet.
+- PR #20 run `53278170222` remains in progress against `430e6596726604c0628ba81af50e664471514f73`, but Typecheck has failed again. The exact compiler log remains unavailable while the independent phrase-fade step runs. The declaration-order patch is not sufficient to clear typecheck; wait for the full diagnostic before editing again.
