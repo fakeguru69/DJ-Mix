@@ -579,23 +579,23 @@ async function run(): Promise<void> {
         engine.setDeckEq(outgoingDeckId, 'mid', 0);
         engine.setDeckEq(outgoingDeckId, 'high', 0);
         engine.setDeckReverbSend(outgoingDeckId, 0);
-        // Observe the production channel-low filter directly. The post-chopper
-        // deck PCM tap below remains the independent fade-envelope measurement;
-        // phrase_fade's bass-swap gain must not contaminate the EQ spectrum.
-        eqAnalyser = ctx!.createAnalyser();
-        eqAnalyser.fftSize = 8192;
-        eqAnalyser.smoothingTimeConstant = 0;
-        eqAnalyserSink = ctx!.createGain();
-        eqAnalyserSink.gain.value = 0;
-        outgoingDeck.nodes.channelLow.connect(eqAnalyser);
-        eqAnalyser.connect(eqAnalyserSink);
-        eqAnalyserSink.connect(ctx!.destination);
         const merger = ctx!.createChannelMerger(2);
         merger.channelInterpretation = 'speakers';
         let pairTap: PcmCaptureTap | null = null;
         let eqAnalyser: AnalyserNode | null = null;
         let eqAnalyserSink: GainNode | null = null;
         try {
+          // Observe the production channel-low filter directly. The post-chopper
+          // deck PCM tap below remains the independent fade-envelope measurement;
+          // phrase_fade's bass-swap gain must not contaminate the EQ spectrum.
+          eqAnalyser = ctx!.createAnalyser();
+          eqAnalyser.fftSize = 8192;
+          eqAnalyser.smoothingTimeConstant = 0;
+          eqAnalyserSink = ctx!.createGain();
+          eqAnalyserSink.gain.value = 0;
+          outgoingDeck.nodes.channelLow.connect(eqAnalyser);
+          eqAnalyser.connect(eqAnalyserSink);
+          eqAnalyserSink.connect(ctx!.destination);
           outgoingDeck.nodes.chopperGate.connect(merger, 0, 0);
           incomingDeck.nodes.chopperGate.connect(merger, 0, 1);
           pairTap = await PcmCaptureTap.attach(ctx!, merger, {
