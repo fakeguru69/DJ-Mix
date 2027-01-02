@@ -576,6 +576,20 @@ async function run(): Promise<void> {
           await engine.executeTransition(incoming, plan, 8.0);
           const startCtx = internal.transitionStartCtx;
           const durationSec = internal.transitionDurSec;
+          // Exercise a real user-operated channel-EQ change while the production
+          // phrase-fade automation is active. This is an integration diagnostic:
+          // it proves the control call coexists with the fade/capture path, but
+          // does not claim frequency-response acceptance (that needs a calibrated
+          // deterministic spectral fixture).
+          const eqApplyTargetCtx = startCtx + 1.25;
+          while (ctx!.currentTime < eqApplyTargetCtx) await wait(20);
+          engine.setDeckEq(outgoingDeckId, 'low', 6);
+          const eqAppliedCtx = ctx!.currentTime;
+          const appliedLowDb = (outgoingDeck as unknown as { eq: { lowDb: number } }).eq.lowDb;
+          if (appliedLowDb !== 6) {
+            throw new Error('concurrent low-EQ command did not persist on the outgoing deck during phrase fade: ' +
+              JSON.stringify({ outgoingDeckId, appliedLowDb, eqAppliedCtx, startCtx }));
+          }
           const endCtx = startCtx + durationSec;
           const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
           while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
@@ -639,6 +653,7 @@ async function run(): Promise<void> {
           const result: Record<string, number | string | boolean | null> = {
             direction: outgoingDeckId + '-to-' + (outgoingDeckId === 'A' ? 'B' : 'A'),
             outgoingDeckId, commandCtx, transitionStartCtx: startCtx, transitionDurationSec: durationSec,
+            concurrentLowEqDb: appliedLowDb, eqAppliedCtx, eqApplyOffsetSec: eqAppliedCtx - startCtx,
             rawFadeSec, readinessCallbackIndex: ready.callbackIndex, readinessFrame: ready.frame,
             captureFrames: captured.frames, captureDroppedFrames: captured.droppedFrames,
             captureContiguous: captured.contiguous, captureTelemetryOverflow: captured.telemetryOverflow,
