@@ -85,3 +85,11 @@ const report={schemaVersion:1,scope:'test-only production phrase_fade PCM captur
 await writeFile(join(artifactRoot,'readiness-ab-summary.json'),JSON.stringify(report,null,2)+'\n');
 console.log('READINESS_AB_SUMMARY: '+JSON.stringify(report.summary));
 if(results.length!==order.length||results.some(x=>!x.metrics||!x.traceAvailable||!x.transitionWindowIntegrity))process.exitCode=1;
+if(report.summary.gated.armedWindowIntegrityPasses!==10) {
+  console.error('FAIL: all ten readiness-gated full armed-capture windows must be contiguous and gap-free');
+  process.exitCode=1;
+}
+if(report.summary.gated.transitionWindowIntegrityPasses!==10) {
+  console.error('FAIL: all ten readiness-gated scheduled transition windows must be contiguous and gap-free');
+  process.exitCode=1;
+}
