@@ -2552,8 +2552,7 @@ export class DjAudioEngine {
         // Match normal deck playback: feed both the full-band EQ path and the
         // dedicated low-frequency crossover path, otherwise loop effects lose bass.
         src.connect(gainNode);
-        gainNode.connect(deck.nodes.low);
-        gainNode.connect(deck.nodes.crossover);
+        gainNode.connect(deck.nodes.channelLow);
         const managed = {
           source: src,
           gain: gainNode,
@@ -2715,9 +2714,8 @@ export class DjAudioEngine {
       // One bar of the next drop, then this record again, then the real drop.
       const tease = ctx.createBufferSource();
       tease.buffer = inBuf;
-      // Route the tease through both branches of the incoming deck crossover.
-      tease.connect(inDeck.nodes.low);
-      tease.connect(inDeck.nodes.crossover);
+      // Route the tease through the user channel EQ before the incoming deck crossover split.
+      tease.connect(inDeck.nodes.channelLow);
       this.trackTransient(tease);
       tease.start(now, entrySec);
       tease.stop(now + beatSec * 4 + 0.05);
