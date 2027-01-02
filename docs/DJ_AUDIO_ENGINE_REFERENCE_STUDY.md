@@ -2693,3 +2693,16 @@ The Web Audio specification defines loop body as `[loopStart, loopEnd)`, support
 ### Recommended next PR #20 scope
 
 Keep the current diagnostic-only/no-threshold stance, but make its evidence complete: (a) explicit nullable frame guard (now committed), (b) equal-duration baseline/event windows, (c) separate L/R metrics, (d) assert window coverage, and (e) add first internal wrap capture based on actual source schedule. Then retain logs and PCM artifacts for default, 44.1kHz, 48kHz and 4x CPU. Only after controlled sine, transient and vocal-tail references are correlated with listening should a hard transient acceptance threshold be proposed. No production DSP changes are justified by PR #20 at this stage.
+
+
+## 2027-01-02 17:38 SGT — PR #20 nullable guard verified; diagnostic expanded
+
+- Run `53278622891` for commit `f8ae130fad980a6f49a09d4d07436e8adb1ce2e2` completed the Typecheck step successfully. This confirms that the explicit nullable `firstFrame` guard, together with the prior declaration move, clears the previously failing Typecheck in that commit. It does not validate the later expanded diagnostic.
+- Expanded the PR #20 diagnostic in commit `6a43a52b5046d68452e3b150f32520224e189b61`:
+  - Captures the first internal loop wrap in addition to activation and release, using actual `startedAtCtx`, `loopStart`, `loopEnd`, and `playbackRate` to estimate the audio-clock wrap time.
+  - Extends bounded capture to six seconds to cover a one-bar wrap even at slower fixture tempos.
+  - Uses equal 80ms windows for baseline, entry, first wrap, and release.
+  - Emits separate left/right maximum adjacent-sample jumps.
+  - Asserts every event window lies fully within captured PCM, preventing clamped/out-of-range windows from silently reporting zero.
+  - Keeps the diagnostic-only/no hard threshold rule and makes no production DSP changes.
+- New workflow run `53278744580` was created for the expanded head and was pending at the latest poll. The prior Typecheck pass belongs to the earlier `f8ae130` head only; the new commit still needs its own Typecheck and full matrix.
