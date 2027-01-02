@@ -2271,3 +2271,19 @@ The fixture currently approximates this with:
 Those two reference times are not guaranteed to be identical: `executeTransition` may perform asynchronous preparation before it schedules the transition, and the transition lead is at least 0.35 seconds. This does not invalidate the current hard assertions that captures are contiguous and that dry fade / wet-return energy exists. It can, however, shift the diagnostic repeat windows and weaken conclusions about exact repeat timing.
 
 Next correction should use a timing reference captured at the actual scheduling boundary, or search for repeat energy around the predicted window with a bounded tolerance and report the measured peak offset. Do not tighten timing or decay thresholds until this reference is validated. The Echo Out CI run `53272876060` was still in progress when this note was added.
+
+
+### Echo Out expanded-capture CI status — 2 January 2027
+
+Latest-head run `53272876060` is still **in progress** for commit `ccb28f93dfd5f8b8b3add596c50ff963ba077132`.
+
+Observed at the latest poll:
+- Typecheck, unit tests, production build, browser setup, production crossover, PCM calibration, same-context observer comparison, sample-copy-disabled topology, phrase-fade capture, readiness A/B, and PCM/trace upload all completed successfully.
+- The default-rate **“Exercise real audio engine lifecycle in Chromium”** step completed with **failure**.
+- The 44.1 kHz verification step is currently running.
+- 48 kHz and 4× CPU-emulation steps have not started at this poll.
+- GitHub's job-log download endpoint currently returns a temporary BlobNotFound response while the overall job is still active, so the exact failing assertion has not yet been recovered.
+
+Interpretation: this is not a passing CI run and Echo Out is not accepted. The successful earlier PCM measurements remain encouraging but do not override the lifecycle failure. Do not change production DSP or weaken any PCM thresholds based on this incomplete evidence. Once the run finishes, retrieve the full job log, identify the exact failed assertion, and correct only the fixture precondition or production defect actually demonstrated. Then rerun the complete configured matrix on the corrected head.
+
+The Vercel deployment quota notification is separate from GitHub Actions and does not explain the lifecycle test failure.
