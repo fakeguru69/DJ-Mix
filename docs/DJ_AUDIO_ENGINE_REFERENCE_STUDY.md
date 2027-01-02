@@ -1415,3 +1415,21 @@ The workflow job-log endpoint returned a storage-level `BlobNotFound` response w
 **Next diagnostic action:** obtain the complete output for the failing lifecycle step (and the 44.1/48 kHz failures on PR #11) from the Actions UI or a working job-log/artifact retrieval path; identify the first failing assertion, measured tap point, expected value, actual value, sample rate, and engine state. Compare PR #11 and PR #12 lifecycle code/diffs to distinguish shared production/test behaviour from branch-specific observer-gate changes. Only then make the smallest test or production correction justified by the evidence. Preserve the failing tests and their thresholds until the failure mechanism is understood.
 
 **Acceptance status:** Stage 1 remains open. No detection-engine or DJ-technique implementation should be promoted ahead of audio-engine acceptance. Draft PRs remain unmerged; `main` remains untouched.
+
+
+### 2 January 2027 — durable lifecycle failure capture added
+
+The Actions job-log endpoint continued returning a storage-level `BlobNotFound` for both PR #11 and PR #12. Rather than make a speculative code change to the audio engine, a separate test-infrastructure diagnostic change has been opened:
+
+- **Draft PR #13:** https://github.com/FakeGuru69/DJ-Mix/pull/13
+- Branch: `diagnostic/persist-lifecycle-failure-reports`
+- Based on PR #11's test branch; it does not target or modify `main`.
+- Runner now writes a per-profile JSON report containing the thrown assertion/error, stack, profile (default / 44.1 kHz / 48 kHz / mobile 4×), browser/server diagnostics and timestamp.
+- CI uploads those reports with an `always()` condition, so a failed lifecycle step should not discard its diagnostic evidence.
+- No production DSP code, test thresholds or assertions are changed.
+
+The diagnostic branch push triggered Actions run `53262293818`, which was in progress at this check. The next useful result is the uploaded JSON report from a failing profile. Until that arrives, the exact lifecycle assertion remains unknown. This is a deliberate observability improvement, not a claim that the underlying lifecycle failure has been fixed.
+
+**CI caveat:** PR #11 / run `53260738554` and PR #12 / run `53261102089` were still reported as in progress in the latest poll, despite their lifecycle steps already showing failures. Their job-log downloads remained unavailable. Preserve their failure evidence and do not treat either workflow as green.
+
+**Decision unchanged:** continue Stage 1 audio-engine verification only. Do not modify production DSP or begin detection/technique implementation based on an unidentified failure. Draft PRs remain unmerged; `main` untouched.
