@@ -462,9 +462,9 @@ Limitations:
 - RIMVO graph lifecycle tests: https://github.com/ardacankyaa/rimvo/blob/main/tests/audio/audio-graph-lifecycle.test.ts
 
 License review for these additional projects:
-- DJ Rusty README identifies MIT; verify the checked-in LICENSE and third-party dependencies before reuse.
-- MixCN repository README identifies Apache-2.0; verify the exact LICENSE file and bundled assets/dependencies before reuse.
-- DJKado repository license should be checked at the exact commit before reuse.
-- RIMVO README identifies MIT; verify the checked-in LICENSE and third-party dependencies before reuse.
+- DJ Rusty README advertises MIT, but the inspected default-branch tree did not expose a root LICENSE file. Treat reuse as unapproved until the maintainers clarify the actual license.
+- MixCN has a checked-in Apache-2.0 LICENSE. Bundled assets and dependencies still need separate review.
+- DJKado has a checked-in MIT LICENSE. Bundled dependencies and model assets still need separate review.
+- RIMVO has a checked-in MIT LICENSE. Bundled dependencies and assets still need separate review.
 
 No third-party source was copied into DJ-Mix during this research.
