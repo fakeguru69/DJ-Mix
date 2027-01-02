@@ -41,7 +41,7 @@ const report = (status: 'running' | 'passed' | 'failed', metrics?: Record<string
   if (output) output.textContent = JSON.stringify({ ...window.__DJ_TRANSITION_PCM_TEST__, pcmSamples: undefined }, null, 2);
 };
 type PlaybackStatsSnapshot = { underrunDuration?: number; underrunEvents?: number; totalDuration?: number; averageLatency?: number; minimumLatency?: number; maximumLatency?: number };
-function readOutputPathSnapshot(ctx: AudioContext, prefix: 'outputStart' | 'outputStop'): Record<string, number | string | boolean | null> {
+function readOutputPathSnapshot(ctx: AudioContext, prefix: 'outputStart' | 'outputStop' | 'outputSample'): Record<string, number | string | boolean | null> {
   const extended = ctx as unknown as { playbackStats?: PlaybackStatsSnapshot; getOutputTimestamp?: () => { contextTime: number; performanceTime: number }; outputLatency?: number; baseLatency?: number };
   let timestamp: { contextTime: number; performanceTime: number } | null = null;
   try { timestamp = extended.getOutputTimestamp?.() ?? null; } catch { /* optional telemetry */ }
