@@ -521,3 +521,23 @@ A source audit of `scripts/verification/pcmCaptureTap.ts` and `scripts/verificat
 In current run `53288865742`, the core job's same-context observer-comparison step (step 12) completed successfully. The subsequent no-copy production topology measurement (step 13) also completed and the stable-readiness production phrase-fade capture (step 14) is now running. The diagnostic A/B job remains in its 20-trial experiment. GitHub still reports the overall run `in_progress`; live job logs remain unavailable through the temporary Azure BlobNotFound response and artifacts are not yet listed. A successful diagnostic step means its own assertions passed; it does not mean the complete Stage 1 matrix passed.
 
 No production audio code was changed in this pass. Current evidence supports continued isolation of the verification observer and CI execution path; it does not yet justify changing EQ DSP, gain staging, or production graph routing. Keep the 128-frame zero-drop assertion intact until a diagnostic proves the capture gap is an observer artifact and the audible-output path has a separate, valid acceptance measurement.
+
+
+## Stable-readiness production phrase-fade artifact — run 53288865742
+
+The core job's step 14 completed and uploaded artifact `production-phrase-fade-pcm-and-trace` (artifact ID `18462636208`). I downloaded and inspected the JSON trace and both raw Float32 WAV files.
+
+Measured capture facts:
+
+- 44.1 kHz stereo, 493,440 frames (11.1891 s), contiguous capture, zero dropped frames, no truncated gap ranges, no capture-limit overflow.
+- The transition window is contiguous: 170,710 frames (3.8710 s), with zero transition-window gap ranges.
+- Readiness gate was active: 1-second elapsed warm-up plus 128 consecutive callbacks; it armed at callback 345 / frame 90,496. The captured post-arm timeline ends at frame 583,936.
+- Callback telemetry records one 384-frame forward delta at callback 1, before arming. There are no post-arm forward-gap or overlap flags in this trace. This is consistent with the readiness gate excluding a startup discontinuity from the armed capture window.
+- The test reports `resultStatus: passed`; the output-path telemetry says AudioContext remained running. Playback-stats underrun counters are unsupported in this Chromium environment, so this trace is not a hardware-output underrun measurement.
+- The phrase-fade fixture reports both A-to-B and B-to-A deck-pair checks verified. The outgoing deck RMS falls from 0.12185185 baseline to 0.00385007 near the end and 0 after the fade; the incoming deck RMS rises from 0.01182216 early to 0.03099001 late and 0.10064452 after. These are useful envelope-direction checks, not a complete subjective transition-quality verdict.
+
+Interpretation: this is a successful, real production-engine phrase-fade capture with a clean armed/transition window. It also confirms a startup timeline gap can occur before the readiness gate. It does not yet explain the earlier 48 kHz low-EQ or manual-reverb 128-frame failures, because this artifact is a 44.1 kHz phrase-fade fixture and does not include the independent observer's detailed diagnostic payload. Do not generalize this pass to all sample rates or effects.
+
+At the latest poll, run `53288865742` remains `in_progress`. Core job steps 1–15 are complete, including typecheck, unit tests, production build, browser setup, crossover render, PCM calibration, same-context observer comparison, no-copy topology measurement, phrase-fade capture and artifact upload. Lifecycle step 16 is running; 44.1 kHz, 48 kHz and 4× CPU steps remain pending. The separate readiness A/B job remains in its 20-trial experiment. No terminal conclusion is available yet.
+
+The GitHub live-log endpoint continues to return a temporary Azure `BlobNotFound` response. The phrase-fade artifact is available and was inspected directly. Keep the strict zero-drop criteria; no production DSP fix is justified by this artifact alone. Stage 1 remains open pending the full lifecycle/sample-rate/mobile matrix and actual observer-correlated diagnostics.
