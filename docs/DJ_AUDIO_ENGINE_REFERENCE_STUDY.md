@@ -519,3 +519,52 @@ Important behavioural distinctions:
 DJ-Mix implication: separate loop region storage from loop activation; distinguish persistent saved loops from temporary loop rolls; ensure press/release semantics are robust when focus changes or a controller disconnects.
 
 These commercial manuals are particularly useful for the later DJ-technique stage, but the current engineering gate remains audio engine correctness. They do not justify moving on to technique logic before F1/F2 and the real-time transport are verified.
+
+
+## 14. Direct MochaMix source inspection — 2 January 2027
+
+This section records a closer inspection of the checked-in implementation, not only the README or architecture description. Source inspected on the current `main` branch of `monteslu/mochamix`: `deck-playback.ts`, `engine.worklet.ts`, `deck-graph.ts`, `controls/loop-control.ts`, `loop.test.ts`, `loop-roll.test.ts`, `playback-rate.test.ts`, `playback-audio.test.ts`, and the root `LICENSE`.
+
+### What the code actually does
+
+- `DeckPlayback` is a per-deck sample producer. It owns a fractional source-frame position, track sample-rate ratio, playback rate, key-lock scaler/cursor, loop bounds and slip ghost position.
+- The linear path reads/resamples at `baseRate * speed`; this supports varispeed, zero-speed and reverse/scratch behaviour. The key-lock path uses a separate scaler cursor while advancing the authoritative reported position by the exact commanded rate. This is an important design distinction: a buffered time-stretcher's internal source consumption is not necessarily a stable musical playhead.
+- The AudioWorklet processor owns one `DeckPlayback` per deck and produces deck audio in render blocks. It publishes play position and VU data back to the control bus periodically rather than making the UI the playback clock.
+- The renderer-side deck graph retains native Web Audio gain/filter nodes for channel processing and crossfader routing. The source explicitly says that conventional EQ/volume/crossfader processing stays in the graph because native nodes are cheaper for the current design. This supports a hybrid architecture rather than moving every mixer operation into a worklet.
+- `LoopControl` translates user/control-bus actions into frame-based loop operations. The actual wrap is performed by `DeckPlayback`, not by JavaScript timers. Loop-roll press/release and slip state are separate control semantics.
+- The loop tests cover wrapping, track-end looping, disabling a loop, invalid bounds and slip ghost-position behaviour. Playback tests cover non-zero output, pause silence/no position advance, speed changes, 44.1/48 kHz source-rate conversion and key-lock position-rate accuracy.
+
+### Important review findings and caveats
+
+1. **The no-allocation-in-render-path rule needs a stricter audit.** The worklet header says no allocation in `process()`, but the key-lock branch in `DeckPlayback.process()` constructs a `pull` closure each call. The stem path also has lazy scratch-buffer allocation and lazy scaler creation. These may be cold-path or small allocations, and this inspection does not prove audible glitches; nevertheless, the implementation should not be used as an unquestioned template. A DJ-Mix prototype should preallocate callback adapters and warm all optional DSP state before activation, then instrument allocations/GC and underruns under stress.
+
+2. **SharedArrayBuffer is a real deployment dependency in this path.** The worklet imports a shared control-bus implementation and receives a `SharedArrayBuffer` for controls and progressive audio. A DJ-Mix implementation should either validate cross-origin isolation, hosting headers and third-party resource compatibility end-to-end, or define a tested MessagePort/transferable-buffer fallback. Do not assume the prototype can be dropped into a normal Vercel/browser deployment without checking headers.
+
+3. **The sample data model is planar Float32 PCM.** The worklet wraps a shared sample buffer as per-channel subarrays, avoiding a second copy at that point. This is efficient but makes ownership/lifetime and memory accounting important. DJ-Mix's current decoded `AudioBuffer` and cache policy are different, so a comparison must include decode memory, transfer/copy cost, track replacement and memory reclamation—not only render CPU.
+
+4. **Loop seam handling is explicit but should be measured.** The deck playback code has a fixed 64-source-frame seam-fade constant and performs loop wrapping in the playback read path. At 48 kHz source rate, 64 frames is about 1.33 ms. That number is not proof of click-free looping: test boundary discontinuity, transient smearing, phase, pitch/rate extremes and both channels on representative music.
+
+5. **Key-lock has its own position and latency semantics.** The scaler's buffered cursor and the authoritative musical position are deliberately decoupled. DJ-Mix must test that displayed playhead, cue, loop, transition handoff and audible output remain aligned under key-lock, seek, pause, cancel and immediate retry. A passing arithmetic unit test is necessary but not sufficient.
+
+### What this changes in the DJ-Mix plan
+
+The reference study strengthens the case for a **small per-deck playback prototype**, but not for a wholesale AudioWorklet migration. The prototype should borrow these ideas:
+- pure per-deck frame transport, independent of browser nodes;
+- explicit source-frame cursor and sample-rate conversion;
+- frame-owned loops and slip ghost position;
+- a renderer clock as playback truth, with UI snapshots;
+- preallocated worklet render state and bounded control messages;
+- native Web Audio graph for EQ/gain/crossfader initially.
+
+It should deliberately improve on the inspected reference by:
+- avoiding allocations in the steady-state render callback, including closure creation where practical;
+- avoiding an unconditional SharedArrayBuffer dependency until deployment/fallback is proven;
+- using explicit track/deck generation IDs to reject stale load/seek/loop commands;
+- adding measured seam and transient tests;
+- measuring actual memory and CPU under two-deck, effects and mobile stress, not only isolated deck throughput.
+
+### Stage 1 CI status discovered during this continuation
+
+The previously running PR #6 head workflow `53219152674` has now completed with **failure**. Typecheck, unit tests, production build, Chromium crossover render, bounded PCM capture, same-context observer checks, no-copy capture checks, readiness-gated phrase-fade capture and capture artifact upload all passed. The subsequent real-engine lifecycle step and the 44.1 kHz, 48 kHz and 4× mobile-emulation steps concluded as failures. This run therefore does not validate F1/F2 or pass Stage 1. The failure logs need to be inspected to identify the first real assertion/root cause; do not infer that all four failures are independent, and do not weaken the test thresholds.
+
+PR #7 remains a docs-only draft based on PR #6. No production code was changed in this source-inspection update, and no third-party code was copied.
