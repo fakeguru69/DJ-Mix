@@ -489,3 +489,15 @@ This explains the apparent wait without treating it as an audio failure. Continu
 Run `53287691394` / job `165025908881` remains `in_progress`; GitHub's run `updated_at` has not advanced since 11:01:03Z, step 15 remains active, and steps 16–20 remain pending. A fresh log retrieval still returns the temporary Azure `BlobNotFound` response; no artifact is listed. This is not a test failure, but the absence of progress metadata means the live trial's actual current duration cannot be confirmed from the available API response.
 
 The workflow sets a 20-minute job timeout. The A/B script's per-trial hard limits total approximately 13m20s across 20 trials, before earlier setup/diagnostics and later lifecycle/sample-rate/mobile checks. This makes the remaining time budget a real orchestration risk if trials approach their individual timeout limits. Do not change the zero-drop acceptance gate. Once this run resolves, if the A/B consumed too much budget, split the diagnostic experiment into a separate workflow/job with its own timeout and artifact upload, leaving the core lifecycle/44.1k/48k/4× acceptance matrix independently runnable. Do not claim this run is hung or failed without terminal evidence.
+
+
+
+## CI diagnostic isolation — 19:10 Singapore time
+
+The readiness A/B experiment was moved out of the core `verify` job into a dedicated `readiness-ab` job with its own 20-minute timeout and its own artifact upload. The core job no longer waits for 20 serial readiness trials before running lifecycle, 44.1 kHz, 48 kHz and 4× CPU checks. Core PCM artifacts and readiness A/B artifacts are uploaded separately. This is a workflow-orchestration change only; it does not modify production audio DSP or relax any PCM continuity requirement.
+
+**Runtime arithmetic correction:** each trial has a 30-second timeout followed by a force-finish timer scheduled 6 seconds later (with SIGKILL scheduled at 3 seconds). The conservative parent-side maximum is therefore about 36 seconds per trial, or 12 minutes across 20 trials, not 13m20s. Earlier notes in this report that state 13m20s should be treated as superseded. Actual runtimes may be shorter; setup and browser installation add overhead outside that per-trial budget.
+
+The previous run `53287691394` was still reported in progress with step 15 active and no retrievable logs/artifacts at the time of this change. The workflow commit may cause GitHub Actions concurrency to cancel that in-flight run and start a fresh run; any such cancellation is orchestration, not an audio test failure. New run evidence must be assessed independently.
+
+Workflow commit: `018d8293e1be37da006699fa51bbc4a1681e2f61` on `test/loop-boundary-transient-diagnostics`.
