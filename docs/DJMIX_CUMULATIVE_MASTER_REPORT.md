@@ -13,6 +13,7 @@ This file is cumulative. New batches append dated findings and preserve prior en
 ## Batch index
 
 - [Batch 001 — adversarial review of manual reverb PCM acceptance](batches/DJMIX_BATCH_001_MANUAL_REVERB_PCM_REVIEW.md), 2027-01-02.
+- [Batch 002 — expanded manual-reverb PCM envelope and deck-isolation test](batches/DJMIX_BATCH_002_MANUAL_REVERB_PCM_ENVELOPE.md), 2027-01-02.
 
 ## Cumulative findings
 
@@ -20,9 +21,19 @@ This file is cumulative. New batches append dated findings and preserve prior en
 
 - PR #8 adds per-deck low/mid/high channel EQ and independent manual reverb sends.
 - The added real-engine EQ tone capture is useful direct production-graph evidence for selected frequencies and levels; broader combined-tool acceptance remains open.
-- The manual-reverb test is a useful positive-output smoke check, but one post-pause RMS window does not characterize decay envelope, residual noise, stereo behaviour, A/B isolation, ramp behaviour, delay contamination, abort/reuse, or both sample rates.
-- Required next step: multi-window reverb PCM capture with explicit delay-off control, return/master observations, deck isolation and lifecycle cases, at verified 44.1/48 kHz.
-- No production code change or new CI run is claimed in this batch.
+- The manual-reverb test was a useful positive-output smoke check, but one post-pause RMS window did not characterize decay envelope, residual noise, stereo behaviour, A/B isolation, ramp behaviour, delay contamination, abort/reuse, or both sample rates.
+- No production code change or new CI run was claimed in this batch.
+
+### Batch 002 — 2027-01-02
+
+- Expanded PR #8's live-browser production PCM fixture to collect four post-pause windows (early, short, middle, late), with per-window RMS, sample peak, and stereo correlation.
+- Added explicit zeroing/assertions for both deck delay sends and shared delay feedback before the manual-reverb capture, reducing delay contamination.
+- Added checks that Deck A and Deck B use distinct manual-reverb send nodes and can hold different commanded values and snapshots (0.2 versus 0.4).
+- During the wet/dry capture, the non-target deck's manual send is set to zero and checked after pause.
+- Kept decay-envelope metrics diagnostic rather than imposing an unvalidated monotonicity/decay-time threshold. Real browser PCM baselines must be observed before product acceptance thresholds are selected.
+- Commit: [0022bde](https://github.com/FakeGuru69/DJ-mix/commit/0022bde5d1676eb3585f3ece2b3ebed24afd97dc).
+- **CI for commit 0022bde is not yet verified.** The latest visible Actions run began on an earlier head; do not treat it as evidence for this commit. Vercel also reported a deployment rate limit, which is separate from the GitHub Actions test result.
+- Remaining: ramp-up/down PCM response, abrupt stop/transition abort/deck reuse, explicit sample-rate coverage on the exact head, full CI, physical-device checks, and combined-tool/loop/clipping acceptance.
 
 ## Evidence discipline
 
