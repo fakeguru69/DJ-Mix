@@ -195,6 +195,8 @@ export interface DeckSnapshot {
   loopBars: number;
   playbackRate: number;
   gain: number;
+  eq: { lowDb: number; midDb: number; highDb: number };
+  reverbSend: number;
   role: 'playing' | 'incoming' | 'outgoing' | 'idle';
 }
 
