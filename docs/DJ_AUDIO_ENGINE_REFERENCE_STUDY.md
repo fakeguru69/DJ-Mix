@@ -568,3 +568,133 @@ It should deliberately improve on the inspected reference by:
 The previously running PR #6 head workflow `53219152674` has now completed with **failure**. Typecheck, unit tests, production build, Chromium crossover render, bounded PCM capture, same-context observer checks, no-copy capture checks, readiness-gated phrase-fade capture and capture artifact upload all passed. The subsequent real-engine lifecycle step and the 44.1 kHz, 48 kHz and 4× mobile-emulation steps concluded as failures. This run therefore does not validate F1/F2 or pass Stage 1. The job log was subsequently inspected. The first failing assertion was the F2 auxiliary-source ownership check: after Pause, there were zero active BufferSourceNodes and zero registered transient sources; only the two persistent deck low-cut ConstantSourceNodes (IDs 1 and 2) remained active. The test had incorrectly snapshotted five previously completed/stale auxiliary sources as persistent baseline. PR #6 test commit `70e12c438e7c6143ca13289e639913f4d5574ce4` now captures the two actual deck `lowCut` nodes explicitly and requires exactly those two to remain. This is a test-fixture correction, not a production-code change or Stage 1 pass. Fresh CI run `53221355660` was pending at the time of this update. Do not infer that the old sample-rate/mobile failures are independent: they reran the same failing lifecycle fixture.
 
 PR #7 remains a docs-only draft based on PR #6. No production code was changed in this source-inspection update, and no third-party code was copied.
+
+## 15. Comparative study: mature DJ systems and browser-native implementations — 2 January 2027
+
+This comparison separates source-code evidence from vendor feature claims. Mixxx and MochaMix are the most useful inspectable codebases for implementation details. Velyos Deck is a second browser-DJ implementation worth studying, but its architecture and dependencies differ from DJ-Mix. Traktor, Serato, rekordbox and djay are useful behavioural and product-quality references; their proprietary internals must not be inferred from marketing pages or manuals.
+
+### 15.1 Mixxx — strongest mature open-source engine reference
+
+Sources:
+- Engine architecture: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine
+- Player pipeline: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine-Player
+- Effects framework: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Effects
+- Sync-lock overview: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-SyncLock
+- EngineBuffer source: https://github.com/mixxxdj/mixxx/blob/main/src/engine/enginebuffer.cpp
+
+The documented callback model is a critical lesson: the operating system asks for audio buffers; the engine generates the next buffer on a real-time-sensitive callback thread. Blocking I/O and mutex waits are explicitly discouraged because they risk audible underruns. The mixer processes each active channel, applies channel volume and routing, then handles main/headphone paths and post-processing. Deck processing is separated into player/buffer, pregain, pre-fader effects and metering. The player subsystem has distinct rate, BPM, quantize, looping and sync controls.
+
+**Transferable design lessons for DJ-Mix**
+- Keep audio rendering independent of React/UI state and wall-clock timers.
+- Model each deck as an audio channel with a well-defined processing order and output routing.
+- Keep player transport/rate/loop/sync responsibilities separate from the master mixer.
+- Make pre-fader, post-fader and master effects distinct routing choices.
+- Treat callback deadlines as hard constraints: no file/network I/O, unbounded work, or waiting for asynchronous key-lock preparation in the audio render path.
+- Expose control objects/snapshots to UI and controller adapters rather than letting each surface mutate graph internals.
+
+**Do not copy blindly:** Mixxx is native C++ with a mature OS audio callback and buffering model. Its code is not a direct Web Audio implementation. Port concepts and test semantics, not native threading assumptions.
+
+### 15.2 Velyos Deck — useful second browser implementation, with scope caveats
+
+Sources:
+- Repository and feature summary: https://github.com/VELYOS-AI/velyos-deck
+- Development architecture: https://github.com/VELYOS-AI/velyos-deck/blob/main/docs/DEVELOPMENT.md
+
+The repository describes a local browser DJ console with dual-deck Web Audio playback, 3-band EQ, morphing filter, echo/reverb/gate, crossfader, pitch/tempo, BPM sync/phase alignment, 1/4–16 bar loops, slip mode and hot cues. It also describes a Python/FastAPI backend, local SQLite library and optional external analysis/stem tooling. This is not a pure browser-only deployment: the primary supported launch path is a local backend, and its documented platform requirements include macOS, Python, Node and ffmpeg.
+
+**Transferable lessons**
+- It provides another concrete comparison for the user-visible behaviour of EQ, FX, looping, cues and sync in a browser-facing DJ console.
+- Keep expensive analysis/stem dependencies outside the critical playback path; the project itself describes analyzer and stem packages as optional and isolated.
+- Document which features are truly verified and which are experimental; a feature list alone is not acceptance evidence.
+
+**Caveat:** It is a different product architecture and has a local-backend/security model. Do not adopt its Python/SQLite/external-tool stack for DJ-Mix's web-first product without a demonstrated need. The repository declares AGPL-3.0-only; no source code should be copied into DJ-Mix without a deliberate licence compatibility review.
+
+### 15.3 Traktor — behavioural reference for transport semantics and FX
+
+Sources:
+- Product capabilities: https://www.native-instruments.com/products/traktor-pro
+- Flux Mode manual: https://docs.native-instruments.com/online-guides/traktor-pro-manual/en/basic-usage-tutorials.html
+
+Traktor documents flexible beatgrids for tracks with tempo changes, beat-aligned loops and beatjumps, layered beat effects, and Flux Mode. Flux is especially important: while a loop or cue jump is active, a second virtual timeline continues advancing; releasing the temporary action returns to where the track would have been. This is not equivalent to simply storing the original playhead and jumping back to it.
+
+**Transferable lessons**
+- Model normal playhead and slip/flux playhead separately.
+- Define hold/release semantics for temporary loop/cue actions.
+- Test tempo-varying tracks rather than assuming one constant BPM per song.
+- Effects need timing metadata: beat-synchronised delay/echo is different from free-time reverb or parameter-driven effects.
+- A transition may combine tempo, beat phase, EQ, gain and FX; validate the actual combined audio, not each control in isolation.
+
+### 15.4 Serato — performance workflow and controller robustness
+
+Sources:
+- Serato DJ Pro: https://serato.com/dj/pro
+- Looping guide: https://support.serato.com/hc/en-us/articles/226513188-Looping
+
+Serato documents separate manual/auto/saved loops and momentary loop-roll behaviour, plus hardware integration as a core performance workflow. It also distinguishes cue/loop/stem pad workflows from the basic deck transport.
+
+**Transferable lessons**
+- Store saved loop definitions independently of active loop state.
+- Make loop-roll explicitly momentary and guarantee release/cleanup on focus loss, track eject, cancellation and controller disconnect.
+- Treat keyboard/touch/MIDI inputs as adapters to the same command model.
+- Avoid coupling audio behaviour to a particular UI event lifecycle.
+
+### 15.5 rekordbox — preparation, analysis and power efficiency
+
+Source:
+- rekordbox feature overview: https://rekordbox.com/en/feature/overview/
+
+rekordbox describes Intelligent Cue Creation, vocal-position detection, intelligent playlists and a platform refresh reporting reductions in CPU load and power consumption. These are vendor-reported outcomes, not independently comparable benchmarks, but they underline that track preparation and playback are distinct workloads.
+
+**Transferable lessons for later phases**
+- Do track analysis before performance where possible; cache versioned analysis results.
+- Treat cue suggestions and vocal positions as annotations with confidence/override, not as unquestionable truth.
+- Benchmark battery/CPU on real devices and avoid running heavy analysis concurrently with critical playback.
+- This is relevant to detection-engine planning only after the audio-engine gate passes.
+
+### 15.6 djay / Algoriddim — mobile hardware-aware DSP and stems
+
+Sources:
+- Neural Mix technology: https://www.algoriddim.com/neural-mix
+- Neural Mix device compatibility and quality levels: https://help.algoriddim.com/topic/using-djay/neuralmix-compatibility?os=mac
+- Sync modes: https://help.algoriddim.com/topic/using-djay/how-does-sync-work
+- Neural Mix controls and mute FX: https://help.algoriddim.com/user-manual/djay-ios/neural-mix/overview
+
+djay documents BPM-only sync separately from BPM+beat alignment, which is a useful product-level distinction. Its Neural Mix materials describe device-dependent quality tiers and real-time separation, with Neural Engine acceleration on supported Apple devices. The compatibility documentation explicitly varies quality by device generation; the product is not claiming identical model cost or quality on every phone.
+
+**Transferable lessons**
+- Separate tempo matching from beat-phase alignment in both engine API and UI.
+- Design analysis/DSP quality tiers around measured hardware capability rather than a single universal setting.
+- Treat stem separation as an optional heavy capability with graceful fallback; do not put it on the playback critical path.
+- If stem mute triggers an echo tail, the stem fader/mute and effect-tail lifetime need explicit, testable semantics.
+
+### 15.7 Cross-product architecture matrix
+
+| Concern | Strong reference | DJ-Mix design implication |
+|---|---|---|
+| Real-time callback discipline | Mixxx | Render path must be bounded, non-blocking and independent of UI |
+| Deck/player separation | Mixxx | Transport owns playhead, source rate, cues, loops and slip |
+| Hybrid browser DSP | MochaMix, Velyos Deck | Benchmark AudioWorklet against current Web Audio graph; do not migrate wholesale |
+| Loop-roll and saved-loop distinction | Serato | Separate stored regions from active/momentary loop state |
+| Slip/Flux dual timeline | Traktor, MochaMix | Maintain virtual playhead while temporary action is active |
+| FX routing and parameter semantics | Mixxx, Traktor | Model pre/post/master routing, beat/free-time controls and tail policies |
+| BPM-only vs beat sync | djay | Separate tempo ratio from phase alignment |
+| Variable-tempo beatgrid | Traktor | Avoid constant-BPM assumptions in future sync/detection logic |
+| Preparation vs live performance | rekordbox, Velyos | Run heavy analysis off the critical playback path and cache versioned results |
+| Hardware-aware compute tiers | djay | Profile mobile devices and degrade optional DSP gracefully |
+
+### 15.8 Recommended research-to-implementation sequence
+
+1. **Finish Stage 1 on the existing engine.** Do not let the reference study become an excuse for a rewrite. Capture the existing engine's real audio behaviour and repair verified defects.
+2. **Create a behaviour conformance suite.** Use the semantics above to specify pause/seek/eject, transition abort, loop/loop-roll, slip, key-lock, FX tails, and tempo/phase sync. Tests should inspect audio output and state, not only button flags.
+3. **Benchmark one isolated AudioWorklet deck against the current source graph.** Use identical PCM, rate curves, loops, gain ramps and FX load. Compare continuity, CPU, memory, latency and recovery on desktop Chromium, Android Chrome and iOS Safari. Retain the current implementation unless the alternative wins on measured criteria.
+4. **Only then refactor boundaries.** Extract deck transport, mixer/routing, effect lifetime/routing and transition orchestration incrementally. Preserve tested behaviour at each step.
+5. **After Stage 1 passes, work on detection.** Study rekordbox vocal-position preparation and djay hardware-tiered stems, but evaluate lightweight local algorithms first. Heavy neural separation must remain optional and device-profiled.
+6. **After detection is robust, improve technique planning.** Use Traktor/Serato/djay behavioural distinctions to build correct loop-roll, slip, beat-phase, effect-tail and controller semantics.
+
+### 15.9 Licensing and evidence discipline
+
+- Mixxx is GPL-licensed; review the exact project licence and compatibility before reusing source.
+- MochaMix's root LICENSE declares GPL-3.0-or-later; README wording has been inconsistent, so treat the root licence as controlling pending maintainer clarification.
+- Velyos Deck declares AGPL-3.0-only.
+- Vendor feature pages and manuals establish advertised/observable product behaviour, not implementation internals or independently measured performance.
+- This study copies no third-party source code. Reuse architectural ideas and public behavioural specifications; any code reuse requires separate licence and provenance review.
