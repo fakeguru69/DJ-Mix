@@ -909,3 +909,17 @@ This is a useful minimal model, but compared with Mixxx's stack-aware loop-roll 
 MochaMix remains the closest architecture reference: a worklet owns per-deck sample transport and a native Web Audio graph owns conventional EQ/fader/crossfader routing. The strongest transferable ideas are source-frame transport, frame-stamped position snapshots, a separate scaler cursor, WASM resampling for custom loops/time-stretch and explicit PFL routing. The implementation details above also show why copying a public project wholesale would be unsafe: even a sophisticated codebase needs static review, sample-rate dimensional tests, allocation audits and measured PCM acceptance.
 
 No source code was copied. MochaMix's repository root license must be reviewed before any code reuse; this study transfers only design observations.
+
+
+### 21.6 MochaMix test-suite cross-check
+
+Inspected its loop.test.ts, controls/loop-roll.test.ts, playback-audio.test.ts, playback-rate.test.ts and keylock-dsp.test.ts. This is stronger feature-specific unit coverage than a UI-only feature checklist:
+- Loop tests cover source-position wrap, end-of-track loop retention, disabling loops, degenerate bounds, slip while looping, stopped slip and reverse-roll return.
+- Loop-roll tests cover restoring a pre-existing slip setting and variable-tempo beat-map sizing.
+- Playback tests verify non-zero output, pause silence, and position advance.
+- Rate tests check exact commanded position advance across sample rates and keylock states.
+- Keylock DSP tests exercise the real RubberBand WASM path and estimate output pitch.
+
+But the inspected tests still do not prove repeated seam waveform continuity under real-time load. The loop test uses a ramp fixture and checks the resulting position; it does not assert a click metric or capture hundreds of loop boundaries. The slip tests use 48 kHz source/engine fixtures, so they do not resolve the dimensional concern in section 21.3 for 44.1/48 kHz mismatches. The rate test does cover cross-sample-rate position advancement, but it is not a slip-specific test.
+
+**Reference lesson:** DJ-Mix should adopt the separation of unit-level state tests, DSP-level PCM tests and real-browser real-time tests. Passing one layer must not be used as evidence for the others.
