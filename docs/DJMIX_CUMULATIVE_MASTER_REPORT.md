@@ -106,3 +106,17 @@ A direct source review of Mixxx revision `c639375e5bfe3a642beda3ee8a7572a26c51b1
 - The A/B script currently has no explicit per-child timeout. A stalled child could therefore consume the job's overall timeout. Record this as a test-harness robustness item for a later isolated change; it does not establish the cause of the already-failed step 14.
 - Artifact upload is a later workflow step (step 16), after the A/B experiment (step 15). Thus no uploaded artifacts while step 15 is running is expected; step 14 may already have written local files that are not yet published.
 - No code changed and no new workflow was launched, preserving the current run's evidence. Await complete logs/artifacts before diagnosing the phrase-fade failure. Stage 1 remains NOT PASSED; Stage 2/3 blocked.
+
+
+### Completed current-head CI diagnosis — 2027-01-02
+
+Run [#53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161) completed with **failure** on SHA `cc07b50b18cf6ffe772bd121119de4d777c716c2`. Steps 1–13 passed; step 14 failed; step 15 completed; step 16 uploaded the PCM/trace artifact; steps 17–20 failed.
+
+- The primary readiness-gated phrase-fade capture was clean: 341 contiguous worklet callbacks at readiness, 0 dropped PCM frames, 11.189 s at 44.1 kHz, RMS 0.09751, peak 0.7470. Its 170,710-frame transition window was contiguous.
+- Step 14 failed later in the same browser test because a deck-pair capture contained a 128-frame absolute-frame gap. The test correctly refused to compute envelope windows from discontinuous PCM. Do not conflate this later observer gap with the clean primary capture or claim that physical programme output dropped.
+- The 20-trial A/B experiment passed its defined transition-window integrity criterion 20/20. Full armed-capture continuity was 10/10 gated, 0/5 immediate, 0/5 delayed; total armed gaps were 0, 2,432 and 2,176 frames respectively. In this CI environment, the 1-second / 128-callback gate materially improved observer continuity. It is not proof of physical output continuity.
+- Lifecycle verification failed at neutral low-EQ reconstruction: measured −77.964 dB versus expected −2.499 dB ±0.45 dB, effectively silent. Low-EQ capture readiness and contiguity checks passed at the tested 0, +6 and −12 dB settings before the reconstruction assertion. Do not widen the tolerance; isolate the active deck, graph routing and measurement window.
+- Explicit 44.1 kHz, 48 kHz and 4× CPU steps also failed. Their individual errors remain to be inspected rather than assumed to share one cause.
+- The 79.9 MB artifact was downloaded and inspected; it contains primary PCM/trace plus per-trial A/B traces and transition-window WAVs.
+
+**Important head mismatch:** PR #8 currently reports head `d2baa4e8373605883220f2795ef4727841725dba`; this run tested `cc07b50b18cf6ffe772bd121119de4d777c716c2`. Therefore the completed failure is evidence for the latter SHA, not the current PR head. Re-run the full suite on the actual current head after investigating the failures. Stage 1 remains NOT PASSED; Stage 2/3 blocked; PR #8 draft/unmerged; `main` untouched.
