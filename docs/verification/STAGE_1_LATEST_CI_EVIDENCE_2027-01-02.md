@@ -98,3 +98,10 @@ No workflow run was returned for the new PR #18 head commit at the time of this 
 The probe currently reports first/last observed gap intervals and counts; when there is only one observed gap, this can directly test whether the PCM tap's 128-frame interval is shared by an independent observer. If multiple gaps occur, aggregate first/last intervals alone may not establish one-to-one correspondence. A matching observer gap is evidence of a shared AudioWorklet frame-timeline discontinuity, not proof of an audible hardware-output dropout. A probe-only clean timeline points toward the PCM tap's observer/accounting path. Either result must be repeated before changing the Stage 1 diagnosis.
 
 The next step is to inspect completed CI logs for both instrumented branches, correlate frame intervals, and repeat the original readiness/reverb cases. Do not relax capture integrity, add a transient pass threshold without listening correlation, or begin detection/technique work.
+
+
+### Subsequent CI and PR metadata check
+
+At 18:40 Singapore time, PR #20's instrumentation run `53285862405` had passed TypeScript, unit tests, production build, browser-runner installation, Chromium installation, production crossover rendering and bounded raw PCM calibration. The same-context production-observer comparison was still running; later PCM topology, readiness A/B, lifecycle and sample-rate/CPU profiles had not yet completed. Attempting to fetch its live job log returned GitHub's temporary BlobNotFound response, so no runtime probe output is available yet.
+
+PR #19's description was corrected to replace its stale “validation pending” statement with the exact passing run `53278289027` and its tested head SHA. Its metadata subsequently reports mergeable again. This is a documentation correction only; PR #19 remains draft and unmerged.
