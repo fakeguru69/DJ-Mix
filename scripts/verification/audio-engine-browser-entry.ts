@@ -2209,12 +2209,10 @@ async function run() {
     assert(activeSourceNodes.size >= 1,
       `Echo Out fixture restores a live deck source before disposal coverage (active=${activeSourceNodes.size})`);
 
-    // The reverb-tail fixture deliberately pauses the deck. Resume it explicitly
-    // before the final disposal check so this fixture really has both a persistent
-    // deck source and the short-lived scrub source alive at the same time.
-    await engine.togglePlay(null);
-    assert(activeSourceNodes.size >= 1,
-      `deck playback source is live after resuming the paused disposal fixture (active=${activeSourceNodes.size})`);
+    // playTrack() above has already restored active playback. Toggling here
+    // would pause that source and invalidate the disposal fixture precondition.
+    assert(latest?.isPlaying === true && activeSourceNodes.size >= 1,
+      `deck playback source remains live after Echo Out restoration (playing=${latest?.isPlaying}, active=${activeSourceNodes.size})`);
     engine.startScrub();
     engine.scrubMove(1.1);
     assert(activeSourceNodes.size >= 2,
