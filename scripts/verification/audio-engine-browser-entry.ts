@@ -1242,7 +1242,17 @@ async function run() {
     // Leave multiple scheduled Slip Roll one-shots active at disposal. They
     // must be stopped and disconnected even though their future onended times
     // have not arrived yet.
-    const persistentAuxSources = [...activeAuxSources];
+    const deckControlState = engine as unknown as {
+      deckA: { nodes: { lowCut: ConstantSourceNode } };
+      deckB: { nodes: { lowCut: ConstantSourceNode } };
+    };
+    // Only the two deck low-cut ConstantSourceNodes are persistent. Other
+    // auxiliary sources may have naturally completed but remain connected;
+    // Pause must clean those up rather than treating them as graph baseline.
+    const persistentAuxSources = [
+      deckControlState.deckA.nodes.lowCut,
+      deckControlState.deckB.nodes.lowCut,
+    ];
     const transientRegistry = engine as unknown as { transientSources: Set<AudioScheduledSourceNode> };
     const persistentAuxSourcesPreserved = () =>
       activeAuxSources.size === persistentAuxSources.length &&
