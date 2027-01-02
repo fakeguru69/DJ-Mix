@@ -173,6 +173,14 @@ function loudness(buffer: AudioBuffer, fromSec: number, toSec: number): number {
 const FLAT_Q = 20 * Math.log10(Math.SQRT1_2);
 
 /** The loudest sample near a cue, which is where a scratch has to grab. */
+/** Pause, seek and cancel stop their sources at once. The master path is delayed by this many
+ *  frames so the gate after the delay can fade out before that stop reaches the output. */
+const TRANSPORT_LOOKAHEAD_FRAMES = 384;
+const TRANSPORT_FADE_SEC = 0.005;
+/** Extra time the gate stays shut after the look-ahead, for a restart that lands one render block late. */
+const TRANSPORT_HOLD_SEC = 0.003;
+const DELAY_FEEDBACK_NEUTRAL = 0.56;
+
 function transientAt(buffer: AudioBuffer, aroundSec: number): number {
   const sr = buffer.sampleRate;
   const ch = buffer.getChannelData(0);
@@ -211,6 +219,52 @@ export class DjAudioEngine {
   /** Short one-shot sources must be stopped explicitly before AudioContext.close(). */
   private transientSources = new Set<AudioScheduledSourceNode>();
   private transientNodes = new Set<AudioNode>();
+  private transportGate: GainNode | null = null;
+  private transportClosed = false;
+  private delayReturn: GainNode | null = null;
+
+  /** Fade the master out. Sound already inside the look-ahead delay is what gets faded. */
+  private closeTransport(): void {
+    if (!this.transportGate || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const gain = this.transportGate.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(0, now + TRANSPORT_FADE_SEC);
+    this.transportClosed = true;
+  }
+
+  /** Fade back in once a source started now has come through the look-ahead delay. */
+  private openTransport(): void {
+    if (!this.transportClosed || !this.transportGate || !this.ctx) return;
+    const at = this.ctx.currentTime + TRANSPORT_LOOKAHEAD_FRAMES / this.ctx.sampleRate + TRANSPORT_HOLD_SEC;
+    this.transportGate.gain.setValueAtTime(0, at);
+    this.transportGate.gain.linearRampToValueAtTime(1, at + TRANSPORT_FADE_SEC);
+    this.transportClosed = false;
+  }
+
+  /** Drop echoes still circulating in the shared delay, then reopen its return once they are gone. */
+  private flushEcho(): void {
+    if (!this.delayNode || !this.delayFeedback || !this.delayReturn || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const until = now + this.delayNode.delayTime.value + 0.1;
+    const feedback = this.delayFeedback.gain;
+    feedback.cancelScheduledValues(now);
+    feedback.setValueAtTime(0, now);
+    feedback.setValueAtTime(DELAY_FEEDBACK_NEUTRAL, until);
+    const wet = this.delayReturn.gain;
+    wet.cancelScheduledValues(now);
+    wet.setValueAtTime(wet.value, now);
+    wet.linearRampToValueAtTime(0, now + TRANSPORT_FADE_SEC);
+    wet.setValueAtTime(0, until);
+    wet.linearRampToValueAtTime(1, until + TRANSPORT_FADE_SEC);
+  }
+
+  private openEcho(): void {
+    if (!this.delayReturn || !this.ctx) return;
+    this.delayReturn.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.delayReturn.gain.setValueAtTime(1, this.ctx.currentTime);
+  }
 
   /** Stop every owned one-shot source and release its private processing nodes. */
   private stopTransientSources(): void {
@@ -385,11 +439,14 @@ export class DjAudioEngine {
     delayFilter.frequency.value = 1100;
     delayFilter.Q.value = 0.4;
     const delayFeedback = ctx.createGain();
-    delayFeedback.gain.value = 0.56;
+    delayFeedback.gain.value = DELAY_FEEDBACK_NEUTRAL;
     delayNode.connect(delayFilter);
     delayFilter.connect(delayFeedback);
     delayFeedback.connect(delayNode);
-    delayFilter.connect(liveFilter);
+    const delayReturn = ctx.createGain();
+    delayReturn.gain.value = 1;
+    delayFilter.connect(delayReturn);
+    delayReturn.connect(liveFilter);
 
     // Shared Convolution Reverb FX bus
     const reverbNode = ctx.createConvolver();
@@ -406,7 +463,13 @@ export class DjAudioEngine {
     // Leave headroom so overlapping songs do not make the limiter pump
     const headroom = ctx.createGain();
     headroom.gain.value = MASTER_OUTPUT_CONFIG.headroomGain;
-    liveFilter.connect(headroom);
+    const transportDelay = ctx.createDelay(0.05);
+    transportDelay.delayTime.value = TRANSPORT_LOOKAHEAD_FRAMES / ctx.sampleRate;
+    const transportGate = ctx.createGain();
+    transportGate.gain.value = 1;
+    liveFilter.connect(transportDelay);
+    transportDelay.connect(transportGate);
+    transportGate.connect(headroom);
     headroom.connect(compressor);
     compressor.connect(peakGuard);
     peakGuard.connect(masterGain);
@@ -419,12 +482,16 @@ export class DjAudioEngine {
     this.delayNode = delayNode;
     this.delayFeedback = delayFeedback;
     this.delayFilter = delayFilter;
+    this.delayReturn = delayReturn;
+    this.transportGate = transportGate;
+    this.transportClosed = false;
     this.reverbNode = reverbNode;
     this.reverbWet = reverbWet;
     this.outputGraphNodes = [
       liveFilter, compressor, peakGuard, masterGain,
       delayNode, delayFilter, delayFeedback,
       reverbNode, reverbHp, reverbWet, headroom,
+      delayReturn, transportDelay, transportGate,
     ];
 
     this.deckA = this.createDeckState('A');
@@ -1093,6 +1160,7 @@ export class DjAudioEngine {
       }
     };
     src.start(startAt, safeOffset);
+    this.openTransport();
 
     deck.source = src;
     deck.bassSource = null;
@@ -1184,6 +1252,11 @@ export class DjAudioEngine {
           heardFromSec: activeBeforeAbort.heardFromSec,
         }
       : null;
+    // A cancelled mix stops the incoming song and its effects mid-sample.
+    const dip = wasTransitioning && !this.transportClosed;
+    if (dip) this.closeTransport();
+    // Only when the song carries on: Pause deliberately leaves the echo tail ringing.
+    if (restoreOutgoing) this.flushEcho();
     this.recorder?.cancel();
     this.stopChopper();
     this.stopTransientSources();
@@ -1308,6 +1381,7 @@ export class DjAudioEngine {
     this.isTransitioning = false;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
+    if (dip) this.openTransport();
   }
 
   private stopLoopSources(): void {
@@ -1330,6 +1404,7 @@ export class DjAudioEngine {
   private restartActive(sec: number, loop = false, loopBars = 4): void {
     const active = this.getActiveDeck();
     if (!active.track || !active.buffer || !this.ctx) return;
+    this.closeTransport();
     this.abortTransition();
     this.resetDeckProcessing(active, this.levelOf(active.track));
     active.role = 'playing';
@@ -1354,6 +1429,7 @@ export class DjAudioEngine {
 
     const active = this.getActiveDeck();
     const other = this.getOtherDeck();
+    this.closeTransport();
     this.stopDeckSource(other);
     this.resetDeckProcessing(other, 0);
     other.role = 'idle';
@@ -1384,6 +1460,7 @@ export class DjAudioEngine {
 
   public pause(): void {
     if (!this.deckA || !this.deckB) return;
+    this.closeTransport();
     const active = this.getActiveDeck();
     if (active.isPlaying) {
       active.startOffset = this.getDeckPosition(active);
@@ -1400,6 +1477,8 @@ export class DjAudioEngine {
     this.isPlaying = false;
     this.activeTransition = null;
     this.activeTransitionLabel = null;
+    // Reopen once the stop has passed, so echo and reverb tails still ring out.
+    this.openTransport();
     this.stopLoopTicker();
     this.emitSnapshot(true);
   }
@@ -1414,6 +1493,7 @@ export class DjAudioEngine {
       const ctx = this.ensureContext();
       this.resetDeckProcessing(active, this.levelOf(active.track));
       active.role = 'playing';
+      this.closeTransport();
       this.startDeckPlayback(active, active.buffer, active.track, active.startOffset, 1, false);
       this.isPlaying = true;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
@@ -1786,6 +1866,7 @@ export class DjAudioEngine {
         return;
       }
       this.activePad = 'echo_freeze';
+      this.openEcho();
       this.delayNode!.delayTime.setTargetAtTime(delaySec, now, 0.02);
       this.delayFeedback!.gain.setValueAtTime(0.72, now);
       active.nodes.delaySend.gain.cancelScheduledValues(now);
@@ -1976,6 +2057,7 @@ export class DjAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.liveFilter);
+    this.openTransport();
     src.onended = () => {
       src.disconnect();
       bp.disconnect();
@@ -3182,6 +3264,8 @@ export class DjAudioEngine {
     this.delayNode = null;
     this.delayFeedback = null;
     this.delayFilter = null;
+    this.delayReturn = null;
+    this.transportGate = null;
     this.reverbNode = null;
     this.reverbWet = null;
     this.bufferCache.clear();

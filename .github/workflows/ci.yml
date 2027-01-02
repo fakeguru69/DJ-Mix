@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects"]
+    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects", "claude/stage1-declick"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -46,6 +46,11 @@ jobs:
       - name: Render production crossover in Chromium
         if: hashFiles('scripts/verification/run-crossover-browser.mjs') != ''
         run: node scripts/verification/run-crossover-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Check pause, seek and cancel edges in rendered PCM
+        if: ${{ !cancelled() && hashFiles('scripts/verification/run-transport-declick-browser.mjs') != '' }}
+        run: node scripts/verification/run-transport-declick-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
       - name: Capture production deck-loop PCM across five BPM-matched demo genres
