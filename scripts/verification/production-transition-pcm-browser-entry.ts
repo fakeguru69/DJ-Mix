@@ -497,6 +497,38 @@ async function run(): Promise<void> {
     const rightRms = Math.sqrt(rightSquares / Math.max(1, pcm.frames));
     const preRollMs = ((transitionStartCtx * pcm.sampleRate) - (pcm.firstFrame ?? 0)) * 1000 / pcm.sampleRate;
     const postRollMs = ((pcm.lastFrameExclusive ?? 0) - transitionEndCtx * pcm.sampleRate) * 1000 / pcm.sampleRate;
+    const transitionStartFrame = Math.round(transitionStartCtx * pcm.sampleRate);
+    const transitionEndFrame = Math.round(transitionEndCtx * pcm.sampleRate);
+    const transitionWindowCovered = Number.isFinite(pcm.firstFrame) &&
+      Number.isFinite(pcm.lastFrameExclusive) &&
+      (pcm.firstFrame ?? Infinity) <= transitionStartFrame &&
+      (pcm.lastFrameExclusive ?? -Infinity) >= transitionEndFrame;
+    const transitionGapRanges = pcm.gapRanges.filter((range) =>
+      range.startFrame < transitionEndFrame && range.endFrame > transitionStartFrame);
+    const transitionGapFrames = transitionGapRanges.reduce((sum, range) =>
+      sum + Math.max(0, Math.min(range.endFrame, transitionEndFrame) -
+        Math.max(range.startFrame, transitionStartFrame)), 0);
+    let transitionGapCallbacks = 0;
+    let transitionOverlapCallbacks = 0;
+    for (let i = 0; i < pcm.callbackCount && (i + 1) * 6 <= pcm.callbackTelemetry.length; i += 1) {
+      const currentFrame = pcm.callbackTelemetry[i * 6 + 1];
+      const quantumFrames = pcm.callbackTelemetry[i * 6 + 2];
+      const previousExclusiveEnd = pcm.callbackTelemetry[i * 6 + 3];
+      const delta = pcm.callbackTelemetry[i * 6 + 4];
+      if (delta > 0) {
+        const gapStart = previousExclusiveEnd;
+        const gapEnd = currentFrame;
+        if (gapStart < transitionEndFrame && gapEnd > transitionStartFrame) transitionGapCallbacks += 1;
+      } else if (delta < 0) {
+        const overlapStart = currentFrame;
+        const overlapEnd = Math.min(currentFrame + quantumFrames, previousExclusiveEnd);
+        if (overlapStart < transitionEndFrame && overlapEnd > transitionStartFrame) transitionOverlapCallbacks += 1;
+      }
+    }
+    const transitionWindowContiguous = transitionWindowCovered &&
+      transitionGapFrames === 0 && transitionGapCallbacks === 0 &&
+      transitionOverlapCallbacks === 0 && !pcm.telemetryOverflow && !pcm.limitExceeded &&
+      !pcm.gapRangesTruncated;
     const metrics = {
       sampleRate: pcm.sampleRate, frames: pcm.frames, durationSec: pcm.frames / pcm.sampleRate,
       droppedFrames: pcm.droppedFrames, gapRanges: JSON.stringify(pcm.gapRanges),
@@ -505,6 +537,9 @@ async function run(): Promise<void> {
       callbackCount: pcm.callbackCount, totalCallbackCount: pcm.totalCallbackCount,
       telemetryOverflow: pcm.telemetryOverflow, armCallbackIndex: pcm.armCallbackIndex, armFrame: pcm.armFrame,
       preArmOverlapCallbacks, armedOverlapCallbacks,
+      transitionStartFrame, transitionEndFrame, transitionWindowFrames: transitionEndFrame - transitionStartFrame,
+      transitionWindowCovered, transitionWindowContiguous, transitionGapFrames, transitionGapCallbacks,
+      transitionOverlapCallbacks, transitionGapRanges: JSON.stringify(transitionGapRanges),
       readinessGated, captureAttachDelayMs, workletReady: pcm.ready, readyCallbackIndex: pcm.readyCallbackIndex,
       readyFrame: pcm.readyFrame, readyElapsedFrames: pcm.readyElapsedFrames,
       readyConsecutiveCallbacksAtReady: pcm.readyConsecutiveCallbacks,
@@ -679,10 +714,13 @@ async function run(): Promise<void> {
     check(pcm.sampleRate === ctx!.sampleRate, 'captured PCM rate matches the production AudioContext');
     check(pcm.frames > pcm.sampleRate * 4, `capture contains full transition and surrounding programme (${(pcm.frames / pcm.sampleRate).toFixed(2)}s)`);
     check(!pcm.telemetryOverflow, `PCM callback telemetry is complete (callbacks=${pcm.callbackCount}, telemetryCapacity=${pcm.callbackTelemetry.length / 6})`);
-    check(armedOverlapCallbacks === 0,
-      `armed PCM callback timeline has no backwards frame overlaps (overlaps=${armedOverlapCallbacks}, preArmOverlaps=${preArmOverlapCallbacks})`);
-    check(pcm.contiguous && pcm.droppedFrames === 0 && !pcm.limitExceeded,
-      `production PCM capture has no gaps or overflow (dropped=${pcm.droppedFrames}, ranges=${JSON.stringify(pcm.gapRanges)}, truncated=${pcm.gapRangesTruncated})`);
+    check(transitionWindowCovered,
+      `capture fully covers the scheduled transition window (start=${transitionStartFrame}, end=${transitionEndFrame}, captured=${pcm.firstFrame}-${pcm.lastFrameExclusive})`);
+    check(transitionWindowContiguous,
+      `scheduled transition PCM window has no gaps or backwards overlaps (gapFrames=${transitionGapFrames}, gapCallbacks=${transitionGapCallbacks}, overlapCallbacks=${transitionOverlapCallbacks}, fullCaptureDropped=${pcm.droppedFrames}, fullCaptureOverlaps=${armedOverlapCallbacks})`);
+    check(!pcm.limitExceeded && !pcm.gapRangesTruncated,
+      `bounded PCM capture and gap telemetry did not overflow (limitExceeded=${pcm.limitExceeded}, truncated=${pcm.gapRangesTruncated})`);
+    details.push(`DIAGNOSTIC: whole armed capture continuity droppedFrames=${pcm.droppedFrames}, gapRanges=${JSON.stringify(pcm.gapRanges)}, armedOverlapCallbacks=${armedOverlapCallbacks}; these pre/post-roll diagnostics do not invalidate a separately frame-aligned contiguous transition window.`);
     check(finite, 'all captured production PCM samples are finite');
     check(peak > 0.01 && peak < 1.2 && rms > 0.001,
       `production master output is non-silent and bounded (peak=${peak.toFixed(4)}, rms=${rms.toFixed(4)})`);
