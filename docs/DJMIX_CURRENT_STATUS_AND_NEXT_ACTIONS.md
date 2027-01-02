@@ -136,3 +136,30 @@ No new root-cause conclusion is justified. The failure is an actual failed CI st
 Inspected the exact PR #8 head's CI workflow and `scripts/verification/run-production-transition-pcm-readiness-ab.mjs`. Step 15 runs 20 fresh Chromium/Vite child processes sequentially on ports 4200–4219. Each child invokes the production PCM runner, which has a 90-second browser-result wait; the enclosing CI job has a 20-minute timeout. The experiment emits per-trial stdout summaries and writes per-trial PCM/trace files, but GitHub Actions uploads the artifact directory only in the later step 16. Therefore an empty Actions artifact list while step 15 is still running is expected and does not show that step 14 produced no local trace. The A/B script currently has no explicit per-child process timeout, so a stuck child can consume the job's overall timeout; this is a test-harness robustness item to revisit after the current run, not evidence explaining step 14's failure.
 
 No code was changed and no new workflow was started. The current run remains authoritative and in progress; preserve its evidence until completion. Next: inspect its complete logs and uploaded artifact, then decide whether to add bounded child-process timeouts and failure-path artifact upload as separate harness hardening, without conflating that with the phrase-fade failure diagnosis.
+
+
+## Completed CI diagnosis — run #53247137161
+
+**Checked:** 2027-01-02 04:30 UTC  
+**Tested SHA:** `cc07b50b18cf6ffe772bd121119de4d777c716c2`  
+**Run:** [#53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161) — completed **failure**.
+
+All 20 workflow steps have completed. Steps 1–13 passed; step 14 failed; step 15 completed successfully; step 16 uploaded the 79.9 MB PCM/trace artifact; steps 17–20 failed. The earlier pending-step status is superseded by this completed result.
+
+### Evidence and diagnosis
+
+1. **Phrase-fade primary capture:** the strict 1-second / 128-callback readiness gate succeeded (341 contiguous callbacks observed). The primary 11.189-second, 44.1 kHz capture was contiguous, with 0 dropped frames, peak 0.7470 and RMS 0.09751. The scheduled transition window was also contiguous (170,710 frames / 3.87098 seconds). This is positive evidence for that specific capture only.
+2. **Step 14 failure:** a later deck-pair PCM capture in the same browser test was discontinuous: 128 dropped frames in one gap, with 511,104 retained frames. The browser test refused to calculate envelope windows from the discontinuous capture. This is a capture-continuity failure; it does not invalidate the clean primary capture, and it does not yet prove a production output dropout.
+3. **Readiness A/B (step 15):** all 20 scheduled transition windows were contiguous (20/20, 0 transition-window gap frames). Full armed-capture continuity was 10/10 for the gated condition, 0/5 immediate, and 0/5 delayed. Immediate captures accumulated 2,432 gap frames across five trials; delayed captures accumulated 2,176 across five. Gated captures had zero armed gap frames. Gated readiness therefore materially improves observer capture continuity in this Chromium CI environment. The experiment explicitly does not prove physical output continuity.
+4. **Lifecycle / sample-rate / CPU steps 17–20:** the lifecycle browser run failed at the neutral low-EQ reconstruction check. It measured **−77.964 dB** against a baseline expectation of **−2.499 dB ±0.45 dB**. The measurement is effectively silent. The error occurred after the low-EQ capture readiness/contiguity checks had passed for 0 dB, +6 dB and −12 dB settings. Treat this as a serious test-fixture/production-state routing failure to isolate, not as a reason to widen the tolerance. The 44.1 kHz, 48 kHz and 4× CPU runs also failed; their individual root causes must be read separately before assigning them to the same defect.
+5. Artifact [production-phrase-fade-pcm-and-trace](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161) (79,868,081 bytes) was downloaded and inspected. It contains the primary PCM/trace and per-trial immediate/gated/delayed traces and transition-window WAVs.
+
+### Exact next actions
+
+1. Inspect the full lifecycle and sample-rate/CPU failure details separately. Determine why the neutral low-EQ PCM observer sees silence after the deck state initialization change; verify source routing, active deck identity, master graph connection, and measurement window before changing the threshold.
+2. Diagnose the deck-pair observer's 128-frame gap by correlating its trace callback indices/absolute frames and load timing. Keep the no-gap assertion.
+3. Preserve the A/B finding: gated capture is the only tested condition with 10/10 full armed-capture continuity. Do not claim that a one-second gate guarantees gap-free capture on real devices.
+4. Re-run the entire acceptance suite on the actual current PR #8 head. The PR API now reports head `d2baa4e8373605883220f2795ef4727841725dba`, which is newer/different from the tested `cc07b50`; run #53247137161 is not evidence for that newer head.
+5. Do not start Stage 2 or Stage 3. Add manual reverb ramp, stop/abort/reuse and separate return/master PCM coverage only after the current blockers are isolated.
+
+**Gate unchanged:** Stage 1 NOT PASSED; PR #8 remains draft/unmerged; `main` untouched.
