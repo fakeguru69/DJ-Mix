@@ -30,6 +30,7 @@ Updated `scripts/verification/audio-engine-browser-entry.ts`:
 
 ## Evidence and limitations
 
+- Existing lifecycle unit coverage also confirms that transition-processing reset preserves the user's channel EQ and manual reverb send while independently resetting the transition-owned reverb send. This is mocked/unit-level state evidence, not rendered PCM evidence of deck reuse.
 - The source change is committed to PR #8's head branch.
 - The test code has **not yet been verified by a completed GitHub Actions run on commit 0022bde**.
 - An Actions run visible during this inspection was associated with an earlier head and is not evidence for this commit.
