@@ -129,3 +129,13 @@ The current PR #20 browser entry attaches the probe to the same production chopp
 The helper and call-site code have passed typecheck, unit tests and production build on both branches. Browser runtime checks are still in progress. Do not call the independent-probe diagnosis confirmed until completed logs show whether the PCM tap and probe report the same frame interval. Keep all capture-integrity gates unchanged. PR #19 remains the known-good position-aware Echo Out fixture; its prior full-matrix pass is not invalidated by the diagnostic work, but it does not close the #18/#20 failures.
 
 Next: retrieve completed run logs, correlate exact frame intervals, and only then decide whether the issue belongs to the shared render timeline or the PCM observer. After individual integrity failures are resolved, add the combined EQ + fade, Echo + fade and reverb + loop production PCM scenarios, then repeat the full matrix. Stage 1 remains blocked; no detection or technique work and no merges.
+
+
+### Live status correction — 18:43 Singapore time
+
+A subsequent job poll shows both instrumented runs have advanced beyond the phrase-fade capture and are now executing the 20-context immediate/gated/delayed readiness A/B comparison:
+
+- PR #18 run `53285889250`: readiness A/B in progress; no failed step reported.
+- PR #20 run `53285862405`: readiness A/B in progress; no failed step reported.
+
+The earlier step-status snapshot above is superseded by this correction. Neither run has completed, so the probe's frame-correlation output and the later lifecycle/sample-rate/CPU results remain pending.
