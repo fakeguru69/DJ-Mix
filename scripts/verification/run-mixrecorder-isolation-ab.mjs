@@ -29,6 +29,7 @@ const summary = [];
 for (let i = 0; i < trials.length; i++) {
   const trial = trials[i];
   const artifactDir = join(root, trial.id);
+  await mkdir(artifactDir, { recursive: true });
   const env = {
     ...process.env,
     DJ_TRANSITION_NO_OBSERVER: '1',
