@@ -21,10 +21,16 @@ function execute(condition,rep,port) {
       DJ_TRANSITION_PCM_READY_WARMUP_MS:condition==='gated'?'1000':'250',
       DJ_TRANSITION_PCM_READY_CALLBACKS:condition==='gated'?'128':'32',DJ_TRANSITION_PCM_READINESS_EXPERIMENT:'1',DJ_PCM_ARTIFACT_DIR:artifactDir,
     }});
-    let stdout='',stderr='';
+    let stdout='',stderr='',timedOut=false;
+    const trialTimeout=setTimeout(()=>{
+      timedOut=true;
+      child.kill('SIGTERM');
+      setTimeout(()=>{if(child.exitCode===null)child.kill('SIGKILL');},3000).unref?.();
+    },45000);
     child.stdout.on('data',x=>stdout+=String(x));child.stderr.on('data',x=>stderr+=String(x));
-    child.on('error',reject);
+    child.on('error',error=>{clearTimeout(trialTimeout);reject(error);});
     child.on('close',async code=>{
+      clearTimeout(trialTimeout);
       const line=stdout.split(/\r?\n/).find(x=>x.startsWith('METRICS: '));
       let metrics=null;try{if(line)metrics=JSON.parse(line.slice(9));}catch{}
       let startupGapFrames=0,startupGapCount=0,armedGapFrames=0,armedGapCount=0,preArmOverlapCount=0,armedOverlapCount=0,traceAvailable=false;
@@ -46,7 +52,7 @@ function execute(condition,rep,port) {
         transitionWindowDurationSec=window.metrics?.durationSec??0;
         transitionWindowIntegrity=trace.captureIntegrity?.transitionWindowContiguous===true&&window.contiguous===true&&windowGaps.length===0&&transitionWindowFrames>0;
       } catch {}
-      resolve({condition,rep,port,exitCode:code,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
+      resolve({condition,rep,port,exitCode:code,timedOut,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
         transitionWindowIntegrity,transitionWindowGapFrames,transitionWindowGapRanges,transitionWindowFrames,transitionWindowDurationSec,
         stdout:stdout.slice(-7000),stderr:stderr.slice(-3000),artifactDir});
     });
@@ -57,7 +63,7 @@ for(let i=0;i<order.length;i++){
   const condition=order[i],rep=results.filter(x=>x.condition===condition).length+1;
   const result=await execute(condition,rep,4200+i);
   results.push(result);
-  console.log('READINESS_AB_TRIAL: '+JSON.stringify({condition,rep,exitCode:result.exitCode,metrics:result.metrics}));
+  console.log('READINESS_AB_TRIAL: '+JSON.stringify({condition,rep,exitCode:result.exitCode,timedOut:result.timedOut,metrics:result.metrics}));
 }
 const summarize=(condition)=>{
   const rows=results.filter(x=>x.condition===condition),complete=rows.filter(x=>x.metrics);
@@ -65,7 +71,7 @@ const summarize=(condition)=>{
   const preArmContinuousPasses=complete.filter(x=>x.traceAvailable&&x.startupGapFrames===0&&x.preArmOverlapCount===0).length;
   const armedWindowIntegrityPasses=complete.filter(x=>x.metrics.contiguous===true&&x.metrics.droppedFrames===0&&x.metrics.limitExceeded!==true&&x.armedGapFrames===0&&x.armedOverlapCount===0).length;
   const transitionWindowIntegrityPasses=complete.filter(x=>x.traceAvailable&&x.transitionWindowIntegrity).length;
-  return {trials:rows.length,metricsReturned:complete.length,
+  return {trials:rows.length,metricsReturned:complete.length,timedOutTrials:rows.filter(x=>x.timedOut).length,
     fullArmedCapturePasses:armedWindowPasses,fullArmedCaptureIntegrityPasses:armedWindowIntegrityPasses,
     transitionWindowIntegrityPasses,transitionWindowGapFrames:complete.reduce((n,x)=>n+x.transitionWindowGapFrames,0),
     transitionWindowGapRanges:complete.reduce((n,x)=>n+x.transitionWindowGapRanges,0),
