@@ -82,3 +82,12 @@ A failed sound-behaviour assertion with a valid contiguous capture is an engine/
 6. Only after Stage 1 sign-off, proceed to detection-engine robustness, then DJ technique logic.
 
 This report records the current verification gap and the acceptance contract. It does not claim that combined fixtures have already been implemented or passed.
+
+
+## C1 implementation progress — 2027-01-02
+
+The existing production deck-pair PCM diagnostic now applies a real outgoing-deck low-EQ command (+6 dB) 1.25 seconds after the phrase-fade start, while the fade is active. It verifies that the engine retains the commanded per-deck EQ state and records the actual AudioContext application time alongside the independent deck envelope and capture-integrity metrics. This runs the control and transition concurrently on the production graph, rather than merely testing each control in isolation.
+
+**Scope limitation:** this is an integration diagnostic, not full EQ-response acceptance. The current fixture does not yet calculate a calibrated low-band/out-of-band spectral ratio against a neutral reference. It must not be cited as proof that the +6 dB response is acoustically correct. The next C1 step is a deterministic spectral reference fixture and explicit response tolerance. The capture-integrity and deck-envelope checks remain necessary but are not substitutes for that spectral check.
+
+The change is committed in `7b8c1d5416c7d1b0c84840f2e4e74d31c1e3cce6`. CI for that exact head SHA has not yet been observed at the time of this update; do not count it as passed until the matching workflow run completes.
