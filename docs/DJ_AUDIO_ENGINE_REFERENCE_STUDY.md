@@ -1326,3 +1326,14 @@ Downloaded and inspected PR #10 artifact `production-phrase-fade-pcm-and-trace` 
 Full armed-capture continuity varied between runs: immediate was 2/5, gated was 10/10, and delayed attachment was 3/5. The immediate condition also recorded one armed overlap callback across its five trials; gated and delayed recorded none. The gated condition had 2,816 startup-gap frames before the arm boundary, but zero armed-gap frames. Thus the repeat strengthens the finding that readiness gating makes the observer's armed capture interval reliable in these Chromium runs; it does not remove startup gaps before arming or prove physical output continuity. The A/B aggregate deliberately treats scheduled transition-window continuity separately from full-capture continuity.
 
 The new 30-second child-process deadline was exercised without any timed-out trial. This verifies the timeout guard does not interrupt the normal 20-trial workload in this run.
+
+
+### Latest PR #11 verification progress
+
+The corrected PR #11 head `8d1ad640924591db413b409a3d99b0f9710fef13` has now passed TypeScript, unit tests, production build, Chromium installation, crossover rendering, raw PCM calibration, same-context observer comparison, and no-copy PCM topology. The same-context observer comparison passed on this run, unlike the intermittent failures seen on PR #10. The stable-readiness production phrase-fade capture is currently running; A/B and lifecycle/sample-rate/4× CPU profiles remain pending. This is encouraging but not yet evidence that the channel-EQ measurement correction or Stage 1 passes, because the lifecycle EQ assertions have not run yet.
+
+The timeout-guard PR #10's 20-trial A/B step also completed successfully, meaning the bounded A/B stage itself has run to completion on that branch. Its later lifecycle/default, 44.1 kHz, and 48 kHz profiles failed, and the 4× CPU profile was still running at the latest poll. The observer failure in that run remains unexplained until the run's completed log becomes available. PR #10 remains draft.
+
+### EQ graph boundary sanity check
+
+Inspected the production deck graph in `src/audio/djAudioEngine.ts`: the three channel EQ biquads (`channelLow`, `channelMid`, `channelHigh`) and the crossover recombination feed the channel filter and sweep paths; the combined programme then passes through deck gain, crossfader gain, and `chopperGate`, before the shared `liveFilter` and master chain. The new PR #11 tap at `eqDeck.nodes.chopperGate` is therefore downstream of channel EQ, crossover recombination, deck gain and crossfader, but upstream of the shared live filter/master chain. The measurement's neutral reference is 0 dB at this point; the separate master-chain taps remain responsible for headroom/compressor behaviour. This topology check supports the test boundary choice, but the forthcoming PCM lifecycle result must still validate it.
