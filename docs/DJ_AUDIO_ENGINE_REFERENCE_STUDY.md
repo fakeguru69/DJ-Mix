@@ -1317,3 +1317,12 @@ A new CI run `53260738554` is now testing that corrected head. At the first poll
 ### Timeout-guard CI remains unverified
 
 Run `53259655867` for PR #10 has passed its readiness-gated phrase-fade capture and the 20-trial A/B comparison, then uploaded its artifact. However, the observer comparison failed and lifecycle/default and 44.1 kHz profiles also failed; the 48 kHz profile was in progress at the latest poll. The job has not completed and its logs are not yet downloadable. Thus the 30-second child-process guard has now been exercised by a completed A/B step, but the full run and later lifecycle profiles are not yet verified. The A/B pass confirms that this run got through the 20 trials, not that all audio-engine acceptance criteria pass.
+
+
+### Second A/B replication — timeout-guard branch
+
+Downloaded and inspected PR #10 artifact `production-phrase-fade-pcm-and-trace` from run `53259655867`. All 20 child trials returned metrics and traces; none timed out. The aggregate readiness comparison completed successfully. Scheduled transition windows were contiguous in all 20 trials (5/5 immediate, 10/10 gated, 5/5 delayed), each 170,710 frames / 3.870975 s with zero transition-window gap frames.
+
+Full armed-capture continuity varied between runs: immediate was 2/5, gated was 10/10, and delayed attachment was 3/5. The immediate condition also recorded one armed overlap callback across its five trials; gated and delayed recorded none. The gated condition had 2,816 startup-gap frames before the arm boundary, but zero armed-gap frames. Thus the repeat strengthens the finding that readiness gating makes the observer's armed capture interval reliable in these Chromium runs; it does not remove startup gaps before arming or prove physical output continuity. The A/B aggregate deliberately treats scheduled transition-window continuity separately from full-capture continuity.
+
+The new 30-second child-process deadline was exercised without any timed-out trial. This verifies the timeout guard does not interrupt the normal 20-trial workload in this run.
