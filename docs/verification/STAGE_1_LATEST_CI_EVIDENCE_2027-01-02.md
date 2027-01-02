@@ -541,3 +541,41 @@ Interpretation: this is a successful, real production-engine phrase-fade capture
 At the latest poll, run `53288865742` remains `in_progress`. Core job steps 1–15 are complete, including typecheck, unit tests, production build, browser setup, crossover render, PCM calibration, same-context observer comparison, no-copy topology measurement, phrase-fade capture and artifact upload. Lifecycle step 16 is running; 44.1 kHz, 48 kHz and 4× CPU steps remain pending. The separate readiness A/B job remains in its 20-trial experiment. No terminal conclusion is available yet.
 
 The GitHub live-log endpoint continues to return a temporary Azure `BlobNotFound` response. The phrase-fade artifact is available and was inspected directly. Keep the strict zero-drop criteria; no production DSP fix is justified by this artifact alone. Stage 1 remains open pending the full lifecycle/sample-rate/mobile matrix and actual observer-correlated diagnostics.
+
+
+## Full isolated CI run completed — run 53288865742
+
+Run `53288865742` on `test/loop-boundary-transient-diagnostics` / commit `018d8293e1be37da006699fa51bbc4a1681e2f61` completed with overall conclusion **success**. Both jobs passed:
+
+- Readiness A/B diagnostics: 20/20 trials returned metrics, zero timeouts, all scheduled transition windows contiguous.
+- Core typecheck, unit tests and production build: passed.
+- Production crossover render and bounded PCM calibration: passed.
+- Same-context observer comparison and no-copy topology measurement: passed.
+- Stable-readiness phrase fade: passed and artifact inspected (see preceding section).
+- Real production engine lifecycle: passed.
+- Production EQ and manual reverb PCM continuity: passed at browser default, 44.1 kHz, 48 kHz, and 4× CPU emulation.
+- Mobile-emulated profile: 390×844 at 3× DPR, 4× CPU throttle; the complete lifecycle/EQ/reverb verification passed.
+
+### Original intermittent capture failures — updated diagnosis
+
+The completed 20-trial A/B artifact (ID `18462047745`) is decisive about the test observer's readiness boundary:
+
+| Capture condition | Full armed-capture integrity | Transition-window integrity | Armed gap frames |
+|---|---:|---:|---:|
+| Immediate attach (5 trials) | 0/5 | 5/5 | 2,176 |
+| 1 s warm-up + 128 contiguous callbacks (10 trials) | 10/10 | 10/10 | 0 |
+| 3 s delayed attach (5 trials) | 0/5 | 5/5 | 2,048 |
+
+No trial timed out. Every scheduled transition window was 170,710 frames (3.871 s) and individually contiguous. The immediate and delayed groups each had a capture-timeline gap in every trial, while the stronger readiness-gated group had no armed gap in any trial. In the gated group, eight of ten traces still had startup gaps before arming (3,840 total frames); those gaps were excluded from the armed capture. This is why a simple wall-clock delay is not a sufficient readiness condition: the gate must observe a sustained contiguous callback streak.
+
+The current run's full lifecycle matrix then passed the formerly intermittent fixtures: low EQ neutral/+6/-12 dB and manual reverb send 0/0.7 each captured with zero dropped frames at default, 44.1 kHz, 48 kHz and 4× CPU. This strongly supports a capture-start/readiness-boundary explanation for the earlier failures, rather than a repeatable EQ or reverb DSP defect. It is not proof that all past failures were observer-only, because the logs do not expose a complete independent-probe interval correlation for each old failing frame range. Nor does a test-branch PCM capture prove physical output continuity.
+
+### What changed and what did not
+
+The readiness A/B was split into its own job so it could complete without consuming the core matrix's time budget. The stronger readiness gate is already used by the production PCM fixtures. The run demonstrates that this arrangement allows the strict zero-drop checks to pass in the full matrix. No DSP routing, EQ coefficients, reverb algorithm, sample-rate code or zero-drop acceptance threshold was changed in this run.
+
+### Stage 1 status and next work
+
+This is the strongest Stage 1 verification result so far: the full current CI matrix passed, including the previously failing capture fixtures and 4× CPU emulation. Do not retroactively erase the earlier intermittent failures; retain them in the history with the above diagnosis and successful rerun evidence.
+
+Stage 1 is **not yet fully signed off**. Current verified coverage includes lifecycle, EQ, reverb, crossover, phrase fade and loop-periodicity diagnostics, but not yet all simultaneous DJ operations. Next add separate, PCM-backed combined-operation fixtures with the same strict continuity gate: (1) EQ + fade, (2) Echo Out + fade, and (3) manual reverb + loop. Validate each at default, 44.1 kHz, 48 kHz and 4× CPU. Keep audible/click-free claims separate from capture integrity unless a listening-correlated transient criterion is validated. PR #20 remains draft/unmerged.
