@@ -1105,3 +1105,8 @@ Test-harness risks to investigate after the job log becomes available:
 5. **Sample-rate distinction:** a requested AudioContext rate mismatch is an environment/profile failure, whereas a measured EQ/fader/FX response mismatch after the rate is confirmed is a production graph or fixture failure. Keep these categories separate in the report.
 
 These are investigation targets, not identified causes of the current failures. As of this review, run 53257048763 still reports steps 17 and 18 failed, step 19 in progress, and step 20 pending; job logs remain unavailable (temporary BlobNotFound). No code or CI configuration was changed on the active PR #8 branch.
+
+
+### 48 kHz profile result
+
+The next poll shows step 19, "Verify real audio engine at 48 kHz", has completed with **failure**. The 4× CPU-emulation profile (step 20) is now **in progress**. Together with the earlier default lifecycle and 44.1 kHz failures, three of the four full lifecycle/profile runs have failed; exact assertions remain unknown because GitHub still has not made the active job log retrievable. Do not treat the prior PCM capture success as evidence that the EQ/FX/lifecycle acceptance tests passed.
