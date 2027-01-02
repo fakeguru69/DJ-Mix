@@ -1618,7 +1618,7 @@ async function run() {
       engine.setDeckEq(eqDeckId, 'high', 0);
       engine.setDeckReverbSend(eqDeckId, 0);
       engine.setDeckEq(eqDeckId, band, gainDb);
-      const tap = await PcmCaptureTap.attach(eqContext!, sourceDeck.nodes.chopperGate, {
+      const tap = await PcmCaptureTap.attach(eqContext!, eqDeck.nodes.chopperGate, {
         maxFrames: eqContext!.sampleRate * 2,
         timeoutMs: 15000,
         copySamples: true,
