@@ -145,3 +145,22 @@ Corrected both standard-loop PCM captures to require **1,000 ms warm-up and 128 
 Commit: `4a5c0b29d733dbfc65995f314c6757648fff7048` (`test: use full PCM readiness gate for loop diagnostics`).
 
 **Validation status:** this is a reasoned instrumentation correction, not yet a verified fix. The prior failing run remains recorded as failed. A new workflow run must complete the loop diagnostics at default, 44.1 kHz, 48 kHz and 4x CPU emulation before this correction can be accepted. If 128-frame gaps recur after the full readiness gate, inspect the raw PCM callback telemetry and independent timeline probe to determine whether the remaining defect is capture observer scheduling or a real output-path discontinuity. Stage 1 remains open.
+
+
+### Loop PCM readiness correction — completed validation — 2027-01-02
+
+The replacement workflow run **53292233521** completed successfully on branch head `98e9707ec9451425233c7ae595513b6e15b34e26`. Both jobs passed:
+
+- Typecheck, unit tests and production build.
+- Production crossover render and bounded raw-PCM calibration.
+- Same-context observer comparison and no-copy topology measurement.
+- Stable-readiness phrase-fade capture and artifact upload.
+- Engine lifecycle checks.
+- Default, 44.1 kHz, 48 kHz and Chromium 4x CPU-emulation profiles.
+- Independent AudioWorklet readiness A/B diagnostics (20 trials).
+
+The previously failing 4x profile now passes with the loop diagnostic and steady-state loop-periodicity captures using the full 1,000 ms / 128-contiguous-callback readiness gate. The zero-drop, contiguous-capture and limit assertions were not weakened. The correction is therefore **verified as a browser-test instrumentation fix across the configured CI matrix**.
+
+This result does not retroactively erase run 53291194856, does not prove that every historical 128-frame gap was observer-only, and does not establish physical output continuity or click-free loop entry/release. Chromium CPU emulation is not physical-phone validation. No production DSP change was made.
+
+**Current decision:** the loop readiness correction is closed for the tested CI profiles. Audio Stage 1 remains open. C1 still lacks calibrated spectral-response acceptance while EQ and phrase-fade automation run simultaneously; C2 still lacks combined Echo Out + fade PCM acceptance; C3 still lacks combined manual-reverb + loop transient/tail acceptance. Continue with C1, using the existing calibrated production-EQ tone method as the reference and preserving strict capture integrity. Do not claim the existing concurrent +6 dB state check is spectral proof.
