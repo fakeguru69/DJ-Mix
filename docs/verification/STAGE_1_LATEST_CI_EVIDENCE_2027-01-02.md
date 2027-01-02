@@ -352,3 +352,11 @@ Push-triggered run `53287591178` was created for commit `987ffe7cd3cbb1879ebaa94
 - A shared AudioContext gap is not, by itself, proof of audible output loss. Confirm with output-side evidence before claiming an audible underrun.
 
 Keep the 48 kHz zero-drop gate strict. Do not patch EQ DSP or loop DSP without correlated evidence. Stage 1 remains blocked; no detection/technique work and no merges.
+
+
+## Follow-up CI poll — 19:08+ Singapore time
+
+- PR #18 run `53285889250` is now terminal **failure**, not a pass. The 44.1 kHz and 48 kHz verification steps completed successfully, but the lifecycle/browser job failed during manual-reverb tail capture at send=0.7: `manual reverb PCM capture is contiguous (send=0.7, dropped=128)`. This is a single 128-frame (one 48 kHz render quantum, 2.667 ms) reported discontinuity. Earlier manual-reverb send=0 capture passed; the later send=0.7 capture failed. The failure is in the PCM observer's timeline-contiguity assertion; it does not by itself establish an audible output dropout or a reverb DSP defect. PR #18 therefore remains unaccepted.
+- PR #20 diagnostic follow-up run `53287591178` remains in progress at this poll. Typecheck, unit tests and production build passed. Chromium installation passed; the same-context observer comparison is currently running. GitHub's job-log artifact is not yet available (BlobNotFound while active), so no diagnostic record has been inspected and no conclusion about the 48 kHz gap can be drawn yet.
+- Next gate: wait for PR #20's browser job to finish, inspect the diagnostic output, and correlate the copying PCM tap's exact gap range with the independent no-copy probe. Keep all zero-drop assertions unchanged. If the job log is still unavailable while active, retry after terminal completion.
+- No detection-engine or DJ-technique implementation started. Stage 1 audio-engine acceptance remains blocked. No PR merged.
