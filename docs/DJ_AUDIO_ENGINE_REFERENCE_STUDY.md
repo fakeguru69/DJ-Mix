@@ -2314,3 +2314,13 @@ Diagnostic-only follow-up committed to the Echo Out branch:
 - No acceptance condition was relaxed; no production DSP was changed.
 
 Next: inspect the structured fields from the rerun, determine whether the failing condition is telemetry accounting, frame continuity, capture limit, or readiness, then correct only the demonstrated cause. Do not add the incoming-only negative control or accept Echo Out until both capture integrity and audible signal assertions pass across all four configurations. This completed run is a failure, not a pass.
+
+
+### Echo Out integrity-diagnostic rerun status — 2 January 2027, 16:53 Singapore
+
+The diagnostic-only head `193b45e16b977702cc72d3dd3cccbd76993a6b3c` is being checked by CI run `53274627135`:
+https://github.com/FakeGuru69/DJ-Mix/actions/runs/53274627135
+
+At this poll the run is still **in progress**. Typecheck, unit tests, production build, production crossover rendering, bounded raw-PCM capture calibration, same-context observer comparison, and sample-copy-disabled PCM topology have completed successfully. The phrase-fade PCM capture step is currently running. The readiness A/B, artifact upload, default-rate lifecycle/Echo Out fixture, 44.1 kHz, 48 kHz, and 4× CPU-emulation steps have not yet completed.
+
+The new commit is intended to expose each independent capture-integrity field (readiness, continuity, dropped frames, frame-limit overflow, telemetry overflow, callback/frame counts, and capture range) in the diagnostic output and assertion. The hard integrity gate is unchanged. Do not infer the specific failed flag from the earlier aggregate error, and do not mark Echo Out accepted until the new structured output is inspected and the complete matrix passes. No production DSP change and no threshold relaxation.
