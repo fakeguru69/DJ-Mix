@@ -1678,3 +1678,29 @@ Replacement full run `53264386535` has advanced beyond the initial browser check
 At the latest poll, stable-readiness phrase-fade PCM capture was still running; immediate-vs-gated readiness comparison, artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU profile had not yet completed. Therefore PR #15's standard-loop PCM result is still unverified. Do not infer it passed from earlier pipeline steps.
 
 This run is materially stronger than a typecheck/build result: it has completed the real-browser capture and observer stages. Continue to wait for the full run and inspect the loop diagnostics/artifact before deciding whether the periodicity hypothesis is sound.
+
+
+### Echo Out PCM fixture — routing decision and acceptance design (2 January 2027)
+
+A source-graph review on the PR #15 test branch confirms a useful measurement boundary for a real Echo Out test:
+
+- Each deck's `filter` node feeds its independent `delaySend` GainNode.
+- Both sends feed the shared `DelayNode`; the shared chain is DelayNode → band-pass `delayFilter` → feedback GainNode (back to DelayNode) and wet output (to `liveFilter`).
+- The deck dry path instead continues through programme gain → crossfader gain → chopper gate → `liveFilter`.
+- Therefore a tap on the shared `delayFilter` output measures delay wet-return audio without mixing in the dry programme path. A second tap at the outgoing deck's `chopperGate` measures its dry deck output before the shared master.
+- The delay feedback loop is shared, not independently instantiated per deck. The test must explicitly control both deck sends and begin from a flushed/known delay state; a master-output RMS alone cannot establish which deck caused a repeat.
+
+Proposed deterministic production-API fixture:
+1. Start from a stable AudioWorklet/PCM capture state and flush the delay line with feedback and both deck sends at zero.
+2. Inject a known transient or short multi-tone burst into the outgoing deck's upstream filter path; inject a different continuous tone into the incoming deck's equivalent path. Keep both fixture signals bounded and ensure the incoming deck's delay send is zero.
+3. Execute the real public `echo_out` transition at known outgoing/incoming BPM and selected echo division. Do not hand-schedule the production send/feedback envelopes in the test.
+4. Capture contiguous stereo PCM at outgoing `chopperGate` and shared delay wet output (delayFilter output), recording sample rate, AudioContext frame/time, transition start, delay division and actual scheduled AudioParam events.
+5. Assert the outgoing dry signal decays to the production fade/cut envelope; wet output has repeat peaks separated by the selected incoming-tempo delay within a sample-rate-derived tolerance; repeat energy decays over the finite scheduled tail; and there is no sustained/increasing feedback.
+6. Assert incoming tone remains audible on its dry path while no incoming-origin signal is added to the outgoing echo. Use controlled signal identity / a separate reference capture or cross-correlation, not merely a positive wet RMS threshold.
+7. Require stable worklet readiness, contiguous capture, zero dropped frames, no capture-limit overflow and complete capture. Repeat at 44.1 kHz, 48 kHz and 4× CPU emulation.
+
+Important boundary: the wet-return tap is shared and can include residual energy from any prior send. The fixture must prove the delay bus has flushed before arming, and it must keep non-fixture sends disabled. If source separation cannot be made robust, the test should first validate the wet-return against an isolated outgoing-only reference capture, then run the incoming-isolation assertion separately. Do not loosen thresholds or call Echo Out verified based on Echo Freeze's existing tail test.
+
+### PR #15 CI status — latest poll
+
+Run `53264386535` remains `in_progress`. It has now passed the stable-readiness production phrase-fade PCM capture in addition to the previously recorded build, browser, PCM calibration, observer and no-copy topology stages. The immediate-vs-gated readiness comparison is currently running. Artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU checks remain pending. The standard-loop periodicity result is still not verified until the run completes and its diagnostics are inspected.
