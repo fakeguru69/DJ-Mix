@@ -620,6 +620,27 @@ async function run(): Promise<void> {
           await engine.executeTransition(eqIncoming, combinedPlan, 8.0);
           const startCtx = internal.transitionStartCtx;
           const durationSec = internal.transitionDurSec;
+          // transitionDurSec is the complete technique lifetime, not the phrase-fade
+          // bass handover time. phrase_fade keeps its outgoing deck alive for four
+          // additional beats after hitCtx, then stops/resets that deck. Derive the
+          // exact four-beat ramp from the engine's scheduled bar count and total
+          // duration so all EQ samples stay inside the audible fade, before teardown.
+          const scheduledMix = engine.getRunningMix();
+          if (!scheduledMix || !Number.isFinite(scheduledMix.bars) || scheduledMix.bars <= 0) {
+            throw new Error('phrase_fade diagnostic cannot recover the scheduled bar count');
+          }
+          const phraseFadeBeatSec = durationSec / (scheduledMix.bars * 4 + 4);
+          const phraseFadeRampStartCtx = startCtx + durationSec - phraseFadeBeatSec * 4;
+          const phraseFadeRampEndCtx = startCtx + durationSec;
+          if (!(phraseFadeBeatSec > 0) || !(phraseFadeRampStartCtx > startCtx) ||
+              !(phraseFadeRampEndCtx > phraseFadeRampStartCtx)) {
+            throw new Error('phrase_fade diagnostic derived an invalid four-beat outgoing ramp ' +
+              JSON.stringify({ startCtx, durationSec, bars: scheduledMix.bars, phraseFadeBeatSec,
+                phraseFadeRampStartCtx, phraseFadeRampEndCtx }));
+          }
+          details.push('DIAGNOSTIC: phrase_fade outgoing ramp window is derived from the engine scheduled lifetime; ' +
+            JSON.stringify({ startCtx, durationSec, bars: scheduledMix.bars, phraseFadeBeatSec,
+              phraseFadeRampStartCtx, phraseFadeRampEndCtx }));
           const readChannelLowToneAmplitude = async (frequency: number): Promise<number> => {
             if (!eqAnalyser) throw new Error('production channel-low analyser is not attached');
             // Average three fresh analyser windows. This avoids treating a stale
@@ -650,10 +671,10 @@ async function run(): Promise<void> {
           while (ctx!.currentTime < startCtx - 0.25) await wait(10);
           const baselineLowAmplitude = await readChannelLowToneAmplitude(80);
           const baselineControlAmplitude = await readChannelLowToneAmplitude(1000);
-          // phrase_fade holds the outgoing deck until hitCtx = startCtx +
-          // transitionDurSec, then performs its actual outgoing gain ramp over
-          // the following four beats. Measure EQ only after that ramp begins.
-          const eqBoostTargetCtx = startCtx + durationSec + 0.15;
+          // The four-beat outgoing gain ramp begins at hitCtx, before the engine's
+          // final transition lifetime expires. Sampling after transitionDurSec would
+          // read silence because the outgoing source has already been stopped/reset.
+          const eqBoostTargetCtx = phraseFadeRampStartCtx + 0.15;
           while (ctx!.currentTime < eqBoostTargetCtx) await wait(10);
           engine.setDeckEq(outgoingDeckId, 'low', 6);
           const eqBoostAppliedCtx = ctx!.currentTime;
@@ -662,10 +683,10 @@ async function run(): Promise<void> {
             throw new Error('concurrent +6 dB low-EQ command did not persist during the actual phrase-fade ramp: ' +
               JSON.stringify({ outgoingDeckId, boostStateDb, eqBoostAppliedCtx, startCtx, durationSec }));
           }
-          while (ctx!.currentTime < startCtx + durationSec + 0.50) await wait(10);
+          while (ctx!.currentTime < phraseFadeRampStartCtx + 0.50) await wait(10);
           const boostLowAmplitude = await readChannelLowToneAmplitude(80);
           const boostControlAmplitude = await readChannelLowToneAmplitude(1000);
-          const eqCutTargetCtx = startCtx + durationSec + 0.90;
+          const eqCutTargetCtx = phraseFadeRampStartCtx + 0.90;
           while (ctx!.currentTime < eqCutTargetCtx) await wait(10);
           engine.setDeckEq(outgoingDeckId, 'low', -12);
           const eqCutAppliedCtx = ctx!.currentTime;
@@ -674,7 +695,7 @@ async function run(): Promise<void> {
             throw new Error('concurrent -12 dB low-EQ command did not persist during the actual phrase-fade ramp: ' +
               JSON.stringify({ outgoingDeckId, appliedLowDb, eqCutAppliedCtx, startCtx, durationSec }));
           }
-          while (ctx!.currentTime < startCtx + durationSec + 1.25) await wait(10);
+          while (ctx!.currentTime < phraseFadeRampStartCtx + 1.25) await wait(10);
           const cutLowAmplitude = await readChannelLowToneAmplitude(80);
           const cutControlAmplitude = await readChannelLowToneAmplitude(1000);
           const endCtx = startCtx + durationSec;
@@ -745,7 +766,7 @@ async function run(): Promise<void> {
               cutLowAmplitude, cutControlAmplitude) <= 1e-7) {
             throw new Error('combined EQ spectral fixture is silent or produced non-finite target/control measurements ' +
               JSON.stringify({ outgoingDeckId, baselineLowAmplitude, baselineControlAmplitude, boostLowAmplitude,
-                boostControlAmplitude, cutLowAmplitude, cutControlAmplitude, eqLowDb: outgoingDeck.eq.lowDb,
+                boostControlAmplitude, cutLowAmplitude, cutControlAmplitude, eqLowDb: (outgoingDeck as unknown as { eq: { lowDb: number } }).eq.lowDb,
                 analyserFftSize: eqAnalyser?.fftSize, sampleRate: ctx!.sampleRate, contextTime: ctx!.currentTime }));
           }
           if (Math.abs(boostResponseDb - 6) > 0.75 || Math.abs(cutResponseDb + 12) > 0.75 ||
@@ -765,8 +786,9 @@ async function run(): Promise<void> {
             direction: outgoingDeckId + '-to-' + (outgoingDeckId === 'A' ? 'B' : 'A'),
             outgoingDeckId, commandCtx, transitionStartCtx: startCtx, transitionDurationSec: durationSec,
             concurrentLowEqDb: appliedLowDb, eqBoostAppliedCtx, eqCutAppliedCtx,
-            eqBoostOffsetIntoFadeSec: eqBoostAppliedCtx - (startCtx + durationSec),
-            eqCutOffsetIntoFadeSec: eqCutAppliedCtx - (startCtx + durationSec),
+            phraseFadeRampStartCtx, phraseFadeRampEndCtx, phraseFadeBeatSec,
+            eqBoostOffsetIntoFadeSec: eqBoostAppliedCtx - phraseFadeRampStartCtx,
+            eqCutOffsetIntoFadeSec: eqCutAppliedCtx - phraseFadeRampStartCtx,
             baseline80HzAmplitude: baselineLowAmplitude, baseline1kHzControlAmplitude: baselineControlAmplitude,
             boost80HzAmplitude: boostLowAmplitude, boost1kHzControlAmplitude: boostControlAmplitude,
             cut80HzAmplitude: cutLowAmplitude, cut1kHzControlAmplitude: cutControlAmplitude,
