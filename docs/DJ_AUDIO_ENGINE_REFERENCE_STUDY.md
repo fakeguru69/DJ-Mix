@@ -2287,3 +2287,15 @@ Observed at the latest poll:
 Interpretation: this is not a passing CI run and Echo Out is not accepted. The successful earlier PCM measurements remain encouraging but do not override the lifecycle failure. Do not change production DSP or weaken any PCM thresholds based on this incomplete evidence. Once the run finishes, retrieve the full job log, identify the exact failed assertion, and correct only the fixture precondition or production defect actually demonstrated. Then rerun the complete configured matrix on the corrected head.
 
 The Vercel deployment quota notification is separate from GitHub Actions and does not explain the lifecycle test failure.
+
+
+### Echo Out CI matrix follow-up — 2 January 2027
+
+A later poll of run `53272876060` shows the matrix has advanced:
+- Default-rate lifecycle step: **failed**.
+- 44.1 kHz verification step: **failed**.
+- 48 kHz verification step: **in progress**.
+- 4× CPU-emulation step: not yet started.
+- The run itself remains `in_progress`; no final conclusion is available.
+
+The job-log endpoint still returns `BlobNotFound` while the run is active, so neither failure has an identified assertion/root cause yet. Do not infer that both failures share a cause. Wait for the run to complete, retrieve the logs, and diagnose each failing configuration independently. A successful 48 kHz or 4× result cannot erase the default/44.1 kHz failures. Echo Out remains unaccepted, and no production DSP change or threshold relaxation is justified until the logs identify the defect.
