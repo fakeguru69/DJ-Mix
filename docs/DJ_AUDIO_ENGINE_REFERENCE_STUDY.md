@@ -992,3 +992,30 @@ The UI audit of `PerformancePanel.tsx` finds controls for the live tension filte
 5. **Control surface:** verify UI state maps to the intended deck and cannot change the wrong deck during a transition; confirm accessibility and touch response.
 
 No production code changed in this audit. Do not add a low-EQ control by simply wiring a slider to `low.gain` without first validating the current split/filter topology and defining the product's intended low-band behaviour.
+
+
+
+## 24. FX send/return audit: Echo is controllable; Reverb is technique-only
+
+The current production engine creates one shared tempo-synced delay bus and one shared convolution reverb bus. Each deck has separate delay and reverb send gains, which is a sound architectural starting point for per-deck routing. The master FX returns feed the shared master chain.
+
+### Echo / delay
+- Shared delay uses a 4-second maximum delay, band-pass filtering, and a feedback loop initialized at 0.56.
+- Echo time division is user-selectable and glides the delay time with `setTargetAtTime`; Echo Out feedback can be set through the Performance Panel and is constrained below unity for stability.
+- Echo Freeze / Echo Out and selected transitions automate each deck's delay send.
+- The send is reset to zero on deck reset; cancellation paths explicitly reset outgoing sends in the engine.
+
+### Reverb
+- Shared convolver is initialized with a generated 2.4-second stereo impulse and fixed decay exponent 2.6; the impulse uses fixed-seed noise for reproducibility.
+- Reverb return wet gain is fixed at 0.75; each deck's reverb send starts at zero.
+- Current source search found reverb-send automation in the technique path, but no user-facing manual reverb amount, decay, room, pre-delay or wet/dry control in the Performance Panel. Reverb is therefore a technique automation resource, not a fully user-operable DJ-console reverb effect at present.
+
+### Acceptance gaps
+1. Render isolated delay and reverb impulses through each deck's send/return and capture the return independently.
+2. Measure echo tap timing, feedback decay, spectral filtering, stereo behaviour and clipping at every supported time division and feedback extreme.
+3. Measure reverb pre-delay (currently no explicit control), decay curve, stereo decorrelation and tail energy. Verify the fixed-seed impulse is deterministic and bounded.
+4. Test A/B isolation: stopping/ejecting/resetting one deck must not accidentally cut or contaminate the other deck's intended tail. Define whether cancellation should preserve or truncate shared tails; test that policy explicitly.
+5. Test simultaneous delay + reverb + two-deck transition at normal and stress gain, including master headroom and peak guard behaviour.
+6. Only then add manual reverb controls if product scope requires them; keep all control changes scheduled on the audio clock.
+
+No production code changed in this audit. A successful echo automation assertion alone does not establish a complete, user-operable echo/reverb section or a clean combined FX mix.
