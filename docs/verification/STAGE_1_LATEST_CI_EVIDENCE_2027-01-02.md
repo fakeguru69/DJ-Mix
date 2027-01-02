@@ -658,3 +658,8 @@ Follow-up inspection of run `53300394479` confirms that the 20-context readiness
 This is positive progress but not Stage 1 acceptance. The job-log download endpoint still returned BlobNotFound while the job was active, so this status is based on GitHub's step summaries and successful artifact-upload step, not a decoded log or a reviewed PCM artifact. The run's artifacts endpoint was queried; inspect the uploaded artifact and lifecycle output after job completion before interpreting any PCM measurements. Preserve zero-drop/contiguous capture validity and do not convert a capture-integrity failure into an engine pass/fail claim.
 
 Run `53300536863` remains the queued push run for the latest PR #18 head `052ee5428fe568cb9f83aac096d4c2f29110eb10`; its purpose is to validate the queue-not-cancel workflow change on that exact head. Do not add more commits to PR #18 while the active lifecycle/sample-rate matrix is running unless a concrete failure requires a correction. Stage 1 remains open; detection and DJ-technique work remain deferred.
+
+
+### Subsequent step advancement — lifecycle passed
+
+A later poll of run `53300394479` shows the real audio-engine lifecycle test (step 17) has completed successfully. The 44.1 kHz test (step 18) is now in progress; 48 kHz and 4× CPU emulation remain pending. The production phrase-fade PCM/event-trace artifact is now listed: artifact ID `18465684945`, name `production-phrase-fade-pcm-and-trace`, approximately 79.9 MB, not expired at inspection. This confirms artifact publication, but the artifact's measurements have not yet been independently reviewed here. The run remains in progress and no full-matrix pass is claimed.
