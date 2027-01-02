@@ -1622,3 +1622,21 @@ A final source inspection of `scripts/verification/audio-engine-browser-entry.ts
 3. Quantified combined-operation PCM checks: EQ while fading, echo while fading, and reverb while looping. Existing separate EQ, fade, Echo Freeze and reverb checks do not prove these combinations remain clean together.
 
 The earlier 5-item PCM acceptance plan should be read with this correction. Do not duplicate existing state checks; focus new engineering effort on the missing waveform-level proof. PR #14 full CI is green, but the complete Stage 1 audible-tool matrix remains open.
+
+
+### 2 January 2027 — PR #15 adds the first waveform-level standard-loop test
+
+Created draft PR #15: `test: verify standard loop PCM periodicity`, based on the successful PR #14 lifecycle branch (no production changes).
+
+The new browser fixture:
+- attaches the existing bounded `PcmCaptureTap` to the active deck's post-channel-EQ/chopper-gate output;
+- waits for 32 consecutive stable AudioWorklet callbacks before the test starts;
+- activates the public one-bar standard loop and checks its actual AudioBufferSourceNode loop window;
+- lets the loop run for more than two periods to avoid measuring the initial filter/loop-start transient;
+- captures more than two periods, requiring `ready`, `contiguous`, zero dropped frames and no capture-limit overflow;
+- compares corresponding left/right samples one loop-period apart and requires normalized RMS period error below 5%;
+- releases the loop through the public control after capture and preserves the existing state/grid/release assertions.
+
+The 5% periodicity bound is a new test hypothesis, not a production audio threshold. It must be validated against the actual Chromium result and repeated across default, 44.1 kHz, 48 kHz and 4× profiles before acceptance. If it fails, inspect measured error and fixture readiness before changing the bound; do not weaken it just to get green.
+
+CI workflow push allowlist now includes this test branch, and full Actions run `53264302531` is in progress. The PR remains draft/open/unmerged. No production DSP/audio routing was changed; `main` is untouched.
