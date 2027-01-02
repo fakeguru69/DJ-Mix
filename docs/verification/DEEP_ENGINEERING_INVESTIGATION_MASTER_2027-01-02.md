@@ -118,3 +118,12 @@ Added sample-rate and Chromium CPU-throttling controls to the production transit
 This is deliberately a staged experiment, not the complete observer-topology factorial. 44.1 kHz and timeline/PCM observer conditions are not yet included in the randomized repeated experiment. No causal conclusion is available until CI artifacts are inspected. No production DSP changes were made.
 
 **Validation status:** pending GitHub Actions for the experiment branch. Do not treat implementation or typechecking alone as evidence of a recorder effect. No PR is to be merged without explicit user approval.
+
+
+### Batch 4 interim CI evidence update
+
+The earlier, non-randomized harness run 53317732455 produced an artifact bundle. One MixRecorder-enabled no-test-observer baseline and one MixRecorder-disabled baseline both completed phrase_fade with the context running and 40/40 monotonic output timestamp samples; AudioPlaybackStats was unsupported in both, so physical underruns remain unmeasured. These single runs do not establish a recorder effect.
+
+The same run's capture-readiness matrix had 20/20 contiguous transition windows, but full armed-capture integrity passed only 1/5 immediate, 9/10 readiness-gated and 2/5 delayed trials. This separates transition-window continuity from full armed-capture integrity and reinforces that capture-window accounting/readiness is a separate fault candidate. The readiness step failed; lifecycle/sample-rate checks were still running when inspected.
+
+The randomized 20-trial run 53317966544 on commit 0d23bf0b14e649974b6778e77d2383aca6e17f91 remained pending with no jobs or artifacts. The prior run was still active in the same Actions concurrency group, so the latest run appears queued. Batch 4 remains unvalidated; no causal claim and no production DSP change. Detailed figures and interpretation are in [Batch 4 report](./DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md).
