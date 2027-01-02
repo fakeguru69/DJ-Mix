@@ -1,6 +1,7 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 import { PcmCaptureTap } from './pcmCaptureTap';
+import { estimateSineAmplitude } from './sineAmplitude';
 import { MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
 import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
@@ -1684,7 +1685,7 @@ async function run() {
             const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
             const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
             const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
-            const amplitude = 2 * Math.hypot(re, im) / samples.length;
+            const amplitude = estimateSineAmplitude(samples, eqContext!.sampleRate, 80);
             analyser.disconnect();
             return { name, amplitude80Hz: Number(amplitude.toFixed(8)) };
           });
@@ -1727,7 +1728,14 @@ async function run() {
           const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
           const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
           const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
-          return 2 * Math.hypot(re, im) / (last - first);
+          return estimateSineAmplitude(capture.samples, capture.sampleRate, targetFrequency, {
+            firstFrame: first,
+            lastFrame: last,
+            frameStride: 2,
+            channelOffset: channel,
+            frameOffset: capture.armFrame,
+            timeOriginSeconds: sourceStartCtx,
+          });
         });
         const inputAmplitude = band === 'low' ? 0.035 : band === 'mid' ? 0.03 : 0.025;
         return channelAmplitudes.map((amplitude) =>
