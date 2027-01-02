@@ -12,7 +12,11 @@ permissions:
 
 concurrency:
   group: djmix-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  # Do not cancel an in-flight verification run when another diagnostic
+  # commit lands on the same branch. Queue the newer run instead so the
+  # 20-context PCM readiness experiment and remaining sample-rate/CPU matrix
+  # can finish and produce evidence for the exact commit being tested.
+  cancel-in-progress: false
 
 jobs:
   verify:
