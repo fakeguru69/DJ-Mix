@@ -56,7 +56,8 @@ const check = (condition: unknown, message: string) => {
 };
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
-const DEMO_LOOP_FIXTURES: Record<string, { title: string; genre: string; bpm: number; bars: number }> = {
+type DemoLoopKey = NonNullable<Track['demoKey']>;
+const DEMO_LOOP_FIXTURES: Record<DemoLoopKey, { title: string; genre: string; bpm: number; bars: number }> = {
   hiphop: { title: 'Hip-Hop Loop Fixture', genre: 'Hip-Hop', bpm: 92, bars: 32 },
   deephouse: { title: 'Deep House Loop Fixture', genre: 'House', bpm: 118, bars: 40 },
   techhouse: { title: 'Tech House Loop Fixture', genre: 'Tech House', bpm: 126, bars: 40 },
@@ -64,8 +65,8 @@ const DEMO_LOOP_FIXTURES: Record<string, { title: string; genre: string; bpm: nu
   dnb: { title: 'Drum & Bass Loop Fixture', genre: 'Drum & Bass', bpm: 140, bars: 40 },
 };
 const requestedDemoKey = new URLSearchParams(window.location.search).get('demoKey') ?? 'deephouse';
-const demoKey = Object.prototype.hasOwnProperty.call(DEMO_LOOP_FIXTURES, requestedDemoKey)
-  ? requestedDemoKey
+const demoKey: DemoLoopKey = Object.prototype.hasOwnProperty.call(DEMO_LOOP_FIXTURES, requestedDemoKey)
+  ? requestedDemoKey as DemoLoopKey
   : 'deephouse';
 const fixture = DEMO_LOOP_FIXTURES[demoKey];
 const fixtureDuration = (fixture.bars * 4 * 60) / fixture.bpm;
