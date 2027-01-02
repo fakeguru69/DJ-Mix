@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Paired readiness experiment: five immediate, ten stronger-readiness-gated, and five delayed-attach fresh Chromium contexts. */
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -16,23 +16,27 @@ function execute(condition,rep,port) {
   console.log('READINESS_AB_TRIAL_START: '+JSON.stringify({condition,rep,port,timeoutMs:30000}));
   return new Promise((resolve,reject)=>{
     const artifactDir=join(artifactRoot,condition+'-'+rep);
-    const child=spawn(process.execPath,[runner],{stdio:['ignore','pipe','pipe'],env:{
+    // A detached process group lets the parent terminate Chromium as well as
+    // the Node runner. Otherwise inherited stdout/stderr pipes can keep the
+    // child's `close` event pending after the runner itself is killed.
+    const child=spawn(process.execPath,[runner],{detached:true,stdio:['ignore','pipe','pipe'],env:{
       ...process.env,PLAYWRIGHT_MODULE_PATH:modulePath,DJ_TRANSITION_PCM_TEST_PORT:String(port),
       DJ_TRANSITION_PCM_READINESS_GATED:condition==='gated'?'1':'0',
       DJ_TRANSITION_PCM_ATTACH_DELAY_MS:condition==='delayed'?'3000':'0',
       DJ_TRANSITION_PCM_READY_WARMUP_MS:condition==='gated'?'1000':'250',
       DJ_TRANSITION_PCM_READY_CALLBACKS:condition==='gated'?'128':'32',DJ_TRANSITION_PCM_READINESS_EXPERIMENT:'1',DJ_PCM_ARTIFACT_DIR:artifactDir,
     }});
-    let stdout='',stderr='',timedOut=false;
-    const trialTimeout=setTimeout(()=>{
-      timedOut=true;
-      child.kill('SIGTERM');
-      setTimeout(()=>{if(child.exitCode===null)child.kill('SIGKILL');},3000).unref?.();
-    },30000);
-    child.stdout.on('data',x=>stdout+=String(x));child.stderr.on('data',x=>stderr+=String(x));
-    child.on('error',error=>{clearTimeout(trialTimeout);reject(error);});
-    child.on('close',async code=>{
-      clearTimeout(trialTimeout);
+    let stdout='',stderr='',timedOut=false,settled=false,killTimer=null,forceFinishTimer=null;
+    const signalGroup=(signal)=>{
+      if(!child.pid)return;
+      try{process.kill(-child.pid,signal);}catch(error){
+        if(error?.code!=='ESRCH'){try{child.kill(signal);}catch{}}
+      }
+    };
+    const finish=async(code)=>{
+      if(settled)return;settled=true;
+      clearTimeout(trialTimeout);clearTimeout(killTimer);clearTimeout(forceFinishTimer);
+
       const line=stdout.split(/\r?\n/).find(x=>x.startsWith('METRICS: '));
       let metrics=null;try{if(line)metrics=JSON.parse(line.slice(9));}catch{}
       let startupGapFrames=0,startupGapCount=0,armedGapFrames=0,armedGapCount=0,preArmOverlapCount=0,armedOverlapCount=0,traceAvailable=false;
@@ -57,7 +61,18 @@ function execute(condition,rep,port) {
       resolve({condition,rep,port,elapsedMs:Date.now()-startedAt,exitCode:code,timedOut,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
         transitionWindowIntegrity,transitionWindowGapFrames,transitionWindowGapRanges,transitionWindowFrames,transitionWindowDurationSec,
         stdout:stdout.slice(-7000),stderr:stderr.slice(-3000),artifactDir});
-    });
+    };
+    const trialTimeout=setTimeout(()=>{
+      timedOut=true;
+      console.error('READINESS_AB_TRIAL_TIMEOUT: '+JSON.stringify({condition,rep,port,elapsedMs:Date.now()-startedAt}));
+      signalGroup('SIGTERM');
+      killTimer=setTimeout(()=>signalGroup('SIGKILL'),3000);
+      // Never wait indefinitely for `close`: descendants may retain pipes.
+      forceFinishTimer=setTimeout(()=>finish(null),6000);
+    },30000);
+    child.stdout.on('data',x=>stdout+=String(x));child.stderr.on('data',x=>stderr+=String(x));
+    child.on('error',error=>{if(!settled){clearTimeout(trialTimeout);reject(error);}});
+    child.on('close',code=>{void finish(code);});
   });
 }
 const results=[];
@@ -65,6 +80,13 @@ for(let i=0;i<order.length;i++){
   const condition=order[i],rep=results.filter(x=>x.condition===condition).length+1;
   const result=await execute(condition,rep,4200+i);
   results.push(result);
+  const durableTrial={condition,rep,port:result.port,elapsedMs:result.elapsedMs,exitCode:result.exitCode,timedOut:result.timedOut,metrics:result.metrics,
+    startupGapFrames:result.startupGapFrames,startupGapCount:result.startupGapCount,armedGapFrames:result.armedGapFrames,armedGapCount:result.armedGapCount,
+    preArmOverlapCount:result.preArmOverlapCount,armedOverlapCount:result.armedOverlapCount,traceAvailable:result.traceAvailable,
+    transitionWindowIntegrity:result.transitionWindowIntegrity,transitionWindowGapFrames:result.transitionWindowGapFrames,
+    transitionWindowGapRanges:result.transitionWindowGapRanges,transitionWindowFrames:result.transitionWindowFrames,
+    transitionWindowDurationSec:result.transitionWindowDurationSec,stdout:result.stdout,stderr:result.stderr,artifactDir:result.artifactDir};
+  await appendFile(join(artifactRoot,'readiness-ab-progress.jsonl'),JSON.stringify(durableTrial)+'\\n');
   console.log('READINESS_AB_TRIAL: '+JSON.stringify({condition,rep,port:result.port,elapsedMs:result.elapsedMs,exitCode:result.exitCode,timedOut:result.timedOut,metrics:result.metrics}));
 }
 const summarize=(condition)=>{
