@@ -1093,9 +1093,13 @@ async function run() {
       assert(Boolean(loopSource?.loop && loopSource.loopEnd > loopSource.loopStart),
         'standard-loop PCM fixture starts a bounded one-bar production source loop');
       const loopPeriodSec = loopSource!.loopEnd - loopSource!.loopStart;
-      const loopPeriodFrames = Math.round(loopPeriodSec * loopPcmContext!.sampleRate);
+      // A musical loop can span a fractional number of PCM frames (for
+      // example, a 124 BPM bar at 44.1 kHz). Preserve that fractional period
+      // and interpolate the comparison sample rather than rounding the period
+      // and introducing a systematic one-sample phase error each cycle.
+      const loopPeriodFrames = loopPeriodSec * loopPcmContext!.sampleRate;
       assert(loopPeriodFrames >= 128 && loopPeriodFrames < loopPcmContext!.sampleRate * 4,
-        `standard-loop PCM period is finite and bounded (seconds=${loopPeriodSec.toFixed(4)}, frames=${loopPeriodFrames})`);
+        `standard-loop PCM period is finite and bounded (seconds=${loopPeriodSec.toFixed(4)}, frames=${loopPeriodFrames.toFixed(2)})`);
       // Let the source wrap twice before recording so filter state is no longer
       // dominated by the initial loop activation transient.
       await wait((loopPeriodSec * 2.2) * 1000);
@@ -1104,15 +1108,20 @@ async function run() {
       const loopPcm = await loopPcmTap.stop();
       assert(loopPcm.ready && loopPcm.contiguous && loopPcm.droppedFrames === 0 && !loopPcm.limitExceeded,
         `standard-loop PCM capture is ready, contiguous and complete (frames=${loopPcm.frames}, dropped=${loopPcm.droppedFrames})`);
-      assert(loopPcm.frames >= loopPeriodFrames * 2,
-        `standard-loop PCM capture contains at least two complete periods (captured=${loopPcm.frames}, period=${loopPeriodFrames})`);
+      assert(loopPcm.frames >= Math.ceil(loopPeriodFrames * 2) + 2,
+        `standard-loop PCM capture contains at least two complete periods (captured=${loopPcm.frames}, period=${loopPeriodFrames.toFixed(2)})`);
       let loopErrorPower = 0;
       let loopSignalPower = 0;
       let loopComparedSamples = 0;
-      for (let frame = 0; frame < loopPeriodFrames; frame += 1) {
+      const wholePeriodFrames = Math.floor(loopPeriodFrames);
+      const fractionalPeriod = loopPeriodFrames - wholePeriodFrames;
+      for (let frame = 0; frame < wholePeriodFrames; frame += 1) {
         for (let channel = 0; channel < 2; channel += 1) {
           const first = loopPcm.samples[frame * 2 + channel];
-          const second = loopPcm.samples[(frame + loopPeriodFrames) * 2 + channel];
+          const secondFrame = frame + wholePeriodFrames;
+          const secondA = loopPcm.samples[secondFrame * 2 + channel];
+          const secondB = loopPcm.samples[(secondFrame + 1) * 2 + channel];
+          const second = secondA + (secondB - secondA) * fractionalPeriod;
           const delta = first - second;
           loopErrorPower += delta * delta;
           loopSignalPower += first * first;
