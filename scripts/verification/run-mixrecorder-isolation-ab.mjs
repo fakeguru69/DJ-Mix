@@ -53,10 +53,14 @@ for (let i = 0; i < trials.length; i++) {
   if (code !== 0) {
     await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, randomizedOrder: trials, results: summary }, null, 2) + '\n');
     process.exitCode = 1;
-    break;
+    // Continue the randomized schedule so one transient failure cannot censor later pairs.
   }
 }
 await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, randomizedOrder: trials, results: summary }, null, 2) + '\n');
 assert.equal(summary.length, trials.length, 'all randomized trials must complete');
-assert.ok(summary.every(item => item.exitCode === 0), 'every MixRecorder isolation trial must pass its own no-observer acceptance');
-console.log(`PASS: ${summary.length} randomized no-test-observer trials; MixRecorder enabled/disabled balanced ${repetitions} each.`);
+if (summary.every(item => item.exitCode === 0)) {
+  console.log(`PASS: ${summary.length} randomized no-test-observer trials; MixRecorder enabled/disabled balanced ${repetitions} each.`);
+} else {
+  console.error(`FAIL: ${summary.filter(item => item.exitCode !== 0).length}/${summary.length} randomized trials failed; all results retained for diagnosis.`);
+  process.exitCode = 1;
+}
