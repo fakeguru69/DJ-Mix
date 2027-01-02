@@ -111,7 +111,7 @@ const summarize=(condition)=>{
     totalArmedOverlapCallbacks:complete.reduce((n,x)=>n+x.armedOverlapCount,0),
     readinessFrames:complete.map(x=>x.metrics.readyFrame??null),armFrames:complete.map(x=>x.metrics.armFrame??null)};
 };
-const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, stronger 1s/128-callback readiness-gated, and 3-second pre-attach warm-up; full armed-capture continuity and scheduled transition-window continuity are reported separately; only transition-window integrity gates A/B success; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
+const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, stronger 1s/128-callback readiness-gated, and 3-second pre-attach warm-up; full armed-capture continuity and scheduled transition-window continuity are reported separately; all 20 trials must return valid metrics and traces with contiguous transition windows; the 10 stronger-readiness-gated trials must also pass full armed-capture continuity with zero dropped frames, zero armed gaps and zero armed overlaps; immediate and delayed controls are diagnostic; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
 await writeFile(join(artifactRoot,'readiness-ab-summary.json'),JSON.stringify(report,null,2)+'\n');
 console.log('READINESS_AB_SUMMARY: '+JSON.stringify(report.summary));
 const gatedSummary=report.summary.gated;
