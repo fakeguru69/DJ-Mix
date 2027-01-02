@@ -2422,3 +2422,20 @@ Web Audio's render thread processes worklet callbacks in render quanta; MDN docu
 - MDN AudioWorkletProcessor.process: https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor/process
 - W3C Web Audio API: https://www.w3.org/TR/webaudio/
 - Mozilla AudioWorklet real-time guidance: https://hacks.mozilla.org/2020/05/high-performance-web-audio-with-audioworklet-in-firefox/
+
+
+#### Important interpretation of `droppedFrames`: recorder overflow, not necessarily audio-render gaps
+
+A further source inspection of `scripts/verification/dj-pcm-capture-worklet.js` found that `droppedFrames` has two increment paths:
+- A positive gap between `currentFrame` and the previous processed frame increments it and records a `gapRanges` entry.
+- When the fixed capture buffer is full, `keepFrames !== frames` sets `limitExceeded=true` and also increments the same `droppedFrames` counter for samples the recorder could no longer store.
+
+The 44.1 kHz failure explicitly has `limitExceeded=true`, exactly 705,600 stored frames (the full 16-second allocation), and 133,568 excess frames. Therefore the reported 133,568 are at least explained by recorder-capacity overflow; they must **not** be described as 133,568 frames of audio-engine underrun or AudioWorklet render gaps. The capture is invalid because it is truncated, but this counter alone does not establish that playback itself skipped audio.
+
+The recorder should eventually expose separate counters such as `timelineGapFrames` and `bufferOverflowFrames`, while keeping the strict capture-validity gate as:
+- no timeline gaps;
+- no capacity overflow;
+- contiguous stored sample timeline;
+- no telemetry overflow.
+
+That reporting improvement would make future failures much easier to classify. Do not weaken the current hard gate.
