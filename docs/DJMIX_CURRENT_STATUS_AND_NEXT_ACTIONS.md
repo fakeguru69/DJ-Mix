@@ -440,3 +440,31 @@ The diagnostic instrumentation added in commits `219996d` and `d742652` has not 
 5. Continue remaining Stage 1 PCM coverage (manual reverb ramps/tails/abort/reuse, loop seams, combined EQ/filter/fader/FX, clipping/true peak, long-session and physical-device tests) after the immediate blocker is classified.
 
 **Gate unchanged:** Stage 1 Audio Engine NOT PASSED. Stage 2 Detection Engine and Stage 3 DJ Technique Intelligence remain blocked. PR #8 remains draft/open/unmerged; `main` is untouched. No production DSP change was made by the two diagnostic commits.
+
+## Readiness A/B results and lifecycle rerun checkpoint — 2027-01-02
+
+**Run:** [#53251907599](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53251907599), exact PR #8 SHA `d742652c2dbc45aefdceb8286c8c4d98ae9a191e`. Artifact [production-phrase-fade-pcm-and-trace](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53251907599) (79,927,586 bytes; artifact ID `18446988071`) was downloaded and its readiness summary inspected.
+
+### Completed readiness experiment (step 15)
+
+All 20 trial metrics and transition-window traces were returned. Every scheduled transition window was contiguous: immediate 5/5, gated 10/10, delayed 5/5; zero transition-window gap frames in all conditions. Full armed-capture continuity differed substantially:
+
+- Immediate: 1/5 full armed captures clean; 1,920 total armed gap frames across five trials (four callbacks).
+- 1-second / 128-callback readiness-gated: 10/10 clean; zero armed gap frames. There were 4,736 startup-gap frames before capture was armed, which are not counted as armed capture loss.
+- 3-second delayed attachment: 1/5 clean; 1,920 total armed gap frames across five trials (four callbacks).
+
+This confirms that the tested readiness-gated capture is much more reliable as a Chromium observer in this CI environment. It does **not** establish physical output continuity or guarantee the same behaviour on Safari/Android devices. The scheduled phrase-fade windows themselves were intact in all 20 trials, independently of whole-capture gaps.
+
+### Lifecycle and remaining matrix
+
+Step 17, “Exercise real audio engine lifecycle in Chromium”, has now completed with **failure**. Step 18, explicit 44.1 kHz verification, is running; steps 19 (48 kHz) and 20 (4× CPU emulation) are pending. The workflow remains in progress. GitHub's job-log endpoint still returns BlobNotFound while the job is active, so the lifecycle assertion and the 80 Hz route diagnostic are not yet available. Do not guess the failure cause or treat the A/B result as an audio-engine pass.
+
+### Next actions
+
+1. Let steps 18–20 and post-job cleanup finish; do not push to the active PR #8 branch.
+2. Fetch complete logs after the workflow closes. Extract the exact lifecycle failure and `80 Hz route diagnostic=` payload; inspect source, channelLow, crossover, bassLp, bass, filter, sweepDryGain, programme gain, crossfader, chopper, live filter and master measurements.
+3. Compare 44.1/48 kHz and 4× CPU outcomes separately. Do not assume a shared cause without the assertions and values.
+4. Apply the smallest fix justified by the first failing signal-path boundary or test setup; preserve the existing thresholds unless measurements demonstrate that a threshold is invalid.
+5. Rerun the full suite on the new exact head and continue remaining Stage 1 checks.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2/3 blocked; PR #8 draft/unmerged; `main` untouched.
