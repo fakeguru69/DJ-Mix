@@ -930,3 +930,40 @@ But the inspected tests still do not prove repeated seam waveform continuity und
 For a 44,100 Hz source played by a 48,000 Hz engine, baseRate is 44,100 / 48,000 = 0.91875. At normal tempo, a 128-engine-frame block should advance a source-frame timeline by 117.6 frames. The inspected slip ghost expression advances by 128 frames if it uses only abs(speed) * numFrames. That is 10.4 source frames too far per block, or 8.84% relative to the correct source-frame advance. Over one second of engine time, the difference would be approximately 3,900 source frames (about 88.4 ms).
 
 This calculation is conditional on the code's stated unit model and the normal-speed path. It is a strong reason to add a targeted regression test; it is not a substitute for running the test against the exact shipped build. The reciprocal 48,000 Hz source / 44,100 Hz engine case should be tested too.
+
+
+
+## 22. DJ-Mix implementation audit: ordinary loops and EQ coverage
+
+This section records a static audit of the DJ-Mix repair branch as of 2 January 2027. It is a source-coverage finding, not a runtime PCM verdict.
+
+### 22.1 Ordinary deck loops are not the same as Loop Roll
+
+The public `toggleLoop()` path aligns a loop start to a locally fitted beat or the track beat grid, then restarts the active deck with looping enabled. `startDeckPlayback()` configures the native `AudioBufferSourceNode.loop`, `loopStart` and `loopEnd` properties. There is no explicit crossfade, seam search or waveform-continuity test in that ordinary loop path.
+
+The existing rendered-PCM loop-roll check in `run-crossover-browser.mjs` renders one-shot cycle sources with equal-power handoff envelopes. It tests the Loop Roll handoff, not repeated native deck-loop wraps. The lifecycle browser test checks that a one-bar loop is enabled, begins on the aligned beat grid and can be released; these are transport-state assertions, not click/no-click measurements.
+
+**Required next test:** render the actual ordinary loop path (or a test graph with the exact production source/loop semantics) on multiple representative fixtures: tonal bass, sustained pad, transient/percussive material and mixed music. Capture at least dozens of wraps; measure boundary sample discontinuity, short-window RMS/energy dips, peak/clipping and stereo-channel continuity. Include loop starts/ends that are and are not near zero crossings. If quality is inadequate, compare candidate solutions—beat-grid-constrained seam search, short equal-power overlap/crossfade with source-frame correction, or a resampler/worklet loop implementation—without moving transport timing onto UI timers.
+
+### 22.2 Current EQ graph is not a complete manual 3-band mixer
+
+The deck graph contains a 200 Hz low-shelf filter node, a mid peaking filter around 1 kHz, and a high-shelf filter around 4.6 kHz. However, static inspection of the current engine source found the low-shelf gain being cancelled/reset but no active gain scheduling path. Transition techniques instead use a separate sub-150 Hz low-pass/bass gain branch, plus mid peaking and selected high-shelf automation. That bass branch is not equivalent to the low shelf: it changes a low-frequency split path, not a conventional broad low-band EQ control.
+
+The inspected UI components expose the live tension filter, crossfader, loop controls and selected effects, but not user-operable per-deck low/mid/high EQ knobs. Therefore distinguish:
+- internal bass/mid/high-related transition automation;
+- a full manual 3-band channel EQ with user controls;
+- actual measured band response and summed response.
+
+These are separate product and test claims. Do not advertise a full DJ-console-style 3-band EQ based only on internal filter nodes.
+
+**Required next test:** render the production-equivalent deck graph with each band individually at neutral, positive gain and negative gain; sweep logarithmically across the audible spectrum; measure left/right magnitude, phase, boost/cut range, crossover interaction and neutral reconstruction. Also render two-deck EQ swaps and measure the summed output for loudness dips, peaks, clipping and transient discontinuity. Keep any UI implementation as a separately scoped feature after the audio controls and automation have proven correct.
+
+### 22.3 Acceptance-layer distinction
+
+A green CI run establishes that the configured assertions passed; it does not establish untested DSP paths. For ordinary loops and EQ, keep separate evidence for:
+1. control/state correctness;
+2. rendered PCM response and seam quality;
+3. real-time browser behaviour under transition load;
+4. physical-device playback and thermal/background behaviour.
+
+No production code was copied from external projects in this study. No production EQ or loop code was changed by this audit.
