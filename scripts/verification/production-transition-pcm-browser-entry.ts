@@ -15,6 +15,7 @@ declare global {
     __DJ_TRANSITION_TIMELINE_ONLY__?: boolean;
     __DJ_TRANSITION_NO_OBSERVER__?: boolean;
     __DJ_TRANSITION_MIX_RECORDER_ENABLED__?: boolean;
+    __DJ_TRANSITION_SAMPLE_RATE__?: number;
     __DJ_TRANSITION_PCM_COPY_DISABLED__?: boolean;
     __DJ_TRANSITION_PCM_READINESS_GATED__?: boolean;
     __DJ_TRANSITION_PCM_ATTACH_DELAY_MS__?: number;
@@ -97,7 +98,7 @@ const engine = new DjAudioEngine({
   getNextTransitionPlan: () => null,
   onTrackAnalyzed: () => {},
   onTrackUnavailable: () => {},
-}, () => new AudioContext(), {
+}, () => new AudioContext(window.__DJ_TRANSITION_SAMPLE_RATE__ ? { sampleRate: window.__DJ_TRANSITION_SAMPLE_RATE__ } : undefined), {
   enableMixRecorder: window.__DJ_TRANSITION_MIX_RECORDER_ENABLED__ !== false,
 });
 details.push(`Production MixRecorder ${window.__DJ_TRANSITION_MIX_RECORDER_ENABLED__ === false ? 'disabled' : 'enabled'} (verification seam; default enabled)`);
