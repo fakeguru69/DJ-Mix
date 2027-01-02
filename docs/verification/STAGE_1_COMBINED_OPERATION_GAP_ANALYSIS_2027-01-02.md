@@ -181,3 +181,40 @@ Correction committed as **6574a2a794c44aa57b9e3116a6f11073f7c51016**:
 - Preserve the production EQ tap location before bass-swap/fade gain, both transition directions, spectral tolerances, and strict independent PCM integrity checks.
 
 **Validation:** pending. This is a diagnostic-path correction based on a plausible cause, not yet a verified fix. Do not mark C1 accepted unless the new workflow passes the spectral checks in both directions and the applicable sample-rate/CPU profiles. Do not infer physical-device behaviour from Chromium CI.
+
+
+### Phrase-fade C1 timing root cause and correction — 2027-01-02
+
+Run **53297031763** completed with overall failure. The latest artifact and the production scheduler source now identify the exact C1 cause.
+
+**Why the combined EQ reads returned zero:** the test treated `internal.transitionDurSec` as the phrase-fade's bass-handover / outgoing-ramp start. In `src/audio/djAudioEngine.ts`, the actual schedule is:
+- `hitCtx = transitionStartCtx + rawDur`;
+- for `phrase_fade`, the outgoing gain ramp runs from `hitCtx` through `hitCtx + 4 * beatSec`;
+- `endAfter = rawDur + 4 * beatSec`;
+- the engine then stores `transitionDurSec = endAfter` and stops/resets the outgoing deck at `transitionStartCtx + endAfter`.
+
+The diagnostic had sampled at `startCtx + transitionDurSec + offsets`, i.e. after the four-beat ramp and after outgoing source teardown. The baseline was valid before the transition, while boost/cut target and control amplitudes were all zero after teardown. This explains the trace without evidence of an EQ DSP defect or analyser-backend defect.
+
+**Correction committed:** `17ef18c68cc92f2fefb29682503b918445877b26` (`test: measure phrase-fade EQ inside outgoing ramp`).
+- Derive the four-beat ramp start from the engine's actual scheduled bar count and total technique lifetime: `beatSec = transitionDurSec / (scheduledBars * 4 + 4)`; `rampStart = transitionStartCtx + transitionDurSec - 4 * beatSec`.
+- Schedule +6 dB at rampStart + 0.15 s and measure at +0.50 s.
+- Schedule -12 dB at rampStart + 0.90 s and measure at +1.25 s.
+- Record the derived ramp start/end and beat period in diagnostic metrics.
+- Fix the TypeScript diagnostic access by explicitly narrowing the private deck EQ state in the failure payload. The exact compiler error was TS2339 at line 748: `eq` was not present on the intentionally narrow local deck type.
+- Keep existing calibrated response tolerances, both A→B and B→A directions, and strict zero-drop capture assertions. No production DSP code or tolerances changed.
+
+**Run 53297031763 results:** typecheck failed on the above TS2339 and therefore unit tests/build were skipped. The phrase-fade combined diagnostic also failed due the timing mistake described above. Production engine lifecycle passed; 44.1 kHz, 48 kHz and Chromium 4× CPU-emulation engine profiles all completed successfully. The independent readiness A/B job failed its strict full-capture criterion.
+
+### Readiness A/B experiment result — run 53297031763
+
+The 20-trial artifact distinguishes full armed-capture integrity from scheduled transition-window integrity:
+
+| Setup | Full armed-capture integrity | Transition-window integrity |
+|---|---:|---:|
+| Immediate attach | 0/5 | 5/5 |
+| 1 s warm-up + 128 contiguous callbacks | 9/10 | 10/10 |
+| 3 s delayed attach | 1/5 | 5/5 |
+
+All 20 scheduled phrase-fade transition windows were contiguous with zero transition-window gap frames. However, the stronger readiness gate still had one full-capture 128-frame gap, and a 3 s delay was not a monotonic improvement. The readiness hypothesis therefore explains much of the observed capture-boundary sensitivity but does not establish a deterministic full-capture fix. Keep zero-drop criteria strict; inspect the offending gated trial's callback telemetry against its arm/readiness frame before making another readiness change.
+
+**Current status after correction:** C1 remains unaccepted pending a new full CI run for commit `17ef18c68cc92f2fefb29682503b918445877b26`. Audio Stage 1 remains open. C2 (Echo Out + phrase fade) and C3 (manual reverb + loop) remain unimplemented combined-operation acceptance tests. Physical-device validation remains outstanding.
