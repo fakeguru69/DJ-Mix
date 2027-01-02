@@ -1526,3 +1526,13 @@ Downloaded and inspected Actions artifact `dj-engine-lifecycle-diagnostics` (art
 - The lifecycle JSON's final error strings identify the disposal fixture assertion explicitly for default/44.1/48, and the dropped-128 EQ capture explicitly for mobile 4×. The separate top-level job log's low-EQ dropped-128 message corresponds to the mobile 4× report, not a general failure across every sample-rate profile.
 
 **Revised next actions:** first obtain PR #14's complete default/44.1/48/4× run result. If its mobile 4× EQ capture passes, repeat that profile enough times to distinguish a one-off scheduling gap from a reproducible load sensitivity; do not relax continuity checks. If it fails, instrument the PCM observer callback sequence and capture readiness at the exact missing quantum, and compare copy-enabled versus no-copy capture under the same CPU profile. Stage 1 remains open until the multi-profile suite and tool-specific audible PCM tests pass.
+
+
+### 2 January 2027 — PR #14 standard and sample-rate lifecycle profiles pass
+
+The latest structured poll of PR #14 run `53262641701` confirms the following steps are now completed successfully:
+- Default Chromium production lifecycle/disposal.
+- 44.1 kHz production lifecycle.
+- 48 kHz production lifecycle.
+
+The mobile CPU-emulation profile (4× throttle) is currently running. All earlier setup, crossover, PCM calibration, observer, no-copy topology, stable-readiness phrase fade, readiness A/B, and PCM/event-trace upload steps remain successful. This is the strongest Stage 1 lifecycle result so far, but the workflow is still in progress and Stage 1 remains open until the 4× profile and the separate audible-tool PCM acceptance matrix are complete.
