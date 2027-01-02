@@ -1670,7 +1670,7 @@ async function run() {
             }
             const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
             const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
-            const im = (cosProjection * sinEnergy - sinProjection * cosEnergy) / determinant;
+            const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
             const amplitude = 2 * Math.hypot(re, im) / samples.length;
             analyser.disconnect();
             return { name, amplitude80Hz: Number(amplitude.toFixed(8)) };
