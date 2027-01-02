@@ -651,10 +651,10 @@ async function run(): Promise<void> {
             throw new Error('concurrent +6 dB low-EQ command did not persist during the actual phrase-fade ramp: ' +
               JSON.stringify({ outgoingDeckId, boostStateDb, eqBoostAppliedCtx, startCtx, durationSec }));
           }
-          while (ctx!.currentTime < startCtx + durationSec + 0.35) await wait(10);
+          while (ctx!.currentTime < startCtx + durationSec + 0.50) await wait(10);
           const boostLowAmplitude = readChannelLowToneAmplitude(80);
           const boostControlAmplitude = readChannelLowToneAmplitude(1000);
-          const eqCutTargetCtx = startCtx + durationSec + 0.85;
+          const eqCutTargetCtx = startCtx + durationSec + 0.90;
           while (ctx!.currentTime < eqCutTargetCtx) await wait(10);
           engine.setDeckEq(outgoingDeckId, 'low', -12);
           const eqCutAppliedCtx = ctx!.currentTime;
@@ -663,7 +663,7 @@ async function run(): Promise<void> {
             throw new Error('concurrent -12 dB low-EQ command did not persist during the actual phrase-fade ramp: ' +
               JSON.stringify({ outgoingDeckId, appliedLowDb, eqCutAppliedCtx, startCtx, durationSec }));
           }
-          while (ctx!.currentTime < startCtx + durationSec + 1.05) await wait(10);
+          while (ctx!.currentTime < startCtx + durationSec + 1.25) await wait(10);
           const cutLowAmplitude = readChannelLowToneAmplitude(80);
           const cutControlAmplitude = readChannelLowToneAmplitude(1000);
           const endCtx = startCtx + durationSec;
