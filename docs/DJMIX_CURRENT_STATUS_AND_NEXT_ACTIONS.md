@@ -174,3 +174,21 @@ At the latest poll, the following checks passed: dependency installation, TypeSc
 The test now uses a deterministic tone buffer injected into the engine cache and the public `playTrack()` API for each EQ measurement. It asserts the active deck identity and audible deck gain/crossfader/gate before measuring. This replaces the earlier private source-start path that could leave the test tone on a muted deck. The previous −77.964 dB neutral result must be considered superseded only if the new exact-head test reaches and passes the corresponding rendered EQ checks.
 
 **Gate unchanged:** Stage 1 NOT PASSED pending the complete exact-head suite and the remaining real-device checks. PR #8 remains draft/unmerged; `main` untouched.
+
+
+## External Claude batch 001 incorporated — 2027-01-02
+
+Reviewed the user-supplied `DJMIX_CUMULATIVE_MASTER_REPORT_CLAUDE.md`, `DJMIX_BATCH_001_CLAUDE_TRANSPORT_DECLICK.md`, and `DJMIX_CURRENT_STATUS_AND_NEXT_ACTIONS_CLAUDE.md`.
+
+Claude's separate commit `9952492` on `claude/stage1-declick` reports a desktop/CI transport-declick improvement: 8 ms master delay plus a short gate; echo clearing/reconnection on seek/cancel; 16/16 test cases passing; GitHub run #53248328293 successful. The change has not been merged or combined with PR #8. Its global 8 ms output/recording latency is a design trade-off requiring evaluation before integration. The report explicitly says no phone testing or listening assessment was done.
+
+The corrected audit interpretation is retained: echo/reverb tails after Pause are intended; the delete-next-song silence fault was over-broad in the earlier report and applies only to the four identified pitch-corrected-copy techniques. Remaining Claude-reported items include echo-freeze behaviour, live echo-time changes, filter type switching, fake-out/scrub hard edges, volume-shape acceptance, capture gaps, true peak and physical-device testing.
+
+### Immediate actions
+
+1. Preserve and complete the currently active exact-head PR #8 CI run #53249965990 on `e241c0a0a81ea2d9dca71d3154a2443f4cd656a2`; do not push a new commit to its branch while it is running.
+2. Inspect its final step results and PCM/trace artifacts. The latest poll had steps 1–13 passed and step 14 (phrase-fade production PCM capture) in progress; steps 15–20 were pending. No exact-head final verdict yet.
+3. Separately inspect Claude's `9952492` patch and test design against the current PR #8 graph. Evaluate the 8 ms global delay, echo-tail lifecycle, interaction with production capture taps and latency budget before considering a combined branch.
+4. Keep the open manual-control concerns and all remaining Stage 1 acceptance items on the checklist. Do not start Stage 2/3.
+
+**Gate unchanged:** Stage 1 NOT PASSED; PR #8 remains draft/unmerged; `main` untouched.
