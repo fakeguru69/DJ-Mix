@@ -320,3 +320,151 @@ For now, use these projects as design references. Prefer independently implement
 
 ---
 This document is a research and architecture decision record. It does not certify any third-party implementation as correct, does not change production code, and does not mark Stage 1 passed.
+
+
+## 10. Expanded browser-DJ code study (2 January 2027)
+
+The first pass identified MochaMix as the closest web-tech reference. A second source-code pass reviewed four additional browser implementations and one further architecture candidate. These are not all equally mature; the point is to extract testable engineering patterns, not to copy feature lists or assume a README proves audio quality.
+
+### G. DJ Rusty — practical Web Audio deck service, loop and headphone routing
+
+Repository: https://github.com/rbenzing/DJRusty
+
+Source inspected:
+- `src/services/audioEngine.ts`
+- `src/services/cueEngine.ts`
+- `src/test/audioEngine-loop.test.ts`
+- `src/test/audioEngine.test.ts`
+- `src/services/playerRegistry.ts` (architecture entry point)
+
+Useful principles:
+- A deck-facing `AudioEngine` interface exposes explicit operations (load, play, pause, stop, seek, rate, trim, EQ, filter, effects, cue send and loop control). The UI need not know the internal graph.
+- A shared AudioContext is used for all decks, avoiding independent clocks for each deck.
+- Headphone PFL is a separate bus. The cue service documents the exact tap point and owns the shared headphone graph lazily; deck registration can remain bookkeeping-only until cue is actually used.
+- Loop tests mock fresh one-shot source nodes and check that a loop restart creates a new source. This is a useful way to test the AudioBufferSourceNode one-shot contract.
+- The source includes dedicated tests for loop start/end, folded playhead position and transport behaviour.
+
+Limitations:
+- The source is still based on AudioBufferSourceNode rather than a continuously rendering sample cursor. It is a useful reference for a simpler native-Web-Audio design, not proof that an AudioWorklet is unnecessary for scratch/reverse or difficult transport cases.
+- Unit tests with Web Audio mocks do not establish physical-device continuity, output routing reliability or audible quality.
+
+### H. MixCN — minimal custom AudioWorklet scratch engine plus native mixer graph
+
+Repository: https://github.com/melromyeah/MixCN
+
+Source inspected:
+- `lib/dj/deck-engine.ts`
+- `lib/dj/vinyl-worklet.ts`
+- `lib/dj/audio-engine.ts`
+- `components/dj/deck.tsx`
+
+Useful principles:
+- The worklet is responsible for the signed-rate playback cursor, reverse motion, platter hold, scratch, loop and slip ghost position. The downstream native graph handles trim, three-band EQ, filter, fader and crossfader.
+- The worklet reports the playhead; it is the source of truth rather than a UI timer extrapolating playback.
+- A native-node graph remains appropriate for conventional mixer controls and FX sends. This is a useful hybrid model: custom sample transport in a worklet, conventional mixing in browser-native nodes.
+- The project explicitly shows why a worklet is valuable for scratching: AudioBufferSourceNode's normal forward playback abstraction is not designed to act as a signed-rate turntable cursor.
+
+Limitations:
+- The vinyl worklet's source shown in the repository uses linear interpolation. That is a simple baseline, not a high-quality resampler for every playback-rate range.
+- Do not infer production robustness from a small codebase or feature list. Its code is best used as a compact teaching reference for the worklet boundary.
+
+### I. DJKado — explicit backend abstraction and pure worklet playback core
+
+Repository: https://github.com/koneb71/djkado
+
+Source inspected:
+- `src/audio/backends/DeckBackend.ts`
+- `src/audio/backends/WebAudioBackend.ts`
+- `src/audio/worklets/deck-player-core.ts`
+- `src/audio/worklets/deck-player.worklet.ts`
+- `src/audio/engine/Deck.ts`
+- `src/audio/fx/FxChain.ts`
+- `src/audio/workers/AnalysisQueue.ts`
+
+Useful principles:
+- Deck is built around a backend interface. A conventional Web Audio backend can coexist with a more capable worklet backend, and capability flags allow the UI/engine to know what a backend supports.
+- The worklet's rendering core is deliberately pure: no DOM or Web Audio dependencies, with state and sample-reading functions that can be tested in Node.
+- The player state makes transport concepts explicit: source-frame cursor, playing state, loop, slip shadow position, nominal rate, interpolation mode, stems and per-stem gain smoothing.
+- A separate FX chain owns insert slots and rewiring; deck transport is not mixed into effect graph management.
+- Analysis is queued to workers rather than run in the render callback.
+
+Limitations:
+- Its web backend includes a separate time-stretch module with its own loading and latency behaviour; key-lock needs independent testing and should not be treated as a free feature.
+- Backend abstraction is useful only if capabilities and fallback behaviour are genuinely tested; otherwise it can become an extra layer without operational benefit.
+
+### J. RIMVO — especially useful lifecycle, frame-command and DSP test patterns
+
+Repository: https://github.com/ardacankyaa/rimvo
+
+Source inspected:
+- `src/dsp/transport-kernel.ts`
+- `src/audio/transport-processor.ts`
+- `src/dsp/frame-command-queue.ts`
+- `src/audio/audio-graph.ts`
+- `src/audio/audio-engine.ts`
+- `tests/audio/audio-graph-lifecycle.test.ts`
+- `tests/audio/transport-kernel.test.ts`
+- `tests/audio/transport-longrun.test.ts`
+
+Useful principles:
+- The transport is a pure DSP kernel with two deck states and frame-based positions. The AudioWorklet wrapper is intentionally thin: it receives commands, applies them on the render clock, calls the kernel and publishes periodic snapshots.
+- Commands can carry an exact `applyFrame`; the frame-command queue is bounded and ordered. This is stronger than using wall-clock timers for audible changes.
+- Commands are acknowledged with applied frame information. That makes it possible for the control side to distinguish "command sent" from "command actually applied by the audio renderer".
+- Track revisions/generations are part of transport position and command identity. This helps prevent stale asynchronous loads or old commands from mutating a newly loaded track.
+- Lifecycle tests check node counts, disconnection, stopped sources, failed graph construction, replacement failure and disposal during a tail fade.
+- The audio graph exposes explicit diagnostics (node count, active port count, connected-node count), which makes resource ownership testable instead of implicit.
+- The DSP includes a polyphase resampler and a frame-based transport kernel, plus separate worklets for transport, pitch and limiter.
+
+Limitations:
+- RIMVO's implementation is large and complex; its architecture should be studied selectively. A large worklet design is not automatically the best first step for DJ-Mix.
+- The current README describes a local-first browser product; it is not independent evidence of robust operation on every mobile browser/device.
+
+### K. DJKado / RIMVO / MochaMix compared with DJ-Mix
+
+| Design concern | Strongest pattern observed | DJ-Mix action |
+|---|---|---|
+| One source of truth for playhead | MochaMix DeckPlayback; DJKado pure player core; RIMVO frame kernel | Define a per-deck authoritative cursor contract before migrating |
+| Exact command timing | RIMVO bounded frame queue + applied-frame acknowledgements; MochaMix audio render blocks | Keep AudioContext-time scheduling for native graph; use frame commands if a worklet owns transport |
+| Scratch/reverse | MixCN and DJKado signed-rate worklet cursor | Do not build scratch on repeated source-node restarts |
+| Simple playback and EQ | DJ Rusty native Web Audio chain | Keep native backend as valid baseline |
+| Native FX routing | MochaMix EffectUnit; DJRusty cue/PFL bus; RIMVO explicit graph | Formalise insert/send/return and headphone routing separately |
+| Loop/slip | MochaMix and DJKado deck-owned frame loops and ghost cursor | Loop bounds and slip state belong to deck transport, not UI timers |
+| Lifecycle evidence | RIMVO graph lifecycle tests; MochaMix focused engine tests; DJRusty source recreation tests | Assert node identity, source start/stop, disconnection and generation in browser tests |
+| Extensible backend | DJKado DeckBackend capability interface | Prototype only if native and worklet backends need to coexist during measured comparison |
+
+## 11. What to borrow as design principles (not code)
+
+1. **Deck owns transport.** One object/state machine per deck owns track revision, source cursor, rate, play/pause, cue, loop and slip. Transitions request operations; they do not secretly reconstruct a deck.
+2. **Renderer owns audible truth.** If playback is moved to an AudioWorklet, the worklet's frame counter/cursor is authoritative. UI position is a periodically published snapshot, not a clock.
+3. **Separate command acceptance from command application.** For a worklet backend, use bounded commands with a track/deck generation and return an acknowledgement containing the applied audio frame. A stale command must be rejected or ignored.
+4. **Use one shared AudioContext.** Keep decks on one clock. Build headphone cue/PFL as a separate routing bus rather than a second unsynchronised playback system.
+5. **Keep conventional mixer controls native initially.** Gain, EQ, filter, delay and convolution can remain native Web Audio nodes unless profiling shows a reason to move them. Worklet transport is not a mandate to reimplement the whole mixer in custom DSP.
+6. **Make lifecycle measurable.** Maintain explicit ownership registries and diagnostics for scheduled sources, one-shots, persistent nodes, worklet ports, buffers and workers. Test creation, cancellation, replacement, failed construction and disposal.
+7. **Do not overclaim tests.** Pure-kernel tests prove deterministic state math; mocked graph tests prove code paths; OfflineAudioContext proves rendered graph output; real browser capture proves only the measured browser path; physical-device listening and device-route tests remain separate evidence.
+
+## 12. Additional source links and licensing notes
+
+- DJ Rusty: https://github.com/rbenzing/DJRusty
+- DJ Rusty audio engine: https://github.com/rbenzing/DJRusty/blob/main/src/services/audioEngine.ts
+- DJ Rusty loop tests: https://github.com/rbenzing/DJRusty/blob/main/src/test/audioEngine-loop.test.ts
+- DJ Rusty headphone routing: https://github.com/rbenzing/DJRusty/blob/main/src/services/cueEngine.ts
+- MixCN: https://github.com/melromyeah/MixCN
+- MixCN deck engine: https://github.com/melromyeah/MixCN/blob/main/lib/dj/deck-engine.ts
+- MixCN vinyl worklet: https://github.com/melromyeah/MixCN/blob/main/lib/dj/vinyl-worklet.ts
+- DJKado: https://github.com/koneb71/djkado
+- DJKado pure deck player core: https://github.com/koneb71/djkado/blob/main/src/audio/worklets/deck-player-core.ts
+- DJKado Web Audio backend: https://github.com/koneb71/djkado/blob/main/src/audio/backends/WebAudioBackend.ts
+- DJKado FX chain: https://github.com/koneb71/djkado/blob/main/src/audio/fx/FxChain.ts
+- RIMVO: https://github.com/ardacankyaa/rimvo
+- RIMVO transport kernel: https://github.com/ardacankyaa/rimvo/blob/main/src/dsp/transport-kernel.ts
+- RIMVO transport worklet: https://github.com/ardacankyaa/rimvo/blob/main/src/audio/transport-processor.ts
+- RIMVO frame command queue: https://github.com/ardacankyaa/rimvo/blob/main/src/dsp/frame-command-queue.ts
+- RIMVO graph lifecycle tests: https://github.com/ardacankyaa/rimvo/blob/main/tests/audio/audio-graph-lifecycle.test.ts
+
+License review for these additional projects:
+- DJ Rusty README identifies MIT; verify the checked-in LICENSE and third-party dependencies before reuse.
+- MixCN repository README identifies Apache-2.0; verify the exact LICENSE file and bundled assets/dependencies before reuse.
+- DJKado repository license should be checked at the exact commit before reuse.
+- RIMVO README identifies MIT; verify the checked-in LICENSE and third-party dependencies before reuse.
+
+No third-party source was copied into DJ-Mix during this research.
