@@ -1664,3 +1664,17 @@ Proposed Echo Out PCM acceptance fixture (not yet implemented):
 7. Require contiguous PCM, zero dropped frames, complete capture and separate dry/wet evidence. Repeat at 44.1 kHz, 48 kHz and 4× CPU profile.
 
 Important test design issue: the current delay is a shared bus, so the incoming deck's dry and wet contributions must be separated by routing/tap strategy or by an explicit controlled source fixture. A single master RMS measurement cannot prove outgoing/incoming FX ownership. Do not claim Echo Out acceptance from schedule snapshots or Echo Freeze alone.
+
+
+### PR #15 CI progress — 2 January 2027
+
+Replacement full run `53264386535` has advanced beyond the initial browser checks. Confirmed completed successfully in the latest Actions job record:
+- TypeScript, unit tests and production build;
+- Chromium installation and production crossover render;
+- bounded raw PCM capture calibration;
+- same-context production observer comparison under transition load;
+- production PCM topology measurement with sample copying disabled.
+
+At the latest poll, stable-readiness phrase-fade PCM capture was still running; immediate-vs-gated readiness comparison, artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU profile had not yet completed. Therefore PR #15's standard-loop PCM result is still unverified. Do not infer it passed from earlier pipeline steps.
+
+This run is materially stronger than a typecheck/build result: it has completed the real-browser capture and observer stages. Continue to wait for the full run and inspect the loop diagnostics/artifact before deciding whether the periodicity hypothesis is sound.
