@@ -56,21 +56,34 @@ const check = (condition: unknown, message: string) => {
 };
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
+const DEMO_LOOP_FIXTURES: Record<string, { title: string; genre: string; bpm: number; bars: number }> = {
+  hiphop: { title: 'Hip-Hop Loop Fixture', genre: 'Hip-Hop', bpm: 92, bars: 32 },
+  deephouse: { title: 'Deep House Loop Fixture', genre: 'House', bpm: 118, bars: 40 },
+  techhouse: { title: 'Tech House Loop Fixture', genre: 'Tech House', bpm: 126, bars: 40 },
+  festival: { title: 'Festival Loop Fixture', genre: 'Electronic', bpm: 128, bars: 40 },
+  dnb: { title: 'Drum & Bass Loop Fixture', genre: 'Drum & Bass', bpm: 140, bars: 40 },
+};
+const requestedDemoKey = new URLSearchParams(window.location.search).get('demoKey') ?? 'deephouse';
+const demoKey = Object.prototype.hasOwnProperty.call(DEMO_LOOP_FIXTURES, requestedDemoKey)
+  ? requestedDemoKey
+  : 'deephouse';
+const fixture = DEMO_LOOP_FIXTURES[demoKey];
+const fixtureDuration = (fixture.bars * 4 * 60) / fixture.bpm;
 const track: Track = {
-  id: 'pcm-ordinary-loop-outgoing',
-  title: 'PCM Ordinary Loop Fixture',
+  id: `pcm-ordinary-loop-${demoKey}`,
+  title: fixture.title,
   artist: 'Verification Fixture',
-  genre: 'House',
+  genre: fixture.genre,
   source: 'demo',
-  demoKey: 'deephouse',
-  duration: 61.94,
-  bpm: 124,
+  demoKey,
+  duration: fixtureDuration,
+  bpm: fixture.bpm,
   musicalKey: '8A',
   energyScore: 0.65,
   cueInSec: 0,
-  dropSec: 15.48,
-  breakdownSec: 30.97,
-  outroStartSec: 46.45,
+  dropSec: fixtureDuration * 0.25,
+  breakdownSec: fixtureDuration * 0.5,
+  outroStartSec: fixtureDuration * 0.75,
   waveformPeaks: [],
   createdAt: 1,
 };
@@ -230,6 +243,9 @@ async function main(): Promise<void> {
   const loopWrapMetrics = boundaryMetrics.slice(0, 3);
   const releaseMetrics = boundaryMetrics[3];
   const captureMetrics = {
+    demoKey,
+    trackBpm: track.bpm,
+    trackDurationSec: track.duration,
     sampleRate: capture.sampleRate,
     frames: capture.frames,
     firstFrame: capture.firstFrame,
