@@ -599,3 +599,18 @@ Stage 1 remains **NOT PASSED**. Stage 2 and Stage 3 remain blocked. PR #8 remain
 ### CI poll — early checks passed
 
 Run [#53254711656](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53254711656), exact head `f9f7394612778e96b804ee1c6d9dee2a99397b54`: locked dependency install, TypeScript typecheck, unit tests and production build have passed. The browser test runner installation is in progress; Chromium and all browser/PCM checks remain pending. This is an early partial result only, not an audio-engine test pass. No additional code was pushed while the workflow was running.
+
+
+### Follow-up result: test isolation correction was insufficient — run still active
+
+A later poll of [run #53254711656](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53254711656) confirms the revised exact-head commit `f9f7394612778e96b804ee1c6d9dee2a99397b54` has:
+
+- Passed typecheck, unit tests, production build, Chromium crossover render, PCM calibration, observer comparison, topology measurement, phrase-fade capture and readiness A/B.
+- Failed the full lifecycle browser invocation, the explicit 44.1 kHz invocation and the explicit 48 kHz invocation.
+- Still been running the 4× CPU mobile-emulation invocation at the time of this update.
+
+The test-isolation change therefore **did not make the complete production-engine verification pass**. The run's failure log was not yet available through the job-log endpoint while the job remained active. Do not infer that the original −85 dB assertion is still the failing assertion; the exact new failure message and the warmed route readings must be retrieved from the completed job log.
+
+**Next diagnostic gate:** wait for the mobile-emulation step and job to finish, then retrieve the complete job log. Compare the first assertion and route-tap values across the three completed invocations. If the 80 Hz assertion remains, the warmed taps can now be used to locate the first failing boundary; if the first assertion has moved, diagnose that new assertion separately. Do not add another broad code patch before reading the log.
+
+No further source code was changed in this follow-up. Stage 1 remains **NOT PASSED**. PR #8 remains draft/unmerged.
