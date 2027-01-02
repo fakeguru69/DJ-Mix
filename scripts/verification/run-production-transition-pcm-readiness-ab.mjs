@@ -12,6 +12,8 @@ const artifactRoot = 'artifacts/dj-pcm-readiness-ab';
 const order = ['immediate','gated','delayed','gated','gated','immediate','delayed','gated','gated','delayed','immediate','gated','gated','delayed','gated','immediate','gated','delayed','immediate','gated'];
 await mkdir(artifactRoot,{recursive:true});
 function execute(condition,rep,port) {
+  const startedAt=Date.now();
+  console.log('READINESS_AB_TRIAL_START: '+JSON.stringify({condition,rep,port,timeoutMs:30000}));
   return new Promise((resolve,reject)=>{
     const artifactDir=join(artifactRoot,condition+'-'+rep);
     const child=spawn(process.execPath,[runner],{stdio:['ignore','pipe','pipe'],env:{
@@ -52,7 +54,7 @@ function execute(condition,rep,port) {
         transitionWindowDurationSec=window.metrics?.durationSec??0;
         transitionWindowIntegrity=trace.captureIntegrity?.transitionWindowContiguous===true&&window.contiguous===true&&windowGaps.length===0&&transitionWindowFrames>0;
       } catch {}
-      resolve({condition,rep,port,exitCode:code,timedOut,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
+      resolve({condition,rep,port,elapsedMs:Date.now()-startedAt,exitCode:code,timedOut,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
         transitionWindowIntegrity,transitionWindowGapFrames,transitionWindowGapRanges,transitionWindowFrames,transitionWindowDurationSec,
         stdout:stdout.slice(-7000),stderr:stderr.slice(-3000),artifactDir});
     });
@@ -63,7 +65,7 @@ for(let i=0;i<order.length;i++){
   const condition=order[i],rep=results.filter(x=>x.condition===condition).length+1;
   const result=await execute(condition,rep,4200+i);
   results.push(result);
-  console.log('READINESS_AB_TRIAL: '+JSON.stringify({condition,rep,exitCode:result.exitCode,timedOut:result.timedOut,metrics:result.metrics}));
+  console.log('READINESS_AB_TRIAL: '+JSON.stringify({condition,rep,port:result.port,elapsedMs:result.elapsedMs,exitCode:result.exitCode,timedOut:result.timedOut,metrics:result.metrics}));
 }
 const summarize=(condition)=>{
   const rows=results.filter(x=>x.condition===condition),complete=rows.filter(x=>x.metrics);
