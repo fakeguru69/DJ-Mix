@@ -1844,3 +1844,12 @@ A fresh line-by-line audit of the `echo_out` branch in `src/audio/djAudioEngine.
 This confirms the intended automation exists in source, but not that the browser renders the intended repeats, decay, or isolation. The generic schedule test currently checks only that a delay node and feedback node exist and delay time is positive. It is not an audible acceptance test. In particular, do not infer outgoing-only ownership from the schedule: the delay bus is shared, so the PCM fixture must explicitly flush it and prove incoming programme material does not contaminate the outgoing echo tail. Echo Freeze measurements are not a substitute for this technique.
 
 Proposed Echo Out fixture remains: deterministic outgoing-only burst; capture outgoing dry deck tap and wet delay-return tap; execute the public `echo_out` transition; assert delay spacing against selected subdivision, finite decaying wet repeats, outgoing dry attenuation, and bounded tail; flush and repeat with incoming-only signal to verify isolation. Keep contiguous/zero-drop/ready/overflow gates and repeat at 44.1 kHz, 48 kHz and 4× CPU. No production code or acceptance thresholds changed.
+
+
+### CI polling checkpoint — A/B remains active; do not supersede the run
+
+At the latest poll on 2 January 2027, GitHub still reports run `53266379577` on PR #15 head `488738679609bd8a824f02786e45e00ea023bb91` as `in_progress`, with the same last-updated timestamp `2027-01-02T07:29:51Z`. Steps 1–14 remain successful; step 15 (20-trial immediate / gated / delayed readiness A/B) remains active; artifact upload and steps 17–20 remain pending. Job logs currently return BlobNotFound and no artifacts are listed. The run has not reported a failure or completion.
+
+The hardened runner's explicit per-trial timeout is 30 seconds, followed by 3 seconds before SIGKILL and a further 6 seconds before forced finalization. For 20 sequential trials this gives a rough upper bound of 13 minutes of trial timeout handling, plus browser/server setup, teardown and report writing. An unchanged timestamp or absent live logs alone does not prove a deadlock. The next reliable checkpoint is the actual job/run conclusion or the workflow-level timeout. Do not push to PR #15 while this run is active because a new head would cancel/supersede the evidence collection. If it eventually fails, inspect its uploaded JSONL progress file and per-trial stdout/stderr before changing the harness again.
+
+No new test pass is claimed here. No production code, test thresholds, or CI configuration changed in this checkpoint.
