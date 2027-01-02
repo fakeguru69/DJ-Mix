@@ -98,3 +98,11 @@ A direct source review of Mixxx revision `c639375e5bfe3a642beda3ee8a7572a26c51b1
 - The artifact list is empty and job-log retrieval still returns BlobNotFound while the job is active. Exact failure assertion, PCM metrics and event trace remain unknown. This is not sufficient to diagnose a production defect.
 - Do not push a new run, weaken assertions or alter production audio speculatively. Once this job finishes, retrieve its logs and trace; then fix the evidenced cause and rerun the exact updated head.
 - Stage 1 remains NOT PASSED; Stage 2/3 blocked; PR #8 remains draft/unmerged; `main` untouched.
+
+
+### Readiness A/B harness review — 2027-01-02
+
+- Inspected the exact-head CI workflow and the 20-trial readiness A/B runner. The A/B runner launches 20 fresh Chromium/Vite child processes sequentially, using ports 4200–4219; each underlying browser runner can wait up to 90 seconds for its browser result. The enclosing GitHub Actions job timeout is 20 minutes.
+- The A/B script currently has no explicit per-child timeout. A stalled child could therefore consume the job's overall timeout. Record this as a test-harness robustness item for a later isolated change; it does not establish the cause of the already-failed step 14.
+- Artifact upload is a later workflow step (step 16), after the A/B experiment (step 15). Thus no uploaded artifacts while step 15 is running is expected; step 14 may already have written local files that are not yet published.
+- No code changed and no new workflow was launched, preserving the current run's evidence. Await complete logs/artifacts before diagnosing the phrase-fade failure. Stage 1 remains NOT PASSED; Stage 2/3 blocked.
