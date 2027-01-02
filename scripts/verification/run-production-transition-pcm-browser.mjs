@@ -61,8 +61,10 @@ try {
   page.setDefaultTimeout(20000);
   page.on('pageerror', (error) => { serverOutput += '\nPAGE ERROR: ' + (error.stack || error.message); });
   const timelineOnly = process.env.DJ_TRANSITION_TIMELINE_ONLY === '1';
+  const noObserver = process.env.DJ_TRANSITION_NO_OBSERVER === '1';
   const copyDisabled = process.env.DJ_TRANSITION_PCM_COPY_DISABLED === '1';
   if (timelineOnly) await page.addInitScript(() => { window.__DJ_TRANSITION_TIMELINE_ONLY__ = true; });
+  if (noObserver) await page.addInitScript(() => { window.__DJ_TRANSITION_NO_OBSERVER__ = true; });
   if (process.env.DJ_TRANSITION_PCM_READINESS_GATED === '1') await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_READINESS_GATED__ = true; });
   const attachDelayMs = Number(process.env.DJ_TRANSITION_PCM_ATTACH_DELAY_MS || 0);
   if (process.env.DJ_TRANSITION_PCM_OBSERVER_ORDER === 'capture-first') await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_OBSERVER_ORDER__ = 'capture-first'; });
@@ -83,7 +85,16 @@ try {
     else console.log('PASS: ' + detail);
   }
 
-  if (!copyDisabled && !timelineOnly && Array.isArray(pcmSamples) && result?.metrics) {
+  if (noObserver && result?.metrics) {
+    const artifactDir = process.env.DJ_PCM_ARTIFACT_DIR || 'artifacts/dj-pcm-no-observer';
+    await mkdir(artifactDir, { recursive: true });
+    const artifactPath = join(artifactDir, 'no-observer-baseline.json');
+    await writeFile(artifactPath, JSON.stringify({ schemaVersion: 1, evidenceScope: 'production phrase_fade; zero diagnostic audio graph observers; main-thread timing and optional browser output telemetry only', result }, null, 2) + '\\n');
+    console.log('NO_OBSERVER_ARTIFACT: ' + artifactPath);
+    console.log('METRICS: ' + JSON.stringify(result.metrics));
+  }
+
+  if (!noObserver && !copyDisabled && !timelineOnly && Array.isArray(pcmSamples) && result?.metrics) {
     const artifactDir = process.env.DJ_PCM_ARTIFACT_DIR || 'artifacts/dj-pcm';
     await mkdir(artifactDir, { recursive: true });
     const m = result.metrics;
@@ -185,7 +196,11 @@ try {
     console.log('TRANSITION_WINDOW: ' + JSON.stringify(transitionWindow));
   }
 
-  if (copyDisabled) {
+  if (noObserver) {
+    assert.equal(result?.metrics?.diagnosticObserverCount, 0, 'no-observer mode must attach zero diagnostic observers');
+    assert.equal(result?.metrics?.diagnosticAudioWorkletNodes, 0, 'no-observer mode must attach zero diagnostic AudioWorkletNodes');
+    assert.ok(typeof result?.metrics?.contextTimeAdvancedSec === 'number' && result.metrics.contextTimeAdvancedSec > 0, 'no-observer mode must demonstrate a progressing AudioContext clock');
+  } else if (copyDisabled) {
     assert.equal(result?.metrics?.copySamples, false, 'PCM no-copy mode must report copying disabled');
     assert.ok(result?.metrics && typeof result.metrics.droppedFrames === 'number', 'PCM no-copy mode must return diagnostic metrics');
     console.log('METRICS: ' + JSON.stringify(result.metrics));
@@ -195,7 +210,7 @@ try {
     console.log('PASS: production phrase_fade timeline-only diagnostic (no PCM capture tap attached).');
   }
   assert.equal(summary.status, 'passed', 'production PCM transition failed: ' + JSON.stringify(summary) + '\n' + serverOutput);
-  if (!copyDisabled && !timelineOnly) {
+  if (!noObserver && !copyDisabled && !timelineOnly) {
     assert.ok(Array.isArray(pcmSamples) && pcmSamples.length === result.metrics.frames * 2,
       'browser did not return the complete interleaved stereo PCM payload');
     console.log('PASS: complete production phrase_fade PCM capture and artifact export (not full technique acceptance).');
