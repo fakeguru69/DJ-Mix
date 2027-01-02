@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { waitForChildWithWatchdog } from './child-process-watchdog.mjs';
 
 const repetitions = Number(process.env.DJ_MIXRECORDER_REPETITIONS || 10);
 const sampleRate = Number(process.env.DJ_TRANSITION_SAMPLE_RATE || 48000);
@@ -53,50 +54,17 @@ for (let i = 0; i < trials.length; i++) {
   const startedAt = Date.now();
   const child = spawn(process.execPath, [runner], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   let output = '';
-  let settled = false;
   let termination = null;
   child.stdout.on('data', chunk => { output += String(chunk); });
   child.stderr.on('data', chunk => { output += String(chunk); });
-  const code = await new Promise((resolve, reject) => {
-    const timeoutMs = Math.min(trialTimeoutMs, remainingBudgetMs);
-    let escalation = null;
-    let closeWatchdog = null;
-    const signalTree = (signal) => {
-      if (!child.pid) return;
-      try {
-        if (process.platform === 'win32') child.kill(signal);
-        else process.kill(-child.pid, signal);
-      } catch {
-        try { child.kill(signal); } catch {}
-      }
-    };
-    const timeout = setTimeout(() => {
+  const timeoutMs = Math.min(trialTimeoutMs, remainingBudgetMs);
+  const code = await waitForChildWithWatchdog(child, {
+    timeoutMs,
+    terminationGraceMs: 1500,
+    closeWatchdogMs: 5000,
+    onTimeout: () => {
       termination = timeoutMs < trialTimeoutMs ? 'total-budget-timeout' : 'trial-timeout';
-      signalTree('SIGTERM');
-      escalation = setTimeout(() => {
-        signalTree('SIGKILL');
-        // A final watchdog prevents inherited child stdio handles from
-        // blocking the experiment forever after the process group is killed.
-        closeWatchdog = setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            resolve(null);
-          }
-        }, 5000);
-      }, 1500);
-    }, timeoutMs);
-    child.on('error', error => {
-      clearTimeout(timeout);
-      if (escalation) clearTimeout(escalation);
-      if (closeWatchdog) clearTimeout(closeWatchdog);
-      if (!settled) { settled = true; reject(error); }
-    });
-    child.on('close', exitCode => {
-      clearTimeout(timeout);
-      if (escalation) clearTimeout(escalation);
-      if (closeWatchdog) clearTimeout(closeWatchdog);
-      if (!settled) { settled = true; resolve(exitCode); }
-    });
+    },
   });
   const durationMs = Date.now() - startedAt;
   await writeFile(join(artifactDir, 'runner.log'), output);
