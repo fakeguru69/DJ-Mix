@@ -1810,3 +1810,8 @@ Next test should use production public transition controls and deterministic two
 5. Require stable AudioWorklet readiness, contiguous PCM, zero dropped frames, no overflow; repeat at 44.1 kHz, 48 kHz and the existing 4× CPU-emulated profile.
 
 Do not alter production routing just to make the test easier. First establish whether the existing test harness can observe both deck dry output and the shared wet return without changing production graph behavior. No production DSP or acceptance thresholds were changed in this audit.
+
+
+### Latest CI checkpoint for hardened A/B runner
+
+Run `53266379577` on PR #15 commit `488738679609bd8a824f02786e45e00ea023bb91` has now passed steps 1–13, including typecheck, unit tests, production build, Chromium installation, crossover rendering, bounded PCM calibration, same-context observer comparison, and production PCM topology measurement with sample copying disabled. Step 14 (stable-readiness phrase-fade PCM capture, 1s and 128 contiguous callbacks) is currently active; the 20-trial A/B is step 15 and has not started. This is progress, not a completed Stage 1 gate. Continue polling; inspect artifacts and all downstream lifecycle/sample-rate/4× CPU steps before making acceptance claims.
