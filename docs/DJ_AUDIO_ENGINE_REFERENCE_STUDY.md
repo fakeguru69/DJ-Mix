@@ -1,0 +1,1233 @@
+# DJ Audio Engine Reference Study and Architecture Decision
+
+Date: 2 January 2027  
+Scope: research for the web-first DJ-Mix product  
+Status: research and recommendations; no production audio code changed  
+Primary order remains: (1) audio engine/tools, (2) detection engine, (3) DJ technique intelligence.
+
+## Executive decision
+
+**Do not restart DJ-Mix from scratch. Do not continue inventing core audio-engine behaviour in isolation.**
+
+DJ-Mix already has a substantial, working-in-progress Web Audio engine: two deck states, per-deck signal graphs, scheduled transitions, EQ/filter/gain stages, echo/reverb sends, loops, pitch/rate handling, key-lock preparation, track caching, and a large transition catalogue. The current code is not an empty shell.
+
+However, its core playback model and ownership boundaries are materially different from the strongest reference architectures. In the current PR #6 branch, `DjAudioEngine` is the central coordinator and creates/controls `AudioBufferSourceNode` playback and a graph of native Web Audio nodes. It is not yet a dedicated AudioWorklet deck mixer/resampler. The capture worklet used in verification is a measurement path; it should not be mistaken for an AudioWorklet-based production playback engine.
+
+The best next move is **reference-led incremental engineering**:
+1. Finish and verify the current Stage 1 defects. Do not abandon fixes or lose regression evidence.
+2. Conduct a structured architecture bake-off against a small, isolated AudioWorklet playback prototype inspired by the strongest web-tech reference.
+3. Keep native Web Audio nodes where they are a good fit (gain automation, filters, routing, convolution/delay); move only the processing that benefits from a sample-driven engine.
+4. Adopt proven deck, transport, effect, and lifecycle ownership patterns from mature software.
+5. Decide on migration using measured CPU, memory, latency, gap, and sound-quality evidence on target browsers/devices—not architectural fashion.
+
+## 1. Reference projects reviewed
+
+### A. Mixxx — principal reference for DJ semantics and mature engine separation
+
+Sources:
+- Developer guide: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide
+- Engine guide: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine
+- Player pipeline: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine-Player
+- Effects framework: https://github.com/mixxxdj/mixxx/wiki/Effects-Framework
+- Engine mixer implementation: https://github.com/mixxxdj/mixxx/blob/main/src/engine/enginemixer.cpp
+- Engine buffer implementation: https://github.com/mixxxdj/mixxx/blob/main/src/engine/enginebuffer.cpp
+- Feature overview: https://mixxx.org/features/
+
+What matters:
+- The operating system asks for audio samples on a real-time callback. The callback path must not block on I/O or mutexes; a delay can cause an audible underrun/xrun.
+- A central mixer owns the output mix and asks active channels/decks to render their next block.
+- A deck has a defined processing pipeline rather than a collection of unrelated UI actions.
+- The player layer owns playback position, rate, looping, hotcues, sync and key-lock.
+- Rate/pitch scaling is an explicit interchangeable subsystem. Linear varispeed is used for vinyl/scratch behaviour; time-stretch/key-lock is a separate path.
+- Effects are represented by a common processing interface and can be assembled into chains assigned to channels or master/headphone buses.
+- Deck output, headphone/PFL, master effects, booth output and routing are distinct responsibilities.
+
+Useful DJ-Mix lesson: define explicit ownership for transport, deck processing, mixer/routing, effects and orchestration. Do not let transition-planning code become the owner of every low-level playback lifecycle detail.
+
+Mixxx is GPL-2.0-or-later. Study its design and algorithms, but do not copy source into DJ-Mix without an intentional licensing decision and legal review.
+
+### B. MochaMix — most directly relevant web-tech architecture to study
+
+Repository: https://github.com/monteslu/mochamix  
+Key source paths:
+- `packages/audio-engine/src/engine.ts`
+- `packages/audio-engine/src/engine.worklet.ts`
+- `packages/audio-engine/src/deck-playback.ts`
+- `packages/audio-engine/src/deck-graph.ts`
+- `packages/audio-engine/src/crossfader.ts`
+- `packages/audio-engine/src/controls/loop-control.ts`
+- `packages/audio-engine/src/effects/`
+- `packages/audio-engine/src/sync/`
+- `packages/dsp-wasm/`
+
+Its published architecture and source are unusually relevant:
+- `Engine` on the renderer side creates the AudioContext, loads the worklet, builds deck graphs, connects the UI control bus and sends decoded track data to the worklet.
+- `EngineProcessor` is the AudioWorkletProcessor. It owns one `DeckPlayback` per deck and renders each deck block-by-block.
+- The worklet reads controls from a shared control buffer and publishes play-position/meter information back.
+- `DeckPlayback` owns the authoritative fractional source-frame position, linear resampling, key-lock scaler, looping and slip-position state.
+- Resampling is moved to WASM rather than relying on per-sample JavaScript in the UI thread.
+- The code has dedicated tests for playback, sample-rate conversion, looping, slip, cue controls, rate, sync, effects and mixer buses.
+
+Especially interesting patterns:
+1. **Audio engine vs UI/control separation.** The UI changes a control model; the audio engine consumes a stable control interface. The React/UI layer does not own the sample loop.
+2. **Per-deck render state.** Each deck's source cursor, loop bounds, scaler state and transport state are explicit.
+3. **Block processing.** The worklet renders output blocks and keeps hot-path state allocated rather than creating objects/buffers on every process call.
+4. **Loop/slip semantics.** The playback layer owns loop wrapping and a ghost/slip position; loop behaviour is not approximated by delayed UI timers.
+5. **DSP separation.** WASM resampling/time-stretching is distinct from the graph's gain/EQ/filter/routing.
+6. **Testable pure playback logic.** Deck playback and much of the transport logic can be tested without a browser or UI.
+
+Important caveats:
+- MochaMix describes itself as pre-1.0 / actively developing. Its architecture is a strong candidate to study, not proof that every feature is production-hardened.
+- Its worklet uses SharedArrayBuffer for the control bus. SharedArrayBuffer requires a secure, cross-origin-isolated page (typically COOP: same-origin and COEP: require-corp or credentialless). That deployment requirement and third-party asset compatibility must be considered. DJ-Mix should not make SAB a hard requirement without a supported fallback and deployment test.
+- The GitHub repository's checked-in LICENSE file states GPL-3.0-or-later, while some project descriptions have described the project's own code differently. Treat the checked-in license as the operative warning and obtain clarification before copying any code. The controller mappings and bundled DSP components have their own licenses.
+
+### C. Velyos Deck — browser DJ product reference
+
+Repository: https://github.com/VELYOS-AI/velyos-deck
+
+Its README describes a local browser-based dual-deck workstation using Web Audio, three-band EQ, morphing filter, echo/reverb/gate effects, crossfader, pitch/tempo, BPM sync/phase alignment, loops, slip mode, hot cues and an automix planner.
+
+Useful comparison areas:
+- UI-to-audio command separation;
+- browser-native graph topology;
+- transport and loop control;
+- effect routing;
+- actual feature status and tests.
+
+Caution: its repository is AGPL-3.0-only. Use it for study and black-box behaviour comparison unless licensing review explicitly approves code reuse.
+
+### D. xwax — low-level performance and transport reference
+
+Project: https://xwax.org/  
+Overview: https://xwax.org/overview.html
+
+xwax is a C-based Linux DVS focused on accurate vinyl feel, scratching, spinbacks, pitch changes and low-latency audio. Its architecture is useful for understanding the importance of predictable real-time scheduling, small buffers and efficient transport state. It is not a browser implementation and is therefore a reference for DSP/transport concepts rather than a direct code transplant.
+
+### E. Tone.js — browser scheduling reference, not a DJ engine
+
+Sources:
+- https://tonejs.github.io/guides/basics/transport/
+- https://tonejs.github.io/guides/tutorials/scheduling/
+
+Tone.js distinguishes the AudioContext clock from a musical timeline. Its Transport schedules callbacks ahead of time and passes the exact AudioContext time into callbacks so that Web Audio nodes can schedule events accurately. This is a useful pattern for beat/bar-aligned events, but Tone.js is not a substitute for a deck engine, DJ mixer, key-lock scaler or tested FX chain.
+
+### F. LMMS — audio-engine change coordination reference
+
+Architecture: https://github.com/LMMS/lmms/wiki/LMMS-Architecture
+
+LMMS describes an audio render engine with worker jobs and a mechanism for applying model changes at safe engine boundaries rather than allowing arbitrary UI-thread mutation of live audio state. This is relevant to track replacement, deck deletion and effect/graph reconfiguration: state changes need an explicit hand-off protocol to the render engine.
+
+## 2. What the reference architectures imply for DJ-Mix
+
+| Responsibility | Mature reference pattern | DJ-Mix direction |
+|---|---|---|
+| Deck transport | Per-deck authoritative playback state/cursor | Extract transport ownership from the central coordinator; preserve one authoritative playhead per deck |
+| Audio rendering | Central mixer callback / AudioWorklet blocks | Prototype an AudioWorklet playback path; compare before migrating |
+| UI control | Control bus / messages / atomic control state | Introduce typed commands and snapshots; do not let UI timers own audio truth |
+| DSP | Separate scaler/effect modules | Keep EQ/filter/gain as graph nodes where efficient; isolate custom DSP |
+| Pitch/rate | Separate varispeed and key-lock scalers | Benchmark current key-lock copy strategy against streaming/block scaler |
+| Loops | Frame-based loop bounds and render-thread wrap | Move exact loop boundaries into deck playback state; avoid wall-clock timeout dependence |
+| FX | Defined insert/send/return chains and ownership | Formalise per-deck insert, send, shared return and tail policy |
+| Cancellation | Commands applied against current engine state | Every transition gets a generation/token; abort invalidates scheduled work and restores deck state atomically |
+| Resource lifetime | Engine owns sources/scalers/buffers | Explicitly own every source, buffer, node, scheduled event and worker result |
+| Verification | Unit + rendered audio + integration tests | Keep source tests, add deterministic PCM and real browser lifecycle/device tests |
+
+## 3. Current DJ-Mix source assessment
+
+Reviewed the PR #6 branch `fix/f1-f2-transition-cancel-effects`, commit `c00114537fa917af0d3494848e3f728d6de0b818`, including `src/audio/djAudioEngine.ts`, `src/audio/transitionEngine.ts`, `docs/ENGINEERING_ROADMAP.md` and `docs/AUDIO_GAIN_STAGE_REFACTOR.md`.
+
+### Existing strengths — preserve these
+
+- This is not a blank project. There is a real dual-deck Web Audio engine, not just a UI mock.
+- The deck graph already separates multiple roles: programme gain, crossfader gain, chopper gate, EQ/filter paths, bass path and FX sends.
+- Transition planning and technique definitions already exist separately in `transitionEngine.ts`.
+- Audio-clock scheduling helpers exist for timing-sensitive work.
+- Key-lock work is prepared asynchronously and the transition path waits for the specific render when required.
+- Track cache limits are already considered for memory-constrained phones (`MAX_CACHED_SONGS = 3`).
+- There are regression tests for audio engine lifecycle, transition scheduling, recording, track queue and crossover response.
+- The roadmap explicitly distinguishes source inspection, unit tests, offline rendering, browser PCM and physical listening. Keep that evidence discipline.
+
+### Architectural weaknesses / questions to investigate
+
+1. **Central coordinator is carrying too many responsibilities.** `DjAudioEngine` contains deck state, source lifecycle, graph creation/management, track loading/caching, key-lock orchestration, transition scheduling, effect ownership and callbacks. It is becoming difficult to reason about every cancellation path.
+2. **Playback source is node-lifecycle driven.** The engine uses `AudioBufferSourceNode` sources and schedules source stops. This can work well for pre-decoded in-memory tracks, and Web Audio source scheduling is sample-accurate; however each source is one-shot and must be recreated for restart. The F1 defect is an example of the complexity created when a scheduled source stop and higher-level transition cancellation disagree.
+3. **UI/control and playback-state ownership need a sharper boundary.** A single transition coordinator should not be responsible for reconstructing the current audible deck after every interruption.
+4. **Memory and scaling strategy need measurement.** Full decoded buffers are convenient and often fast, but large tracks, simultaneous key-lock copies and multiple decks can increase memory pressure. The current three-song cache limit is a good explicit constraint, but it is not a measured mobile memory budget.
+5. **Timer use needs classification.** Timers are acceptable for UI updates, background preparation and coarse orchestration. Beat-accurate or sample-accurate audible events should be scheduled on the AudioContext clock or executed in the audio render path. Every timer-driven transition must be checked for late/background-tab behaviour.
+6. **FX ownership and tail semantics are not yet fully formalised.** One-shot sources, persistent effect nodes, feedback loops and shared tails have different lifetimes. Pause, seek, track deletion, transition abort and disposal need explicit policy for each category.
+7. **Capture gaps are not yet explained.** The current PCM investigation shows readiness-gated measurement can improve the armed measurement window, but does not prove physical output continuity. An AudioWorklet capture tap is not the same thing as a worklet-based playback engine.
+
+## 4. Web Audio constraints and what not to assume
+
+- AudioWorklet runs custom processing on a separate Web Audio rendering thread and is the browser's modern mechanism for low-latency custom DSP. It is available in secure contexts in current major browsers.
+- AudioWorklet is not magic: its `process()` must remain predictable. Avoid blocking, waiting, promise work, file I/O, large allocations and unpredictable garbage collection in the hot path. Reuse buffers/state.
+- AudioBufferSourceNode is appropriate for in-memory decoded audio and accurate scheduled playback. It can only be started once; replays require a new source node while reusing the AudioBuffer. That is normal API usage, not itself a design flaw.
+- AudioParam automation is scheduled against AudioContext time and is appropriate for fades/filter sweeps. Cancellation needs careful handling: `cancelScheduledValues()` can create discontinuities; `cancelAndHoldAtTime()` is not uniformly available in all browsers. Provide a tested fallback rather than relying on it unconditionally.
+- SharedArrayBuffer requires a secure, cross-origin-isolated document. It usually means configuring COOP/COEP headers and checking all external assets/embedded resources. Do not assume this is available on every hosting setup or that it can be enabled without side effects.
+- Browser output latency varies by device and platform. `baseLatency` and `outputLatency` are estimates, not a guarantee of gap-free physical output.
+- A successful OfflineAudioContext render proves the graph's deterministic output for that render; it does not prove that real-time scheduling, browser lifecycle, backgrounding, device route changes or physical hardware will behave identically.
+
+## 5. Recommended DJ-Mix architecture — incremental, not a rewrite
+
+### Layer 1 — Deck transport (one per deck)
+
+Own:
+- loaded track identity and decoded sample storage;
+- source frame / playhead position;
+- play, pause, stop, cue, seek;
+- playback rate and pitch mode;
+- loop bounds, loop enable, slip/ghost position;
+- track replacement/eject;
+- deck generation number.
+
+Expose commands and immutable snapshots. No React/UI state should be the authoritative playback clock.
+
+### Layer 2 — Playback/DSP backend
+
+Keep two interchangeable backends during the bake-off:
+
+**Backend A: current native Web Audio source graph**
+- AudioBufferSourceNode for decoded-buffer playback;
+- native GainNode/BiquadFilterNode/DelayNode/ConvolverNode;
+- AudioContext-time automation.
+
+**Backend B: AudioWorklet deck renderer prototype**
+- AudioWorkletProcessor renders deck samples per block;
+- per-deck playback cursor and loop wrap;
+- a linear resampler first; add key-lock only after base playback is verified;
+- native Web Audio nodes may remain downstream for EQ, gain, crossfader and sends;
+- optional WASM SIMD resampler only if profiling demonstrates a benefit.
+
+Do not migrate all features at once. Start with a single deck playing the same decoded PCM fixture through both backends.
+
+### Layer 3 — Mixer and routing
+
+Own:
+- deck summing;
+- independent programme gain, channel fader/crossfader and master gain;
+- EQ/isolator and filter ownership;
+- cue/PFL and output routing if required;
+- headroom and clipping/limiting policy.
+
+Maintain separate gain responsibilities. Never reuse one AudioParam for trim and crossfader coefficients.
+
+### Layer 4 — Effects graph
+
+Define each effect's category and lifetime:
+- insert effect (serial processing);
+- send effect (parallel send/return);
+- persistent feedback effect (echo/delay);
+- convolution/reverb tail;
+- one-shot triggered source (riser, roll, scratch sample, impact).
+
+Define what Pause, seek, track deletion, transition abort and engine disposal do to each category. Use explicit ownership and cancellation tokens.
+
+### Layer 5 — Transition orchestration
+
+Transition planner chooses *what* should happen and *when in musical time*. It should submit a plan to the engine, not manipulate low-level nodes in an ad hoc way.
+
+The engine executes a plan with:
+- a unique generation/token;
+- explicit start/end AudioContext times;
+- preconditions (track IDs, deck states, buffers/key-lock ready);
+- cancellation/rollback;
+- deterministic completion result;
+- no stale async preparation allowed to mutate a newer deck generation.
+
+### Layer 6 — UI and control surface
+
+UI issues commands and displays snapshots. MIDI/keyboard/touch controls should all route through the same command model. UI animation cadence must not determine audio timing.
+
+## 6. A fair AudioWorklet bake-off
+
+Do not replace the existing engine based on a README or code review. Build a small isolated prototype and compare the two backends using identical input PCM, output level and test windows.
+
+### Phase A — minimum prototype
+
+- One deck, stereo PCM fixture.
+- Start, stop, pause, resume, seek.
+- Linear resampling at 44.1 and 48 kHz.
+- Stable playhead reporting.
+- Loop in/out with click-resistant boundary handling.
+- One simple gain ramp.
+- AudioWorklet output connected to the same capture tap used for the native backend.
+
+Do not add key-lock, stems, beat detection, automix or all 24 transition techniques to the first prototype.
+
+### Phase B — measurements
+
+| Measure | Required comparison |
+|---|---|
+| Correctness | sample alignment, playhead, rate and loop boundaries |
+| Continuity | callback gaps, underruns if observable, discontinuity and silence windows |
+| Latency | AudioContext base/output latency and control-to-audible response |
+| CPU | average and worst-case under 1× and 4× CPU emulation |
+| Memory | decoded PCM, WASM heap, key-lock buffers, cache eviction |
+| Stability | repeated play/pause/seek/load/eject; tab background/foreground; device route changes |
+| Quality | null/AB comparison, clicks, loop seam, pitch artefacts, stereo preservation |
+| Mobile | real iOS Safari and Android Chrome, not just desktop emulation |
+
+### Phase C — decision gate
+
+Adopt the worklet backend only if it demonstrates a material improvement in one or more critical areas (continuity, CPU, memory, lifecycle determinism) without unacceptable regressions in latency, sound quality, browser compatibility or implementation complexity.
+
+If native AudioBufferSourceNode playback passes the same tests and has lower complexity, keep it. AudioWorklet should be used where it gives a measurable benefit, not because it is fashionable.
+
+## 7. Immediate research and engineering priorities
+
+1. Finish the current F1/F2 browser lifecycle investigation. Do not discard the existing fix/test work.
+2. Repair the CI experiment timeout budget so the 20-context readiness experiment can finish inside the job limit.
+3. Audit the current engine by responsibility: deck lifecycle, transport, transition scheduler, gain/EQ graph, FX ownership, cache/memory, key-lock.
+4. Read MochaMix's deck playback, worklet, control bus, scaler, loop and effect tests in detail; map each pattern to an equivalent DJ-Mix test.
+5. Read Mixxx's EngineBuffer, EngineMixer and effects framework for expected DJ semantics and lifecycle contracts.
+6. Build the one-deck AudioWorklet prototype and run the A/B bake-off.
+7. Decide the production architecture from measurements.
+8. Only after the audio engine is accepted should the team proceed to detection robustness, followed by DJ technique intelligence.
+
+## 8. Licensing and reuse rules
+
+Reference code is not automatically safe to copy:
+- Mixxx: GPL-2.0-or-later.
+- MochaMix: the repository LICENSE file currently states GPL-3.0-or-later; README descriptions and bundled dependencies need reconciliation.
+- Velyos Deck: AGPL-3.0-only.
+- xwax: GPL (review the exact source version and license).
+- Tone.js: review its repository LICENSE and version before any reuse.
+
+For now, use these projects as design references. Prefer independently implementing documented algorithms and interfaces. Before copying or adapting source, record the exact file, copyright notice, license, dependency implications and compatibility with DJ-Mix's distribution model. This is an engineering risk-control note, not legal advice.
+
+## 9. Primary sources
+
+1. Mixxx engine guide — https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine
+2. Mixxx player pipeline — https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine-Player
+3. Mixxx effects framework — https://github.com/mixxxdj/mixxx/wiki/Effects-Framework
+4. Mixxx engine mixer source — https://github.com/mixxxdj/mixxx/blob/main/src/engine/enginemixer.cpp
+5. Mixxx engine buffer source — https://github.com/mixxxdj/mixxx/blob/main/src/engine/enginebuffer.cpp
+6. MochaMix repository — https://github.com/monteslu/mochamix
+7. MochaMix AudioWorklet engine — https://github.com/monteslu/mochamix/blob/main/packages/audio-engine/src/engine.worklet.ts
+8. MochaMix deck playback — https://github.com/monteslu/mochamix/blob/main/packages/audio-engine/src/deck-playback.ts
+9. MochaMix deck graph — https://github.com/monteslu/mochamix/blob/main/packages/audio-engine/src/deck-graph.ts
+10. Velyos Deck — https://github.com/VELYOS-AI/velyos-deck
+11. xwax overview — https://xwax.org/overview.html
+12. Tone.js Transport — https://tonejs.github.io/guides/basics/transport/
+13. MDN AudioWorklet — https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet
+14. MDN AudioWorklet processing guide — https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Using_AudioWorklet
+15. W3C Web Audio API — https://www.w3.org/TR/webaudio/
+16. MDN AudioBufferSourceNode — https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode
+17. MDN SharedArrayBuffer — https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer
+18. MDN AudioContext baseLatency — https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/baseLatency
+19. MDN AudioContext outputLatency — https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/outputLatency
+20. LMMS architecture — https://github.com/LMMS/lmms/wiki/LMMS-Architecture
+
+---
+This document is a research and architecture decision record. It does not certify any third-party implementation as correct, does not change production code, and does not mark Stage 1 passed.
+
+
+## 10. Expanded browser-DJ code study (2 January 2027)
+
+The first pass identified MochaMix as the closest web-tech reference. A second source-code pass reviewed four additional browser implementations and one further architecture candidate. These are not all equally mature; the point is to extract testable engineering patterns, not to copy feature lists or assume a README proves audio quality.
+
+### G. DJ Rusty — practical Web Audio deck service, loop and headphone routing
+
+Repository: https://github.com/rbenzing/DJRusty
+
+Source inspected:
+- `src/services/audioEngine.ts`
+- `src/services/cueEngine.ts`
+- `src/test/audioEngine-loop.test.ts`
+- `src/test/audioEngine.test.ts`
+- `src/services/playerRegistry.ts` (architecture entry point)
+
+Useful principles:
+- A deck-facing `AudioEngine` interface exposes explicit operations (load, play, pause, stop, seek, rate, trim, EQ, filter, effects, cue send and loop control). The UI need not know the internal graph.
+- A shared AudioContext is used for all decks, avoiding independent clocks for each deck.
+- Headphone PFL is a separate bus. The cue service documents the exact tap point and owns the shared headphone graph lazily; deck registration can remain bookkeeping-only until cue is actually used.
+- Loop tests mock fresh one-shot source nodes and check that a loop restart creates a new source. This is a useful way to test the AudioBufferSourceNode one-shot contract.
+- The source includes dedicated tests for loop start/end, folded playhead position and transport behaviour.
+
+Limitations:
+- The source is still based on AudioBufferSourceNode rather than a continuously rendering sample cursor. It is a useful reference for a simpler native-Web-Audio design, not proof that an AudioWorklet is unnecessary for scratch/reverse or difficult transport cases.
+- Unit tests with Web Audio mocks do not establish physical-device continuity, output routing reliability or audible quality.
+
+### H. MixCN — minimal custom AudioWorklet scratch engine plus native mixer graph
+
+Repository: https://github.com/melromyeah/MixCN
+
+Source inspected:
+- `lib/dj/deck-engine.ts`
+- `lib/dj/vinyl-worklet.ts`
+- `lib/dj/audio-engine.ts`
+- `components/dj/deck.tsx`
+
+Useful principles:
+- The worklet is responsible for the signed-rate playback cursor, reverse motion, platter hold, scratch, loop and slip ghost position. The downstream native graph handles trim, three-band EQ, filter, fader and crossfader.
+- The worklet reports the playhead; it is the source of truth rather than a UI timer extrapolating playback.
+- A native-node graph remains appropriate for conventional mixer controls and FX sends. This is a useful hybrid model: custom sample transport in a worklet, conventional mixing in browser-native nodes.
+- The project explicitly shows why a worklet is valuable for scratching: AudioBufferSourceNode's normal forward playback abstraction is not designed to act as a signed-rate turntable cursor.
+
+Limitations:
+- The vinyl worklet's source shown in the repository uses linear interpolation. That is a simple baseline, not a high-quality resampler for every playback-rate range.
+- Do not infer production robustness from a small codebase or feature list. Its code is best used as a compact teaching reference for the worklet boundary.
+
+### I. DJKado — explicit backend abstraction and pure worklet playback core
+
+Repository: https://github.com/koneb71/djkado
+
+Source inspected:
+- `src/audio/backends/DeckBackend.ts`
+- `src/audio/backends/WebAudioBackend.ts`
+- `src/audio/worklets/deck-player-core.ts`
+- `src/audio/worklets/deck-player.worklet.ts`
+- `src/audio/engine/Deck.ts`
+- `src/audio/fx/FxChain.ts`
+- `src/audio/workers/AnalysisQueue.ts`
+
+Useful principles:
+- Deck is built around a backend interface. A conventional Web Audio backend can coexist with a more capable worklet backend, and capability flags allow the UI/engine to know what a backend supports.
+- The worklet's rendering core is deliberately pure: no DOM or Web Audio dependencies, with state and sample-reading functions that can be tested in Node.
+- The player state makes transport concepts explicit: source-frame cursor, playing state, loop, slip shadow position, nominal rate, interpolation mode, stems and per-stem gain smoothing.
+- A separate FX chain owns insert slots and rewiring; deck transport is not mixed into effect graph management.
+- Analysis is queued to workers rather than run in the render callback.
+
+Limitations:
+- Its web backend includes a separate time-stretch module with its own loading and latency behaviour; key-lock needs independent testing and should not be treated as a free feature.
+- Backend abstraction is useful only if capabilities and fallback behaviour are genuinely tested; otherwise it can become an extra layer without operational benefit.
+
+### J. RIMVO — especially useful lifecycle, frame-command and DSP test patterns
+
+Repository: https://github.com/ardacankyaa/rimvo
+
+Source inspected:
+- `src/dsp/transport-kernel.ts`
+- `src/audio/transport-processor.ts`
+- `src/dsp/frame-command-queue.ts`
+- `src/audio/audio-graph.ts`
+- `src/audio/audio-engine.ts`
+- `tests/audio/audio-graph-lifecycle.test.ts`
+- `tests/audio/transport-kernel.test.ts`
+- `tests/audio/transport-longrun.test.ts`
+
+Useful principles:
+- The transport is a pure DSP kernel with two deck states and frame-based positions. The AudioWorklet wrapper is intentionally thin: it receives commands, applies them on the render clock, calls the kernel and publishes periodic snapshots.
+- Commands can carry an exact `applyFrame`; the frame-command queue is bounded and ordered. This is stronger than using wall-clock timers for audible changes.
+- Commands are acknowledged with applied frame information. That makes it possible for the control side to distinguish "command sent" from "command actually applied by the audio renderer".
+- Track revisions/generations are part of transport position and command identity. This helps prevent stale asynchronous loads or old commands from mutating a newly loaded track.
+- Lifecycle tests check node counts, disconnection, stopped sources, failed graph construction, replacement failure and disposal during a tail fade.
+- The audio graph exposes explicit diagnostics (node count, active port count, connected-node count), which makes resource ownership testable instead of implicit.
+- The DSP includes a polyphase resampler and a frame-based transport kernel, plus separate worklets for transport, pitch and limiter.
+
+Limitations:
+- RIMVO's implementation is large and complex; its architecture should be studied selectively. A large worklet design is not automatically the best first step for DJ-Mix.
+- The current README describes a local-first browser product; it is not independent evidence of robust operation on every mobile browser/device.
+
+### K. DJKado / RIMVO / MochaMix compared with DJ-Mix
+
+| Design concern | Strongest pattern observed | DJ-Mix action |
+|---|---|---|
+| One source of truth for playhead | MochaMix DeckPlayback; DJKado pure player core; RIMVO frame kernel | Define a per-deck authoritative cursor contract before migrating |
+| Exact command timing | RIMVO bounded frame queue + applied-frame acknowledgements; MochaMix audio render blocks | Keep AudioContext-time scheduling for native graph; use frame commands if a worklet owns transport |
+| Scratch/reverse | MixCN and DJKado signed-rate worklet cursor | Do not build scratch on repeated source-node restarts |
+| Simple playback and EQ | DJ Rusty native Web Audio chain | Keep native backend as valid baseline |
+| Native FX routing | MochaMix EffectUnit; DJRusty cue/PFL bus; RIMVO explicit graph | Formalise insert/send/return and headphone routing separately |
+| Loop/slip | MochaMix and DJKado deck-owned frame loops and ghost cursor | Loop bounds and slip state belong to deck transport, not UI timers |
+| Lifecycle evidence | RIMVO graph lifecycle tests; MochaMix focused engine tests; DJRusty source recreation tests | Assert node identity, source start/stop, disconnection and generation in browser tests |
+| Extensible backend | DJKado DeckBackend capability interface | Prototype only if native and worklet backends need to coexist during measured comparison |
+
+## 11. What to borrow as design principles (not code)
+
+1. **Deck owns transport.** One object/state machine per deck owns track revision, source cursor, rate, play/pause, cue, loop and slip. Transitions request operations; they do not secretly reconstruct a deck.
+2. **Renderer owns audible truth.** If playback is moved to an AudioWorklet, the worklet's frame counter/cursor is authoritative. UI position is a periodically published snapshot, not a clock.
+3. **Separate command acceptance from command application.** For a worklet backend, use bounded commands with a track/deck generation and return an acknowledgement containing the applied audio frame. A stale command must be rejected or ignored.
+4. **Use one shared AudioContext.** Keep decks on one clock. Build headphone cue/PFL as a separate routing bus rather than a second unsynchronised playback system.
+5. **Keep conventional mixer controls native initially.** Gain, EQ, filter, delay and convolution can remain native Web Audio nodes unless profiling shows a reason to move them. Worklet transport is not a mandate to reimplement the whole mixer in custom DSP.
+6. **Make lifecycle measurable.** Maintain explicit ownership registries and diagnostics for scheduled sources, one-shots, persistent nodes, worklet ports, buffers and workers. Test creation, cancellation, replacement, failed construction and disposal.
+7. **Do not overclaim tests.** Pure-kernel tests prove deterministic state math; mocked graph tests prove code paths; OfflineAudioContext proves rendered graph output; real browser capture proves only the measured browser path; physical-device listening and device-route tests remain separate evidence.
+
+## 12. Additional source links and licensing notes
+
+- DJ Rusty: https://github.com/rbenzing/DJRusty
+- DJ Rusty audio engine: https://github.com/rbenzing/DJRusty/blob/main/src/services/audioEngine.ts
+- DJ Rusty loop tests: https://github.com/rbenzing/DJRusty/blob/main/src/test/audioEngine-loop.test.ts
+- DJ Rusty headphone routing: https://github.com/rbenzing/DJRusty/blob/main/src/services/cueEngine.ts
+- MixCN: https://github.com/melromyeah/MixCN
+- MixCN deck engine: https://github.com/melromyeah/MixCN/blob/main/lib/dj/deck-engine.ts
+- MixCN vinyl worklet: https://github.com/melromyeah/MixCN/blob/main/lib/dj/vinyl-worklet.ts
+- DJKado: https://github.com/koneb71/djkado
+- DJKado pure deck player core: https://github.com/koneb71/djkado/blob/main/src/audio/worklets/deck-player-core.ts
+- DJKado Web Audio backend: https://github.com/koneb71/djkado/blob/main/src/audio/backends/WebAudioBackend.ts
+- DJKado FX chain: https://github.com/koneb71/djkado/blob/main/src/audio/fx/FxChain.ts
+- RIMVO: https://github.com/ardacankyaa/rimvo
+- RIMVO transport kernel: https://github.com/ardacankyaa/rimvo/blob/main/src/dsp/transport-kernel.ts
+- RIMVO transport worklet: https://github.com/ardacankyaa/rimvo/blob/main/src/audio/transport-processor.ts
+- RIMVO frame command queue: https://github.com/ardacankyaa/rimvo/blob/main/src/dsp/frame-command-queue.ts
+- RIMVO graph lifecycle tests: https://github.com/ardacankyaa/rimvo/blob/main/tests/audio/audio-graph-lifecycle.test.ts
+
+License review for these additional projects:
+- DJ Rusty README advertises MIT, but the inspected default-branch tree did not expose a root LICENSE file. Treat reuse as unapproved until the maintainers clarify the actual license.
+- MixCN has a checked-in Apache-2.0 LICENSE. Bundled assets and dependencies still need separate review.
+- DJKado has a checked-in MIT LICENSE. Bundled dependencies and model assets still need separate review.
+- RIMVO has a checked-in MIT LICENSE. Bundled dependencies and assets still need separate review.
+
+No third-party source was copied into DJ-Mix during this research.
+
+
+## 13. Commercial DJ software: behavioural references (not source-code references)
+
+The commercial products do not provide the same open implementation source, but their manuals are valuable for defining expected DJ behaviour and acceptance criteria. They should be used as product-semantics references, not as evidence that DJ-Mix should reproduce their proprietary internals.
+
+### Traktor Pro
+
+Official product/manual references:
+- Product features: https://www.native-instruments.com/products/traktor-pro
+- Manual: https://www.native-instruments.com/fileadmin/ni_media/downloads/manuals/traktor/Traktor-Pro-4-Manual-English-170724.pdf
+- Synchronization guide: https://docs.native-instruments.com/online-guides/traktor-play-user-guide/en/beat-matching-and-sync.html
+
+Important behavioural distinctions:
+- Beat Sync maintains both tempo and phase alignment, including after transport actions such as scratching and beat jumps.
+- Tempo Sync locks tempo but does not guarantee phase; the phase meter and manual nudging remain meaningful.
+- Mixer channels, crossfader, headphone cue, FX assignment and master clock are distinct concepts.
+- FX are not merely a single wet knob: effect units can be assigned to channels, and beat-synced and parameter-controlled effects have different control semantics.
+- Flux/reverse-style behaviours preserve the underlying musical position while a temporary manipulation is performed.
+
+DJ-Mix implication: model sync mode explicitly (tempo-only vs tempo+phase), make slip/flux behaviour a deck transport property, and keep headphone cue and effect routing separate from the master mix.
+
+### rekordbox
+
+Official manual references:
+- Performance-mode manual (beat sync): https://cdn.rekordbox.com/files/20261125175011/rekordbox7.3.0_manual_EN.pdf
+- Performance-mode manual (Beat FX): https://cdn.rekordbox.com/files/20261125175011/rekordbox7.3.0_manual_EN.pdf#page=184
+
+Important behavioural distinctions:
+- Beat Sync depends on analyzed BPM and beat-position/beat-grid information; the user can choose a master deck and change the master.
+- Beat FX can be assigned to a deck and has both single and multi modes.
+- Multi mode allows up to three simultaneous effects per FX unit, each with an on/off state, effect selection, level/depth and beat/parameter value.
+- Beat-based effects (e.g. echo/delay) and parameter-based effects (e.g. reverb size) are not controlled identically.
+
+DJ-Mix implication: a transition planner must not assume that all effects share one beat-duration parameter. Effects need metadata describing whether their timing is beat-relative, free-time, or parameter-based, and their wet/dry and tail behaviour.
+
+### Serato DJ Pro
+
+Official references:
+- Product overview: https://serato.com/dj/pro
+- Looping guide: https://support.serato.com/hc/en-us/articles/226513188-Looping
+
+Important behavioural distinctions:
+- Manual loops, auto loops and saved loops are distinct operations.
+- Saved loops persist with the track and can be recalled later.
+- Loop-roll is momentary: holding activates a loop and releasing exits it.
+- The product treats hardware mappings and controller interaction as first-class workflows, not merely screen controls.
+
+DJ-Mix implication: separate loop region storage from loop activation; distinguish persistent saved loops from temporary loop rolls; ensure press/release semantics are robust when focus changes or a controller disconnects.
+
+These commercial manuals are particularly useful for the later DJ-technique stage, but the current engineering gate remains audio engine correctness. They do not justify moving on to technique logic before F1/F2 and the real-time transport are verified.
+
+
+## 14. Direct MochaMix source inspection — 2 January 2027
+
+This section records a closer inspection of the checked-in implementation, not only the README or architecture description. Source inspected on the current `main` branch of `monteslu/mochamix`: `deck-playback.ts`, `engine.worklet.ts`, `deck-graph.ts`, `controls/loop-control.ts`, `loop.test.ts`, `loop-roll.test.ts`, `playback-rate.test.ts`, `playback-audio.test.ts`, and the root `LICENSE`.
+
+### What the code actually does
+
+- `DeckPlayback` is a per-deck sample producer. It owns a fractional source-frame position, track sample-rate ratio, playback rate, key-lock scaler/cursor, loop bounds and slip ghost position.
+- The linear path reads/resamples at `baseRate * speed`; this supports varispeed, zero-speed and reverse/scratch behaviour. The key-lock path uses a separate scaler cursor while advancing the authoritative reported position by the exact commanded rate. This is an important design distinction: a buffered time-stretcher's internal source consumption is not necessarily a stable musical playhead.
+- The AudioWorklet processor owns one `DeckPlayback` per deck and produces deck audio in render blocks. It publishes play position and VU data back to the control bus periodically rather than making the UI the playback clock.
+- The renderer-side deck graph retains native Web Audio gain/filter nodes for channel processing and crossfader routing. The source explicitly says that conventional EQ/volume/crossfader processing stays in the graph because native nodes are cheaper for the current design. This supports a hybrid architecture rather than moving every mixer operation into a worklet.
+- `LoopControl` translates user/control-bus actions into frame-based loop operations. The actual wrap is performed by `DeckPlayback`, not by JavaScript timers. Loop-roll press/release and slip state are separate control semantics.
+- The loop tests cover wrapping, track-end looping, disabling a loop, invalid bounds and slip ghost-position behaviour. Playback tests cover non-zero output, pause silence/no position advance, speed changes, 44.1/48 kHz source-rate conversion and key-lock position-rate accuracy.
+
+### Important review findings and caveats
+
+1. **The no-allocation-in-render-path rule needs a stricter audit.** The worklet header says no allocation in `process()`, but the key-lock branch in `DeckPlayback.process()` constructs a `pull` closure each call. The stem path also has lazy scratch-buffer allocation and lazy scaler creation. These may be cold-path or small allocations, and this inspection does not prove audible glitches; nevertheless, the implementation should not be used as an unquestioned template. A DJ-Mix prototype should preallocate callback adapters and warm all optional DSP state before activation, then instrument allocations/GC and underruns under stress.
+
+2. **SharedArrayBuffer is a real deployment dependency in this path.** The worklet imports a shared control-bus implementation and receives a `SharedArrayBuffer` for controls and progressive audio. A DJ-Mix implementation should either validate cross-origin isolation, hosting headers and third-party resource compatibility end-to-end, or define a tested MessagePort/transferable-buffer fallback. Do not assume the prototype can be dropped into a normal Vercel/browser deployment without checking headers.
+
+3. **The sample data model is planar Float32 PCM.** The worklet wraps a shared sample buffer as per-channel subarrays, avoiding a second copy at that point. This is efficient but makes ownership/lifetime and memory accounting important. DJ-Mix's current decoded `AudioBuffer` and cache policy are different, so a comparison must include decode memory, transfer/copy cost, track replacement and memory reclamation—not only render CPU.
+
+4. **Loop seam handling is explicit but should be measured.** The deck playback code has a fixed 64-source-frame seam-fade constant and performs loop wrapping in the playback read path. At 48 kHz source rate, 64 frames is about 1.33 ms. That number is not proof of click-free looping: test boundary discontinuity, transient smearing, phase, pitch/rate extremes and both channels on representative music.
+
+5. **Key-lock has its own position and latency semantics.** The scaler's buffered cursor and the authoritative musical position are deliberately decoupled. DJ-Mix must test that displayed playhead, cue, loop, transition handoff and audible output remain aligned under key-lock, seek, pause, cancel and immediate retry. A passing arithmetic unit test is necessary but not sufficient.
+
+### What this changes in the DJ-Mix plan
+
+The reference study strengthens the case for a **small per-deck playback prototype**, but not for a wholesale AudioWorklet migration. The prototype should borrow these ideas:
+- pure per-deck frame transport, independent of browser nodes;
+- explicit source-frame cursor and sample-rate conversion;
+- frame-owned loops and slip ghost position;
+- a renderer clock as playback truth, with UI snapshots;
+- preallocated worklet render state and bounded control messages;
+- native Web Audio graph for EQ/gain/crossfader initially.
+
+It should deliberately improve on the inspected reference by:
+- avoiding allocations in the steady-state render callback, including closure creation where practical;
+- avoiding an unconditional SharedArrayBuffer dependency until deployment/fallback is proven;
+- using explicit track/deck generation IDs to reject stale load/seek/loop commands;
+- adding measured seam and transient tests;
+- measuring actual memory and CPU under two-deck, effects and mobile stress, not only isolated deck throughput.
+
+### Stage 1 CI status discovered during this continuation
+
+The previously running PR #6 head workflow `53219152674` has now completed with **failure**. Typecheck, unit tests, production build, Chromium crossover render, bounded PCM capture, same-context observer checks, no-copy capture checks, readiness-gated phrase-fade capture and capture artifact upload all passed. The subsequent real-engine lifecycle step and the 44.1 kHz, 48 kHz and 4× mobile-emulation steps concluded as failures. This run therefore does not validate F1/F2 or pass Stage 1. The job log was subsequently inspected. The first failing assertion was the F2 auxiliary-source ownership check: after Pause, there were zero active BufferSourceNodes and zero registered transient sources; only the two persistent deck low-cut ConstantSourceNodes (IDs 1 and 2) remained active. The test had incorrectly snapshotted five previously completed/stale auxiliary sources as persistent baseline. PR #6 test commit `70e12c438e7c6143ca13289e639913f4d5574ce4` now captures the two actual deck `lowCut` nodes explicitly and requires exactly those two to remain. This is a test-fixture correction, not a production-code change or Stage 1 pass. Fresh CI run `53221355660` was pending at the time of this update. Do not infer that the old sample-rate/mobile failures are independent: they reran the same failing lifecycle fixture.
+
+PR #7 remains a docs-only draft based on PR #6. No production code was changed in this source-inspection update, and no third-party code was copied.
+
+## 15. Comparative study: mature DJ systems and browser-native implementations — 2 January 2027
+
+This comparison separates source-code evidence from vendor feature claims. Mixxx and MochaMix are the most useful inspectable codebases for implementation details. Velyos Deck is a second browser-DJ implementation worth studying, but its architecture and dependencies differ from DJ-Mix. Traktor, Serato, rekordbox and djay are useful behavioural and product-quality references; their proprietary internals must not be inferred from marketing pages or manuals.
+
+### 15.1 Mixxx — strongest mature open-source engine reference
+
+Sources:
+- Engine architecture: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine
+- Player pipeline: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Engine-Player
+- Effects framework: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-Effects
+- Sync-lock overview: https://github.com/mixxxdj/mixxx/wiki/Developer-Guide-SyncLock
+- EngineBuffer source: https://github.com/mixxxdj/mixxx/blob/main/src/engine/enginebuffer.cpp
+
+The documented callback model is a critical lesson: the operating system asks for audio buffers; the engine generates the next buffer on a real-time-sensitive callback thread. Blocking I/O and mutex waits are explicitly discouraged because they risk audible underruns. The mixer processes each active channel, applies channel volume and routing, then handles main/headphone paths and post-processing. Deck processing is separated into player/buffer, pregain, pre-fader effects and metering. The player subsystem has distinct rate, BPM, quantize, looping and sync controls.
+
+**Transferable design lessons for DJ-Mix**
+- Keep audio rendering independent of React/UI state and wall-clock timers.
+- Model each deck as an audio channel with a well-defined processing order and output routing.
+- Keep player transport/rate/loop/sync responsibilities separate from the master mixer.
+- Make pre-fader, post-fader and master effects distinct routing choices.
+- Treat callback deadlines as hard constraints: no file/network I/O, unbounded work, or waiting for asynchronous key-lock preparation in the audio render path.
+- Expose control objects/snapshots to UI and controller adapters rather than letting each surface mutate graph internals.
+
+**Do not copy blindly:** Mixxx is native C++ with a mature OS audio callback and buffering model. Its code is not a direct Web Audio implementation. Port concepts and test semantics, not native threading assumptions.
+
+### 15.2 Velyos Deck — useful second browser implementation, with scope caveats
+
+Sources:
+- Repository and feature summary: https://github.com/VELYOS-AI/velyos-deck
+- Development architecture: https://github.com/VELYOS-AI/velyos-deck/blob/main/docs/DEVELOPMENT.md
+
+The repository describes a local browser DJ console with dual-deck Web Audio playback, 3-band EQ, morphing filter, echo/reverb/gate, crossfader, pitch/tempo, BPM sync/phase alignment, 1/4–16 bar loops, slip mode and hot cues. It also describes a Python/FastAPI backend, local SQLite library and optional external analysis/stem tooling. This is not a pure browser-only deployment: the primary supported launch path is a local backend, and its documented platform requirements include macOS, Python, Node and ffmpeg.
+
+**Transferable lessons**
+- It provides another concrete comparison for the user-visible behaviour of EQ, FX, looping, cues and sync in a browser-facing DJ console.
+- Keep expensive analysis/stem dependencies outside the critical playback path; the project itself describes analyzer and stem packages as optional and isolated.
+- Document which features are truly verified and which are experimental; a feature list alone is not acceptance evidence.
+
+**Caveat:** It is a different product architecture and has a local-backend/security model. Do not adopt its Python/SQLite/external-tool stack for DJ-Mix's web-first product without a demonstrated need. The repository declares AGPL-3.0-only; no source code should be copied into DJ-Mix without a deliberate licence compatibility review.
+
+### 15.3 Traktor — behavioural reference for transport semantics and FX
+
+Sources:
+- Product capabilities: https://www.native-instruments.com/products/traktor-pro
+- Flux Mode manual: https://docs.native-instruments.com/online-guides/traktor-pro-manual/en/basic-usage-tutorials.html
+
+Traktor documents flexible beatgrids for tracks with tempo changes, beat-aligned loops and beatjumps, layered beat effects, and Flux Mode. Flux is especially important: while a loop or cue jump is active, a second virtual timeline continues advancing; releasing the temporary action returns to where the track would have been. This is not equivalent to simply storing the original playhead and jumping back to it.
+
+**Transferable lessons**
+- Model normal playhead and slip/flux playhead separately.
+- Define hold/release semantics for temporary loop/cue actions.
+- Test tempo-varying tracks rather than assuming one constant BPM per song.
+- Effects need timing metadata: beat-synchronised delay/echo is different from free-time reverb or parameter-driven effects.
+- A transition may combine tempo, beat phase, EQ, gain and FX; validate the actual combined audio, not each control in isolation.
+
+### 15.4 Serato — performance workflow and controller robustness
+
+Sources:
+- Serato DJ Pro: https://serato.com/dj/pro
+- Looping guide: https://support.serato.com/hc/en-us/articles/226513188-Looping
+
+Serato documents separate manual/auto/saved loops and momentary loop-roll behaviour, plus hardware integration as a core performance workflow. It also distinguishes cue/loop/stem pad workflows from the basic deck transport.
+
+**Transferable lessons**
+- Store saved loop definitions independently of active loop state.
+- Make loop-roll explicitly momentary and guarantee release/cleanup on focus loss, track eject, cancellation and controller disconnect.
+- Treat keyboard/touch/MIDI inputs as adapters to the same command model.
+- Avoid coupling audio behaviour to a particular UI event lifecycle.
+
+### 15.5 rekordbox — preparation, analysis and power efficiency
+
+Source:
+- rekordbox feature overview: https://rekordbox.com/en/feature/overview/
+
+rekordbox describes Intelligent Cue Creation, vocal-position detection, intelligent playlists and a platform refresh reporting reductions in CPU load and power consumption. These are vendor-reported outcomes, not independently comparable benchmarks, but they underline that track preparation and playback are distinct workloads.
+
+**Transferable lessons for later phases**
+- Do track analysis before performance where possible; cache versioned analysis results.
+- Treat cue suggestions and vocal positions as annotations with confidence/override, not as unquestionable truth.
+- Benchmark battery/CPU on real devices and avoid running heavy analysis concurrently with critical playback.
+- This is relevant to detection-engine planning only after the audio-engine gate passes.
+
+### 15.6 djay / Algoriddim — mobile hardware-aware DSP and stems
+
+Sources:
+- Neural Mix technology: https://www.algoriddim.com/neural-mix
+- Neural Mix device compatibility and quality levels: https://help.algoriddim.com/topic/using-djay/neuralmix-compatibility?os=mac
+- Sync modes: https://help.algoriddim.com/topic/using-djay/how-does-sync-work
+- Neural Mix controls and mute FX: https://help.algoriddim.com/user-manual/djay-ios/neural-mix/overview
+
+djay documents BPM-only sync separately from BPM+beat alignment, which is a useful product-level distinction. Its Neural Mix materials describe device-dependent quality tiers and real-time separation, with Neural Engine acceleration on supported Apple devices. The compatibility documentation explicitly varies quality by device generation; the product is not claiming identical model cost or quality on every phone.
+
+**Transferable lessons**
+- Separate tempo matching from beat-phase alignment in both engine API and UI.
+- Design analysis/DSP quality tiers around measured hardware capability rather than a single universal setting.
+- Treat stem separation as an optional heavy capability with graceful fallback; do not put it on the playback critical path.
+- If stem mute triggers an echo tail, the stem fader/mute and effect-tail lifetime need explicit, testable semantics.
+
+### 15.7 Cross-product architecture matrix
+
+| Concern | Strong reference | DJ-Mix design implication |
+|---|---|---|
+| Real-time callback discipline | Mixxx | Render path must be bounded, non-blocking and independent of UI |
+| Deck/player separation | Mixxx | Transport owns playhead, source rate, cues, loops and slip |
+| Hybrid browser DSP | MochaMix, Velyos Deck | Benchmark AudioWorklet against current Web Audio graph; do not migrate wholesale |
+| Loop-roll and saved-loop distinction | Serato | Separate stored regions from active/momentary loop state |
+| Slip/Flux dual timeline | Traktor, MochaMix | Maintain virtual playhead while temporary action is active |
+| FX routing and parameter semantics | Mixxx, Traktor | Model pre/post/master routing, beat/free-time controls and tail policies |
+| BPM-only vs beat sync | djay | Separate tempo ratio from phase alignment |
+| Variable-tempo beatgrid | Traktor | Avoid constant-BPM assumptions in future sync/detection logic |
+| Preparation vs live performance | rekordbox, Velyos | Run heavy analysis off the critical playback path and cache versioned results |
+| Hardware-aware compute tiers | djay | Profile mobile devices and degrade optional DSP gracefully |
+
+### 15.8 Recommended research-to-implementation sequence
+
+1. **Finish Stage 1 on the existing engine.** Do not let the reference study become an excuse for a rewrite. Capture the existing engine's real audio behaviour and repair verified defects.
+2. **Create a behaviour conformance suite.** Use the semantics above to specify pause/seek/eject, transition abort, loop/loop-roll, slip, key-lock, FX tails, and tempo/phase sync. Tests should inspect audio output and state, not only button flags.
+3. **Benchmark one isolated AudioWorklet deck against the current source graph.** Use identical PCM, rate curves, loops, gain ramps and FX load. Compare continuity, CPU, memory, latency and recovery on desktop Chromium, Android Chrome and iOS Safari. Retain the current implementation unless the alternative wins on measured criteria.
+4. **Only then refactor boundaries.** Extract deck transport, mixer/routing, effect lifetime/routing and transition orchestration incrementally. Preserve tested behaviour at each step.
+5. **After Stage 1 passes, work on detection.** Study rekordbox vocal-position preparation and djay hardware-tiered stems, but evaluate lightweight local algorithms first. Heavy neural separation must remain optional and device-profiled.
+6. **After detection is robust, improve technique planning.** Use Traktor/Serato/djay behavioural distinctions to build correct loop-roll, slip, beat-phase, effect-tail and controller semantics.
+
+### 15.9 Licensing and evidence discipline
+
+- Mixxx is GPL-licensed; review the exact project licence and compatibility before reusing source.
+- MochaMix's root LICENSE declares GPL-3.0-or-later; README wording has been inconsistent, so treat the root licence as controlling pending maintainer clarification.
+- Velyos Deck declares AGPL-3.0-only.
+- Vendor feature pages and manuals establish advertised/observable product behaviour, not implementation internals or independently measured performance.
+- This study copies no third-party source code. Reuse architectural ideas and public behavioural specifications; any code reuse requires separate licence and provenance review.
+
+## 16. Direct Velyos Deck source audit and comparison with DJ-Mix — 2 January 2027
+
+Inspected current public main source files in VELYOS-AI/velyos-deck: dj/audio.js, dj/deck.js, dj/loops.js, plus the repository's tests directory. This is a code-level inspection, not an endorsement of its production readiness. The repository is small and the tests directory lists automix-planner, MIDI mapping and visualizer tests; it does not list dedicated audio-engine transport/loop/FX waveform tests.
+
+### 16.1 Actual audio graph and effects
+
+Velyos builds a per-deck graph with input gain and channel volume; serial low-shelf, peaking-mid and high-shelf EQ; one morphing low-pass/high-pass filter; parallel dry, echo-send and reverb-send paths; a gate gain driven by an oscillator LFO; crossfader gain and master output; and a cue tap after gate/effects that bypasses crossfader attenuation.
+
+Its echo is a DelayNode with feedback loop (default 0.375 s and feedback gain 0.4); its reverb uses a generated 2.5-second stereo noise impulse response. Echo time is set in seconds by a shared setter, rather than intrinsically following each deck's BPM in the inspected implementation. Gate chop frequency is set from the deck's effective BPM by the UI/control layer.
+
+Useful idea: make routing explicit. The cue path, dry path, FX send/return and crossfader position are separate concepts. DJ-Mix already has dedicated deck gain/crossfader stages and post-filter FX sends; its delay/reverb buses are shared. This gives us a meaningful comparison target for tail persistence and deck isolation.
+
+Do not copy blindly: Velyos's FX sends are tapped before the gate and crossfader, which intentionally permits tails to continue after a deck fader cut. DJ-Mix taps delay/reverb after the deck's channel filter and before its channel gain/crossfader stages; this is similar in intent, but the exact master-bus routing and tail behaviour still need PCM tests. A shared FX bus also means deck A/B send isolation and tail ownership must be checked explicitly.
+
+### 16.2 Transport and sample clock
+
+Velyos uses one AudioBufferSourceNode for a normal track, or four synchronised BufferSourceNodes for its four stem buffers. play() starts from startedAtTrack; position() derives position from AudioContext.currentTime - startedAtCtx multiplied by the current rate. Pause/seek stop and disconnect the current source(s), preserve a computed position, and create new source nodes on resume. Playback-rate changes use AudioParam target ramps.
+
+DJ-Mix also uses BufferSourceNodes and the AudioContext clock, but has a different internal model: one source feeds the deck's low and crossover/bass branches; the bass is split by filters rather than a second independently started copy of the same track. DJ-Mix models rate ramps as piecewise curves in playedSeconds() / rateAt() so its reported position can follow scheduled ramps. This is a useful design choice, but it must be validated against recorded PCM during cancellation, pause, loop and transition handoff.
+
+### 16.3 Loop implementation: an important negative example
+
+Velyos dj/loops.js explicitly says its loop is implemented by polling deck position in the animation-frame tick, and calling deck.seek(start) when the playhead crosses the loop end. The source itself acknowledges that this is not sample-accurate and is roughly animation-frame resolution (around 16 ms). Slip mode advances a shadow playhead using elapsed animation-frame time.
+
+This is not an implementation pattern to copy for DJ-Mix. It risks timing jitter, discontinuity, and loop-boundary lateness under UI load or background throttling. It is useful as a contrast because it makes the quality difference between a UI-polled loop and a source/renderer-owned loop very clear.
+
+DJ-Mix's inspected startDeckPlayback() uses the native AudioBufferSourceNode.loop, loopStart and loopEnd fields. The UI playhead is separately calculated from the AudioContext clock and wraps mathematically. This is a stronger starting point than Velyos's RAF-seek loop: the audio engine, not the UI ticker, owns the actual loop boundary. The DJ-Mix loop still needs measured tests for boundary clicks, correct beat/bar alignment, rate ramps, loop exit, track-end validation and cancellation; native loop flags alone do not prove musical quality.
+
+### 16.4 Feature and implementation comparison
+
+| Behaviour | Velyos inspected implementation | DJ-Mix inspected implementation | Decision |
+|---|---|---|---|
+| Deck playback | BufferSourceNode; recreates on pause/seek | BufferSourceNode; one source fans into filter split | Keep existing path while Stage 1 validates it |
+| Playhead | AudioContext clock × rate | AudioContext clock plus explicit rate-curve integration | Compare against captured PCM during ramps |
+| Main loop | RAF polls and seeks at end | Native BufferSource loopStart/loopEnd | Keep native loop; add seam/alignment tests |
+| Slip | RAF-updated shadow position | Separate finite loop-roll/slip-roll scheduling and preserved source state | Validate true slip timeline and abort/resume |
+| EQ | Serial 3-band BiquadFilter chain | Multi-branch low/body/bass split plus mid/high | Test phase/crossover reconstruction and tonal balance |
+| Echo/reverb | Per-deck sends to local parallel returns | Per-deck sends to shared delay/reverb buses | Verify independent sends and tail lifetime |
+| Crossfader | Equal-power sin/cos gains | Dedicated equal-power stage, neutralised during automated technique envelopes | Test manual-to-automated handoff and abort |
+| Cue | Post-gate cue tap to separate media destination | No equivalent full headphone cue system established by this audit | Separate product capability gap from engine Stage 1 |
+| Stem playback | Four BufferSourceNodes in sync | Not part of the current audio Stage 1 path | Later detection/stem phase only |
+
+### 16.5 Practical tests to adopt from this comparison
+
+1. Loop boundary test: feed an impulse and a real percussive phrase through a 1/2, 1, 2 and 4-bar loop. Capture PCM around at least 100 wraps; measure boundary discontinuity, peak jump, RMS dip, transient loss and cumulative timing drift.
+2. Rate-change loop test: change playback rate during an active loop and confirm the audio loop and UI playhead remain aligned. Verify that loop duration in seconds changes with rate while musical bar length remains correct.
+3. Slip/roll test: activate temporary loop-roll, let the underlying timeline advance, release, and compare the resumed source position with the expected virtual playhead. Repeat with pause, track replacement and transition abort.
+4. FX tail routing test: send echo/reverb from deck A, cut A's channel gain and crossfader, play deck B, and prove A's tail remains audible only where intended. Then disable sends and confirm no new echoes enter the feedback loop while existing tails decay safely.
+5. EQ reconstruction test: with all bands neutral, compare output to bypass for gain/phase deviation; sweep the crossover and check for holes/peaks around the low/body split. This is especially important for DJ-Mix's split bass branch.
+6. Source lifecycle test: repeated play/pause/seek/loop exit/eject must leave no stale BufferSourceNodes, feedback graph leaks, or late onended callbacks that mutate the new deck state.
+
+### 16.6 Research conclusion
+
+Velyos is useful as a browser UI and feature comparator, but its current loop implementation is materially weaker than DJ-Mix's native source-loop approach. This directly answers the concern that DJ-Mix must be rebuilt from scratch: there are already areas where DJ-Mix has a more appropriate browser-audio implementation. The right path is targeted verification and repair, not replacing existing code with another project's code.
+
+No third-party source has been copied. Velyos's repository identifies its core as AGPL-3.0; this audit uses only observed architecture and behaviour.
+
+
+## 17. Browser AudioWorklet constraints: mobile performance implications
+
+Primary references:
+- MDN AudioWorkletProcessor process(): https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor/process
+- MDN AudioWorkletProcessor: https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor
+- Web Audio API 1.1: https://webaudio.github.io/web-audio-api/
+- AudioWorklet thread discussion: https://github.com/WebAudio/web-audio-api/issues/2500
+
+AudioWorklet is widely available in modern browsers and moves custom sample processing off the UI thread. That is useful for DJ playback because UI rendering, React updates and scrolling should not directly block a custom renderer. However, AudioWorklet is not a free performance upgrade and does not create one independent real-time CPU thread per deck or per worklet node.
+
+The Web Audio model has one rendering thread per AudioContext. AudioWorkletProcessors associated with that context execute in the same worklet global scope/rendering thread. Two deck processors and several custom FX processors therefore share a deadline budget; creating more AudioWorkletNodes does not parallelise their DSP across additional real-time cores. The render callback is synchronous, pull-driven and must finish quickly. Current common render quanta are 128 frames, but implementations must inspect actual output array lengths rather than hardcode 128 forever.
+
+### Implications for DJ-Mix
+
+1. **Do not move every node into AudioWorklet.** Keep native BiquadFilter, Gain, Delay, Convolver and DynamicsCompressor nodes where they meet requirements. A worklet is justified for custom sample transport, time-stretching, scratch interpolation, or DSP that cannot be expressed adequately with native nodes.
+2. **Benchmark total graph load, not a single deck.** Compare two decks + EQ + crossfader + echo/reverb + limiter + metering + UI load. Worklet DSP may compete with all other processors on the same context render thread.
+3. **No allocations or blocking in process().** Preallocate typed arrays, ring buffers, interpolation state and scratch space. Avoid closures, object/array creation, dynamic buffer growth, logging, promises, decoding, fetch and locks in steady-state render callbacks.
+4. **Keep heavy work outside the render thread.** Decode, waveform generation, BPM/beat analysis, stem separation and key-lock preparation belong on asynchronous workers or ahead-of-time preparation, with bounded handoff to playback.
+5. **Use frame-based commands.** The worklet's currentFrame/currentTime/sampleRate provide an audio-render timeline. Schedule seek, loop, rate and transition commands against frame positions or AudioContext time, not Date.now(), setInterval or requestAnimationFrame.
+6. **Avoid unnecessary AudioContexts as a parallelism hack.** Separate contexts complicate synchronization, routing, output latency and sample-clock alignment. Do not create one context per deck merely to get more worklet threads.
+7. **Validate deployment prerequisites.** AudioWorklet requires a secure context. SharedArrayBuffer additionally requires cross-origin isolation and compatible response headers. Any worklet/SAB design needs a tested fallback if hosting or embedded third-party resources prevent isolation.
+8. **Measure on actual phones.** Desktop 4× CPU throttling is a useful stress proxy, not a substitute for iPhone Safari and Android Chrome tests with screen lock, backgrounding, thermal throttling and memory pressure.
+
+### Decision
+
+The research does not justify an AudioWorklet rewrite now. It justifies a controlled prototype after the current engine passes Stage 1. The prototype should initially own only per-deck sample transport and possibly custom time-stretch/scratch processing, while native Web Audio nodes continue to handle the mixer and conventional effects. The benchmark must demonstrate better continuity or lower CPU/memory under two-deck mobile load before any migration is approved.
+
+
+## 18. Direct Mixxx 2.5 source audit: frame-owned loops, slip and FX chain design
+
+Inspected Mixxx 2.5 source files: src/engine/controls/loopingcontrol.cpp, src/engine/controls/ratecontrol.cpp, src/engine/enginebuffer.cpp, src/engine/channels/enginedeck.cpp, src/engine/effects/engineeffectchain.cpp and src/engine/effects/engineeffectsdelay.cpp. This section records code-level observations; the native C++ threading and buffer APIs are not directly portable to browser JavaScript.
+
+### 18.1 Loop and loop-roll are transport features, not UI timers
+
+Mixxx's LoopingControl is called from the deck engine path and tracks loop start/end as frame positions. It handles quantized beat positions, loop bounds, reverse direction, track-end constraints and loop state changes. The loop-roll controls are separate from ordinary loop activation:
+- on loop-roll activation, it stores the prior loop information, enables slip, activates a temporary beat loop and pushes the active loop-roll size onto a stack;
+- on release, it removes that size from the active stack, disables the temporary loop and slip when the final roll is released, then restores the previous saved loop or the previous active roll;
+- overlapping/multiple loop-roll activations are accounted for rather than treated as one boolean.
+
+Mixxx's EngineBuffer::processSlip() advances the virtual slip position in audio-buffer frame increments. It does not rely on animation-frame time. When slip is disabled, it seeks the real playhead back to the accumulated slip position. If a regular loop or repeat was already active before slip began, it simulates that loop/repeat on the virtual timeline as well.
+
+**DJ-Mix implication:** the current loop-roll implementation should be audited against a richer state machine: previous persistent loop, one or more active temporary rolls, slip enabled by user versus implicitly by roll, and release/cancel ordering. A single activePad label or one saved offset is not enough to describe every overlapping/abort case. This is later technique work, but the transport invariants should be included in Stage 1 regression tests wherever the existing source lifecycle is touched.
+
+### 18.2 Rate control distinguishes pitch, tempo, scratch and reverse
+
+Mixxx RateControl computes playback speed from rate slider, jog/wheel and scratch inputs. It explicitly distinguishes paused scrubbing from playback, can report scratching and reverse separately, and combines these controls with vinyl-control input. EngineBuffer selects different pitch/time scaling behaviour depending on scratch state, extreme speed and keylock. It deliberately disables keylock for some extremes because time-stretching can become poor or reallocate large buffers.
+
+**DJ-Mix implication:** a single playbackRate scalar is enough for straightforward varispeed and scheduled tempo ramps, but it is not a complete model for controller scratching, keylock, reverse, paused jog and independent pitch/tempo. Keep these as separate capabilities and test their interaction before implementing hardware controller support.
+
+### 18.3 Effects have explicit chains, enable state and mix mode
+
+Mixxx's EngineEffectChain stores a list of effects and chain-level state, including enable and dry/wet mix mode/value. The effect framework supports chains assigned to channels and outputs, not just one hard-coded effect bus. The inspected chain reserves capacity to reduce allocations in processing. The native delay implementation maintains a preallocated delay buffer and processes it in audio blocks.
+
+**DJ-Mix implication:** model each effect with an explicit routing point, enable state, parameter schema, mix mode and tail policy. The current shared Web Audio delay/reverb buses are a reasonable lightweight implementation, but they should not become an opaque collection of ad hoc global setters. Per-deck send ownership, tail persistence, and the distinction between disabling new sends and killing an existing tail need explicit tests.
+
+### 18.4 Processing order and metering
+
+EngineDeck's inspected process method runs deck playback, pregain, pre-fader effects and VU metering in a deliberate order. The mixer subsequently handles channel/master routing and other output paths. This reinforces that “EQ before/after fader” and “FX before/after fader” are meaningful routing choices, not merely UI labels.
+
+### 18.5 Concrete conformance tests inspired by Mixxx
+
+- Loop-roll stack: activate 1/4-beat and 1/2-beat roll controls in overlapping order; release in both orders; confirm previous roll/loop state and virtual playhead are restored correctly.
+- Slip + existing loop: enable a persistent loop, enable slip, perform a temporary roll, release, then exit slip; compare the resumed playhead with the frame-integrated expected position.
+- Reverse and rate changes: verify loop boundaries and slip timeline while rate is negative or changing; test both directions and exact boundary equality.
+- Effect chain: enable/disable a chain while wet tail exists; change wet/dry mix; remove or replace effect; verify no stale routing and no discontinuity.
+- No-allocation render discipline: preallocate worklet-side buffers and instrument allocation-sensitive stress paths; do not infer safety from a native C++ implementation that uses different allocators and threads.
+
+### 18.6 What we should and should not port
+
+Port the semantics: sample/frame-owned loop state, separate slip timeline, stackable temporary rolls, explicit rate-control dimensions, effect chain routing and mix modes. Do not port the native C++ class hierarchy, Qt control objects, OS callback assumptions or third-party plugin loading. Implement browser-appropriate commands, AudioContext scheduling and tested state snapshots.
+
+
+## 19. DJ-Mix conformance-test coverage gap identified from repository inventory
+
+A recursive inventory of the repair branch at 70e12c438e7c6143ca13289e639913f4d5574ce4 found five files matching the repository's test/spec naming convention:
+- scripts/verification/dj-pcm-capture-worklet.test.mjs
+- src/audio/djAudioEngineLifecycle.test.ts
+- src/audio/mixRecorder.test.ts
+- src/audio/mixRecorderSchedule.test.mjs
+- src/audio/trackQueue.test.ts
+
+The browser verification entry is substantial and already checks important behaviours: rendered equal-power crossfader coefficients, seek/restart position, transition envelope writes, source ownership for several transition families, loop-bridge source loop flags, echo delay configuration and reverb-send automation. However, the inspected assertions do not establish a dedicated PCM loop-boundary quality test, a full EQ crossover reconstruction test, or a per-deck FX-tail isolation/decay test.
+
+This is not a criticism of tests that may exist under other naming conventions, nor does it mean those features are absent. It identifies a specific evidence gap in the inspected automated suite: a test that checks that a source has loop=true and valid loopStart/loopEnd is not the same as capturing repeated loop boundaries and proving audible continuity.
+
+### Proposed order for additional tests after the current Stage 1 gate
+
+1. Add an isolated native-loop PCM test with repeated wraps and impulse/percussive fixtures. Test rate changes and loop exit; measure discontinuity and cumulative frame alignment.
+2. Add a neutral-EQ reconstruction and bass/body crossover sweep test. Compare bypass and neutral output, phase/gain through crossover, and stereo preservation.
+3. Add an FX send/return test with deck A and deck B independently active. Prove that cutting the channel does not accidentally truncate intended tails, that disabling the send stops new excitation, and that tails decay without cross-deck leakage.
+4. Extend the lifecycle fixture with pause/eject/reload during an active delay tail, active loop, active loop-roll, and immediate transition abort/retry.
+5. Add a combined-technique PCM acceptance test only after individual controls pass. Test EQ swap + crossfade + echo tail and other common combinations; a set of individually passing setters does not prove their combined output is musically correct.
+
+Keep these additions behind the existing engineering priority: finish Stage 1 source lifecycle and production PCM validation first. Do not start a broad detection or technique implementation while those gates remain unresolved.
+
+
+## 20. Update: Web Audio API render quantum is not a permanent 128-frame contract
+
+The September 2026 Web Audio API 1.1 Working Draft describes a configurable render quantum size via renderSizeHint. Its default remains 128 sample-frames, but the specification allows other supported sizes and requires the render quantum size to remain constant for the lifetime of a given BaseAudioContext. The specification also distinguishes the graph's render quantum from the varying system-level audio callback buffer size. These are not interchangeable.
+
+References:
+- Web Audio API 1.1 Working Draft, processing model and render quantum: https://www.w3.org/TR/2026/WD-webaudio-1.1-20260922/
+- Current Web Audio API specification: https://webaudio.github.io/web-audio-api/
+- MDN AudioWorkletProcessor: https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor
+
+Implementation consequence: any custom AudioWorklet processor must iterate the actual output channel array lengths passed to process(), not assume 128. Tests should explicitly verify the processor handles the current context's render quantum size and does not couple command timing or buffer offsets to a hard-coded 128. The app should also distinguish AudioContext.currentTime/sample-frame scheduling from UI refresh cadence and from the platform callback buffer.
+
+This strengthens the earlier recommendation: a worklet prototype needs explicit render-quantum, sample-rate and callback-load instrumentation. Its deadline is the available audio time, and an underrun occurs when graph rendering takes longer than the corresponding output duration. Do not use a successful OfflineAudioContext render as proof of real-time deadline safety.
+
+
+## 21. Direct MochaMix source audit: useful renderer patterns and issues to benchmark
+
+Inspected current public main source in monteslu/mochamix:
+- packages/audio-engine/src/deck-playback.ts
+- packages/audio-engine/src/engine.worklet.ts
+- packages/audio-engine/src/deck-graph.ts
+- packages/audio-engine/src/controls/loop-control.ts
+
+This is a static source audit, not a runtime benchmark or a claim that the project is production-ready.
+
+### 21.1 Strong patterns worth adapting conceptually
+
+- The AudioWorklet derives numFrames from outputs[d * 2][0].length, rather than assuming a 128-frame quantum. This is compatible with the evolving Web Audio render-quantum model.
+- Playback position is stored in source frames, including fractional positions. The resampler returns the new position; the worklet publishes a position together with an AudioContext frame stamp so the UI can detect stale/torn snapshots.
+- Linear varispeed and keylock use separate paths. The keylock scaler owns its own source cursor while the authoritative musical position advances by the exact commanded tempo ratio, avoiding the use of buffered scaler consumption as the deck's beat position.
+- Loop wrap and seam fade are delegated to a WASM resampler, rather than implemented as UI-timed seeks. The loop state uses source-frame bounds.
+- The deck graph explicitly separates EQ, quick FX, volume, crossfader, dry output and pre-crossfader PFL cue routing.
+- The control layer translates beatloop/loop-roll commands into engine state; the worklet owns the actual sample processing.
+
+### 21.2 Static-review risks: do not treat comments as proof
+
+The worklet comments say no allocation in process(), but the inspected keylock path creates a pull arrow-function closure inside each process() call for each deck using the scaler. The stem path can lazily allocate stereo scratch Float32Arrays from processStems() when their capacity is insufficient. The general playback path also creates closures around resampler/scaler pulls. These are candidates for profiling and allocation removal, not proof of audible glitches. A strict real-time implementation should pre-bind or use reusable processor-owned state and preallocate every scratch buffer before playback.
+
+The engine worklet also performs a substantial amount of per-block control reading, VU work, sync calculations and optional vinyl-control processing. That may be acceptable, but total two-deck CPU must be measured with all intended features enabled, not inferred from the simplicity of its basic linear path.
+
+### 21.3 Specific rate-unit audit to run before copying slip semantics
+
+DeckPlayback stores position and loop bounds in source-track frames. Its normal linear advance uses baseRate * speed, where baseRate = trackSampleRate / engineSampleRate. Its keylock authoritative advance likewise multiplies by baseRate.
+
+However, the inspected setSlip() ghost-position update advances by abs(speed) * numFrames without visibly multiplying by baseRate. Since the ghost is described as a source-frame position, this deserves a focused 44.1 kHz-track / 48 kHz-engine and inverse-rate test before adopting the implementation. This is a static dimensional-consistency warning; it must be confirmed with a runtime test and should not be presented as an established audible defect.
+
+### 21.4 Loop-roll semantics and state robustness
+
+The loop-control code enables slip on roll press, records whether slip was already enabled, creates a beat loop, then disables the temporary loop on release and restores slip only if it enabled it. The worklet advances the slip ghost by absolute speed and snaps the real position to it when slip is turned off.
+
+This is a useful minimal model, but compared with Mixxx's stack-aware loop-roll handling it appears to model one active roll state (rollReturnFrame, rollSlipWas) rather than a stack of overlapping roll sizes. Before using it as the reference, test repeated press/release, two overlapping roll commands, deck eject during roll, and a persistent loop active before roll.
+
+### 21.5 Comparison decision for DJ-Mix
+
+MochaMix remains the closest architecture reference: a worklet owns per-deck sample transport and a native Web Audio graph owns conventional EQ/fader/crossfader routing. The strongest transferable ideas are source-frame transport, frame-stamped position snapshots, a separate scaler cursor, WASM resampling for custom loops/time-stretch and explicit PFL routing. The implementation details above also show why copying a public project wholesale would be unsafe: even a sophisticated codebase needs static review, sample-rate dimensional tests, allocation audits and measured PCM acceptance.
+
+No source code was copied. MochaMix's repository root license must be reviewed before any code reuse; this study transfers only design observations.
+
+
+### 21.6 MochaMix test-suite cross-check
+
+Inspected its loop.test.ts, controls/loop-roll.test.ts, playback-audio.test.ts, playback-rate.test.ts and keylock-dsp.test.ts. This is stronger feature-specific unit coverage than a UI-only feature checklist:
+- Loop tests cover source-position wrap, end-of-track loop retention, disabling loops, degenerate bounds, slip while looping, stopped slip and reverse-roll return.
+- Loop-roll tests cover restoring a pre-existing slip setting and variable-tempo beat-map sizing.
+- Playback tests verify non-zero output, pause silence, and position advance.
+- Rate tests check exact commanded position advance across sample rates and keylock states.
+- Keylock DSP tests exercise the real RubberBand WASM path and estimate output pitch.
+
+But the inspected tests still do not prove repeated seam waveform continuity under real-time load. The loop test uses a ramp fixture and checks the resulting position; it does not assert a click metric or capture hundreds of loop boundaries. The slip tests use 48 kHz source/engine fixtures, so they do not resolve the dimensional concern in section 21.3 for 44.1/48 kHz mismatches. The rate test does cover cross-sample-rate position advancement, but it is not a slip-specific test.
+
+**Reference lesson:** DJ-Mix should adopt the separation of unit-level state tests, DSP-level PCM tests and real-browser real-time tests. Passing one layer must not be used as evidence for the others.
+
+
+### 21.7 Quantifying the slip-unit concern
+
+For a 44,100 Hz source played by a 48,000 Hz engine, baseRate is 44,100 / 48,000 = 0.91875. At normal tempo, a 128-engine-frame block should advance a source-frame timeline by 117.6 frames. The inspected slip ghost expression advances by 128 frames if it uses only abs(speed) * numFrames. That is 10.4 source frames too far per block, or 8.84% relative to the correct source-frame advance. Over one second of engine time, the difference would be approximately 3,900 source frames (about 88.4 ms).
+
+This calculation is conditional on the code's stated unit model and the normal-speed path. It is a strong reason to add a targeted regression test; it is not a substitute for running the test against the exact shipped build. The reciprocal 48,000 Hz source / 44,100 Hz engine case should be tested too.
+
+
+
+## 22. DJ-Mix implementation audit: ordinary loops and EQ coverage
+
+This section records a static audit of the DJ-Mix repair branch as of 2 January 2027. It is a source-coverage finding, not a runtime PCM verdict.
+
+### 22.1 Ordinary deck loops are not the same as Loop Roll
+
+The public `toggleLoop()` path aligns a loop start to a locally fitted beat or the track beat grid, then restarts the active deck with looping enabled. `startDeckPlayback()` configures the native `AudioBufferSourceNode.loop`, `loopStart` and `loopEnd` properties. There is no explicit crossfade, seam search or waveform-continuity test in that ordinary loop path.
+
+The existing rendered-PCM loop-roll check in `run-crossover-browser.mjs` renders one-shot cycle sources with equal-power handoff envelopes. It tests the Loop Roll handoff, not repeated native deck-loop wraps. The lifecycle browser test checks that a one-bar loop is enabled, begins on the aligned beat grid and can be released; these are transport-state assertions, not click/no-click measurements.
+
+**Required next test:** render the actual ordinary loop path (or a test graph with the exact production source/loop semantics) on multiple representative fixtures: tonal bass, sustained pad, transient/percussive material and mixed music. Capture at least dozens of wraps; measure boundary sample discontinuity, short-window RMS/energy dips, peak/clipping and stereo-channel continuity. Include loop starts/ends that are and are not near zero crossings. If quality is inadequate, compare candidate solutions—beat-grid-constrained seam search, short equal-power overlap/crossfade with source-frame correction, or a resampler/worklet loop implementation—without moving transport timing onto UI timers.
+
+### 22.2 Current EQ graph is not a complete manual 3-band mixer
+
+The deck graph contains a 200 Hz low-shelf filter node, a mid peaking filter around 1 kHz, and a high-shelf filter around 4.6 kHz. However, static inspection of the current engine source found the low-shelf gain being cancelled/reset but no active gain scheduling path. Transition techniques instead use a separate sub-150 Hz low-pass/bass gain branch, plus mid peaking and selected high-shelf automation. That bass branch is not equivalent to the low shelf: it changes a low-frequency split path, not a conventional broad low-band EQ control.
+
+The inspected UI components expose the live tension filter, crossfader, loop controls and selected effects, but not user-operable per-deck low/mid/high EQ knobs. Therefore distinguish:
+- internal bass/mid/high-related transition automation;
+- a full manual 3-band channel EQ with user controls;
+- actual measured band response and summed response.
+
+These are separate product and test claims. Do not advertise a full DJ-console-style 3-band EQ based only on internal filter nodes.
+
+**Required next test:** render the production-equivalent deck graph with each band individually at neutral, positive gain and negative gain; sweep logarithmically across the audible spectrum; measure left/right magnitude, phase, boost/cut range, crossover interaction and neutral reconstruction. Also render two-deck EQ swaps and measure the summed output for loudness dips, peaks, clipping and transient discontinuity. Keep any UI implementation as a separately scoped feature after the audio controls and automation have proven correct.
+
+### 22.3 Acceptance-layer distinction
+
+A green CI run establishes that the configured assertions passed; it does not establish untested DSP paths. For ordinary loops and EQ, keep separate evidence for:
+1. control/state correctness;
+2. rendered PCM response and seam quality;
+3. real-time browser behaviour under transition load;
+4. physical-device playback and thermal/background behaviour.
+
+No production code was copied from external projects in this study. No production EQ or loop code was changed by this audit.
+
+
+
+## 23. Refined DJ-Mix EQ graph and control-surface audit
+
+A follow-up inspection of the current Stage 1 repair branch refines the earlier EQ note. The low-shelf node is not disconnected: it sits in the serial upper/body path. The actual deck routing is:
+
+- The buffer source feeds both a 200 Hz low-shelf node and a separate low-pass crossover branch.
+- The low-shelf output feeds two cascaded high-pass/body stages, then the 1 kHz peaking mid filter, the 4.6 kHz high shelf, the vocal gain, and the deck filter.
+- The parallel crossover branch uses a low-pass around `BASS_HZ`, a dedicated `bass` gain, and recombines at the deck filter.
+- The low-shelf gain is initialized to 0 dB and is cancelled during reset, but no active `low.gain` scheduling was found in the current engine source. Mid/high gains do have technique automation. The `bass` gain is automated extensively, but it controls the parallel bass branch, not the low-shelf node.
+
+This matters: the low-shelf is present in the signal path, but it is not presently an independently controlled/automated low EQ band. The bass crossover automation should not be described as the same thing as a DJ mixer low-EQ knob. Nor should the deck's high-pass/low-pass tension filter be mistaken for three-band EQ.
+
+The UI audit of `PerformancePanel.tsx` finds controls for the live tension filter, crossfader, echo division/feedback, beat-loop lengths, loop-roll rate and performance pads. It does not expose manual per-deck low/mid/high EQ controls. The player/deck display components likewise do not surface those EQ knobs. Thus the present product has automated bass/mid/high-related transition DSP, but not a complete user-operable 3-band channel EQ.
+
+### Correct acceptance matrix
+
+1. **Graph topology:** prove the source is split/recombined with the intended polarity, phase and crossover response; measure the neutral sum across frequency.
+2. **Low band:** add a dedicated control only after defining its intended filter topology and gain range; test positive, neutral and near-kill settings.
+3. **Mid/high bands:** measure the existing peaking/shelf curves and verify automation range and recovery to neutral after abort, pause, seek and deck reuse.
+4. **Two-deck swap:** render both decks and measure summed magnitude, loudness dip/peak, clipping, phase interaction and transient discontinuity around the swap.
+5. **Control surface:** verify UI state maps to the intended deck and cannot change the wrong deck during a transition; confirm accessibility and touch response.
+
+No production code changed in this audit. Do not add a low-EQ control by simply wiring a slider to `low.gain` without first validating the current split/filter topology and defining the product's intended low-band behaviour.
+
+
+
+## 24. FX send/return audit: Echo is controllable; Reverb is technique-only
+
+The current production engine creates one shared tempo-synced delay bus and one shared convolution reverb bus. Each deck has separate delay and reverb send gains, which is a sound architectural starting point for per-deck routing. The master FX returns feed the shared master chain.
+
+### Echo / delay
+- Shared delay uses a 4-second maximum delay, band-pass filtering, and a feedback loop initialized at 0.56.
+- Echo time division is user-selectable and glides the delay time with `setTargetAtTime`; Echo Out feedback can be set through the Performance Panel and is constrained below unity for stability.
+- Echo Freeze / Echo Out and selected transitions automate each deck's delay send.
+- The send is reset to zero on deck reset; cancellation paths explicitly reset outgoing sends in the engine.
+
+### Reverb
+- Shared convolver is initialized with a generated 2.4-second stereo impulse and fixed decay exponent 2.6; the impulse uses fixed-seed noise for reproducibility.
+- Reverb return wet gain is fixed at 0.75; each deck's reverb send starts at zero.
+- Current source search found reverb-send automation in the technique path, but no user-facing manual reverb amount, decay, room, pre-delay or wet/dry control in the Performance Panel. Reverb is therefore a technique automation resource, not a fully user-operable DJ-console reverb effect at present.
+
+### Acceptance gaps
+1. Render isolated delay and reverb impulses through each deck's send/return and capture the return independently.
+2. Measure echo tap timing, feedback decay, spectral filtering, stereo behaviour and clipping at every supported time division and feedback extreme.
+3. Measure reverb pre-delay (currently no explicit control), decay curve, stereo decorrelation and tail energy. Verify the fixed-seed impulse is deterministic and bounded.
+4. Test A/B isolation: stopping/ejecting/resetting one deck must not accidentally cut or contaminate the other deck's intended tail. Define whether cancellation should preserve or truncate shared tails; test that policy explicitly.
+5. Test simultaneous delay + reverb + two-deck transition at normal and stress gain, including master headroom and peak guard behaviour.
+6. Only then add manual reverb controls if product scope requires them; keep all control changes scheduled on the audio clock.
+
+No production code changed in this audit. A successful echo automation assertion alone does not establish a complete, user-operable echo/reverb section or a clean combined FX mix.
+
+
+## 25. Ordinary native deck-loop seam diagnostic — first measured baseline
+
+The Stage 1 repair branch now contains a diagnostic in `scripts/verification/run-crossover-browser.mjs` that renders the native `AudioBufferSourceNode.loopStart/loopEnd` primitive in a stereo `OfflineAudioContext`. It measures three repeated wraps at 1× and 1.25×, a 1×→1.25× playback-rate change during a loop, and loop release/source replacement. It reports the maximum boundary sample jump, p99 local sample-step baseline, short-window boundary RMS and peak.
+
+CI run [53241679281](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53241679281) passed the diagnostic's finite-measurement assertions. On the synthetic 124 BPM mixed-tone fixture:
+
+| Scenario | Max boundary jump L/R | p99 local step L/R |
+|---|---:|---:|
+| Repeated wraps at 1× | 0.0919 / 0.0539 | 0.0387 / 0.0387 |
+| Repeated wraps at 1.25× | 0.0825 / 0.0482 | 0.0481 / 0.0482 |
+| 1×→1.25× rate change | 0.0175 / 0.0333 | 0.0478 / 0.0478 |
+| Loop release / source replacement | 0.0133 / 0.0186 | 0.0388 / 0.0388 |
+
+At 1×, the largest seam jump is approximately 2.37× the left-channel p99 local step and 1.39× the right-channel p99. At 1.25×, the left is approximately 1.71× and the right approximately 1.00×. Rate-change and release/source-replacement jumps are below the corresponding p99 local-step values in this fixture.
+
+**Interpretation limits:** this is an offline synthetic fixture that measures the native loop primitive, not the full production deck/master graph, real music or a physical output device. It intentionally sets no perceptual pass/fail threshold. A boundary jump above local-step percentiles is a diagnostic signal, not by itself proof of an audible click. The existing product loop path still needs representative material and actual production-graph PCM.
+
+**Next test increment:** repeat the measurement through the real production deck/master graph on multiple music-like fixtures (tonal bass, sustained pad, percussive transient and mixed programme), include both naturally favourable and deliberately mismatched loop boundaries, and measure at both sample rates. Use controlled safe/unsafe fixtures and listening to justify a threshold before asserting acceptance. If the production path exhibits unacceptable seams, compare a beat-grid-constrained seam search, short source-frame-correct overlap/crossfade, and worklet/resampler-owned looping. Do not use animation-frame timers to schedule loop transport.
+
+
+## 26. PCM estimator adversarial case: DC offset with a non-integer-cycle window
+
+A follow-up numerical check of the Stage 1 verification estimator identified a missing regression case. The current two-basis least-squares fit solves for sine and cosine coefficients, but it does not include a constant/DC basis. Its existing DC-offset unit fixture uses a two-second 1 kHz tone at 48 kHz, i.e. an integer number of cycles, so the constant component is orthogonal to the sine/cosine basis and the test does not expose the limitation.
+
+A deterministic non-integer-cycle experiment used:
+- sample rate: 48,000 Hz;
+- tone frequency: 997 Hz;
+- sample count: 12,345 frames;
+- true peak amplitude: 0.030000;
+- DC offset: 0.17;
+- phase: 1.13 radians.
+
+The current two-basis estimator returned 0.0302852, approximately +0.95% amplitude error (about +0.082 dB). This is a modest bias, not an explanation for the earlier approximately -85 dB failure; that much larger failure was caused by the additional incorrect DFT-style normalization already corrected on PR #8. The new case is an independent accuracy issue in the verification estimator.
+
+**Recommended correction:** fit three basis functions together—sine, cosine and a constant—using a 3×3 least-squares normal-equation solve (or a numerically stable equivalent). Do not subtract a simple arithmetic mean first and assume that this is equivalent, because a finite non-integer-cycle sine window itself can have a non-zero sample mean. Keep the output amplitude as the Euclidean magnitude of the fitted sine and cosine coefficients. Add deterministic tests for non-integer-cycle windows with positive and negative DC offsets, multiple phases, both sample rates and interleaved stereo. Include ill-conditioned/short-window rejection.
+
+**Change-control:** run #53257048763 is still active on PR #8 head `7f7e03cbc8b75c4b65589013d8c5a5abdae8a52c`; step 15 (20-context PCM readiness A/B) is running and steps 16–20 have not started. Do not push a new commit to that branch until this exact-head run has completed and its results/artifacts have been inspected. This note is documentation-only on the separate reference-study branch; it does not change production DSP or the active CI head.
+
+**Current acceptance status:** Stage 1 remains OPEN. A corrected estimator and green CI are necessary measurement gates, not proof of physical output continuity or complete loop/EQ/FX acceptance. Continue in order: finish the current exact-head run, harden the estimator, then add production-graph ordinary-loop seam and individual EQ response tests before combined-tool stress testing and physical-device validation.
+
+
+### CI status refresh — 2 January 2027
+
+A subsequent poll of run [53257048763](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53257048763) confirmed that step 15 (the 20-context readiness A/B) has now **passed**, and step 16 (upload production transition PCM and event trace) has **passed**. Step 17 (real audio engine lifecycle in Chromium) is **in progress**; steps 18–20 (44.1 kHz, 48 kHz and 4× CPU emulation) remain pending. The uploaded artifact `production-phrase-fade-pcm-and-trace` is present (about 79.9 MB). No interpretation of its PCM content is made here before inspection. The run remains in progress on the exact PR #8 head recorded above.
+
+
+### PCM artifact inspection — run 53257048763
+
+Downloaded and inspected the 79.9 MB `production-phrase-fade-pcm-and-trace` artifact uploaded by step 16. The primary 44.1 kHz stereo capture reports:
+- 492,928 frames / 11.1775 s;
+- contiguous capture, zero dropped frames, no gap ranges, no capture-limit overflow;
+- peak 0.74703;
+- overall RMS 0.097560; left 0.097575, right 0.097546;
+- transition window 170,710 frames / 3.87098 s, contiguous, zero gap ranges;
+- transition-window peak 0.70584; RMS 0.079267 (left 0.079263, right 0.079271).
+
+The 20-context readiness A/B summary confirms **20/20 scheduled transition windows clean and gap-free**: 5/5 immediate, 10/10 stronger-readiness-gated and 5/5 delayed-attach. However, full armed-capture continuity differs by condition: immediate 0/5 clean, gated 10/10 clean, delayed 0/5 clean. Immediate and delayed each have 2,176 armed-gap frames total; gated has zero armed-gap frames but 4,352 startup/pre-arm gap frames across its 10 traces. Those gated gaps occur before the capture is armed; they do not overlap the measured transition window. This reinforces the narrow conclusion that the readiness gate stabilizes the complete armed capture in this test, while the scheduled transition window was clean in all 20 trials even without the gate.
+
+The browser reports `playbackStatsSupported: false`, so output underrun counters are unavailable. These are browser PCM observer measurements, not physical speaker-path evidence. They do not establish that no hardware output underruns occurred, and they do not establish perceptual quality for real music.
+
+At the latest poll after artifact inspection, step 17 (real engine lifecycle in Chromium) remained in progress; 44.1 kHz, 48 kHz and 4× CPU-emulation steps remained pending. The run is not yet complete and no Stage 1 pass is claimed.
+
+
+### Exact-head integration outcome update — failures surfaced
+
+A later poll of run [53257048763](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53257048763) shows steps 17 and 18 have completed with **failure**:
+- real audio engine lifecycle in Chromium — failed;
+- real audio engine at 44.1 kHz — failed.
+
+Step 19 (48 kHz) is still running; step 20 (4× CPU emulation) is pending. The job-log endpoint currently returns a temporary BlobNotFound response while the workflow job remains active, so the failure messages and first failing assertions are not yet available. Do not attribute these failures to the production engine or to the estimator without logs. The next diagnostic action is to retrieve the completed job log once GitHub exposes it, identify the first assertion/error for each profile, and correlate the reported measured PCM values with the inspected artifact. Steps 1–16, including typecheck, unit tests, build, PCM readiness A/B and artifact upload, passed on the exact head.
+
+
+### Verification harness source review — lifecycle/profile tests
+
+Reviewed the active-head CI workflow and the lifecycle runner/test entry source while the exact-head run remained active. The profile steps invoke the same large browser scenario four times (browser default, 44.1 kHz, 48 kHz, and 4× CPU throttle). Each run includes: public playback/pause/resume/seek, crossfader AudioParam and rendered-RMS law checks, a seven-technique scheduled-envelope inventory, production EQ neutral/boost/cut PCM checks, independent manual reverb send and post-pause tail checks, and source/graph cleanup on disposal. This is materially broader than a smoke test.
+
+Test-harness risks to investigate after the job log becomes available:
+1. **Failure localization:** the page reports only one terminal failure stack; the runner currently throws a generic terminal failure containing the page result. Preserve the first failed assertion and the full per-profile diagnostics as a CI artifact, so later profile failures do not obscure the first root cause.
+2. **Scenario coupling:** all lifecycle, EQ and reverb checks run serially in one AudioContext and share engine state. A preceding scenario can contaminate a later one. Where logs show a state-leak symptom, split into independently initialized browser pages/contexts or add explicit precondition snapshots rather than adding arbitrary sleeps.
+3. **Timing under CPU throttle:** the mobile profile applies CDP CPU throttling while using the same fixed capture/readiness and transition timing thresholds. Confirm that each threshold is tied to audio-context time or a measured readiness condition, not just wall-clock assumptions.
+4. **Measurement calibration:** production EQ checks compare rendered PCM to the master-headroom baseline using the sine estimator. The estimator's known non-integer-cycle DC bias is small but should be corrected; do not relax EQ thresholds to hide it.
+5. **Sample-rate distinction:** a requested AudioContext rate mismatch is an environment/profile failure, whereas a measured EQ/fader/FX response mismatch after the rate is confirmed is a production graph or fixture failure. Keep these categories separate in the report.
+
+These are investigation targets, not identified causes of the current failures. As of this review, run 53257048763 still reports steps 17 and 18 failed, step 19 in progress, and step 20 pending; job logs remain unavailable (temporary BlobNotFound). No code or CI configuration was changed on the active PR #8 branch.
+
+
+### 48 kHz profile result
+
+The next poll shows step 19, "Verify real audio engine at 48 kHz", has completed with **failure**. The 4× CPU-emulation profile (step 20) is now **in progress**. Together with the earlier default lifecycle and 44.1 kHz failures, three of the four full lifecycle/profile runs have failed; exact assertions remain unknown because GitHub still has not made the active job log retrievable. Do not treat the prior PCM capture success as evidence that the EQ/FX/lifecycle acceptance tests passed.
+
+
+### Latest polling checkpoint
+
+At the latest poll, the overall GitHub Actions run remains `in_progress`; step 20 (4× CPU-emulated lifecycle profile) is still running. Steps 17, 18 and 19 have all failed. A fresh attempt to retrieve the workflow job logs still returns BlobNotFound, so the root-cause assertions remain unavailable. Continue polling until the run is terminal; then retrieve the completed job log and classify each failure before editing the active lifecycle suite. No production code has been changed in response to these failures.
+
+
+### Exact-head CI failure diagnosis — run 53257048763
+
+The run is now terminal: **failure** on PR #8 head `7f7e03cbc8b75c4b65589013d8c5a5abdae8a52c`. Steps 1–16 passed (typecheck, unit tests, production build, browser crossover, PCM capture calibration, observer/topology checks, Phrase Fade capture, readiness A/B and artifact upload). Steps 17–20 all failed: browser-default lifecycle, explicit 44.1 kHz, explicit 48 kHz, and 4× CPU-emulated mobile profile.
+
+The completed job log is now available. All four profiles reach the same first terminal assertion in the production EQ PCM section:
+
+- Expected neutral low-band output: **−2.499 dB**, derived from `MASTER_OUTPUT_CONFIG.headroomGain`.
+- Measured left-channel result: **−1.042 dB** (outside ±0.45 dB tolerance).
+- The error repeats at the same rounded value in the default, 44.1 kHz, 48 kHz and 4× CPU profiles. Explicit sample-rate checks pass in the 44.1 and 48 kHz profiles, so this is not a sample-rate setup failure.
+- The route diagnostic shows approximately 0.0349–0.0350 peak through source, channel EQ, programme gain, crossfader, chopper gate and live filter, but approximately 0.03097 at the node named `masterGain`. The ratio is approximately 0.885 (about −1.06 dB).
+- PCM capture continuity and measurement-window assertions pass; the estimator now returns a plausible amplitude rather than the former near-zero value.
+
+**Interpretation:** this is no longer the old estimator-normalization failure. The first failure is at the master-output measurement boundary. However, the diagnostic taps the final `masterGain` node, while the inspected production master graph is ordered live filter → compressor → peak guard → master gain → destination, with the configured headroom gain upstream of the compressor. Therefore the current data do **not** yet isolate a production master-DSP defect from an invalid neutral-baseline assumption: the compressor/peak-guard can change a steady tone's amplitude, and a test that expects only the static headroom coefficient at the final output may be modelling the master chain incorrectly. The ~−1.06 dB reduction is repeatable across profiles and must be explained, not normalized away.
+
+The test currently compares the final master output against the static headroom-only baseline, while its route diagnostic records the final `masterGain` node. Next diagnostic should capture the 80 Hz component at both sides of the nonlinear master stages (headroom input/output, compressor output, peak-guard output, final master gain) using non-invasive analyser taps and the same clock-aligned window. Also inspect the actual compressor/peak-guard settings and steady-state transfer for the fixture's amplitude. A calibrated reference should be measured through that complete master chain, or the EQ-stage response should be measured before nonlinear master processing and its scope labelled clearly. Do not relax the ±0.45 dB threshold or modify production DSP until this is isolated.
+
+The logs also contain many later diagnostic detail strings for lifecycle scenarios, but the runner aborts at the first thrown assertion; these strings are not proof that every later condition passed in the executed run. Preserve and report the first thrown assertion per profile as the decisive failure. Since all four profiles fail at the same assertion and nearly identical output level, prioritize the shared master-path/baseline issue before investigating CPU-specific timing.
+
+**Next controlled action:** add read-only intermediate master-chain measurement taps and a dedicated master transfer calibration fixture on a separate test-only change. Keep PR #8 unchanged until a minimal reproduction demonstrates whether the observed attenuation is the intended compressor/peak-guard response or a production routing/gain defect. Then re-run the full exact-head suite. Stage 1 remains **NOT PASSED**; PR #8 remains draft/unmerged and `main` remains untouched.
+
+
+### Master-stage configuration cross-check
+
+Inspected the exact PR #8 production master-chain source after retrieving the completed logs. `src/audio/masterOutput.js` configures headroom gain 0.75 (−2.499 dB), DynamicsCompressor threshold −4 dB, knee 4 dB, ratio 12:1, attack 3 ms, release 250 ms, and a 4× oversampled WaveShaper whose linear region extends to 0.72 peak. The measured 80 Hz source tone is about 0.035 peak (roughly −29.1 dBFS); after nominal 0.75 headroom it would be about 0.026 peak (roughly −31.6 dBFS), far below the configured compressor threshold and peak-guard knee. Thus the generic statement that the compressor/peak guard likely caused the +1.46 dB difference is **not established** and is not the leading explanation from static settings alone. A hidden makeup gain, actual programme sum/FX contribution, tap alignment, or fixture/reference mismatch still needs measurement.
+
+The next diagnostic should explicitly record `DynamicsCompressorNode.reduction` during the steady-state window, add analyser taps immediately before and after headroom, compressor, peak guard and final master gain, and verify there is only one active 80 Hz source and no residual FX/deck signal. The current route diagnostic begins at the active deck source and jumps from `liveFilter` to final `masterGain`, so it cannot attribute the change to an individual master stage. Keep the production graph unchanged until this boundary-by-boundary capture identifies the source of the 0.885 amplitude ratio.
+
+
+### Master-chain boundary diagnostic implementation — 2027-01-02
+
+Created a strictly test-only diagnostic branch from PR #8's exact failing head:
+
+- Branch: `diagnostic/master-chain-eq-measurements`
+- PR #9: https://github.com/FakeGuru69/DJ-Mix/pull/9 (draft, unmerged; base is PR #8 head)
+- Initial implementation commit: `b0717be3750450ff58fb379b5ac65402ffcea1e6`
+- CI-trigger commit: `2c1fdbb05a14956cf2af21a6a9181abdcb058ad3`
+- Run: https://github.com/FakeGuru69/DJ-Mix/actions/runs/53258707344 (queued at this checkpoint)
+
+The browser verification now attaches parallel, non-invasive analyser observers at the existing master headroom, DynamicsCompressorNode, WaveShaper peak guard, and final master gain during the low-EQ neutral fixture. It records the compressor's read-only `reduction` value and its threshold/knee/ratio/attack/release parameters, plus the internal master graph node order. The existing source/deck route observers remain. No production DSP or routing code changed, and no acceptance tolerance was relaxed.
+
+The diagnostic uses the production engine's existing `outputGraphNodes` inventory and verifies the expected node types/order before interpreting the readings. This is intentionally a one-off test diagnostic; if the internal inventory order changes, it fails visibly rather than silently mislabelling measurements. CI branch allowlist was extended only to run this isolated branch. The PR remains draft and must not be merged independently of PR #8.
+
+**Current status:** run `53258707344` was queued when this checkpoint was written; no compile/test result is claimed yet. When it completes, compare amplitudes at each stage and compressor reduction. If the compressor output is near 0 dB reduction and headroom output is exactly 0.75×, inspect the analyser estimator/time origin or extra signal contribution. If the compressor reports nonzero reduction or gain compensation, capture that evidence and verify browser implementation behaviour. If the measured difference appears before headroom, inspect deck summing/routing and ensure the fixture is the only live programme source. Keep production graph unchanged until the measurements identify the stage.
+
+
+### Exact numerical explanation for the +1.456 dB master-output offset
+
+A follow-up calculation against Chromium's compressor source resolved the otherwise unexplained number. Chromium's `DynamicsCompressorKernel::Process` computes a fixed automatic makeup factor:
+
+`full_range_gain = Saturate(1, k)`
+
+`full_range_makeup_gain = pow(1 / full_range_gain, 0.6)`
+
+and multiplies the compressor output by this factor (source lines 232–240 in the retrieved Chromium implementation). Its source documents the same calculation and the purpose of perceptual makeup gain. With DJ-Mix's exact master parameters (threshold −4 dB, knee 4 dB, ratio 12:1), reproducing Chromium's `KAtSlope` / soft-knee calculation yields:
+
+- `k = 7.4809097`
+- `full_range_gain = 0.75617704`
+- `automatic makeup gain = 1.18256741` = **+1.456518 dB**
+- `headroomGain × makeup = 0.75 × 1.18256741 = 0.88692556`
+- Effective final neutral gain = **−1.042257 dB**
+
+This matches the CI result **−1.042 dB** to rounding (and explains why the test's headroom-only expectation −2.499 dB was off by exactly +1.457 dB). This is now a strong, numerically exact root-cause explanation, not merely a hypothesis. Chromium source: https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/platform/audio/dynamics_compressor_kernel.cc ; retrieved implementation excerpt: https://chromium.googlesource.com/experimental/chromium/src/+/refs/tags/86.0.4240.68/third_party/blink/renderer/platform/audio/dynamics_compressor_kernel.cc#232 . The Web Audio 1.1 draft also specifies automatic makeup gain based on compressor threshold/knee/ratio. <https://webaudio.github.io/web-audio-api/#computing-the-makeup-gain>
+
+**Engineering implication:** the failing absolute-neutral assertion is using an incomplete baseline: it expects only the explicit 0.75 headroom stage but measures after the compressor's automatic makeup gain. Do not change EQ DSP to address this. The test should either (a) measure EQ response before nonlinear/master processing and separately test the master chain, or (b) calibrate the full master-chain neutral reference including browser compressor makeup. Separately, product design should decide whether 0.8869 effective master gain is intended: the production comment says headroom is left to prevent overlapping songs from pumping the limiter, while the automatic makeup restores 1.456 dB. If the intended output headroom is truly 0.75 overall, compensate the makeup in a deliberate, cross-browser-validated way and add correlated two-deck peak/limiter tests. Do not silently reduce the configured headroom number until the full master behaviour is tested.
+
+The new PR #9 diagnostic still matters: it verifies actual Chromium boundary measurements and checks the compressor's reported reduction. The calculation predicts that the amplitude jump should occur across the compressor while `reduction` may remain near 0 dB for this low-level test tone; the fixed makeup gain is distinct from signal-dependent reduction. Run `53258707344` was still in progress at this update, so no diagnostic CI pass is claimed.
+
+
+### Diagnostic branch typecheck follow-up
+
+The first diagnostic CI run `53258707344` started on commit `2c1fdbb05a14956cf2af21a6a9181abdcb058ad3`. Its Typecheck step failed before unit tests/build, while later explicitly conditioned browser jobs continued; therefore its later browser results cannot be treated as a valid full run of the diagnostic code. Source inspection identified the likely TypeScript issue: the local `assert()` helper throws at runtime but is not declared as an assertion function, so it does not narrow optional master-node variables for subsequent property access. Added explicit post-guard typed aliases in commit `3f6e9fe5e160f8d4d801bb15086a48b193332590` on the diagnostic branch. The run for the earlier commit was still in progress at this checkpoint; the corrected head needs a fresh Typecheck/CI run. Do not claim the diagnostic has passed.
+
+
+### Compressor makeup-gain standards and cross-browser implementation note
+
+The current Web Audio API 1.1 draft now explicitly specifies automatic makeup gain for `DynamicsCompressorNode`: it is fixed by threshold, knee and ratio, independent of input signal, and is computed as the 0.6 power of the inverse full-range compression-curve gain. The same draft describes a `makeupGain` option/AudioParam, including an explicit automatic mode. This supports the numerical explanation above. Current Chromium source also contains the corresponding fixed gain calculation. Sources: https://webaudio.github.io/web-audio-api/#computing-the-makeup-gain ; https://chromium.googlesource.com/chromium/blink/+/HEAD/Source/platform/audio/DynamicsCompressorKernel.cpp .
+
+Compatibility caution: MDN's currently maintained `DynamicsCompressorNode()` constructor and `createDynamicsCompressor()` documentation lists threshold/knee/ratio/attack/release, but does not list the newer `makeupGain` option/property. Do not rely on setting `makeupGain` to zero or a fixed value as a cross-browser solution until feature detection and real Safari/WebKit + Firefox tests demonstrate support. The established `reduction` meter is widely supported, but it measures signal-dependent reduction, not the fixed automatic makeup gain. References: https://developer.mozilla.org/en-US/docs/Web/API/DynamicsCompressorNode/DynamicsCompressorNode ; https://developer.mozilla.org/en-US/docs/Web/API/DynamicsCompressorNode/reduction .
+
+Preferred near-term product/test strategy: leave the existing production compressor parameters and graph untouched. Make the EQ test's expected reference explicit about its measurement boundary. Use the independently captured PCM at the compressor input/output to validate the actual browser's total transfer. Separately test the overall master output and multi-deck peak protection. If the product later requires deterministic, configurable master makeup/headroom across browsers, implement the gain stage explicitly with GainNode(s) around a compressor configured as consistently as browser APIs allow; do not assume new spec options are implemented everywhere.
+
+### Diagnostic branch CI checkpoint — run 53258904754
+
+Corrected diagnostic head `3f6e9fe5e160f8d4d801bb15086a48b193332590` passes TypeScript typecheck, unit tests, production build, production crossover render, PCM capture calibration. The same-context production observer comparison step was in progress at the latest poll; later steps have not yet been reported as passed. This is a partial CI success, not a completed run and not an audio-engine Stage 1 pass. Run: https://github.com/FakeGuru69/DJ-Mix/actions/runs/53258904754 .
+
+
+### Diagnostic CI progress update — run 53258904754
+
+Subsequent poll: the production PCM topology test (sample copying disabled) has now passed as well. The run has therefore passed all steps through production PCM topology: typecheck, unit tests, production build, Chromium crossover, PCM capture calibration, same-context observer comparison and topology test. The stable-readiness Phrase Fade capture is currently in progress. The lifecycle, explicit 44.1/48 kHz and 4× CPU profiles remain unrun/unconfirmed in this run. No final CI result yet.
+
+
+### Diagnostic CI checkpoint — phrase-fade capture passed
+
+Run `53258904754`, corrected diagnostic commit `3f6e9fe5e160f8d4d801bb15086a48b193332590`: the stable-readiness production Phrase Fade PCM capture has now completed successfully. The run has passed through step 14, including typecheck, unit tests, production build, Chromium crossover, bounded PCM calibration, same-context observer comparison, production PCM topology, and the stable-readiness phrase-fade capture.
+
+The immediate-vs-gated-vs-delayed PCM readiness comparison (5 immediate, 10 gated, 5 delayed contexts) is now running. The production transition artifact upload and four engine lifecycle profiles (default, 44.1 kHz, 48 kHz, 4× CPU) remain pending. This is meaningful progress on the browser verification harness, but the master-chain diagnostic and the failing EQ lifecycle assertions have not yet been reached in this run. No full CI pass or Stage 1 acceptance is claimed.
+
+
+### Readiness A/B CI runtime diagnosis
+
+The readiness A/B step is not one browser session: `run-production-transition-pcm-readiness-ab.mjs` starts **20 fresh Chromium/Vite child processes serially** (5 immediate, 10 readiness-gated, 5 delayed-attach). Each child runs `run-production-transition-pcm-browser.mjs`, whose Playwright page wait allows up to 90 seconds. The A/B parent currently has no per-trial process timeout and emits its result line only after a trial exits. The enclosing CI job has a 20-minute timeout.
+
+Consequently, the harness has a credible runtime-budget defect: a sequence of slow/hung trials can occupy the whole CI job before the later engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU profiles execute. The absence of a new GitHub step update alone does not distinguish a slow current trial from a hung child. This is a **test-harness orchestration risk**, not evidence of a production audio-engine defect.
+
+Recommended correction (test-only; preserve all pass criteria): print a trial-start marker before spawning each child; impose a bounded per-trial process deadline with graceful termination followed by forced termination; mark a timed-out trial as failed; retain stdout/stderr and artifacts for diagnosis; and choose the per-trial budget so the 20 serial trials plus setup and later lifecycle profiles fit comfortably inside the 20-minute job limit. Do not reduce the number of trials or weaken the requirement for all metrics, callback traces and contiguous transition windows. Consider a separate readiness A/B workflow/job with its own timeout if the full set cannot fit reliably.
+
+At the latest inspection of run `53258904754`, step 15 was still in progress and steps 16–20 were pending. The run's last reported update remained `2027-01-02T06:15:40Z`; the job log endpoint was not available while the job remained active. No readiness A/B result or full-run conclusion is claimed. Run: https://github.com/FakeGuru69/DJ-Mix/actions/runs/53258904754 .
+
+
+### Readiness A/B harness runtime guard
+
+The serial readiness A/B script launches 20 separate Chromium/Vite child processes. Before this correction, each browser page could wait up to 90 seconds, with no per-trial child-process deadline or progress marker. In the worst case, the 20 serial trials could consume 30 minutes before later lifecycle profiles, exceeding the CI job's 20-minute limit. A long-running step was therefore not enough evidence to call the browser or production engine stuck.
+
+A separate diagnostic branch, `diagnostic/readiness-ab-timeout-guard`, adds a 30-second per-trial process deadline, sends SIGTERM then SIGKILL if necessary, records timeout status as a failed trial, and prints a start marker before each trial. This does not relax any PCM integrity condition: all 20 trials, metrics, callback traces and contiguous transition windows are still required. It makes the harness bounded and gives CI live evidence of which trial is running. The original diagnostic branch is left untouched while this isolated harness correction receives its own CI run.
