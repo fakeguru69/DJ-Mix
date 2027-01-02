@@ -1704,3 +1704,12 @@ Important boundary: the wet-return tap is shared and can include residual energy
 ### PR #15 CI status — latest poll
 
 Run `53264386535` remains `in_progress`. It has now passed the stable-readiness production phrase-fade PCM capture in addition to the previously recorded build, browser, PCM calibration, observer and no-copy topology stages. The immediate-vs-gated readiness comparison is currently running. Artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU checks remain pending. The standard-loop periodicity result is still not verified until the run completes and its diagnostics are inspected.
+
+
+### PR #15 CI checkpoint — 2 January 2027, 15:14 Singapore time
+
+A fresh poll of Actions run `53264386535` (head `40a9457193ba16d8f4665caea5045820bf173503`) confirms the run remains `in_progress`. The following job steps are now completed successfully: TypeScript, unit tests, production build, browser runner/Chromium setup, production crossover render, bounded PCM capture calibration, same-context production observer comparison under transition load, no-copy PCM topology measurement, and stable-readiness production phrase-fade PCM capture. The immediate-vs-gated readiness comparison (5 immediate, 10 gated, 5 delayed contexts) is currently running. PCM/event artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU-emulation steps remain pending. The standard-loop periodicity result is not yet available and must not be reported as passing.
+
+**Interpretation / next action:** this is progress in the test harness and phrase-fade evidence, not proof of the standard-loop periodicity assertion. Wait for the readiness comparison and later steps; if the run fails, inspect the exact failed step and raw log before changing code. If it succeeds, inspect the uploaded PCM diagnostics and confirm the loop's measured period error at each profile. Keep the proposed 5% bound unchanged unless a controlled reference fixture demonstrates that the metric itself is biased.
+
+**Echo Out implementation constraint:** the production graph has separate per-deck delay sends but a shared delay/feedback/return bus. The next test must avoid confusing a shared wet-return measurement with per-deck ownership. Prefer two controlled captures (outgoing-only reference, then incoming-isolation trial) if cross-correlation cannot reliably identify both sources in one simultaneous capture. This is test design only; do not change production routing merely to simplify measurement.
