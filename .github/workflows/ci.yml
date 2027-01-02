@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects", "feat/stage1-channel-eq-reverb-controls", "diagnostic/master-chain-eq-measurements", "test/isolate-channel-eq-measurement"]
+    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects", "feat/stage1-channel-eq-reverb-controls", "diagnostic/master-chain-eq-measurements", "test/isolate-channel-eq-measurement", "diagnostic/persist-lifecycle-failure-reports"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
