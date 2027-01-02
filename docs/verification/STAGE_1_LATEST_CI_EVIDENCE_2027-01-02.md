@@ -360,3 +360,9 @@ Keep the 48 kHz zero-drop gate strict. Do not patch EQ DSP or loop DSP without c
 - PR #20 diagnostic follow-up run `53287591178` remains in progress at this poll. Typecheck, unit tests and production build passed. Chromium installation passed; the same-context observer comparison is currently running. GitHub's job-log artifact is not yet available (BlobNotFound while active), so no diagnostic record has been inspected and no conclusion about the 48 kHz gap can be drawn yet.
 - Next gate: wait for PR #20's browser job to finish, inspect the diagnostic output, and correlate the copying PCM tap's exact gap range with the independent no-copy probe. Keep all zero-drop assertions unchanged. If the job log is still unavailable while active, retry after terminal completion.
 - No detection-engine or DJ-technique implementation started. Stage 1 audio-engine acceptance remains blocked. No PR merged.
+
+
+## Diagnostic CI retry — 19:08+ Singapore time
+
+- PR #20 run `53287591178`, attempt 1, was cancelled during the same-context observer comparison after typecheck, unit tests, production build, Chromium installation, crossover render and PCM calibration had passed. The remaining browser checks were skipped. No diagnostic comparison result was produced; this is not a pass or a measured failure of the audio engine.
+- The cancelled browser job was explicitly re-run as attempt 2 (same run URL). It is pending at the latest poll. The next step is to inspect attempt 2 and retrieve its logs after completion.
