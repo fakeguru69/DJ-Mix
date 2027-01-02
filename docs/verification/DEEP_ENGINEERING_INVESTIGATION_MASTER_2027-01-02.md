@@ -141,3 +141,10 @@ Run [53319263250](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53319263250)
 **Diagnosis update:** two distinct test problems are now evidenced: (1) a Vite-ready wrapper false negative in one randomized trial; (2) an intermittent 48 kHz PCM capture gap in the full-engine low-EQ measurement. Do not conflate either with a production audio defect. MixRecorder is not supported as the root cause by this randomized baseline. No production DSP changes were made.
 
 **Next:** fix and unit-test Vite readiness detection, then repeat the exact 48 kHz low-EQ capture with frame-delta diagnostics and minimal/no-copy controls, paired against 44.1 kHz. Keep PR #25 open/draft/unmerged; no merge without explicit approval. Full per-step evidence is in [Batch 4 report](./DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md).
+
+
+### Batch 4 artifact-level readiness result (2027-01-03)
+
+Exact outcomes from the downloaded artifact for run `53322248358` (48 kHz, 4× CPU throttle): immediate capture 1/5 contiguous (four 512-frame gaps); readiness-gated 9/10 (one 128-frame dropped/overlap failure); delayed 1/5 (four 384/512-frame gaps). All 20/20 transition windows were contiguous. Gap cases occur immediately after the capture-arm callback, then return to contiguous 128-frame callbacks. This supports readiness gating as a substantial improvement in the harness, but not a complete fix. It is capture callback evidence, not proof of physical audible output dropouts.
+
+The randomized MixRecorder test had 19/20 successful baseline trials. Its one failure was the first recorder-ON trial: Vite printed its ready banner but the HTTP readiness probe failed and no baseline JSON was created. The remaining 19 baselines passed. No causal MixRecorder ON/OFF effect is established.
