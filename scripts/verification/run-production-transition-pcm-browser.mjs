@@ -62,9 +62,11 @@ try {
   page.on('pageerror', (error) => { serverOutput += '\nPAGE ERROR: ' + (error.stack || error.message); });
   const timelineOnly = process.env.DJ_TRANSITION_TIMELINE_ONLY === '1';
   const noObserver = process.env.DJ_TRANSITION_NO_OBSERVER === '1';
+  const mixRecorderDisabled = process.env.DJ_TRANSITION_MIX_RECORDER === '0';
   const copyDisabled = process.env.DJ_TRANSITION_PCM_COPY_DISABLED === '1';
   if (timelineOnly) await page.addInitScript(() => { window.__DJ_TRANSITION_TIMELINE_ONLY__ = true; });
   if (noObserver) await page.addInitScript(() => { window.__DJ_TRANSITION_NO_OBSERVER__ = true; });
+  if (mixRecorderDisabled) await page.addInitScript(() => { window.__DJ_TRANSITION_MIX_RECORDER_ENABLED__ = false; });
   if (process.env.DJ_TRANSITION_PCM_READINESS_GATED === '1') await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_READINESS_GATED__ = true; });
   const attachDelayMs = Number(process.env.DJ_TRANSITION_PCM_ATTACH_DELAY_MS || 0);
   if (process.env.DJ_TRANSITION_PCM_OBSERVER_ORDER === 'capture-first') await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_OBSERVER_ORDER__ = 'capture-first'; });
