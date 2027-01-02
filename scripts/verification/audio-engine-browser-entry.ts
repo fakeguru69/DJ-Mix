@@ -1065,8 +1065,8 @@ async function run() {
 
     const loopPcmInternals = engine as unknown as {
       ctx: AudioContext | null;
-      deckA: { source: AudioBufferSourceNode | null; startedAtCtx: number; playbackRate: number; nodes: { chopperGate: GainNode } };
-      deckB: { source: AudioBufferSourceNode | null; startedAtCtx: number; playbackRate: number; nodes: { chopperGate: GainNode } };
+      deckA: { source: AudioBufferSourceNode | null; startedAtCtx: number; startOffset: number; playbackRate: number; nodes: { chopperGate: GainNode } };
+      deckB: { source: AudioBufferSourceNode | null; startedAtCtx: number; startOffset: number; playbackRate: number; nodes: { chopperGate: GainNode } };
     };
     const loopPcmDeckId = latest?.activeDeck === 'A' ? 'A' : 'B';
     const loopPcmDeck = loopPcmDeckId === 'A' ? loopPcmInternals.deckA : loopPcmInternals.deckB;
