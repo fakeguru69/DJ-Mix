@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { createServer } from 'node:net';
+import { findAvailableLoopbackPort } from './ephemeral-loopback-port.mjs';
 import { waitForChildWithWatchdog } from './child-process-watchdog.mjs';
 
 const repetitions = Number(process.env.DJ_MIXRECORDER_REPETITIONS || 10);
@@ -18,21 +18,6 @@ if (configuredBasePort !== null) {
   assert.ok(configuredBasePort + repetitions * 2 - 1 <= 65535, 'configured trial port range must not exceed 65535');
 }
 
-async function findAvailableLoopbackPort() {
-  const server = createServer();
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') {
-    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-    throw new Error('OS did not return an IPv4 loopback port');
-  }
-  const port = address.port;
-  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-  return port;
-}
 const root = process.env.DJ_MIXRECORDER_ARTIFACT_DIR || 'artifacts/dj-mixrecorder-ab';
 const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
 const trialTimeoutMs = Number(process.env.DJ_MIXRECORDER_TRIAL_TIMEOUT_MS || 110000);
