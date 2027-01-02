@@ -48,3 +48,27 @@ Step 14, production phrase-fade capture after stable AudioWorklet readiness, was
 The PR branch ref currently resolves to a newer head (`0d640e9c85362b4c2e7d77773ac08952e6723cf3`) than the tested commit. Treat the current run strictly as evidence for `0022bde`; rerun the acceptance suite on the actual latest PR head before relying on it for merge readiness.
 
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 blocked; no merge and no changes to `main`.
+
+
+## CI follow-up — current PR #8 head and continuing PCM capture
+
+**Checked:** 2027-01-02, after the 04:17 UTC update.
+
+The PR #8 branch has advanced again. Its current ref is **`cc07b50b18cf6ffe772bd121119de4d777c716c2`**, commit message: “Initialize production deck state before EQ PCM measurement”. The preceding `0d640e9` commit adjusted the neutral EQ PCM assertion to account for the production master headroom baseline. The newest `cc07b50` commit initializes production deck state before the EQ PCM measurement. Neither change is covered by the older run against `0022bde`.
+
+A new GitHub Actions run has been created for the current head:
+- [Run #53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161)
+- Head: `cc07b50b18cf6ffe772bd121119de4d777c716c2`
+- Status at this check: **pending**. No current-head test result is yet available.
+
+The older run #53246694240, attempt 2, remains **in progress**. Step 14 (phrase-fade PCM capture after stable AudioWorklet readiness) has now passed. Step 15 (immediate vs stronger-readiness PCM capture) is still running; steps 16–20 remain pending. No artifacts have yet been published. This is useful progress, but it is not a completed acceptance run and does not validate the current PR #8 head.
+
+### Updated immediate actions
+
+1. Poll run #53247137161 and verify it tests exactly `cc07b50`; inspect all steps and artifacts after completion.
+2. Continue polling run #53246694240 attempt 2 until it finishes; inspect uploaded PCM and event trace rather than treating step completion alone as proof of audio quality.
+3. If either run fails, retrieve the failing step logs, fix the underlying test or production defect, and rerun the current branch head.
+4. Once the current-head suite is stable, add rendered PCM tests for manual reverb send ramps, abrupt stop, transition abort, cleanup and deck reuse. Do not add arbitrary pass thresholds before observing and documenting valid baselines.
+5. Keep Stage 1 acceptance blocked until production graph tests, real-device listening, mobile performance and lifecycle behaviour are adequately evidenced.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 remain blocked. PR #8 remains unmerged; `main` is untouched.
