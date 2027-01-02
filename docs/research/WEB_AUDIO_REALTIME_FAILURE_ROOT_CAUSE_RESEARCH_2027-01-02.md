@@ -159,3 +159,53 @@ If traces show deadline misses or render capacity near 100%, profile and reduce 
 ## Stage 1 gate remains
 
 Audio engine acceptance remains ahead of detection-engine work and DJ-technique work. After the timeline/output cause is isolated, continue the existing combined scenarios (C2 Echo Out + fade; C3 reverb + loop), loop transient thresholds correlated with listening-reviewed fixtures, full sample-rate/CPU matrix, and physical-device verification.
+
+
+## Follow-up evidence: run 53304233260 (2 January 2027)
+
+The new artifact `production-phrase-fade-pcm-and-trace` was downloaded and its 20 per-trial trace JSON files were inspected. This is a separate run from 53302901171; do not merge the trial counts.
+
+| Mode | Whole armed capture contiguous | Armed gaps / overlaps | Transition window contiguous |
+|---|---:|---|---:|
+| Immediate attach/start | 0/5 | 384–512 missing frames; one trial also has one backwards overlap | 5/5 |
+| 1 s warm-up + 128 contiguous callbacks before arming | 9/10 | One trial has a 128-frame gap and one backwards overlap | 10/10 |
+| 3 s delay before attaching observer, then immediate start | 0/5 | 384–512 missing frames; no backwards overlap | 5/5 |
+
+All 20 traces report `workletReady=true` by the end of the run. That field is not evidence that the observer was ready before capture began: in the immediate and delayed arms, the capture was started before the ready event was awaited. Only the gated arm awaited the readiness signal before arming.
+
+### Revised interpretation
+
+The delayed arm is a particularly useful control. It waits three seconds after production playback begins **before creating the observer**, but it still starts capture immediately after attaching the new worklet. Its 0/5 whole-capture result shows that waiting for the AudioContext/production track to run before attaching the observer does not remove the first-callback capture discontinuity. The more plausible explanation is that the newly attached observer is not yet receiving a stable callback sequence when it is armed. The current experiment supports an observer-attachment/arming-boundary problem; it does not establish why the callback sequence is discontinuous internally.
+
+The transition windows are contiguous in all 20 trials. Thus the strict whole-capture gate is rejecting captures with startup/pre-roll integrity defects even though the selected transition region is contiguous in these trials. Keep both results: the full capture is invalid for whole-file sample claims, while the transition-window extract is separately usable for the narrow transition-window measurement if its own frame bounds and sample checks pass.
+
+The gated arm is improved, not perfect: 9/10 is not a stable enough basis for calling the observer reliable. Do not reduce the acceptance standard or conceal the outlier.
+
+### Output-path telemetry availability
+
+The artifact records `playbackStatsSupported=false` in every inspected trace. This headless Chromium run therefore provides no AudioPlaybackStats underrun corroboration. Its output-path snapshots do include context time/state, performance time, base/output latency and output timestamps where available, but these do not substitute for playback underrun statistics or physical loopback.
+
+### Code-level detail that matters
+
+In `production-transition-pcm-browser-entry.ts`, the immediate and delayed arms both call `tap.start()` without first awaiting `tap.waitUntilReady()`. The delayed arm only postpones observer construction; it does not warm the newly attached observer. The gated arm explicitly awaits readiness first. This explains the experimental contrast without requiring a production DSP defect.
+
+The worklet readiness detector itself measures a warm-up duration and consecutive callbacks with zero frame delta. It should be reviewed carefully: a robust gate must verify the expected monotonic contiguous progression for the active render quantum, not just count callbacks that happen to have zero computed delta. The current readiness implementation's counter resets on nonzero delta, which is useful, but the experiment's remaining gated outlier shows that the gate should also validate the first armed callback and the complete armed capture. Readiness is a precondition, not a replacement for capture-integrity assertions.
+
+### Additional platform research: lifecycle anomalies are real, but not yet our cause
+
+Recent Chromium reports include AudioWorklet clock/timeline problems after BFCache restoration and after AudioContext suspend/resume. These reports reinforce two safeguards: a running context state and nominal sample-rate value do not prove healthy real-time playback; and lifecycle transitions deserve explicit browser regression tests. They do **not** match the current A/B setup, which does not intentionally navigate through BFCache or suspend/resume during the capture, so they are not a root-cause explanation for this run.
+
+Sources:
+- https://issues.chromium.org/issues/575891839
+- https://issues.chromium.org/issues/560233271
+- https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletGlobalScope/performance
+
+### Revised next experiment
+
+1. Keep the observer attached, but do not arm capture until it has demonstrated at least 1 second and 128 consecutive callbacks with the expected positive frame progression (each callback's start must equal the previous callback's end; derive block size from the actual output array).
+2. After arming, continue enforcing zero forward gaps, zero backwards overlaps, no telemetry overflow, and valid sample count through the entire capture.
+3. Repeat the gated condition at least 30 times per sample rate and randomize trial order. Report the complete distribution, not just the pass count.
+4. Add a truly no-observer production-transition arm. In headless CI, playbackStats is unavailable, so label the output-path result as uncorroborated. Use Chrome tracing or a separate OS/device loopback capture where available.
+5. If the gated observer still fails, compare a minimal one-worklet graph and a production graph, then test browser versions. Do not change production DSP unless a no-observer/output-path signal corroborates the defect.
+
+Run 53304233260 was still in progress at the time of this update: TypeScript, unit tests, build, browser setup, baseline capture, observer comparisons, no-copy topology, and the first stable-readiness phrase-fade capture had passed; the 20-trial A/B diagnostic step failed its strict assertion; lifecycle had passed; 44.1 kHz was running and 48 kHz/4x CPU had not yet started. This is a snapshot, not a final workflow conclusion.
