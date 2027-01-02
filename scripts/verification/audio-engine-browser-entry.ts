@@ -1063,6 +1063,17 @@ async function run() {
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
 
+    const loopPcmInternals = engine as unknown as {
+      ctx: AudioContext | null;
+      deckA: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
+      deckB: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
+    };
+    const loopPcmDeckId = latest?.activeDeck === 'A' ? 'A' : 'B';
+    const loopPcmDeck = loopPcmDeckId === 'A' ? loopPcmInternals.deckA : loopPcmInternals.deckB;
+    const loopPcmContext = loopPcmInternals.ctx;
+    assert(Boolean(loopPcmContext && loopPcmDeck.source),
+      'standard-loop PCM fixture has an active production deck source');
+
     // Diagnostic-only boundary capture. The steady-state periodicity check
     // below does not test the source-restart transient at loop entry or release.
     // Capture a short baseline, activate the public loop, capture its first
@@ -1135,16 +1146,6 @@ async function run() {
     // more than two periods, capture two complete periods at the deck output
     // and compare corresponding stereo samples. This is distinct from the
     // state/grid/release checks above and rejects discontinuous PCM captures.
-    const loopPcmInternals = engine as unknown as {
-      ctx: AudioContext | null;
-      deckA: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
-      deckB: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
-    };
-    const loopPcmDeckId = latest?.activeDeck === 'A' ? 'A' : 'B';
-    const loopPcmDeck = loopPcmDeckId === 'A' ? loopPcmInternals.deckA : loopPcmInternals.deckB;
-    const loopPcmContext = loopPcmInternals.ctx;
-    assert(Boolean(loopPcmContext && loopPcmDeck.source),
-      'standard-loop PCM fixture has an active production deck source');
     const loopPcmTap = await PcmCaptureTap.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, {
       maxFrames: Math.ceil(loopPcmContext!.sampleRate * 12),
       timeoutMs: 15000,
