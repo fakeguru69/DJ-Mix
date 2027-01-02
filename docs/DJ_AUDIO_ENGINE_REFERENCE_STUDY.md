@@ -1224,3 +1224,14 @@ Consequently, the harness has a credible runtime-budget defect: a sequence of sl
 Recommended correction (test-only; preserve all pass criteria): print a trial-start marker before spawning each child; impose a bounded per-trial process deadline with graceful termination followed by forced termination; mark a timed-out trial as failed; retain stdout/stderr and artifacts for diagnosis; and choose the per-trial budget so the 20 serial trials plus setup and later lifecycle profiles fit comfortably inside the 20-minute job limit. Do not reduce the number of trials or weaken the requirement for all metrics, callback traces and contiguous transition windows. Consider a separate readiness A/B workflow/job with its own timeout if the full set cannot fit reliably.
 
 At the latest inspection of run `53258904754`, step 15 was still in progress and steps 16–20 were pending. The run's last reported update remained `2027-01-02T06:15:40Z`; the job log endpoint was not available while the job remained active. No readiness A/B result or full-run conclusion is claimed. Run: https://github.com/FakeGuru69/DJ-Mix/actions/runs/53258904754 .
+
+
+### Readiness harness correction committed — PR #10
+
+Implemented the test-only runtime guard on `diagnostic/readiness-ab-timeout-guard`, commit `6c518a2834f592b8206daad74af3f516191da0b9`, draft PR #10 stacked on PR #9: https://github.com/FakeGuru69/DJ-Mix/pull/10 .
+
+The 20 serial child-process trials now emit a start marker, have a 30-second process deadline, receive SIGTERM followed by SIGKILL if they do not exit, and are explicitly recorded as failed when timed out. The test still requires all 20 trials, PCM metrics, callback traces and contiguous transition windows. No DSP graph, production code or acceptance tolerance changed.
+
+CI run `53259655867` was triggered for the exact PR #10 head `6c518a2834f592b8206daad74af3f516191da0b9`. At the first poll, setup was complete and Node setup was running; no test result is yet available. The original run `53258904754` remains stuck at its readiness A/B step and is not used as evidence of the correction.
+
+Next: verify the bounded A/B test in CI, then inspect the original master-chain diagnostic and fix the EQ test measurement boundary only after actual PCM values are available. PR #10 is draft and unmerged; PRs #7–#9 remain draft and unmerged; main remains untouched.
