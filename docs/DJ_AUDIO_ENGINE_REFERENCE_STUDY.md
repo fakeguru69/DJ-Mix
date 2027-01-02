@@ -1739,3 +1739,10 @@ The bounded-trial fix is on PR #15 head `1f8df4ca9c4b6d5a086814163752d46a835cbd7
 The 30-second child timeout is shorter than the browser fixture's 90-second internal wait. A hung trial becomes a visible failed/incomplete trial; all 20 ordered trials remain scheduled, and the final gate still fails if any metrics, trace or contiguous transition-window evidence is missing. No periodicity threshold was changed.
 
 Current source audit of `resolveEchoOutSchedule`: `throwAt` is bounded by contextNow and one outgoing beat before transition start; send peaks 20 ms after throw and closes half an incoming beat after transition start; feedback holds for two incoming beats; tail ends after eight incoming beats. Delay time is resolved separately from the selected echo division and incoming beat. This remains source-level evidence only; Echo Out rendered PCM is still untested. Keep separate outgoing dry and shared wet-return measurements; a master RMS cannot establish per-deck ownership.
+
+
+### PR #15 corrected CI run — observer checkpoint (2 January 2027)
+
+Fresh run `53265156797` on head `1f8df4ca9c4b6d5a086814163752d46a835cbd70` has now passed the previously troublesome **same-context production observer comparison under transition load**. This is direct workflow-step success after the per-child readiness A/B timeout fix. The next step, production PCM topology measurement with sample copying disabled, is currently in progress. Phrase-fade capture, readiness A/B, artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU checks remain pending. The run has not completed and the standard-loop PCM diagnostics have not yet been produced; do not infer loop acceptance from the observer comparison.
+
+The step order matters: the observer comparison is a separate timeline-only diagnostic and is not the standard-loop waveform capture. Keep the distinction in reporting. Continue to inspect the actual run state and final artifact before changing the 5% periodicity gate or treating Stage 1 as complete.
