@@ -2122,9 +2122,14 @@ async function run() {
         readyWarmupMs: 250,
         readyConsecutiveCallbacks: 32,
       });
+      // Pair reverb PCM with an independent no-copy timeline observer. The
+      // observer is diagnostic only; contiguous PCM remains a hard requirement.
+      const timelineProbe = await PcmTimelineProbe.attach(ctx!, reverbInternals.masterGain, 15000);
+      let timelineProbeStopped = false;
       try {
         const ready = await tap.waitUntilReady();
         assert(ready.consecutiveCallbacks >= 32, 'manual reverb PCM observer reaches a stable readiness gate');
+        timelineProbe.start();
         tap.start();
         await wait(100);
         const reverbFixture: Track = {
@@ -2145,6 +2150,51 @@ async function run() {
         // one aggregate window. 1.5 s is within the configured 2.4 s impulse.
         await wait(1700);
         const capture = await tap.stop();
+        const timeline = await timelineProbe.stop();
+        timelineProbeStopped = true;
+        const gapCallbackIndices = new Set<number>();
+        for (let callback = 0; callback < capture.callbackCount; callback++) {
+          const offset = callback * 6;
+          if (capture.callbackTelemetry[offset + 4] > 0) {
+            for (let nearby = Math.max(0, callback - 2); nearby <= Math.min(capture.callbackCount - 1, callback + 2); nearby++) {
+              gapCallbackIndices.add(nearby);
+            }
+          }
+        }
+        const gapCallbacks = [...gapCallbackIndices].sort((a, b) => a - b).map((callback) => {
+          const offset = callback * 6;
+          return {
+            index: capture.callbackTelemetry[offset],
+            currentFrame: capture.callbackTelemetry[offset + 1],
+            quantumFrames: capture.callbackTelemetry[offset + 2],
+            previousEndFrame: capture.callbackTelemetry[offset + 3],
+            deltaFrames: capture.callbackTelemetry[offset + 4],
+            flags: capture.callbackTelemetry[offset + 5],
+          };
+        });
+        console.log('MANUAL_REVERB_PCM_TIMELINE_DIAGNOSTIC:', JSON.stringify({
+          send: amount, sampleRate: capture.sampleRate,
+          capture: {
+            droppedFrames: capture.droppedFrames, gapRanges: capture.gapRanges,
+            gapRangesTruncated: capture.gapRangesTruncated, limitExceeded: capture.limitExceeded,
+            firstFrame: capture.firstFrame, lastFrameExclusive: capture.lastFrameExclusive,
+            frames: capture.frames, armFrame: capture.armFrame,
+            armCallbackIndex: capture.armCallbackIndex, callbackCount: capture.callbackCount,
+            totalCallbackCount: capture.totalCallbackCount, telemetryOverflow: capture.telemetryOverflow,
+            gapCallbacks,
+          },
+          independentProbe: {
+            observedGapCount: timeline.observedGapCount,
+            observedDroppedFrames: timeline.observedDroppedFrames,
+            observedFirstGap: timeline.observedFirstGap,
+            observedLastGap: timeline.observedLastGap,
+            observedLargestGapFrames: timeline.observedLargestGapFrames,
+            observedOverlapCount: timeline.observedOverlapCount,
+            armFrame: timeline.armFrame, armCallbackIndex: timeline.armCallbackIndex,
+          },
+          contextState: ctx!.state, pageVisibility: document.visibilityState,
+          performanceNowMs: performance.now(),
+        }));
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
         const windows = [
@@ -2187,6 +2237,7 @@ async function run() {
           `inactive deck manual reverb send remains zero (deck=${otherDeckId}, send=${otherDeckSnapshot?.reverbSend})`);
         return { amount, deckId, metrics, frames: capture.frames, sampleRate: capture.sampleRate };
       } finally {
+        if (!timelineProbeStopped) timelineProbe.dispose();
         tap.dispose();
       }
     };
