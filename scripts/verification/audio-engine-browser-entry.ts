@@ -1469,10 +1469,13 @@ async function run() {
     const restoredRateWrite = playbackRateAutomationWrites.filter((write) =>
       write.param === brakeSource.playbackRate && write.method === 'setValueAtTime').at(-1);
     assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
-      outgoingBrake.source === brakeSource && incomingBrake.source === null &&
+      outgoingBrake.source !== null && outgoingBrake.source !== brakeSource &&
+      activeSourceNodes.has(outgoingBrake.source) && !activeSourceNodes.has(brakeSource) &&
+      incomingBrake.source === null &&
       restoredRateWrite?.value !== undefined && Math.abs(restoredRateWrite.value - 1) < 0.001 &&
+      Math.abs(outgoingBrake.source.playbackRate.value - 1) < 0.001 &&
       outgoingBrake.playbackRate > 0.99 && outgoingBrake.rampEndCtx === 0,
-      'deleting the incoming track during Vinyl Brake cancels the source-rate ramp and keeps the outgoing song at its pre-transition speed');
+      'deleting the incoming track during Vinyl Brake cancels the old source-rate ramp, replaces the scheduled source safely, and resumes the outgoing song at its pre-transition speed');
 
     // Also exercise the key-lock-owned cancellation path with a simulated
     // already-rendered copy, matching the audit's pre-existing-copy scenario.
