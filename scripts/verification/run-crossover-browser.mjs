@@ -996,7 +996,75 @@ try {
       return { boundaryFrames: boundaries, channels: result };
     }
 
-    async function renderConstantRate(rate) {
+    // Mirror createDeckState()'s neutral production deck graph. For
+    // low/high-pass BiquadFilterNodes, Web Audio interprets Q in dB; -3.0103 dB
+    // is the Butterworth Q equivalent (1/sqrt(2)).
+    function connectProductionDeckGraph(context) {
+      const flatQ = 20 * Math.log10(Math.SQRT1_2);
+      const low = context.createBiquadFilter();
+      low.type = 'lowshelf';
+      low.frequency.value = 200;
+      low.gain.value = 0;
+      const body = context.createBiquadFilter();
+      body.type = 'highpass';
+      body.frequency.value = 150;
+      body.Q.value = flatQ;
+      const body2 = context.createBiquadFilter();
+      body2.type = 'highpass';
+      body2.frequency.value = 150;
+      body2.Q.value = flatQ;
+      const mid = context.createBiquadFilter();
+      mid.type = 'peaking';
+      mid.frequency.value = 1000;
+      mid.Q.value = 1;
+      mid.gain.value = 0;
+      const high = context.createBiquadFilter();
+      high.type = 'highshelf';
+      high.frequency.value = 4600;
+      high.gain.value = 0;
+      const vocal = context.createGain();
+      vocal.gain.value = 1;
+      const crossover = context.createBiquadFilter();
+      crossover.type = 'lowpass';
+      crossover.frequency.value = 150;
+      crossover.Q.value = flatQ;
+      const bassLp = context.createBiquadFilter();
+      bassLp.type = 'lowpass';
+      bassLp.frequency.value = 150;
+      bassLp.Q.value = flatQ;
+      const bass = context.createGain();
+      bass.gain.value = 1;
+      const filter = context.createBiquadFilter();
+      filter.type = 'allpass';
+      filter.frequency.value = 1000;
+      filter.Q.value = 0.9;
+      const deckGain = context.createGain();
+      deckGain.gain.value = 1;
+      const crossfaderGain = context.createGain();
+      crossfaderGain.gain.value = 1;
+      const chopperGate = context.createGain();
+      chopperGate.gain.value = 1;
+
+      low.connect(body);
+      body.connect(body2);
+      body2.connect(mid);
+      mid.connect(high);
+      high.connect(vocal);
+      vocal.connect(filter);
+      crossover.connect(bassLp);
+      bassLp.connect(bass);
+      bass.connect(filter);
+      filter.connect(deckGain);
+      deckGain.connect(crossfaderGain);
+      crossfaderGain.connect(chopperGate);
+      chopperGate.connect(context.destination);
+      return (source) => {
+        source.connect(low);
+        source.connect(crossover);
+      };
+    }
+
+    async function renderConstantRate(rate, productionGraph = false) {
       const boundaryTimes = [1, 2, 3].map((n) => n * loopLengthSec / rate);
       const durationSec = boundaryTimes[2] + 0.2;
       const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
@@ -1006,13 +1074,14 @@ try {
       source.loopStart = loopStart;
       source.loopEnd = loopEnd;
       source.playbackRate.value = rate;
-      source.connect(context.destination);
+      if (productionGraph) connectProductionDeckGraph(context)(source);
+      else source.connect(context.destination);
       source.start(0, loopStart);
       source.stop(durationSec);
       return measure(await context.startRendering(), boundaryTimes);
     }
 
-    async function renderRateChange() {
+    async function renderRateChange(productionGraph = false) {
       const changeAt = loopLengthSec * 0.5;
       const firstWrap = changeAt + (loopLengthSec - changeAt) / 1.25;
       const boundaryTimes = [firstWrap, firstWrap + loopLengthSec / 1.25,
@@ -1026,29 +1095,33 @@ try {
       source.loopEnd = loopEnd;
       source.playbackRate.setValueAtTime(1, 0);
       source.playbackRate.setValueAtTime(1.25, changeAt);
-      source.connect(context.destination);
+      if (productionGraph) connectProductionDeckGraph(context)(source);
+      else source.connect(context.destination);
       source.start(0, loopStart);
       source.stop(durationSec);
       return measure(await context.startRendering(), boundaryTimes);
     }
 
-    async function renderLoopRelease() {
+    async function renderLoopRelease(productionGraph = false) {
       const releaseAt = loopLengthSec * 1.35;
       const resumedOffset = loopStart + (releaseAt % loopLengthSec);
       const durationSec = releaseAt + 0.75;
       const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
       const buffer = makeBuffer(context);
+      const connectSource = productionGraph
+        ? connectProductionDeckGraph(context)
+        : (source) => source.connect(context.destination);
       const loopSource = context.createBufferSource();
       loopSource.buffer = buffer;
       loopSource.loop = true;
       loopSource.loopStart = loopStart;
       loopSource.loopEnd = loopEnd;
-      loopSource.connect(context.destination);
+      connectSource(loopSource);
       loopSource.start(0, loopStart);
       loopSource.stop(releaseAt);
       const resumedSource = context.createBufferSource();
       resumedSource.buffer = buffer;
-      resumedSource.connect(context.destination);
+      connectSource(resumedSource);
       resumedSource.start(releaseAt, resumedOffset);
       resumedSource.stop(durationSec);
       return measure(await context.startRendering(), [releaseAt]);
@@ -1060,6 +1133,12 @@ try {
       rate1_25x: await renderConstantRate(1.25),
       rateChange1xTo1_25x: await renderRateChange(),
       loopRelease: await renderLoopRelease(),
+      productionGraph: {
+        rate1x: await renderConstantRate(1, true),
+        rate1_25x: await renderConstantRate(1.25, true),
+        rateChange1xTo1_25x: await renderRateChange(true),
+        loopRelease: await renderLoopRelease(true),
+      },
     };
   });
   const describeLoop = (label, measurement) => {
@@ -1076,7 +1155,11 @@ try {
   describeLoop('1.25x repeated wraps', ordinaryDeckLoop.rate1_25x);
   describeLoop('1x→1.25x rate change', ordinaryDeckLoop.rateChange1xTo1_25x);
   describeLoop('release/source replacement', ordinaryDeckLoop.loopRelease);
-  console.log(`PASS: ordinary native deck-loop seam diagnostic rendered at BPM ${ordinaryDeckLoop.bpm}; quality thresholds remain to be set from measured results.`);
+  describeLoop('production deck graph 1x repeated wraps', ordinaryDeckLoop.productionGraph.rate1x);
+  describeLoop('production deck graph 1.25x repeated wraps', ordinaryDeckLoop.productionGraph.rate1_25x);
+  describeLoop('production deck graph 1x→1.25x rate change', ordinaryDeckLoop.productionGraph.rateChange1xTo1_25x);
+  describeLoop('production deck graph release/source replacement', ordinaryDeckLoop.productionGraph.loopRelease);
+  console.log(`PASS: ordinary native deck-loop seam diagnostics rendered at BPM ${ordinaryDeckLoop.bpm}; quality thresholds remain to be set from measured results.`);
 
   const loopAbortSafety = await page.evaluate(async () => {
     const sampleRate = 48000;
