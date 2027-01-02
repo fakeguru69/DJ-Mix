@@ -196,3 +196,19 @@ Interpretation: the readiness gate is strongly supported as a **capture-integrit
 At the latest poll after A/B completion, PR #18 had advanced to real engine lifecycle verification; PR #20 had advanced to 44.1 kHz verification. Neither had a failed step at that poll. Full run completion, 48 kHz, and 4× CPU results remain pending. Job log download still returns temporary GitHub artifact-storage `BlobNotFound`; the uploaded PCM/trace artifacts above were independently available and inspected.
 
 PRs remain draft and unmerged. Stage 1 is not yet accepted. Next gate is completion of lifecycle, 44.1/48 kHz and 4× CPU verification, followed by review of PCM/event traces. Combined-operation coverage (EQ + fade, Echo Out + fade, manual reverb + loop) remains a separate required gap after individual capture-integrity and tool tests.
+
+
+## Post-A/B matrix update — 18:53 Singapore time
+
+A subsequent job poll shows a material new result on PR #20:
+- Lifecycle verification: passed.
+- 44.1 kHz verification: passed.
+- 48 kHz verification: **failed** (step 19).
+- 4× mobile CPU emulation: still in progress at the latest poll.
+- Job has 18 successful steps and one failed step; the overall job is still in progress because later steps continue.
+
+The exact 48 kHz failure message is not available: GitHub's job-log endpoint continues to return temporary `BlobNotFound`, and the uploaded artifact currently contains the phrase-fade/readiness traces, not the failing 48 kHz step log. Do not infer whether this is a DSP threshold, capture gap, lifecycle issue, or harness failure. The PR #20 run is not a pass; preserve the failure for diagnosis and do not loosen thresholds.
+
+PR #18 has passed through the readiness A/B and artifact upload (16 steps), and lifecycle verification has passed (17 steps); 44.1 kHz verification is now in progress. 48 kHz and 4× CPU remain pending on #18.
+
+Immediate next action: retrieve the #20 job log when GitHub exposes it, identify the exact failing assertion and associated PCM trace, and compare the #18 44.1/48 kHz results before proposing a narrow fix. Keep Stage 1 blocked and do not merge either PR.
