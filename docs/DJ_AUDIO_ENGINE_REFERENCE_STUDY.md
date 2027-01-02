@@ -1730,3 +1730,12 @@ Inspection of `run-production-transition-pcm-readiness-ab.mjs` explains why Acti
 On PR #15, added a 30-second timeout per A/B trial. A timed-out child receives SIGTERM and then SIGKILL after a 3-second grace period; timeout status is included in each trial record and in the per-condition summary. The experiment still runs all 20 ordered trials and retains its existing hard acceptance conditions: every trial must return metrics and a trace, and every transition window must be contiguous. A timeout is reported as a failed/incomplete trial; it is not silently skipped or counted as a pass. This caps the worst-case A/B loop at roughly 10 minutes plus process startup/cleanup, leaving room inside the 20-minute job for downstream lifecycle and sample-rate checks. Commit: `1f8df4ca9c4b6d5a086814163752d46a835cbd70`.
 
 The original run remains unresolved/stalled and is not retroactively considered a pass. The new commit triggers a fresh CI run; inspect that run's actual logs and artifacts before claiming standard-loop periodicity acceptance.
+
+
+### PR #15 corrected-run checkpoint — 2 January 2027
+
+The bounded-trial fix is on PR #15 head `1f8df4ca9c4b6d5a086814163752d46a835cbd70` and triggered Actions run `53265156797` (run 2238). Latest poll: dependency installation, TypeScript, unit tests, production build and browser-runner installation passed; Chromium installation was in progress. The readiness A/B experiment and loop PCM fixture have not yet run in this attempt. This is not an acceptance result.
+
+The 30-second child timeout is shorter than the browser fixture's 90-second internal wait. A hung trial becomes a visible failed/incomplete trial; all 20 ordered trials remain scheduled, and the final gate still fails if any metrics, trace or contiguous transition-window evidence is missing. No periodicity threshold was changed.
+
+Current source audit of `resolveEchoOutSchedule`: `throwAt` is bounded by contextNow and one outgoing beat before transition start; send peaks 20 ms after throw and closes half an incoming beat after transition start; feedback holds for two incoming beats; tail ends after eight incoming beats. Delay time is resolved separately from the selected echo division and incoming beat. This remains source-level evidence only; Echo Out rendered PCM is still untested. Keep separate outgoing dry and shared wet-return measurements; a master RMS cannot establish per-deck ownership.
