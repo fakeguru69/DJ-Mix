@@ -1603,3 +1603,22 @@ Final Actions result for run `53262641701`:
 **Interpretation:** the earlier PR #13 4× capture gap (one missing 128-frame quantum) was not reproduced in PR #14's successful 4× run. Do not erase the earlier failure; classify it as a prior invalid capture not reproduced in this run. The current CI now establishes a clean successful 4× run for the checked suite.
 
 **Stage 1 status:** the full existing browser CI suite passes on PR #14. This is a major milestone, but not yet blanket proof that every DJ control is robust. The harness still needs a dedicated standard-loop PCM periodicity/boundary/release test and combined-technique PCM checks (especially EQ+fade, echo+fade, reverb+loop). Echo Freeze and convolution reverb tails are now evidenced under 4×; this does not automatically validate Echo Out or all echo divisions/feedback settings. Keep Stage 1 open until those missing audible acceptance cases are covered and reviewed. No production DSP changes were made in this verification turn.
+
+
+### Follow-up harness inventory correction — existing Echo Freeze and loop-control coverage
+
+A final source inspection of `scripts/verification/audio-engine-browser-entry.ts` (PR #14 head) refines the remaining-test list. The current harness already includes more non-PCM technique coverage than the earlier summary implied:
+
+- It calls the public `setEchoDivision()`, `setEchoFeedback()`, and `setLoopRollRate()` APIs and checks their snapshots.
+- It triggers Slip Roll and verifies scheduled production one-shot sources and their cleanup.
+- It engages a one-bar standard loop, checks activation, checks that the start is on the locally aligned beat grid, and checks release when the same loop length is toggled again.
+- It checks loop-bridge ownership of the outgoing production source and bounded loop state.
+- It verifies technique-specific automation/source scheduling for loop_build, loop_tighten, intro_loop, loop_roll, dub_brake and other transition techniques.
+- The production PCM portion separately verifies an Echo Freeze wet tail after dry output is cut, and the 4× log confirms it passes under CPU throttling.
+
+**What is still missing is not basic loop activation/release or Echo Freeze existence.** It is audible, quantitative acceptance:
+1. Standard one-bar loop PCM repeats with the expected sample period, has a bounded loop-edge discontinuity/click, and releases at the expected position. The current standard-loop assertions are state/grid/release checks, not a PCM waveform-periodicity check.
+2. Echo Out's transition-scheduled wet signal is audible at the expected beat division, repeats/decays within its finite schedule, and remains correctly isolated from the incoming deck. Echo Freeze's wet-tail test does not substitute for Echo Out.
+3. Quantified combined-operation PCM checks: EQ while fading, echo while fading, and reverb while looping. Existing separate EQ, fade, Echo Freeze and reverb checks do not prove these combinations remain clean together.
+
+The earlier 5-item PCM acceptance plan should be read with this correction. Do not duplicate existing state checks; focus new engineering effort on the missing waveform-level proof. PR #14 full CI is green, but the complete Stage 1 audible-tool matrix remains open.
