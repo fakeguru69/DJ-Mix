@@ -2706,3 +2706,8 @@ Keep the current diagnostic-only/no-threshold stance, but make its evidence comp
   - Asserts every event window lies fully within captured PCM, preventing clamped/out-of-range windows from silently reporting zero.
   - Keeps the diagnostic-only/no hard threshold rule and makes no production DSP changes.
 - New workflow run `53278744580` was created for the expanded head and was pending at the latest poll. The prior Typecheck pass belongs to the earlier `f8ae130` head only; the new commit still needs its own Typecheck and full matrix.
+
+
+## 2027-01-02 17:40 SGT — expanded PR #20 Typecheck result
+
+Run `53278744580` for expanded head `6a43a52b5046d68452e3b150f32520224e189b61` has now passed Typecheck. Browser runner/Chromium installation is in progress; PCM topology, loop diagnostic, sample-rate and 4x checks are not yet complete. This validates TypeScript compilation of the expanded diagnostic only, not runtime correctness or audible loop quality.
