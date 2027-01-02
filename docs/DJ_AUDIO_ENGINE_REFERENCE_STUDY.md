@@ -1082,3 +1082,12 @@ The 20-context readiness A/B summary confirms **20/20 scheduled transition windo
 The browser reports `playbackStatsSupported: false`, so output underrun counters are unavailable. These are browser PCM observer measurements, not physical speaker-path evidence. They do not establish that no hardware output underruns occurred, and they do not establish perceptual quality for real music.
 
 At the latest poll after artifact inspection, step 17 (real engine lifecycle in Chromium) remained in progress; 44.1 kHz, 48 kHz and 4× CPU-emulation steps remained pending. The run is not yet complete and no Stage 1 pass is claimed.
+
+
+### Exact-head integration outcome update — failures surfaced
+
+A later poll of run [53257048763](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53257048763) shows steps 17 and 18 have completed with **failure**:
+- real audio engine lifecycle in Chromium — failed;
+- real audio engine at 44.1 kHz — failed.
+
+Step 19 (48 kHz) is still running; step 20 (4× CPU emulation) is pending. The job-log endpoint currently returns a temporary BlobNotFound response while the workflow job remains active, so the failure messages and first failing assertions are not yet available. Do not attribute these failures to the production engine or to the estimator without logs. The next diagnostic action is to retrieve the completed job log once GitHub exposes it, identify the first assertion/error for each profile, and correlate the reported measured PCM values with the inspected artifact. Steps 1–16, including typecheck, unit tests, build, PCM readiness A/B and artifact upload, passed on the exact head.
