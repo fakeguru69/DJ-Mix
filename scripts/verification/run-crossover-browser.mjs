@@ -924,6 +924,156 @@ try {
     Math.max(loopRollInitialHandoff.preRms, loopRollInitialHandoff.postRms) * 0.2,
     'initial loop-roll handoff must not create a near-silent 8 ms boundary window');
 
+  // Ordinary deck-loop diagnostic: the production transport uses native
+  // AudioBufferSourceNode.loopStart/loopEnd. Unlike Loop Roll, this is one
+  // persistent source, so measure its repeated wrap boundaries directly.
+  // This records the native primitive's behaviour; it does not yet assert a
+  // click-free acceptance threshold or claim a physical-device result.
+  const ordinaryDeckLoop = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const bpm = 124;
+    const beatSec = 60 / bpm;
+    const loopStart = 0.25;
+    const loopEnd = loopStart + 4 * beatSec;
+    const loopLengthSec = loopEnd - loopStart;
+
+    function makeBuffer(context) {
+      const buffer = context.createBuffer(2, sampleRate * 8, sampleRate);
+      for (let channel = 0; channel < 2; channel++) {
+        const samples = buffer.getChannelData(channel);
+        const phase = channel * 0.37;
+        for (let i = 0; i < samples.length; i++) {
+          const t = i / sampleRate;
+          samples[i] =
+            0.24 * Math.sin(2 * Math.PI * 60 * t + phase) +
+            0.11 * Math.sin(2 * Math.PI * 1024 * t + phase * 0.7) +
+            0.06 * Math.sin(2 * Math.PI * 3100 * t + phase * 1.3);
+        }
+      }
+      return buffer;
+    }
+
+    function measure(rendered, boundaryTimes) {
+      const channels = Array.from({ length: rendered.numberOfChannels }, (_, channel) =>
+        rendered.getChannelData(channel));
+      const boundaries = boundaryTimes.map((time) => Math.round(time * sampleRate));
+      const result = channels.map((samples) => {
+        const jumps = boundaries.map((frame) =>
+          Math.abs(samples[Math.min(samples.length - 1, frame)] - samples[Math.max(0, frame - 1)]));
+        const boundarySet = new Set(boundaries);
+        const localSteps = [];
+        let peak = 0;
+        for (let i = 1; i < samples.length; i++) {
+          peak = Math.max(peak, Math.abs(samples[i]));
+          if (![...boundarySet].some((frame) => Math.abs(i - frame) <= 64)) {
+            localSteps.push(Math.abs(samples[i] - samples[i - 1]));
+          }
+        }
+        localSteps.sort((a, b) => a - b);
+        const atQuantile = (q) => localSteps[Math.min(localSteps.length - 1,
+          Math.floor((localSteps.length - 1) * q))] ?? 0;
+        const boundaryRms = boundaries.map((frame) => {
+          const first = Math.max(0, frame - 192);
+          const last = Math.min(samples.length, frame + 192);
+          let energy = 0;
+          for (let i = first; i < last; i++) energy += samples[i] * samples[i];
+          return Math.sqrt(energy / Math.max(1, last - first));
+        });
+        return {
+          boundaryJumps: jumps,
+          maxBoundaryJump: Math.max(0, ...jumps),
+          p99LocalStep: atQuantile(0.99),
+          p999LocalStep: atQuantile(0.999),
+          peak,
+          minBoundaryRms: Math.min(...boundaryRms),
+          meanBoundaryRms: boundaryRms.reduce((sum, value) => sum + value, 0) / Math.max(1, boundaryRms.length),
+        };
+      });
+      return { boundaryFrames: boundaries, channels: result };
+    }
+
+    async function renderConstantRate(rate) {
+      const boundaryTimes = [1, 2, 3].map((n) => n * loopLengthSec / rate);
+      const durationSec = boundaryTimes[2] + 0.2;
+      const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+      const source = context.createBufferSource();
+      source.buffer = makeBuffer(context);
+      source.loop = true;
+      source.loopStart = loopStart;
+      source.loopEnd = loopEnd;
+      source.playbackRate.value = rate;
+      source.connect(context.destination);
+      source.start(0, loopStart);
+      source.stop(durationSec);
+      return measure(await context.startRendering(), boundaryTimes);
+    }
+
+    async function renderRateChange() {
+      const changeAt = loopLengthSec * 0.5;
+      const firstWrap = changeAt + (loopLengthSec - changeAt) / 1.25;
+      const boundaryTimes = [firstWrap, firstWrap + loopLengthSec / 1.25,
+        firstWrap + 2 * loopLengthSec / 1.25];
+      const durationSec = boundaryTimes[2] + 0.2;
+      const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+      const source = context.createBufferSource();
+      source.buffer = makeBuffer(context);
+      source.loop = true;
+      source.loopStart = loopStart;
+      source.loopEnd = loopEnd;
+      source.playbackRate.setValueAtTime(1, 0);
+      source.playbackRate.setValueAtTime(1.25, changeAt);
+      source.connect(context.destination);
+      source.start(0, loopStart);
+      source.stop(durationSec);
+      return measure(await context.startRendering(), boundaryTimes);
+    }
+
+    async function renderLoopRelease() {
+      const releaseAt = loopLengthSec * 1.35;
+      const resumedOffset = loopStart + (releaseAt % loopLengthSec);
+      const durationSec = releaseAt + 0.75;
+      const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+      const buffer = makeBuffer(context);
+      const loopSource = context.createBufferSource();
+      loopSource.buffer = buffer;
+      loopSource.loop = true;
+      loopSource.loopStart = loopStart;
+      loopSource.loopEnd = loopEnd;
+      loopSource.connect(context.destination);
+      loopSource.start(0, loopStart);
+      loopSource.stop(releaseAt);
+      const resumedSource = context.createBufferSource();
+      resumedSource.buffer = buffer;
+      resumedSource.connect(context.destination);
+      resumedSource.start(releaseAt, resumedOffset);
+      resumedSource.stop(durationSec);
+      return measure(await context.startRendering(), [releaseAt]);
+    }
+
+    return {
+      loopStart, loopEnd, loopLengthSec, bpm,
+      rate1x: await renderConstantRate(1),
+      rate1_25x: await renderConstantRate(1.25),
+      rateChange1xTo1_25x: await renderRateChange(),
+      loopRelease: await renderLoopRelease(),
+    };
+  });
+  const describeLoop = (label, measurement) => {
+    const [left, right] = measurement.channels;
+    console.log(`ORDINARY DECK LOOP ${label}: L/R max boundary jump ${left.maxBoundaryJump.toFixed(4)}/${right.maxBoundaryJump.toFixed(4)}; p99 local step ${left.p99LocalStep.toFixed(4)}/${right.p99LocalStep.toFixed(4)}; min boundary RMS ${left.minBoundaryRms.toFixed(4)}/${right.minBoundaryRms.toFixed(4)}; peak ${left.peak.toFixed(4)}/${right.peak.toFixed(4)}.`);
+    assert.ok(measurement.boundaryFrames.length > 0 && measurement.channels.length === 2,
+      `ordinary deck loop ${label} must return stereo boundary measurements`);
+    for (const channel of measurement.channels) {
+      assert.ok(Number.isFinite(channel.maxBoundaryJump) && Number.isFinite(channel.minBoundaryRms) &&
+        Number.isFinite(channel.peak), `ordinary deck loop ${label} measurements must be finite`);
+    }
+  };
+  describeLoop('1x repeated wraps', ordinaryDeckLoop.rate1x);
+  describeLoop('1.25x repeated wraps', ordinaryDeckLoop.rate1_25x);
+  describeLoop('1x→1.25x rate change', ordinaryDeckLoop.rateChange1xTo1_25x);
+  describeLoop('release/source replacement', ordinaryDeckLoop.loopRelease);
+  console.log(`PASS: ordinary native deck-loop seam diagnostic rendered at BPM ${ordinaryDeckLoop.bpm}; quality thresholds remain to be set from measured results.`);
+
   const loopAbortSafety = await page.evaluate(async () => {
     const sampleRate = 48000;
     const durationSec = 3;
