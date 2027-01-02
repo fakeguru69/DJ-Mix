@@ -2020,6 +2020,7 @@ async function run() {
       activeDeckId: 'A' | 'B';
       transitionStartCtx: number;
       transitionDurSec: number;
+      getDeckPosition: (deck: unknown) => number;
       delayNode: DelayNode;
       delayFilter: BiquadFilterNode;
       delayFeedback: GainNode;
@@ -2040,6 +2041,11 @@ async function run() {
     await wait(4300);
     await engine.playTrack(track);
     await wait(300);
+    // Resolve incoming decode/synthesis and analysis before arming the positive
+    // PCM taps. executeTransition calls ensureBuffer again; after this prewarm
+    // that second call is a cached no-op rather than part of the capture window.
+    const echoIncomingBuffer = await engine.ensureBuffer(nextTrack);
+    assert(Boolean(echoIncomingBuffer), 'Echo Out incoming programme is prewarmed before PCM capture');
 
     // Negative control: with both deck sends and shared feedback at zero, the
     // production wet-return observer must remain silent while the dry deck plays.
@@ -2105,6 +2111,13 @@ async function run() {
     engine.setEchoFeedback(0.68);
     const echoOutgoingId = latest?.activeDeck ?? echoInternals.activeDeckId;
     const echoOutgoingDeck = echoOutgoingId === 'A' ? echoInternals.deckA : echoInternals.deckB;
+    // Choose a mix point relative to the live playhead. The former fixed 1.2s
+    // value became stale during observer setup and could force an 8-bar wait.
+    // Use the engine's own position accounting (including rate curves).
+    const echoOutPositionBeforeSchedule = echoInternals.getDeckPosition(echoOutgoingDeck);
+    const echoRequestedMixAt = echoOutPositionBeforeSchedule + 2;
+    assert(echoRequestedMixAt > echoOutPositionBeforeSchedule + 0.3,
+      'Echo Out fixture chooses a future mix position with the engine acceptance margin');
     assert(echoOutgoingDeck.nodes.chopperGate !== echoInternals.delayFilter,
       'Echo Out dry and wet PCM observation points are distinct production graph nodes');
     const echoDryTap = await PcmCaptureTap.attach(echoContext!, echoOutgoingDeck.nodes.chopperGate, {
@@ -2126,7 +2139,7 @@ async function run() {
       echoWetTap.start();
       const echoPlan: TransitionPlan = {
         fromTrackId: track.id, toTrackId: nextTrack.id, technique: 'echo_out',
-        bars: 1, mixOutSec: 1.2, mixInSec: 0, syncRate: 1, punch: false,
+        bars: 1, mixOutSec: echoRequestedMixAt, mixInSec: 0, syncRate: 1, punch: false,
         midCutDb: 0, showcase: false, scratchPattern: 'baby', entryPoint: 'auto',
         fx: { riserRoll: false, subBoom: false, reverseSwell: false },
         reason: 'audible Echo Out PCM acceptance fixture',
@@ -2135,10 +2148,26 @@ async function run() {
         cueShift: { applied: 0, canEarlier: false, canLater: false },
         inShift: { applied: 0, canEarlier: false, canLater: false }, alternatives: [],
       };
-      await engine.executeTransition(nextTrack, echoPlan, 1.2);
+      const echoContextAtSchedule = echoContext!.currentTime;
+      await engine.executeTransition(nextTrack, echoPlan, echoRequestedMixAt);
       assert(Boolean(engine.getRunningMix()) && latest?.activeTransition === 'echo_out',
         'Echo Out PCM fixture schedules the public production Echo Out transition');
       const echoStartCtx = echoInternals.transitionStartCtx;
+      const echoScheduleLeadSec = echoStartCtx - echoContextAtSchedule;
+      const echoScheduledOutPosition = echoInternals.getDeckPosition(echoOutgoingDeck);
+      console.log('ECHO_OUT_SCHEDULE_DIAGNOSTICS:', JSON.stringify({
+        sampleRate: echoContext!.sampleRate,
+        outPositionBeforeSchedule: echoOutPositionBeforeSchedule,
+        requestedMixAt: echoRequestedMixAt,
+        outPositionAtSchedule: echoScheduledOutPosition,
+        contextBefore: echoContextAtSchedule,
+        contextAfter: echoContext!.currentTime,
+        transitionStartCtx: echoStartCtx,
+        scheduleLeadSec: echoScheduleLeadSec,
+        selectedEightBarFallbackWouldBe: 240 / track.bpm * 8,
+      }));
+      assert(echoScheduleLeadSec < 4,
+        `Echo Out fixture schedules a bounded near-future transition (lead=${echoScheduleLeadSec.toFixed(3)}s)`);
       const echoBeatSec = 60 / nextTrack.bpm;
       const echoDelaySec = echoBeatSec;
       const echoThrowCtx = Math.max(echoContextBefore, echoStartCtx - (60 / track.bpm));
