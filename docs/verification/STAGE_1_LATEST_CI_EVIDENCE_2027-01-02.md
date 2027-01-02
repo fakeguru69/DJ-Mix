@@ -173,3 +173,26 @@ Both jobs remain in progress. A fresh request for PR #18's job log still returns
 PRs #18, #19 and #20 remain open, draft and unmerged. PR #19 retains its earlier full CI pass; no new run or merge action is being claimed here.
 
 The combined-operation coverage audit remains unchanged: EQ + fade, Echo Out + fade, and manual reverb + loop still need explicit separate production PCM scenarios after capture integrity is resolved. Stage 1 remains blocked; no detection/technique work.
+
+
+## Readiness A/B artifact analysis — 18:52 Singapore time
+
+The two readiness A/B steps have now completed successfully and uploaded their PCM/trace artifacts. I downloaded and inspected the trace JSON from both artifacts, rather than treating step completion alone as proof.
+
+| Capture condition | PR #18 Echo Out / manual reverb | PR #20 loop-boundary |
+|---|---:|---:|
+| Immediate capture | 1/5 contiguous; 4/5 failed | 1/5 contiguous; 4/5 failed |
+| Stable-readiness gated capture | 10/10 contiguous | 10/10 contiguous |
+| Delayed capture | 0/5 contiguous | 1/5 contiguous |
+
+All A/B captures report 44.1 kHz, no capture-capacity limit exceeded, and transition windows contiguous. Failed captures report a 384- or 512-frame initial timeline gap (three or four 128-frame render quanta). No overlap/regression was reported in these trace records. The successful gated traces have zero dropped frames and no gap ranges. The normal stable-readiness phrase-fade capture also passed on each branch.
+
+Artifact provenance:
+- PR #18 run `53285889250`, artifact `18461181727`, `production-phrase-fade-pcm-and-trace`.
+- PR #20 run `53285862405`, artifact `18461297672`, `production-phrase-fade-pcm-and-trace`.
+
+Interpretation: the readiness gate is strongly supported as a **capture-integrity precondition** for this Chromium harness. The gated condition was 10/10 contiguous on both independent branches, while immediate capture was 1/5 on each. This explains why the prior intermittent gap was reproducible and why waiting for stable AudioWorklet readiness avoids the observer's initial timeline discontinuity. It does not prove that audible hardware playback never underruns, nor does it validate the DSP transition by itself. Keep the strict zero-drop/contiguous-PCM precondition for subsequent DSP acceptance.
+
+At the latest poll after A/B completion, PR #18 had advanced to real engine lifecycle verification; PR #20 had advanced to 44.1 kHz verification. Neither had a failed step at that poll. Full run completion, 48 kHz, and 4× CPU results remain pending. Job log download still returns temporary GitHub artifact-storage `BlobNotFound`; the uploaded PCM/trace artifacts above were independently available and inspected.
+
+PRs remain draft and unmerged. Stage 1 is not yet accepted. Next gate is completion of lifecycle, 44.1/48 kHz and 4× CPU verification, followed by review of PCM/event traces. Combined-operation coverage (EQ + fade, Echo Out + fade, manual reverb + loop) remains a separate required gap after individual capture-integrity and tool tests.
