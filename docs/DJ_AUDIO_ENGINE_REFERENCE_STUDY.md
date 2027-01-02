@@ -2334,3 +2334,19 @@ https://github.com/FakeGuru69/DJ-Mix/actions/runs/53274627135
 The phrase-fade production PCM capture has now completed successfully. The workflow has advanced to the 20-context readiness A/B comparison (5 immediate, 10 readiness-gated, 5 delayed), which is currently running. Earlier typecheck, unit tests, production build, Chromium crossover, PCM calibration, same-context observer comparison, and sample-copy-disabled topology steps remain passed. The Echo Out lifecycle and sample-rate/4× matrix steps have not yet started.
 
 The GitHub job-log endpoint currently returns a temporary-blob 404 while the job is active, so no new fixture assertion output can be inspected yet. Do not interpret that as a test failure. The next evidence checkpoint is the readiness A/B result, followed by the Echo Out fixture's per-tap integrity report. No production DSP change or acceptance-threshold change.
+
+
+### Echo Out negative-control coverage added — 2 January 2027, 17:00 Singapore
+
+Created draft stacked PR #18:
+https://github.com/FakeGuru69/DJ-Mix/pull/18
+
+Branch `test/echo-out-negative-control`, head `cedd7e4ef94059aca5fc6f9b6fe71c86754efe2e`, based on Echo Out fixture head `193b45e16b977702cc72d3dd3cccbd76993a6b3c`.
+
+The new fixture runs before the positive Echo Out transition, after both deck delay sends and shared feedback have been set to zero and the previous delay tail has been given 4.3 seconds to flush. It captures:
+- A playing outgoing deck's dry programme at its production channel output.
+- The production shared delay wet-return filter.
+
+Both captures require stable readiness, contiguous PCM, zero dropped frames, no frame-limit overflow and no telemetry overflow. The dry signal must be measurable; the wet return must remain below max(1e-6, 0.5% of dry RMS). This is a negative control for unintended wet-return programme leakage, not proof of Echo Out repeat timing or decay. It adds no production DSP changes and does not relax the positive-control assertions.
+
+PR #18 is draft and stacked on PR #17. CI evidence is not yet available for this new control. The existing run `53274627135` remains reported as in progress, with the 20-context readiness A/B step active and Echo Out lifecycle / sample-rate / 4× steps pending. The GitHub run metadata timestamp appears unchanged across polls, so this is not treated as a fresh completion signal.
