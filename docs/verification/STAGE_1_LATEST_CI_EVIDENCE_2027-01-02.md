@@ -432,3 +432,22 @@ The workflow defines a concurrency group per event and branch with `cancel-in-pr
 ### Root-cause discipline
 
 The capture tap counts a positive difference between consecutive AudioWorklet `currentFrame` values after arm as dropped frames. The independent probe records the same context's callback timeline without copying input samples. Only the actual diagnostic output can tell whether a gap is shared or tap-specific. No production code change is made in this update; no acceptance threshold is relaxed.
+
+
+## Latest combined diagnostic run recheck — 19:03 Singapore time
+
+Run `53287691394`, attempt 2, is still **in progress** on PR #20 head `967d24e520746c5d2f5c2ee795d536d5f5410792`.
+
+The latest GitHub job-step snapshot confirms:
+- Steps 1–13 passed: checkout/setup, locked dependency install, typecheck, unit tests, production build, browser runner/Chromium setup, production crossover render, bounded raw PCM calibration, same-context production-observer comparison, and sample-copy-disabled PCM topology measurement.
+- Step 14, stable-readiness production phrase-fade capture (1-second warmup and 128 contiguous callbacks), is currently in progress.
+- Step 15 readiness A/B, artifact upload, real lifecycle, 44.1 kHz, 48 kHz and 4× CPU checks are pending.
+- No failed step is currently reported.
+
+The same-context observer comparison and no-copy topology steps passing are useful harness-level results, but their step status alone does not reveal the actual EQ or manual-reverb gap correlation. The run has not yet reached either instrumented fixture's full acceptance outcome. The job-log endpoint still returns a temporary Azure BlobNotFound response while the job is active, and the run currently lists no artifacts. Therefore there is no new diagnostic payload to interpret.
+
+### Current action and decision
+
+Wait for step 14 and the subsequent readiness A/B to finish, then retrieve the completed job log and artifacts. Inspect the exact `PRODUCTION_EQ_PCM_TIMELINE_DIAGNOSTIC` and `MANUAL_REVERB_PCM_TIMELINE_DIAGNOSTIC` records, comparing tap and independent-probe frame intervals. If both observers report the same interval, classify it as a shared AudioContext worklet-timeline discontinuity, not yet an audible output dropout. If only the tap reports it, investigate tap accounting/copy workload. If neither reproduces it, retain the original failure as intermittent and repeat.
+
+No production DSP change or acceptance-threshold relaxation is justified at this stage. PR #20 remains draft/unmerged. Stage 1 audio-engine acceptance remains blocked; detection and DJ-technique work remain deferred. The earlier cancelled run is not a product failure, and the current in-progress run is neither a pass nor a failure.
