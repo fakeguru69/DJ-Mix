@@ -2735,3 +2735,14 @@ The first CI run for source-clock alignment (`53278916632`, commit `f9991c054c19
 Corrected in PR #20 commit `0e5fdc089d7bdab36820a45fe2adaf2c418cb0df` by adding `startOffset: number` to both deck shapes in that diagnostic-only cast. This is a test typing correction, not a production engine change. New workflow run `53279061848` was pending at the time of this update. The previous run's Typecheck failure remains a recorded failure; the new commit must pass its own Typecheck and runtime matrix before acceptance.
 
 The failed run continued its independent AudioWorklet readiness/capture diagnostic steps despite the Typecheck failure. Do not treat those partial diagnostic steps as an overall pass or as a substitute for the gated Chromium lifecycle matrix.
+
+
+## 2027-01-02 17:49 SGT — Echo Out corrected fixtures advance through readiness checks
+
+Latest workflow polling for the corrected Echo Out fixture commits:
+- PR #18 commit `5aae5443868fd7d950bdb16aa4c73e637e2b9463`, run `53278283966`: Typecheck, unit tests, production build, and the 1-second / 128-contiguous-callback production PCM capture step have passed. The 5-immediate / 10-gated / 5-delayed AudioWorklet readiness A/B step was still running. Chromium engine lifecycle and the 44.1 kHz, 48 kHz and 4× CPU profiles had not yet run.
+- PR #19 commit `ed3301c4d701c47457357017855d1492892b4bc9`, run `53278289027`: same observed status — compile/build and gated phrase-fade capture passed; readiness A/B remained in progress; lifecycle and sample-rate/CPU matrix pending.
+
+These are useful preliminary green checks, not Echo Out acceptance. The A/B step is a separate capture-integrity/readiness experiment and the full audio-engine profiles are still required. No claims are made about the Echo Out tail metrics from the corrected fixtures until the full run and uploaded PCM evidence are available.
+
+PR #20 follow-up commit `0e5fdc089d7bdab36820a45fe2adaf2c418cb0df` has a new workflow run `53279061848`; it had entered job setup, with Typecheck not yet started at the latest poll. The preceding `f9991c0` run's Typecheck failure is not considered fixed until this new commit passes.
