@@ -2051,7 +2051,7 @@ async function run() {
       readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
     });
     const echoWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
-      maxFrames: Math.ceil(echoContext!.sampleRate * 9), timeoutMs: 18000, copySamples: true,
+      maxFrames: Math.ceil(echoContext!.sampleRate * 16), timeoutMs: 35000, copySamples: true,
       readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
     });
     try {
