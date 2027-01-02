@@ -1,6 +1,7 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 import { PcmCaptureTap } from './pcmCaptureTap';
+import { MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
 
 const browserParams = new URLSearchParams(window.location.search);
 const mobileEmulation = browserParams.get('profile') === 'mobile';
@@ -1640,8 +1641,9 @@ async function run() {
       for (const [channelIndex, channelLabel] of [[0, 'L'], [1, 'R']] as const) {
         const boostDeltaDb = boostDb[channelIndex] - neutralDb[channelIndex];
         const cutDeltaDb = cutDb[channelIndex] - neutralDb[channelIndex];
-        assert(Math.abs(neutralDb[channelIndex]) < 0.45,
-          `actual production ${band} EQ neutral reconstruction is within ±0.45 dB on ${channelLabel} (measured=${neutralDb[channelIndex].toFixed(3)} dB)`);
+        const expectedNeutralDb = 20 * Math.log10(MASTER_OUTPUT_CONFIG.headroomGain);
+        assert(Math.abs(neutralDb[channelIndex] - expectedNeutralDb) < 0.45,
+          `actual production ${band} EQ neutral reconstruction matches the ${expectedNeutralDb.toFixed(3)} dB master-headroom baseline within ±0.45 dB on ${channelLabel} (measured=${neutralDb[channelIndex].toFixed(3)} dB)`);
         assert(Math.abs(boostDeltaDb - 6) < 0.55,
           `actual production ${band} EQ renders +6 dB within ±0.55 dB on ${channelLabel} (measured=${boostDeltaDb.toFixed(3)} dB)`);
         assert(Math.abs(cutDeltaDb + 12) < 0.55,
