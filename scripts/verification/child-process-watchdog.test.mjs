@@ -33,10 +33,13 @@ test('watchdog closes pipes retained by a detached descendant', { skip: process.
 
   const startedAt = Date.now();
   try {
-    await Promise.race([
-      grandchildReady,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('detached descendant did not start')), 3000)),
-    ]);
+    await new Promise((resolve, reject) => {
+      const startupTimeout = setTimeout(() => reject(new Error('detached descendant did not start')), 3000);
+      grandchildReady.then(pid => {
+        clearTimeout(startupTimeout);
+        resolve(pid);
+      }, reject);
+    });
     let terminationCount = 0;
     const exitCode = await waitForChildWithWatchdog(child, {
       timeoutMs: 200,
