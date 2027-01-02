@@ -224,14 +224,7 @@ async function runTransitionCaptureProbe(
     const transitionEndCtx = transitionStartCtx + internal.transitionDurSec;
     const remainingMs = Math.max(0, (transitionEndCtx - ctx.currentTime) * 1000);
     const deadline = performance.now() + Math.max(15000, remainingMs + 10000);
-    let nextNoObserverSampleAt = performance.now();
-    while (engine.getRunningMix() !== null && performance.now() < deadline) {
-      if (noObserver && performance.now() >= nextNoObserverSampleAt) {
-        noObserverSamples.push(readOutputPathSnapshot(ctx!, 'outputSample'));
-        nextNoObserverSampleAt = performance.now() + 250;
-      }
-      await wait(40);
-    }
+    while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
     if (engine.getRunningMix() !== null || internal.isTransitioning) {
       throw new Error(`same-context ${copySamples ? 'copy-enabled' : 'no-copy'} capture transition did not complete`);
     }
@@ -427,7 +420,14 @@ async function run(): Promise<void> {
     // time instead of assuming the move will finish within 15 wall-clock seconds.
     const remainingToFinishMs = Math.max(0, (transitionEndCtx - ctx!.currentTime) * 1000);
     const deadline = performance.now() + Math.max(15000, remainingToFinishMs + 10000);
-    while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
+    let nextNoObserverSampleAt = performance.now();
+    while (engine.getRunningMix() !== null && performance.now() < deadline) {
+      if (noObserver && performance.now() >= nextNoObserverSampleAt) {
+        noObserverSamples.push(readOutputPathSnapshot(ctx!, 'outputSample'));
+        nextNoObserverSampleAt = performance.now() + 250;
+      }
+      await wait(40);
+    }
     check(engine.getRunningMix() === null && !internal.isTransitioning,
       `production transition reaches scheduled completion without aborting (ctxNow=${ctx!.currentTime.toFixed(3)}, end=${transitionEndCtx.toFixed(3)}, remainingMs=${Math.max(0, (transitionEndCtx - ctx!.currentTime) * 1000).toFixed(0)})`);
     const activeId = snapshot?.activeDeck === 'A' ? snapshot.deckA.trackId : snapshot?.deckB.trackId;
