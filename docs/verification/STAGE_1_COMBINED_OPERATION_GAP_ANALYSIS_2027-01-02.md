@@ -107,3 +107,18 @@ An older 48 kHz browser matrix run (53285862405) failed at the first production 
 
 Run 53290400155 for commit 4bc36478 is still in progress. At the latest job inspection, typecheck, unit tests, production build, production crossover render and bounded raw PCM calibration had passed. The same-context production observer comparison was running; the independent readiness A/B 20-trial job was also running. No later steps or final result are claimed here.
 
+### Workflow checkpoint — 2027-01-02, run 53290603195
+
+Run 53290603195 is executing against head `3fa00b24f2d061931422494f5bb87eb430fb5b49`. At the latest inspection:
+
+- Typecheck, unit tests and production build: passed.
+- Production crossover render and bounded raw-PCM calibration: passed.
+- Same-context production observer comparison and no-copy topology measurement: passed.
+- Stable-readiness production phrase-fade capture and artifact upload: passed.
+- The 44.1 kHz engine profile: running; 48 kHz and 4x CPU-emulation profiles: pending.
+- Independent 20-trial readiness A/B job: running; its artifact is not yet available.
+- Overall workflow: in progress; no overall CI pass is claimed.
+
+The C1 implementation boundary was rechecked in `production-transition-pcm-browser-entry.ts`: the current deck-pair capture taps each deck's post-chopper signal into separate stereo channels, then issues a +6 dB low-EQ command 1.25 s after the scheduled fade start. It currently measures broadband per-deck RMS envelopes and verifies the internal EQ state. A deterministic spectral fixture cannot be bolted onto those envelope measurements without changing what the capture means: it must preserve independent deck isolation, ensure the fixture reaches the production channel-EQ graph (not a parallel test-only path), and use frequency-selective windows with a fade-envelope reference. The existing calibrated single-operation EQ test is the correct calibration reference. Until that fixture is implemented and measured, C1 remains open; the current concurrent command check is not spectral acceptance.
+
+No production DSP change is justified by the evidence collected so far. The observed historic 128-frame failures are capture-integrity failures that precede EQ response calculation, while later baseline profiles passed. The active CI run is the next evidence checkpoint, not a fix by itself. Keep the readiness gate and zero-drop acceptance strict; do not suppress or reclassify captured gaps as harmless without trace-level proof.
