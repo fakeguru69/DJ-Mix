@@ -1437,11 +1437,23 @@ async function run() {
     await wait(cancelBeforeDropSwapHandoffMs);
     engine.removeTrackCache(dropSwapIncoming.id);
     await wait(40);
+    const dropSwapAbortDiagnostic = JSON.stringify({
+      snapshot: latest,
+      activeDeckId: dropSwapState.activeDeckId,
+      outgoingTrackId: outgoingDropSwap.track?.id ?? null,
+      outgoingIsPlaying: outgoingDropSwap.isPlaying,
+      outgoingSourcePresent: outgoingDropSwap.source !== null,
+      outgoingSourceReplaced: outgoingDropSwap.source !== sourceBeforeDropSwapAbort,
+      outgoingGainParam: outgoingDropSwap.nodes.gain.gain.value,
+      transitionTargetTrackId: (engine as unknown as { transitionTargetTrackId: string | null }).transitionTargetTrackId,
+      preparing: (engine as unknown as { preparing: boolean }).preparing,
+      isTransitioning: (engine as unknown as { isTransitioning: boolean }).isTransitioning,
+    });
     assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
       outgoingDropSwap.track?.id === track.id && outgoingDropSwap.isPlaying &&
       outgoingDropSwap.source !== null && outgoingDropSwap.source !== sourceBeforeDropSwapAbort &&
       outgoingDropSwap.nodes.gain.gain.value > 0.95,
-      'deleting incoming during Drop Swap recreates the scheduled-to-stop outgoing source and restores full gain');
+      `deleting incoming during Drop Swap recreates the scheduled-to-stop outgoing source and restores full gain (diagnostic=${dropSwapAbortDiagnostic})`);
 
     // F1 also covers Vinyl Brake: its source playbackRate is automated directly,
     // so cancellation must cancel that ramp and restore the pre-transition rate.
