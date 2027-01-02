@@ -22,7 +22,7 @@ The primary Phrase Fade PCM capture from that run was contiguous at 44.1 kHz: 49
 
 Head `5a5e2a2afd4d08128e86f08a20b757b9ce0311cd` adds explicit transition-window continuity metrics to the 20-context readiness experiment and makes the run fail if any transition window is missing, empty or non-contiguous. It separates full armed-capture/pre-roll continuity from the scheduled transition-window integrity. Run [53239472945](https://github.com/fakeguru69/DJ-Mix/actions/runs/53239472945) is in progress; at the last poll steps 1–14 passed and step 15 (20-context comparison) was running. Do not claim this head passes until the complete workflow finishes and artifacts are inspected.
 
-Prior artifact interpretation on run 53238026192:
+Prior artifact interpretation on run 53238026192 (older run, before the transition-window metrics were separated):
 - Full armed-capture integrity: immediate 0/5, gated 8/10, delayed 1/5.
 - Scheduled transition windows: 20/20 contiguous and gap-free.
 - The two gated 128-frame gaps occurred in pre-roll, outside the scheduled transition windows.
@@ -62,6 +62,12 @@ The completed run 53238026192 passed the real-engine lifecycle assertions on its
 ## Reference research
 
 Draft PR #7, [DJ audio-engine reference study](https://github.com/FakeGuru69/DJ-Mix/pull/7), remains docs-only and unmerged. Its Section 22 now records the ordinary-loop and EQ coverage findings above. It also compares Mixxx, MochaMix, Velyos Deck, Traktor, Serato, rekordbox and djay. No third-party source code was copied. Respect each project's license before any future code reuse.
+
+## Latest Phrase Fade PCM capture inspection
+
+The primary production Phrase Fade capture in run 53240098186 was 493,440 stereo frames at 44.1 kHz (11.1891 s), contiguous with zero dropped frames. Peak was 0.7470; overall RMS was 0.09751 (left 0.09752, right 0.09750). The extracted scheduled transition window was 170,710 frames (3.8710 s), contiguous; peak 0.70584, RMS 0.07927, with effectively equal channel RMS. The browser reported `playbackStatsSupported: false`, so output underrun counters were unavailable. These measurements establish capture continuity and channel balance for this fixture, not audible quality, absence of physical output underruns, or universal transition quality. The source music fixture and reference mix are not a mastered perceptual benchmark.
+
+The 4× emulation step completed in Chromium at a 390×844, 3× viewport with CPU throttle rate 4. The rapid-fader PCM acceptance check passed. This is not a physical iPhone/Android test.
 
 ## Remaining Stage 1 gates
 
