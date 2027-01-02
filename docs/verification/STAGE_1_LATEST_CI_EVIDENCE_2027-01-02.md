@@ -417,3 +417,18 @@ These are positive harness/control results, not yet a reproduction or root-cause
 The original failures remain: a 128-frame post-arm gap in the manual-reverb positive capture at 4× CPU, and a 128-frame gap in the 48 kHz low-EQ capture. The latest instrumentation adds an independent observer to both fixture families, but the current active run contains only the EQ diagnostic additions and has not yet reached the 48 kHz stage. The newer combined EQ + reverb diagnostic head was previously cancelled before browser verification.
 
 No production fix is warranted until the complete run provides the actual diagnostic records. Keep the strict continuity assertions. Next required action is a full CI run on latest PR #20 head `967d24e520746c5d2f5c2ee795d536d5f5410792`, then inspect exact gap-frame correlation from both observer paths. Stage 1 remains blocked.
+
+
+## Latest combined diagnostic CI attempt — 19:01 Singapore time
+
+Run `53287591178` attempt 2 is now **cancelled**, not failed on an audio assertion. It had passed the same-context observer comparison and sample-copy-disabled topology stage, but was cancelled while running the stable-readiness phrase-fade capture. Therefore it provides no result for the 48 kHz EQ fixture and no result for the 4× manual-reverb fixture. Its cancellation must not be reported as a product or DSP failure.
+
+The full run for the latest combined diagnostic head `967d24e520746c5d2f5c2ee795d536d5f5410792`, run `53287691394`, attempt 2, has now started. Its current observed progress: TypeScript lint/typecheck and unit tests passed; production build was in progress at the latest poll. Chromium and audio-engine steps have not yet run. This is the required run because this head instruments both low-EQ and manual-reverb captures.
+
+### CI orchestration note
+
+The workflow defines a concurrency group per event and branch with `cancel-in-progress: true`. A newer run on the same group can cancel an older one. This is a CI scheduling policy, not an audio-engine diagnosis. Avoid interpreting cancelled jobs as failed tests; retain the distinction between `cancelled`, `failure`, and `success` in all reports.
+
+### Root-cause discipline
+
+The capture tap counts a positive difference between consecutive AudioWorklet `currentFrame` values after arm as dropped frames. The independent probe records the same context's callback timeline without copying input samples. Only the actual diagnostic output can tell whether a gap is shared or tap-specific. No production code change is made in this update; no acceptance threshold is relaxed.
