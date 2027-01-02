@@ -2,6 +2,7 @@ import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 import { PcmCaptureTap } from './pcmCaptureTap';
 import { MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
+import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
 const browserParams = new URLSearchParams(window.location.search);
 const mobileEmulation = browserParams.get('profile') === 'mobile';
@@ -1561,6 +1562,8 @@ async function run() {
       title: 'Channel EQ PCM Tone Fixture',
       duration: 2,
       bpm: 120,
+      gainTrim: 1,
+      analysisVersion: ANALYSIS_VERSION,
     };
     const eqBuffer = eqContext!.createBuffer(2, Math.ceil(eqContext!.sampleRate * 1.5), eqContext!.sampleRate);
     const eqFrequencies = [80, 1000, 10000] as const;
