@@ -64,3 +64,25 @@ The deck source shows pregain applied before per-stem processing, with per-stem 
 ## Current project gate
 
 This research is parallel reference work only. It does **not** resolve the currently failing exact-head production phrase-fade PCM CI step. Stage 1 remains NOT PASSED until the current CI failure is diagnosed and the complete acceptance suite passes. Stage 2 detection and Stage 3 DJ technique work remain blocked.
+
+
+## Transferability policy for DJ-Mix — 2027-01-02
+
+The fact that Mixxx is a mature, working DJ application gives its implementation evidence substantial weight. This study is not a proposal to reproduce its architecture wholesale. DJ-Mix is a browser product with Web Audio primitives and different device, lifecycle and deployment constraints. The target is equivalent or better DJ behaviour with the least complex implementation that meets the requirements.
+
+### Principle versus implementation
+
+- **Deck/channel ownership:** preserve independent state and routing boundaries. Keep the current deck model if tests demonstrate isolation; do not introduce Mixxx's class hierarchy for its own sake.
+- **Effect position and tails:** transfer the explicit pre-/post-fader semantics and lifecycle expectations. Existing Web Audio nodes and connections are appropriate if PCM tests prove routing, isolation and tail behaviour.
+- **Gain ramping:** transfer the no-discontinuity invariant. AudioParam automation is the default browser-native implementation; custom sample-buffer DSP is warranted only if tests expose limitations in scheduling, cancellation, precision or CPU.
+- **Real-time discipline:** transfer the bounded-work requirement. Apply it to AudioWorklet and browser main-thread coordination without copying native callback/thread machinery.
+- **Loop timing:** transfer audio-position authority and explicit loop state. Use the Web Audio clock/frame model already available; UI timers must not become the source of truth.
+- **Mixer buses:** transfer only the buses DJ-Mix actually needs (for example, master, per-deck FX return, and monitoring/recording if supported). Do not add booth/PFL/talkover or other desktop-console complexity without a product requirement.
+
+### Required justification before structural change
+
+For each proposed change, record: (a) the failing or missing behaviour, (b) source/reference evidence, (c) the invariant to preserve, (d) the smallest Web Audio-native option, (e) a more structural option if relevant, (f) objective acceptance measurements, and (g) added complexity/performance cost. A proposal is rejected if it merely makes the code look more like Mixxx or adds abstractions without measurable benefit.
+
+### What this study does not establish
+
+The inspected Mixxx source demonstrates how that project implements its own engine; it does not prove that its exact filter topology, effect order, callback buffer sizes, DSP choices, or controller features are optimal for DJ-Mix. Nor does this repository source review certify Mixxx's audio quality on our target devices. Validate user-visible behaviour against known references, objective PCM tests and listening/device checks.
