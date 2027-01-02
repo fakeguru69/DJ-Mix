@@ -1536,3 +1536,49 @@ The latest structured poll of PR #14 run `53262641701` confirms the following st
 - 48 kHz production lifecycle.
 
 The mobile CPU-emulation profile (4× throttle) is currently running. All earlier setup, crossover, PCM calibration, observer, no-copy topology, stable-readiness phrase fade, readiness A/B, and PCM/event-trace upload steps remain successful. This is the strongest Stage 1 lifecycle result so far, but the workflow is still in progress and Stage 1 remains open until the 4× profile and the separate audible-tool PCM acceptance matrix are complete.
+
+
+### 2 January 2027 — production technique graph audit and PCM acceptance design
+
+A source-level pass of `src/audio/djAudioEngine.ts` and the browser harness identifies exactly what the current Stage 1 browser test proves, and what it does not yet prove. This is a test-design addition; no production DSP was changed.
+
+**Production graph facts confirmed**
+- Each deck has its own channel EQ nodes, programme gain, equal-power crossfader gain, chopper gate, bass gain, delay send, transition reverb send and independent manual reverb send.
+- Deck delay and reverb sends are fed from the deck filter branch, while programme output proceeds through deck gain → crossfader gain → chopper gate → shared live filter. The code comment explicitly intends FX tails to persist after deck gain cuts. This makes the routing point important: a fade test must separately observe dry programme and wet return, not assume a master-level fade removes the effect tail.
+- The shared delay graph uses one DelayNode and feedback/filter path; each deck contributes through its own delay send. Existing echo timing is beat-derived and echo-out computes a finite tail schedule. Echo Freeze sets feedback and ramps the selected deck's delay send down over four beats.
+- Standard loop uses the production transport restart path and a bounded supported bar-length set. Loop-roll/transition-loop sources are separately managed with audio-clock schedules and gain envelopes. Those mechanisms must not be conflated in tests.
+- Manual reverb currently has production PCM evidence for a wet post-pause tail, and per-deck send independence. The four-window decay measurements are diagnostic only; no stable cross-browser decay acceptance band has yet been established.
+
+**What the current harness genuinely verifies**
+- Channel EQ: production public `setDeckEq()`, three bands, neutral/+6/-12 dB response, stereo channels, measured at a deck-output tap before the shared master chain; capture continuity is required.
+- Manual reverb: production public per-deck send, independent deck ownership, wet-vs-dry post-pause PCM tail presence, and contiguous capture.
+- Fade: stable-readiness production phrase-fade PCM capture and transition-observer trace are present. This is not yet a complete quantitative envelope test of every fade/crossfader mode or a test of wet-tail behaviour during a simultaneous fade.
+- Echo and standard loop: their production scheduling/control code exists, but this harness does not yet demonstrate a valid wet echo PCM response or standard-loop PCM periodicity/edge continuity. A scheduled AudioParam change or a green technique-state assertion is not audible proof.
+
+**Next PCM acceptance work (test-only branch, no DSP changes until a failing measurement demonstrates a production defect)**
+
+1. **Echo / delay return.** Use a deterministic, short, broadband transient or tone burst in a test AudioBuffer. Set the public echo division to a known beat subdivision, silence the competing deck and other sends, capture the shared delay return/master with stable readiness, and verify:
+   - the dry event is present at the expected time;
+   - delayed energy appears at the calculated delay within a bounded tolerance derived from sample rate and render quantum;
+   - at least the expected repeat is measurable, with feedback decay bounded and no runaway energy;
+   - wet capture is contiguous, finite, non-clipping and free of a sustained DC offset;
+   - after send returns to zero, the tail decays and no new repeats are injected.
+   Test Echo Freeze separately from Echo Out: Freeze is a live pad gesture; Echo Out is a transition schedule with a different timing/ownership path.
+
+2. **Standard loop.** Use a deterministic buffer with a known beat grid and non-identical samples around the candidate loop boundary. Start playback through public `playTrack()`, engage `toggleLoop()` at a known aligned position, and capture the deck output. Assert:
+   - the selected loop window is within the decoded buffer and matches the supported musical length;
+   - output phase/sample sequence repeats at the expected period;
+   - boundary discontinuity is bounded against the unlooped reference and does not create a click-sized transient;
+   - playback position remains bounded and the loop releases to the expected forward position;
+   - PCM capture has zero dropped/duplicated frames.
+   Do not substitute loop-roll source tests for this standard-loop test.
+
+3. **Effect tail + fade.** Run a two-deck production phrase fade with an echo send on the outgoing deck. Capture the outgoing dry deck tap and wet return separately where possible. Assert dry programme follows the expected fade envelope, wet tail survives the deck-gain fade for its designed finite duration, then decays; the incoming deck remains free of unintended outgoing FX routing. Repeat with manual reverb.
+
+4. **EQ + fade.** Apply a known EQ boost/cut to the incoming deck during the transition and verify the measured band response remains within its calibrated tolerance while both deck envelopes follow the transition schedule. This guards against shared-gain/EQ automation collisions.
+
+5. **Reverb + loop.** Enable manual reverb on a looped deck and verify the loop's dry periodicity remains stable while the wet tail is continuous and bounded. This detects accidental FX re-triggering, stale sends, or discontinuities at each loop boundary.
+
+**Measurement rules:** attach the PCM tap only after its stable-readiness gate; retain the hard `contiguous && droppedFrames === 0 && !limitExceeded` condition; record source start, capture arm frame, sample rate and expected AudioContext event times; use separate taps for deck pre-master response and shared post-FX return. A failed capture is a failed measurement, not a DSP pass/fail result. Keep the 4× CPU profile because it is the phone-chip stress proxy, but report it separately from normal sample-rate coverage.
+
+**Current CI status at this update:** PR #14 run `53262641701` has passed the default, 44.1 kHz and 48 kHz lifecycle profiles. Its 4× CPU-emulation step remains `in_progress` on the latest poll. The run's last-updated timestamp has not advanced, so do not infer a result from elapsed wall time. The full Stage 1 gate remains open until a final workflow conclusion and the tool-specific PCM matrix above are evidenced.
