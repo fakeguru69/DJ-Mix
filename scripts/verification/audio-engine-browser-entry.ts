@@ -1546,11 +1546,21 @@ async function run() {
       bufferCache: Map<string, AudioBuffer>;
       deckA: {
         startedAtCtx: number;
-        nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode };
+        source: AudioBufferSourceNode | null;
+        nodes: {
+          channelLow: BiquadFilterNode; crossover: BiquadFilterNode; bassLp: BiquadFilterNode;
+          bass: GainNode; filter: BiquadFilterNode; sweepDryGain: GainNode;
+          gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode;
+        };
       };
       deckB: {
         startedAtCtx: number;
-        nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode };
+        source: AudioBufferSourceNode | null;
+        nodes: {
+          channelLow: BiquadFilterNode; crossover: BiquadFilterNode; bassLp: BiquadFilterNode;
+          bass: GainNode; filter: BiquadFilterNode; sweepDryGain: GainNode;
+          gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode;
+        };
       };
     };
     const eqContext = capturedContext;
@@ -1590,6 +1600,7 @@ async function run() {
       eqDeck.nodes.crossfaderGain.gain.value > 0.9 &&
       eqDeck.nodes.chopperGate.gain.value > 0.9,
       `production EQ fixture deck is routed audibly (deck=${eqDeckId}, gain=${eqDeck.nodes.gain.gain.value.toFixed(3)}, crossfader=${eqDeck.nodes.crossfaderGain.gain.value.toFixed(3)}, gate=${eqDeck.nodes.chopperGate.gain.value.toFixed(3)})`);
+    let lowNeutralRouteDiagnostic = 'not captured';
     const measureProductionEqTone = async (band: 'low' | 'mid' | 'high', gainDb: number) => {
       engine.pause();
       engine.setDeckEq(eqDeckId, 'low', 0);
@@ -1617,6 +1628,61 @@ async function run() {
           `production EQ public playTrack retains the selected deck (expected=${eqDeckId}, actual=${sourceDeckId})`);
         const sourceStartCtx = sourceDeck.startedAtCtx;
         await wait(950);
+        if (band === 'low' && gainDb === 0) {
+          // If the master projection is unexpectedly silent, measure the same
+          // 80 Hz component at each production graph boundary. Analyser taps
+          // are observers only: they do not replace or reroute the programme.
+          const routeNodes: Array<[string, AudioNode | null]> = [
+            ['source', sourceDeck.source],
+            ['channelLow', sourceDeck.nodes.channelLow],
+            ['crossover', sourceDeck.nodes.crossover],
+            ['bassLp', sourceDeck.nodes.bassLp],
+            ['bass', sourceDeck.nodes.bass],
+            ['filter', sourceDeck.nodes.filter],
+            ['sweepDryGain', sourceDeck.nodes.sweepDryGain],
+            ['programmeGain', sourceDeck.nodes.gain],
+            ['crossfaderGain', sourceDeck.nodes.crossfaderGain],
+            ['chopperGate', sourceDeck.nodes.chopperGate],
+            ['liveFilter', (engine as unknown as { liveFilter: BiquadFilterNode | null }).liveFilter],
+            ['masterGain', eqInternals.masterGain],
+          ];
+          const observers = routeNodes.map(([name, node]) => {
+            if (!node) return { name, analyser: null as AnalyserNode | null };
+            const analyser = eqContext!.createAnalyser();
+            analyser.fftSize = 8192;
+            node.connect(analyser);
+            return { name, analyser };
+          });
+          await wait(40);
+          const routeValues = observers.map(({ name, analyser }) => {
+            if (!analyser) return { name, amplitude80Hz: null };
+            const samples = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(samples);
+            let sinProjection = 0, cosProjection = 0, sinEnergy = 0, cosEnergy = 0, sinCos = 0;
+            for (let index = 0; index < samples.length; index++) {
+              const phase = 2 * Math.PI * 80 * index / eqContext!.sampleRate;
+              const sin = Math.sin(phase), cos = Math.cos(phase);
+              sinProjection += samples[index] * sin;
+              cosProjection += samples[index] * cos;
+              sinEnergy += sin * sin;
+              cosEnergy += cos * cos;
+              sinCos += sin * cos;
+            }
+            const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+            const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+            const im = (cosProjection * sinEnergy - sinProjection * cosEnergy) / determinant;
+            const amplitude = 2 * Math.hypot(re, im) / samples.length;
+            analyser.disconnect();
+            return { name, amplitude80Hz: Number(amplitude.toFixed(8)) };
+          });
+          lowNeutralRouteDiagnostic = JSON.stringify({
+            sourceBufferMatches: sourceDeck.source?.buffer === eqBuffer,
+            sourcePlaybackRate: sourceDeck.source?.playbackRate.value ?? null,
+            sourceStartedAtCtx: sourceStartCtx,
+            contextTime: eqContext!.currentTime,
+            nodes: routeValues,
+          });
+        }
         const capture = await tap.stop();
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `production ${band} EQ PCM capture is contiguous (gain=${gainDb} dB, dropped=${capture.droppedFrames})`);
@@ -1666,7 +1732,7 @@ async function run() {
         const cutDeltaDb = cutDb[channelIndex] - neutralDb[channelIndex];
         const expectedNeutralDb = 20 * Math.log10(MASTER_OUTPUT_CONFIG.headroomGain);
         assert(Math.abs(neutralDb[channelIndex] - expectedNeutralDb) < 0.45,
-          `actual production ${band} EQ neutral reconstruction matches the ${expectedNeutralDb.toFixed(3)} dB master-headroom baseline within ±0.45 dB on ${channelLabel} (measured=${neutralDb[channelIndex].toFixed(3)} dB)`);
+          `actual production ${band} EQ neutral reconstruction matches the ${expectedNeutralDb.toFixed(3)} dB master-headroom baseline within ±0.45 dB on ${channelLabel} (measured=${neutralDb[channelIndex].toFixed(3)} dB)${band === 'low' ? `; 80 Hz route diagnostic=${lowNeutralRouteDiagnostic}` : ''}`);
         assert(Math.abs(boostDeltaDb - 6) < 0.55,
           `actual production ${band} EQ renders +6 dB within ±0.55 dB on ${channelLabel} (measured=${boostDeltaDb.toFixed(3)} dB)`);
         assert(Math.abs(cutDeltaDb + 12) < 0.55,
