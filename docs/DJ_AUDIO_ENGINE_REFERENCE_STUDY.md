@@ -1912,3 +1912,20 @@ Other inspected log evidence:
 - Lifecycle disposal disconnected all 244 started AudioBufferSourceNodes, all 15 oscillator/constant sources, and all 446 created graph nodes exactly once; the engine-owned AudioContext closed.
 
 Remaining Stage 1 gaps are unchanged: Echo Out needs audible PCM timing/decay/isolation acceptance; standard-loop entry/exit boundary clicks need a listening-grounded transient diagnostic; combined EQ+fade and echo+fade need rendered PCM acceptance; broader browser/device and real handset validation remain distinct from desktop Chromium CPU emulation. Do not move to detection-engine implementation until the audio-tool acceptance gate is complete. No production DSP or acceptance thresholds changed in this evidence-review commit.
+
+
+### Readiness-gate enforcement follow-up and Echo Out fixture design — 2 January 2027
+
+A follow-up test-only commit on PR #15 changes the A/B runner's final exit condition. The previous successful run showed that transition-window continuity alone is insufficient: immediate capture was 0/5 and delayed capture 2/5 for full armed-capture integrity, while the gated condition was 10/10. The new runner now requires all 20 trials to return metrics/traces, avoid timeout, and have contiguous transition windows; additionally, all 10 gated trials must pass full armed-capture integrity with zero armed gap frames and zero armed overlap callbacks. Immediate and delayed arms remain control/diagnostic conditions. No production code or thresholds changed.
+
+A new CI run for commit `a7e8452a9619af500196b0140a51119c62cedcba` is active (run 53268162601). At the latest inspection, typecheck, unit tests, production build, Chromium installation, crossover rendering, and raw PCM calibration passed; the same-context production-observer comparison was running. The strengthened A/B condition has not yet executed, so its outcome is pending.
+
+Echo Out production-source audit (no code change):
+- The `echo_out` branch computes delay from the incoming track beat and configured `echoDivision`; invalid timing aborts the transition.
+- Incoming deck starts at the transition and rises to 60% over 40 ms, then to target over four incoming beats.
+- Outgoing deck send ramps to `sendPeak`, holds through transition start, then closes by `sendEnd`; outgoing dry gain falls to 0.0001 over half an incoming beat. Bass reduction/cut is scheduled over 0.35 incoming beats.
+- Shared feedback uses the configured `this.echoFeedback` through the hold point and ramps to the schedule's low tail value by the two-bar tail end.
+- The shared delay bus is fed by both deck sends. Therefore a single master-output RMS trace cannot prove outgoing-only ownership or incoming-deck isolation. A proper PCM fixture must separately observe the outgoing deck dry tap and delay wet-return tap, flush the shared delay line before the trial, execute the public production `echo_out` transition, and verify repeat spacing against the selected incoming-beat subdivision, decay/finite tail, outgoing dry fade, and incoming isolation. Use a deterministic identifiable outgoing signal and a separate incoming-only phase after flushing the delay state.
+- Existing Echo Freeze PCM results are not a substitute: Echo Freeze and Echo Out use different triggers and envelopes. The current Echo Out browser assertion only establishes graph/configuration presence, not audible repeat timing/decay/isolation.
+
+Implementation should wait until run 53268162601 completes so no push supersedes the active CI. Afterward, implement the isolated Echo Out PCM fixture on a dedicated draft branch and keep it test-only until actual captures demonstrate the required behavior. Loop boundary click diagnostics remain a separate task; steady-state periodicity is not boundary acceptance.
