@@ -338,3 +338,39 @@ Inspected the exact tested source revision, `src/audio/djAudioEngine.ts`.
 No production code was changed in this audit. It identified test obligations, not a demonstrated EQ or reverb defect. The native Web Audio graph remains the implementation; no Mixxx-shaped rewrite is proposed.
 
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2 detection and Stage 3 DJ techniques remain blocked. PR #8 remains draft/unmerged; `main` untouched.
+
+
+## Exact-head CI results — readiness A/B and later-stage failures — 2027-01-02
+
+Run [#53250484593](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53250484593) tests PR #8 SHA `39caccf2f744ef61125557bc736e5a7d91ecba88`. At this update, steps 1–16 completed successfully, step 17 (lifecycle) failed, steps 18 (44.1 kHz) and 19 (48 kHz) failed, and step 20 (4× mobile CPU emulation) was still running. The 79.9 MB artifact was downloaded and its readiness summary inspected. Job logs are not yet retrievable while the job remains active; exact failure messages for steps 17–20 are therefore not yet available.
+
+### Readiness A/B measured results
+
+The 20-trial summary reports:
+
+| Condition | Trials | Full armed-capture continuity | Scheduled transition-window continuity | Armed gap frames |
+|---|---:|---:|---:|---:|
+| Immediate attach | 5 | 0/5 | 5/5 | 2,048 |
+| 1 s / 128-callback gated | 10 | 10/10 | 10/10 | 0 |
+| 3 s delayed attach | 5 | 2/5 | 5/5 | 896 |
+
+Every condition had 5/5 or 10/10 contiguous scheduled transition windows, each 170,710 frames (3.87098 s), with zero transition-window gap frames. The gated condition was the only condition with 10/10 complete armed captures. It also had 6,272 startup-gap frames across the ten trials, before capture was armed; those are explicitly separate from the armed capture interval.
+
+Interpretation: the readiness gate strongly improves capture-observer continuity in this Chromium CI environment. It does **not** prove programme-output continuity, because the PCM observer is not an independent physical output measurement and browser playback-underrun statistics were unavailable. Do not use these numbers to claim that speakers/headphones had no dropout.
+
+### Current test state and diagnosis boundary
+
+- Steps 1–16 passed, including production Phrase Fade capture, the readiness A/B experiment and artifact upload.
+- Steps 17–19 failed. Their detailed logs are not yet available. Do not assume they share a root cause or reuse the earlier `−77.964 dB` neutral-EQ fixture diagnosis without checking this exact run's failure output.
+- Step 20 remains in progress at this update. The workflow has not completed.
+- The artifact is `production-phrase-fade-pcm-and-trace`, 79,915,632 bytes, GitHub artifact ID `18446821415`. It contains primary capture, per-trial readiness traces, transition-window WAVs and `readiness-ab-summary.json`.
+
+### Immediate next actions
+
+1. Let step 20 and the job finish. Retrieve the final logs and record exact assertions/measurements for lifecycle, 44.1 kHz, 48 kHz and 4× CPU separately.
+2. Inspect any lifecycle PCM or trace artifacts and correlate failures with public engine commands and actual deck/output state. Do not widen tolerances or weaken gap checks.
+3. Preserve the readiness gate as a test-observer reliability measure only; keep observer integrity distinct from programme-output integrity.
+4. Once the run is complete, synchronise the corrected physical-device protocol to PR #8, then make narrowly targeted fixes and rerun the full suite on the new exact head.
+5. Keep EQ sweep/phase, manual reverb ramp/tail/abort/reuse, loop seam, combined-control, clipping, long-session and physical-device tests open.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 detection and Stage 3 technique intelligence blocked; PR #8 draft/unmerged; `main` untouched.
