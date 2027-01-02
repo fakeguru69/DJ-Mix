@@ -1,5 +1,9 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
+import { PcmCaptureTap } from './pcmCaptureTap';
+import { estimateSineAmplitude } from './sineAmplitude';
+import { MASTER_OUTPUT_CONFIG } from '../../src/audio/masterOutput.js';
+import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
 const browserParams = new URLSearchParams(window.location.search);
 const mobileEmulation = browserParams.get('profile') === 'mobile';
@@ -1532,6 +1536,365 @@ async function run() {
     const failedTransitionState = engine as unknown as { preparing: boolean; isTransitioning: boolean };
     assert(failedTransitionState.preparing === false && failedTransitionState.isTransitioning === false,
       'transition setup exception clears preparing/mixing state and leaves the player recoverable');
+
+    // Verify user channel EQ against PCM rendered by the actual DjAudioEngine
+    // deck/master graph. The separate OfflineAudioContext topology check above
+    // remains useful for diagnosis, but this test exercises the production
+    // setDeckEq() API and the nodes created by createDeckState().
+    const eqInternals = engine as unknown as {
+      masterGain: GainNode;
+      activeDeckId: 'A' | 'B';
+      isTransitioning: boolean;
+      preparing: boolean;
+      bufferCache: Map<string, AudioBuffer>;
+      deckA: {
+        startedAtCtx: number;
+        source: AudioBufferSourceNode | null;
+        nodes: {
+          channelLow: BiquadFilterNode; crossover: BiquadFilterNode; bassLp: BiquadFilterNode;
+          bass: GainNode; filter: BiquadFilterNode; sweepDryGain: GainNode;
+          gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode;
+        };
+      };
+      deckB: {
+        startedAtCtx: number;
+        source: AudioBufferSourceNode | null;
+        nodes: {
+          channelLow: BiquadFilterNode; crossover: BiquadFilterNode; bassLp: BiquadFilterNode;
+          bass: GainNode; filter: BiquadFilterNode; sweepDryGain: GainNode;
+          gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode;
+        };
+      };
+    };
+    // This long lifecycle fixture exercised auto-transition earlier. Disable
+    // that plan before EQ so the 60 ms engine ticker cannot schedule an
+    // unrelated transition over this deterministic tone.
+    plannedNext = null;
+    assert(plannedNext === null, 'production EQ fixture has no pending auto-transition plan');
+    const eqContext = capturedContext;
+    assert(Boolean(eqContext && eqInternals.masterGain),
+      'production EQ PCM test has a live DjAudioEngine context and master graph');
+    const eqFixture: Track = {
+      ...track,
+      id: 'browser-engine-channel-eq-tone-fixture',
+      title: 'Channel EQ PCM Tone Fixture',
+      duration: 12,
+      bpm: 120,
+      gainTrim: 1,
+      analysisVersion: ANALYSIS_VERSION,
+    };
+    const eqBuffer = eqContext!.createBuffer(2, Math.ceil(eqContext!.sampleRate * 12), eqContext!.sampleRate);
+    assert(Math.abs(eqFixture.duration - eqBuffer.duration) <= 1 / eqBuffer.sampleRate,
+      `production EQ fixture metadata matches its injected AudioBuffer duration (${eqFixture.duration.toFixed(3)}s vs ${eqBuffer.duration.toFixed(3)}s)`);
+    const eqFrequencies = [80, 1000, 10000] as const;
+    for (let channel = 0; channel < 2; channel++) {
+      const data = eqBuffer.getChannelData(channel);
+      for (let frame = 0; frame < data.length; frame++) {
+        const time = frame / eqContext!.sampleRate;
+        data[frame] = eqFrequencies.reduce((sum, frequency, index) =>
+          sum + [0.035, 0.03, 0.025][index] * Math.sin(2 * Math.PI * frequency * time + channel * 0.11), 0);
+      }
+    }
+    // Inject the deterministic tone buffer into the engine cache, then use the
+    // public playTrack path for every measurement. Calling the private source
+    // starter bypassed public transport state and produced a silent deck.
+    eqInternals.bufferCache.set(eqFixture.id, eqBuffer);
+    await engine.playTrack(eqFixture);
+    engine.pause();
+    const eqDeckId = eqInternals.activeDeckId;
+    const eqDeck = eqDeckId === 'A' ? eqInternals.deckA : eqInternals.deckB;
+    await wait(120);
+    assert(latest?.activeDeck === eqDeckId,
+      `production EQ fixture uses the snapshot's active deck (internal=${eqDeckId}, snapshot=${latest?.activeDeck})`);
+    assert(eqDeck.nodes.gain.gain.value > 0.9 &&
+      eqDeck.nodes.crossfaderGain.gain.value > 0.9 &&
+      eqDeck.nodes.chopperGate.gain.value > 0.9,
+      `production EQ fixture deck is routed audibly (deck=${eqDeckId}, gain=${eqDeck.nodes.gain.gain.value.toFixed(3)}, crossfader=${eqDeck.nodes.crossfaderGain.gain.value.toFixed(3)}, gate=${eqDeck.nodes.chopperGate.gain.value.toFixed(3)})`);
+    let lowNeutralRouteDiagnostic = 'not captured';
+    const measureProductionEqTone = async (band: 'low' | 'mid' | 'high', gainDb: number) => {
+      engine.pause();
+      engine.setDeckEq(eqDeckId, 'low', 0);
+      engine.setDeckEq(eqDeckId, 'mid', 0);
+      engine.setDeckEq(eqDeckId, 'high', 0);
+      engine.setDeckReverbSend(eqDeckId, 0);
+      engine.setDeckEq(eqDeckId, band, gainDb);
+      const tap = await PcmCaptureTap.attach(eqContext!, eqInternals.masterGain, {
+        maxFrames: eqContext!.sampleRate * 2,
+        timeoutMs: 15000,
+        copySamples: true,
+        readyWarmupMs: 250,
+        readyConsecutiveCallbacks: 32,
+      });
+      try {
+        const ready = await tap.waitUntilReady();
+        assert(ready.consecutiveCallbacks >= 32,
+          `production ${band} EQ PCM observer reaches stable readiness (gain=${gainDb} dB)`);
+        assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
+          `production ${band} EQ measurement starts without a transition plan or active transition (gain=${gainDb} dB)`);
+        tap.start();
+        await wait(50);
+        await engine.playTrack(eqFixture);
+        const sourceDeckId = eqInternals.activeDeckId;
+        const sourceDeck = sourceDeckId === 'A' ? eqInternals.deckA : eqInternals.deckB;
+        assert(sourceDeckId === eqDeckId,
+          `production EQ public playTrack retains the selected deck (expected=${eqDeckId}, actual=${sourceDeckId})`);
+        const sourceStartCtx = sourceDeck.startedAtCtx;
+        await wait(950);
+        if (band === 'low' && gainDb === 0) {
+          // If the master projection is unexpectedly silent, measure the same
+          // 80 Hz component at each production graph boundary. Analyser taps
+          // are observers only: they do not replace or reroute the programme.
+          const routeNodes: Array<[string, AudioNode | null]> = [
+            ['source', sourceDeck.source],
+            ['channelLow', sourceDeck.nodes.channelLow],
+            ['crossover', sourceDeck.nodes.crossover],
+            ['bassLp', sourceDeck.nodes.bassLp],
+            ['bass', sourceDeck.nodes.bass],
+            ['filter', sourceDeck.nodes.filter],
+            ['sweepDryGain', sourceDeck.nodes.sweepDryGain],
+            ['programmeGain', sourceDeck.nodes.gain],
+            ['crossfaderGain', sourceDeck.nodes.crossfaderGain],
+            ['chopperGate', sourceDeck.nodes.chopperGate],
+            ['liveFilter', (engine as unknown as { liveFilter: BiquadFilterNode | null }).liveFilter],
+            ['masterGain', eqInternals.masterGain],
+          ];
+          const observers = routeNodes.map(([name, node]) => {
+            if (!node) return { name, analyser: null as AnalyserNode | null };
+            const analyser = eqContext!.createAnalyser();
+            analyser.fftSize = 8192;
+            node.connect(analyser);
+            return { name, analyser };
+          });
+          // AnalyserNode exposes a rolling fftSize-frame window. Warm it for
+          // one full window after attachment before projecting the 80 Hz tone.
+          await wait(Math.ceil((8192 / eqContext!.sampleRate) * 1000) + 50);
+          const routeValues = observers.map(({ name, analyser }) => {
+            if (!analyser) return { name, amplitude80Hz: null };
+            const samples = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(samples);
+            let sinProjection = 0, cosProjection = 0, sinEnergy = 0, cosEnergy = 0, sinCos = 0;
+            for (let index = 0; index < samples.length; index++) {
+              const phase = 2 * Math.PI * 80 * index / eqContext!.sampleRate;
+              const sin = Math.sin(phase), cos = Math.cos(phase);
+              sinProjection += samples[index] * sin;
+              cosProjection += samples[index] * cos;
+              sinEnergy += sin * sin;
+              cosEnergy += cos * cos;
+              sinCos += sin * cos;
+            }
+            const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+            const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+            const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+            const amplitude = estimateSineAmplitude(samples, eqContext!.sampleRate, 80);
+            analyser.disconnect();
+            return { name, amplitude80Hz: Number(amplitude.toFixed(8)) };
+          });
+          lowNeutralRouteDiagnostic = JSON.stringify({
+            sourceBufferMatches: sourceDeck.source?.buffer === eqBuffer,
+            sourcePlaybackRate: sourceDeck.source?.playbackRate.value ?? null,
+            sourceStartedAtCtx: sourceStartCtx,
+            contextTime: eqContext!.currentTime,
+            nodes: routeValues,
+          });
+        }
+        const capture = await tap.stop();
+        assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
+          `production ${band} EQ measurement ends without an auto-transition (gain=${gainDb} dB)`);
+        assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
+          `production ${band} EQ PCM capture is contiguous (gain=${gainDb} dB, dropped=${capture.droppedFrames})`);
+        const first = Math.round((sourceStartCtx + 0.15) * capture.sampleRate) - capture.armFrame;
+        const last = Math.round((sourceStartCtx + 0.85) * capture.sampleRate) - capture.armFrame;
+        assert(first >= 0 && last > first && last <= capture.frames,
+          `production ${band} EQ measurement window is inside PCM capture (gain=${gainDb} dB)`);
+        const targetFrequency = band === 'low' ? 80 : band === 'mid' ? 1000 : 10000;
+        const channelAmplitudes = [0, 1].map((channel) => {
+          let sinProjection = 0;
+          let cosProjection = 0;
+          let sinEnergy = 0;
+          let cosEnergy = 0;
+          let sinCos = 0;
+          for (let frame = first; frame < last; frame++) {
+            const absoluteTime = (capture.armFrame + frame) / capture.sampleRate - sourceStartCtx;
+            const phase = 2 * Math.PI * targetFrequency * absoluteTime;
+            const sin = Math.sin(phase);
+            const cos = Math.cos(phase);
+            const sample = capture.samples[frame * 2 + channel];
+            sinProjection += sample * sin;
+            cosProjection += sample * cos;
+            sinEnergy += sin * sin;
+            cosEnergy += cos * cos;
+            sinCos += sin * cos;
+          }
+          const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+          const re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+          const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+          return estimateSineAmplitude(capture.samples, capture.sampleRate, targetFrequency, {
+            firstFrame: first,
+            lastFrame: last,
+            frameStride: 2,
+            channelOffset: channel,
+            frameOffset: capture.armFrame,
+            timeOriginSeconds: sourceStartCtx,
+          });
+        });
+        const inputAmplitude = band === 'low' ? 0.035 : band === 'mid' ? 0.03 : 0.025;
+        return channelAmplitudes.map((amplitude) =>
+          20 * Math.log10(Math.max(1e-12, amplitude / inputAmplitude)));
+      } finally {
+        tap.dispose();
+        engine.pause();
+      }
+    };
+    for (const band of ['low', 'mid', 'high'] as const) {
+      const neutralDb = await measureProductionEqTone(band, 0);
+      const boostDb = await measureProductionEqTone(band, 6);
+      const cutDb = await measureProductionEqTone(band, -12);
+      const frequency = band === 'low' ? 80 : band === 'mid' ? 1000 : 10000;
+      for (const [channelIndex, channelLabel] of [[0, 'L'], [1, 'R']] as const) {
+        const boostDeltaDb = boostDb[channelIndex] - neutralDb[channelIndex];
+        const cutDeltaDb = cutDb[channelIndex] - neutralDb[channelIndex];
+        const expectedNeutralDb = 20 * Math.log10(MASTER_OUTPUT_CONFIG.headroomGain);
+        assert(Math.abs(neutralDb[channelIndex] - expectedNeutralDb) < 0.45,
+          `actual production ${band} EQ neutral reconstruction matches the ${expectedNeutralDb.toFixed(3)} dB master-headroom baseline within ±0.45 dB on ${channelLabel} (measured=${neutralDb[channelIndex].toFixed(3)} dB)${band === 'low' ? `; 80 Hz route diagnostic=${lowNeutralRouteDiagnostic}` : ''}`);
+        assert(Math.abs(boostDeltaDb - 6) < 0.55,
+          `actual production ${band} EQ renders +6 dB within ±0.55 dB on ${channelLabel} (measured=${boostDeltaDb.toFixed(3)} dB)`);
+        assert(Math.abs(cutDeltaDb + 12) < 0.55,
+          `actual production ${band} EQ renders -12 dB within ±0.55 dB on ${channelLabel} (measured=${cutDeltaDb.toFixed(3)} dB)`);
+        details.push(`PRODUCTION CHANNEL EQ ${band} ${channelLabel}: ${frequency} Hz neutral=${neutralDb[channelIndex].toFixed(3)} dB, boost=${boostDeltaDb.toFixed(3)} dB, cut=${cutDeltaDb.toFixed(3)} dB.`);
+      }
+    }
+
+    // Verify the public per-deck manual reverb send through the actual engine/master graph.
+    const reverbInternals = engine as unknown as {
+      masterGain: GainNode;
+      activeDeckId: 'A' | 'B';
+      delayFeedback: GainNode;
+      deckA: { nodes: { delaySend: GainNode; manualReverbSend: GainNode } };
+      deckB: { nodes: { delaySend: GainNode; manualReverbSend: GainNode } };
+    };
+    const reverbDeckA = reverbInternals.deckA;
+    const reverbDeckB = reverbInternals.deckB;
+    assert(reverbDeckA.nodes.manualReverbSend !== reverbDeckB.nodes.manualReverbSend,
+      'Deck A and Deck B own distinct manual-reverb send nodes');
+    engine.pause();
+    engine.setDeckReverbSend('A', 0);
+    engine.setDeckReverbSend('B', 0);
+    const isolationNow = capturedContext!.currentTime;
+    reverbDeckA.nodes.delaySend.gain.setValueAtTime(0, isolationNow);
+    reverbDeckB.nodes.delaySend.gain.setValueAtTime(0, isolationNow);
+    reverbInternals.delayFeedback.gain.setValueAtTime(0, isolationNow);
+    await wait(100);
+    engine.setDeckReverbSend('A', 0.2);
+    engine.setDeckReverbSend('B', 0.4);
+    await wait(120);
+    assert(Math.abs(reverbDeckA.nodes.manualReverbSend.gain.value - 0.2) < 0.02 &&
+      Math.abs(reverbDeckB.nodes.manualReverbSend.gain.value - 0.4) < 0.02,
+      'manual reverb send AudioParams retain independent Deck A=0.2 and Deck B=0.4 values');
+    assert(Math.abs((latest?.deckA.reverbSend ?? -1) - 0.2) < 0.001 &&
+      Math.abs((latest?.deckB.reverbSend ?? -1) - 0.4) < 0.001,
+      'manual reverb send snapshots retain independent Deck A and Deck B values');
+    engine.setDeckReverbSend('A', 0);
+    engine.setDeckReverbSend('B', 0);
+    await wait(1700);
+
+    const captureManualReverbTail = async (amount: number) => {
+      engine.pause();
+      engine.setDeckReverbSend('A', 0);
+      engine.setDeckReverbSend('B', 0);
+      const delayOffAt = capturedContext!.currentTime;
+      reverbDeckA.nodes.delaySend.gain.setValueAtTime(0, delayOffAt);
+      reverbDeckB.nodes.delaySend.gain.setValueAtTime(0, delayOffAt);
+      reverbInternals.delayFeedback.gain.setValueAtTime(0, delayOffAt);
+      await wait(1600);
+      const ctx = capturedContext;
+      assert(Boolean(ctx && reverbInternals.masterGain), 'manual reverb test has a live production master graph');
+      assert(Math.abs(reverbDeckA.nodes.delaySend.gain.value) < 1e-6 &&
+        Math.abs(reverbDeckB.nodes.delaySend.gain.value) < 1e-6 &&
+        Math.abs(reverbInternals.delayFeedback.gain.value) < 1e-6,
+        'both deck delay sends and shared delay feedback are explicitly zero during manual-reverb capture');
+      const tap = await PcmCaptureTap.attach(ctx!, reverbInternals.masterGain, {
+        maxFrames: ctx!.sampleRate * 4,
+        timeoutMs: 15000,
+        copySamples: true,
+        readyWarmupMs: 250,
+        readyConsecutiveCallbacks: 32,
+      });
+      try {
+        const ready = await tap.waitUntilReady();
+        assert(ready.consecutiveCallbacks >= 32, 'manual reverb PCM observer reaches a stable readiness gate');
+        tap.start();
+        await wait(100);
+        const reverbFixture: Track = {
+          ...nextTrack,
+          id: `manual-reverb-tail-${amount}`,
+          bpm: 126,
+          duration: (40 * 4 * 60) / 126,
+        };
+        await engine.playTrack(reverbFixture);
+        const deckId = latest?.activeDeck ?? reverbInternals.activeDeckId;
+        const otherDeckId = deckId === 'A' ? 'B' : 'A';
+        engine.setDeckReverbSend(otherDeckId, 0);
+        engine.setDeckReverbSend(deckId, amount);
+        await wait(1000);
+        const pauseAtCtx = ctx!.currentTime;
+        engine.pause();
+        // Record enough of the convolution tail to compare its envelope, not just
+        // one aggregate window. 1.5 s is within the configured 2.4 s impulse.
+        await wait(1700);
+        const capture = await tap.stop();
+        assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
+          `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
+        const windows = [
+          { start: 0.08, end: 0.25, label: 'early' },
+          { start: 0.25, end: 0.5, label: 'short' },
+          { start: 0.5, end: 0.9, label: 'middle' },
+          { start: 0.9, end: 1.5, label: 'late' },
+        ] as const;
+        const metrics = windows.map((window) => {
+          const first = Math.round((pauseAtCtx + window.start) * capture.sampleRate) - capture.armFrame;
+          const last = Math.round((pauseAtCtx + window.end) * capture.sampleRate) - capture.armFrame;
+          assert(first >= 0 && last > first && last <= capture.frames,
+            `manual reverb ${window.label} window is inside captured PCM (send=${amount}, start=${first}, end=${last})`);
+          let energy = 0;
+          let peak = 0;
+          let leftEnergy = 0;
+          let rightEnergy = 0;
+          let crossEnergy = 0;
+          for (let frame = first; frame < last; frame++) {
+            const left = capture.samples[frame * 2];
+            const right = capture.samples[frame * 2 + 1];
+            energy += left * left + right * right;
+            leftEnergy += left * left;
+            rightEnergy += right * right;
+            crossEnergy += left * right;
+            peak = Math.max(peak, Math.abs(left), Math.abs(right));
+          }
+          return {
+            label: window.label,
+            rms: Math.sqrt(energy / Math.max(1, (last - first) * 2)),
+            peak,
+            stereoCorrelation: crossEnergy / Math.sqrt(Math.max(1e-20, leftEnergy * rightEnergy)),
+          };
+        });
+        const deckSnapshot = deckId === 'A' ? latest?.deckA : latest?.deckB;
+        const otherDeckSnapshot = otherDeckId === 'A' ? latest?.deckA : latest?.deckB;
+        assert(Math.abs((deckSnapshot?.reverbSend ?? -1) - amount) < 0.001,
+          `manual reverb send state remains at the commanded value after pause (deck=${deckId}, send=${deckSnapshot?.reverbSend})`);
+        assert(Math.abs((otherDeckSnapshot?.reverbSend ?? -1)) < 0.001,
+          `inactive deck manual reverb send remains zero (deck=${otherDeckId}, send=${otherDeckSnapshot?.reverbSend})`);
+        return { amount, deckId, metrics, frames: capture.frames, sampleRate: capture.sampleRate };
+      } finally {
+        tap.dispose();
+      }
+    };
+    const dryReverbTail = await captureManualReverbTail(0);
+    const wetReverbTail = await captureManualReverbTail(0.7);
+    const dryEarly = dryReverbTail.metrics[0].rms;
+    const wetEarly = wetReverbTail.metrics[0].rms;
+    assert(wetEarly > Math.max(0.00005, dryEarly * 3),
+      `manual reverb send creates a measurable early post-pause tail (dry=${dryEarly.toFixed(6)}, wet=${wetEarly.toFixed(6)})`);
+    details.push(`DIAGNOSTIC: manual reverb multi-window production PCM metrics; dry=${JSON.stringify(dryReverbTail.metrics)}, wet=${JSON.stringify(wetReverbTail.metrics)}. Decay-shape thresholds remain diagnostic pending observed browser baselines.`);
+
 
     // Leave an actual scrub source active at disposal to exercise its short-lived graph.
     engine.startScrub();

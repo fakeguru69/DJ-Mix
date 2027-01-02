@@ -40,6 +40,8 @@ interface PerformancePanelProps {
   onSkipToDrop: () => void;
   onFilterChange: (val: number) => void;
   onCrossfaderChange: (val: number) => void;
+  onDeckEqChange: (deckId: 'A' | 'B', band: 'low' | 'mid' | 'high', valueDb: number) => void;
+  onDeckReverbChange: (deckId: 'A' | 'B', amount: number) => void;
   onStartScrub: () => void;
   onScrubMove: (v: number) => void;
   onEndScrub: () => void;
@@ -60,6 +62,8 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
   onSkipToDrop,
   onFilterChange,
   onCrossfaderChange,
+  onDeckEqChange,
+  onDeckReverbChange,
   onStartScrub,
   onScrubMove,
   onEndScrub,
@@ -361,6 +365,66 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({
               >
                 {sp.label}
               </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Independent per-deck channel EQ and reverb sends */}
+      <div className="space-y-3 rounded-xl border border-white/[0.1] bg-[#1a202c] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-slate-100">Channel EQ & Reverb</h3>
+          <span className="text-[10px] text-slate-500">Each deck is independent</span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {(['A', 'B'] as const).map((deckId) => {
+            const deck = deckId === 'A' ? snapshot.deckA : snapshot.deckB;
+            const bands = [
+              { key: 'low' as const, label: 'Low', value: deck.eq.lowDb },
+              { key: 'mid' as const, label: 'Mid', value: deck.eq.midDb },
+              { key: 'high' as const, label: 'High', value: deck.eq.highDb },
+            ];
+            return (
+              <div key={deckId} className="space-y-2 rounded-lg border border-white/[0.08] bg-[#0e1118] p-2.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <b className="text-slate-100">Deck {deckId}</b>
+                  <span className="text-slate-500">{deck.role === 'idle' ? 'Idle' : deck.role}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {bands.map((band) => (
+                    <label key={band.key} className="min-w-0 space-y-1 text-center">
+                      <span className="block text-[10px] font-semibold text-slate-300">{band.label}</span>
+                      <input
+                        type="range"
+                        min={-36}
+                        max={6}
+                        step={1}
+                        value={band.value}
+                        onChange={(event) => onDeckEqChange(deckId, band.key, Number(event.target.value))}
+                        aria-label={`Deck ${deckId} ${band.label} EQ`}
+                        className="w-full accent-sky-400"
+                      />
+                      <span className="block font-mono text-[10px] tabular-nums text-slate-400">{band.value > 0 ? '+' : ''}{band.value.toFixed(0)} dB</span>
+                    </label>
+                  ))}
+                </div>
+                <label className="block space-y-1">
+                  <span className="flex items-center justify-between text-[10px] text-slate-300">
+                    <span>Reverb Send</span>
+                    <span className="font-mono tabular-nums text-slate-400">{Math.round(deck.reverbSend * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={Math.round(deck.reverbSend * 100)}
+                    onChange={(event) => onDeckReverbChange(deckId, Number(event.target.value) / 100)}
+                    aria-label={`Deck ${deckId} Reverb Send`}
+                    className="w-full accent-sky-400"
+                  />
+                </label>
+              </div>
             );
           })}
         </div>

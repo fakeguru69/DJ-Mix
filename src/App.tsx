@@ -57,6 +57,8 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
     loopBars: 4,
     playbackRate: 1,
     gain: 1,
+    eq: { lowDb: 0, midDb: 0, highDb: 0 },
+    reverbSend: 0,
     role: 'idle',
   },
   deckB: {
@@ -68,6 +70,8 @@ const INITIAL_SNAPSHOT: EngineSnapshot = {
     loopBars: 4,
     playbackRate: 1,
     gain: 0,
+    eq: { lowDb: 0, midDb: 0, highDb: 0 },
+    reverbSend: 0,
     role: 'idle',
   },
   lastMoveBanner: null,
@@ -772,6 +776,8 @@ export default function App() {
               onSkipToDrop={() => engineRef.current?.skipToDrop()}
               onFilterChange={(v) => engineRef.current?.setLiveFilter(v)}
               onCrossfaderChange={(v) => engineRef.current?.setCrossfader(v)}
+              onDeckEqChange={(deckId, band, valueDb) => engineRef.current?.setDeckEq(deckId, band, valueDb)}
+              onDeckReverbChange={(deckId, amount) => engineRef.current?.setDeckReverbSend(deckId, amount)}
               onStartScrub={() => engineRef.current?.startScrub()}
               onScrubMove={(v) => engineRef.current?.scrubMove(v)}
               onEndScrub={() => engineRef.current?.endScrub()}

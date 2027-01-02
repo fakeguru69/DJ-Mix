@@ -37,6 +37,10 @@ const LOOKAHEAD_SEC = 3;
 const KEY_LOCK_READY_TIMEOUT_MS = 2500;
 
 interface DeckNodes {
+  /** User-operated channel EQ, kept separate from transition automation. */
+  channelLow: BiquadFilterNode;
+  channelMid: BiquadFilterNode;
+  channelHigh: BiquadFilterNode;
   low: BiquadFilterNode;
   /** Highpass at the bass split. Opens further when the kick is cut. */
   body: BiquadFilterNode;
@@ -67,6 +71,8 @@ interface DeckNodes {
   bass: GainNode;
   delaySend: GainNode;
   reverbSend: GainNode;
+  /** Independent user reverb send; transition automation retains reverbSend. */
+  manualReverbSend: GainNode;
 }
 
 interface ActiveDeckState {
@@ -84,6 +90,8 @@ interface ActiveDeckState {
   isPlaying: boolean;
   isLooping: boolean;
   loopBars: number;
+  eq: { lowDb: number; midDb: number; highDb: number };
+  reverbSendValue: number;
   gainValue: number;
   role: 'playing' | 'incoming' | 'outgoing' | 'idle';
   scratchToken: number;
@@ -434,6 +442,20 @@ export class DjAudioEngine {
 
   private createDeckState(id: 'A' | 'B'): ActiveDeckState {
     const ctx = this.ctx!;
+    const channelLow = ctx.createBiquadFilter();
+    channelLow.type = 'lowshelf';
+    channelLow.frequency.value = 200;
+    channelLow.gain.value = 0;
+    const channelMid = ctx.createBiquadFilter();
+    channelMid.type = 'peaking';
+    channelMid.frequency.value = 1000;
+    channelMid.Q.value = 1;
+    channelMid.gain.value = 0;
+    const channelHigh = ctx.createBiquadFilter();
+    channelHigh.type = 'highshelf';
+    channelHigh.frequency.value = 4600;
+    channelHigh.gain.value = 0;
+
     const low = ctx.createBiquadFilter();
     low.type = 'lowshelf';
     low.frequency.value = 200;
@@ -518,12 +540,18 @@ export class DjAudioEngine {
 
     const reverbSend = ctx.createGain();
     reverbSend.gain.value = 0;
+    const manualReverbSend = ctx.createGain();
+    manualReverbSend.gain.value = 0;
 
+    channelLow.connect(low);
+    channelLow.connect(crossover);
     low.connect(body);
     body.connect(body2);
     body2.connect(mid);
     mid.connect(high);
-    high.connect(vocal);
+    high.connect(channelMid);
+    channelMid.connect(channelHigh);
+    channelHigh.connect(vocal);
     vocal.connect(filter);
     bass.connect(filter);
     // Keep filter topology stable during playback. BiquadFilterNode.type is not
@@ -545,10 +573,12 @@ export class DjAudioEngine {
     delaySend.connect(this.delayNode!);
     filter.connect(reverbSend);
     reverbSend.connect(this.reverbNode!);
+    filter.connect(manualReverbSend);
+    manualReverbSend.connect(this.reverbNode!);
 
     return {
       id,
-      nodes: { low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, sweepHighpass, sweepLowpass, sweepDryGain, sweepHighGain, sweepLowGain, gain, crossfaderGain, chopperGate, bass, delaySend, reverbSend },
+      nodes: { channelLow, channelMid, channelHigh, low, body, body2, lowCut, crossover, bassLp, mid, high, vocal, filter, sweepHighpass, sweepLowpass, sweepDryGain, sweepHighGain, sweepLowGain, gain, crossfaderGain, chopperGate, bass, delaySend, reverbSend, manualReverbSend },
       source: null,
       bassSource: null,
       buffer: null,
@@ -560,6 +590,8 @@ export class DjAudioEngine {
       isPlaying: false,
       isLooping: false,
       loopBars: 4,
+      eq: { lowDb: 0, midDb: 0, highDb: 0 },
+      reverbSendValue: 0,
       gainValue: id === 'A' ? 1 : 0,
       role: 'idle',
       scratchToken: 0,
@@ -670,6 +702,8 @@ export class DjAudioEngine {
     deck.nodes.vocal.gain.cancelScheduledValues(now);
     deck.nodes.vocal.gain.setValueAtTime(1, now);
     deck.nodes.low.gain.cancelScheduledValues(now);
+    // User channel EQ and manual reverb sends are physical-channel controls.
+    // Preserve them when transition-owned processing is reset or a deck is reused.
     deck.nodes.crossover.frequency.cancelScheduledValues(now);
     deck.nodes.crossover.frequency.setValueAtTime(BASS_HZ, now);
     deck.nodes.bassLp.frequency.cancelScheduledValues(now);
@@ -1081,8 +1115,8 @@ export class DjAudioEngine {
       src.loopEnd = loopEnd;
     }
     // One playhead. The filters, not a second copy of the file, split the bass.
-    src.connect(deck.nodes.low);
-    src.connect(deck.nodes.crossover);
+    // Apply the user channel EQ before the signal splits into the high and bass branches.
+    src.connect(deck.nodes.channelLow);
     src.onended = () => {
       // A naturally completed deck source must release its node and must not
       // clear a newer source installed by an immediate restart.
@@ -1504,6 +1538,35 @@ export class DjAudioEngine {
       this.setBanner(`Locked ${formatLoopLength(bars)} loop`);
     }
     this.emitSnapshot(true);
+  }
+
+  /** Set a per-deck channel EQ band in dB. These nodes are independent of transition EQ automation. */
+  public setDeckEq(deckId: 'A' | 'B', band: 'low' | 'mid' | 'high', valueDb: number): void {
+    const deck = deckId === 'A' ? this.deckA : this.deckB;
+    if (!deck || !Number.isFinite(valueDb)) return;
+    const value = Math.max(-36, Math.min(6, valueDb));
+    deck.eq = { ...deck.eq, [`${band}Db`]: value } as ActiveDeckState['eq'];
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      const node = band === 'low' ? deck.nodes.channelLow : band === 'mid' ? deck.nodes.channelMid : deck.nodes.channelHigh;
+      node.gain.cancelScheduledValues(now);
+      node.gain.setTargetAtTime(value, now, 0.02);
+    }
+    this.emitSnapshot(false);
+  }
+
+  /** Set a manual per-deck reverb send, independent of transition reverb automation. */
+  public setDeckReverbSend(deckId: 'A' | 'B', amount: number): void {
+    const deck = deckId === 'A' ? this.deckA : this.deckB;
+    if (!deck || !Number.isFinite(amount)) return;
+    const value = Math.max(0, Math.min(1, amount));
+    deck.reverbSendValue = value;
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      deck.nodes.manualReverbSend.gain.cancelScheduledValues(now);
+      deck.nodes.manualReverbSend.gain.setTargetAtTime(value, now, 0.02);
+    }
+    this.emitSnapshot(false);
   }
 
   public setCrossfader(val: number): void {
@@ -2483,8 +2546,7 @@ export class DjAudioEngine {
         // Match normal deck playback: feed both the full-band EQ path and the
         // dedicated low-frequency crossover path, otherwise loop effects lose bass.
         src.connect(gainNode);
-        gainNode.connect(deck.nodes.low);
-        gainNode.connect(deck.nodes.crossover);
+        gainNode.connect(deck.nodes.channelLow);
         const managed = {
           source: src,
           gain: gainNode,
@@ -2646,9 +2708,8 @@ export class DjAudioEngine {
       // One bar of the next drop, then this record again, then the real drop.
       const tease = ctx.createBufferSource();
       tease.buffer = inBuf;
-      // Route the tease through both branches of the incoming deck crossover.
-      tease.connect(inDeck.nodes.low);
-      tease.connect(inDeck.nodes.crossover);
+      // Route the tease through the user channel EQ before the incoming deck crossover split.
+      tease.connect(inDeck.nodes.channelLow);
       this.trackTransient(tease);
       tease.start(now, entrySec);
       tease.stop(now + beatSec * 4 + 0.05);
@@ -3067,6 +3128,8 @@ export class DjAudioEngine {
       loopBars: d?.loopBars ?? 4,
       playbackRate: d?.playbackRate ?? 1,
       gain: d?.gainValue ?? 0,
+      eq: d ? { ...d.eq } : { lowDb: 0, midDb: 0, highDb: 0 },
+      reverbSend: d?.reverbSendValue ?? 0,
       role: d?.role ?? 'idle',
     });
 

@@ -96,3 +96,28 @@ The primary production Phrase Fade capture in run 53246496837 was 494,336 stereo
 7. Reconcile the independent adversarial review against the exact current source and CI evidence.
 
 **Stage 1 remains OPEN. No Detection or DJ-technique implementation starts until all acceptance gates are met.**
+
+
+## PCM estimator correction — 2 January 2027
+
+A later direct review of the production-EQ browser measurement found a test-harness amplitude-normalization defect. Both the 80 Hz analyser route diagnostic and the interleaved stereo master-PCM estimator solve the two-basis least-squares normal equations for sine and cosine coefficients, then incorrectly apply an additional DFT-style `2/N` normalization. Those fitted coefficients are already peak-amplitude coefficients; the fitted peak amplitude is `Math.hypot(re, im)`. The extra factor therefore shrank a real 0.035 peak signal to approximately `0.035 * 2 / 8192 = 8.54e-6` in the 8192-sample analyser diagnostic, closely matching the reported near-zero tap. This explains the approximately -85 dB false failure without implicating the production DSP or PCM worklet.
+
+### Changes on PR #8 branch
+
+- Added `scripts/verification/sineAmplitude.ts`, a shared least-squares estimator supporting frame windows, interleaved channels and absolute capture-frame/time origins.
+- Replaced both incorrect `2/N` calculations in `scripts/verification/audio-engine-browser-entry.ts` with the shared helper. No production DSP graph or control code was changed.
+- Added `scripts/verification/sineAmplitude.test.ts` with five test groups: phase/frequency/sample-rate/window matrix; DC offset and deterministic noise; interleaved stereo with absolute frame/time origin; silence and peak/RMS identity; invalid-input rejection.
+- Added the estimator tests to `npm test`.
+- Independent numerical cross-check of the deterministic fixtures reproduced the expected peak amplitude to far better than the test tolerances.
+
+### Exact-head CI
+
+The changes are committed on PR #8 branch `feat/stage1-channel-eq-reverb-controls`; latest commit: `78e81700615d538c7e120c73c8bfea6ab4b360e6`. GitHub Actions run [53256985214](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53256985214) targets this exact head. At the latest inspection, TypeScript typecheck, unit tests (including the new estimator tests) and production build had passed; Playwright browser-runner installation was still in progress. Chromium, full production PCM lifecycle, explicit 44.1/48 kHz and mobile-emulation steps had not yet completed. Do not report the full run as passed until every required step finishes.
+
+### Interpretation and next steps
+
+The old -85 dB EQ result is not valid evidence of a production EQ failure because the measurement was mis-normalized. It is also not evidence that production EQ passes. The next gate is to let the corrected exact-head browser run finish, inspect the 80 Hz route values and measured neutral/+6/-12 dB PCM results, then inspect the complete lifecycle, sample-rate and mobile-emulation results. If the source tap is restored to the known 0.035 peak and downstream measurements are plausible, continue to investigate only any remaining stage-specific deviation. Keep production DSP unchanged unless a corrected, reproducible measurement demonstrates an engine defect.
+
+Reference models retained rather than reinvented: [Google Chrome Web Audio Test Suite](https://github.com/GoogleChromeLabs/web-audio-samples/tree/main/src/tests/playwright) for Playwright/AudioWorklet PCM capture and [W3C Web Platform Tests Web Audio suite](https://github.com/web-platform-tests/wpt/tree/master/webaudio) for browser API conformance. The existing DJ-Mix Playwright and bounded PCM tap remain the integration harness; no parallel generic framework was introduced.
+
+**Stage 1 remains NOT PASSED.** PR #8 remains draft and unmerged; PR #6 remains the base; `main` is untouched. Detection and DJ-technique work remain blocked.

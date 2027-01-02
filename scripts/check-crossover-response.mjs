@@ -656,17 +656,17 @@ assert.ok(masterRouteStart >= 0 && masterRouteEnd > masterRouteStart, 'productio
 const masterRoute = source.slice(masterRouteStart, masterRouteEnd);
 assert.match(masterRoute, /liveFilter\.connect\(headroom\);\s*headroom\.connect\(compressor\);\s*compressor\.connect\(peakGuard\);\s*peakGuard\.connect\(masterGain\);/,
   'production master route must preserve headroom, compression, peak guard and output ordering');
-assert.ok(deckSourceBlock.includes('src.connect(deck.nodes.low);') &&
-  deckSourceBlock.includes('src.connect(deck.nodes.crossover);'),
-  'the production source must feed both the high and bass crossover branches from one playhead');
+assert.ok(deckSourceBlock.includes('src.connect(deck.nodes.channelLow);') &&
+  source.includes('channelLow.connect(low);') &&
+  source.includes('channelLow.connect(crossover);'),
+  'the production source must feed the user channel EQ before it fans out to both high and bass crossover branches');
 
 
 const loopStart = source.indexOf('const loopPlay = (');
 const loopEnd = source.indexOf('this.loopSources.push(managed);', loopStart);
 assert.ok(loopStart >= 0 && loopEnd > loopStart, 'loopPlay helper must exist');
 const loopBlock = source.slice(loopStart, loopEnd);
-assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.low)'), 'loop sources must feed the full-band deck path through the envelope');
-assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.crossover)'), 'loop sources must feed the bass crossover path through the envelope');
+assert.ok(loopBlock.includes('gainNode.connect(deck.nodes.channelLow)'), 'loop sources must feed the channel EQ before the deck crossover split through the envelope');
 assert.ok(loopBlock.includes('buildLoopRollCycleEnvelope({'),
   'each loop cycle must derive its pre-rolled one-shot timing and gain curves from the shared helper');
 assert.ok(loopBlock.includes('src.start(sourceStart, sourceOffset, sourceDurationSec)') &&
@@ -717,8 +717,7 @@ const teaseStart = source.indexOf("} else if (tech === 'drop_tease') {");
 const teaseEnd = source.indexOf("} else if (tech === 'drop_swap') {", teaseStart);
 assert.ok(teaseStart >= 0 && teaseEnd > teaseStart, 'drop_tease branch must exist');
 const teaseBlock = source.slice(teaseStart, teaseEnd);
-assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.low);'), 'drop tease must feed full-band path');
-assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.crossover);'), 'drop tease must feed bass crossover path');
+assert.ok(teaseBlock.includes('tease.connect(inDeck.nodes.channelLow);'), 'drop tease must feed the channel EQ before the incoming deck crossover split');
 
 assert.ok(source.includes('bassLp.connect(bass);'), 'bass crossover must preserve its stereo output into the bass gain stage');
 
