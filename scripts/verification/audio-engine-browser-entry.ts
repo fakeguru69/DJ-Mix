@@ -1561,6 +1561,11 @@ async function run() {
       duration: 2,
       bpm: 120,
     };
+    // Start once through the public transport path to establish the real deck,
+    // gain trim and crossfader state before replacing its source with the
+    // controlled PCM fixture below.
+    await engine.playTrack(eqFixture);
+    engine.pause();
     const eqBuffer = eqContext!.createBuffer(2, Math.ceil(eqContext!.sampleRate * 1.5), eqContext!.sampleRate);
     const eqFrequencies = [80, 1000, 10000] as const;
     for (let channel = 0; channel < 2; channel++) {
