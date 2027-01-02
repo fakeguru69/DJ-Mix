@@ -1953,3 +1953,38 @@ Do not invent numeric RMS/decay/isolation limits: first collect clean-path and i
 ### Active CI checkpoint
 
 Run `53268162601` for PR #15, head `a7e8452a9619af500196b0140a51119c62cedcba`, remains in progress. At the latest poll the observer comparison step was active; the stricter A/B step had not yet run. No new commit was pushed to the PR branch, preserving this run.
+
+
+### Echo Out fixture wiring audit — exact production observation points
+
+The source-level audit now identifies concrete test taps in the existing graph:
+- Outgoing dry programme: outgoing deck `nodes.chopperGate` output. This is after channel EQ/crossover recombination, programme gain, crossfader gain and chopper gate, but before the shared master/FX return.
+- Echo wet signal: engine's shared `delayFilter` output. The production graph connects this node both to the feedback gain (which returns to the DelayNode) and to `liveFilter`; attaching the existing `PcmCaptureTap` in parallel observes the actual wet signal without replacing either connection. The tap's worklet output is silence and it disconnects only its own observer edge.
+- The engine currently exposes these graph nodes as private members; the established browser harness already uses narrowly scoped test-only structural casts to observe private deck nodes. Keep any additional cast local to the verification fixture rather than exposing test APIs in production.
+
+The public transition entrypoint used by the existing harness is `engine.executeTransition(nextTrack, { ...transitionPlan, technique: 'echo_out' }, 1.2)`. The production Echo Out branch itself:
+- derives delay from incoming BPM and selected `echoDivision`;
+- schedules incoming deck playback and gain ramp;
+- schedules outgoing send and shared feedback automation;
+- reduces outgoing bass and dry programme gain;
+- leaves the effect tail scheduled through `endAfter = tail`.
+
+This yields a clean fixture plan:
+1. Establish a deterministic, audible outgoing deck signal, with incoming deck signal either stopped or held silent during the first measurement.
+2. Attach stable-readiness taps to outgoing `chopperGate` and shared `delayFilter` before arming capture. Start both taps on a common AudioContext timeline as closely as the harness permits; retain their worklet frame metadata so timing offsets are measured rather than assumed equal.
+3. Invoke the public Echo Out transition and retain its actual `transitionStartCtx`, `transitionDurSec`, BPM and selected division. Calculate expected repeat interval from the same public resolver used by production, but independently verify measured peak spacing from PCM.
+4. Because the delay bus is shared and feedback is part of the wet signal, do not infer deck ownership from wet RMS alone. First perform outgoing-only throw; then wait for the production tail to decay and flush the delay state before a separate incoming-only isolation trial.
+5. Do not attach a tap after `delayFilter` and then claim it represents only the first echo repeat: it includes the feedback repeats by design. Analyze repeat peaks and decay from the complete wet trace.
+6. Keep each tap's capture validity independent: ready, contiguous, zero dropped frames, no telemetry overflow, no frame-limit overflow. If either observer is invalid, the paired trial is invalid, not a DSP failure.
+
+A remaining fixture design decision is the signal source. Reuse the existing deterministic production demo-buffer playback and establish a stable capture baseline; do not inject a synthetic signal into a production FX node or create a parallel mock delay chain. Distinct incoming/outgoing signatures can be supplied by the fixture buffers only if they are decoded and routed through the real deck playback path. This preserves the test's ability to catch routing and gain-envelope defects.
+
+### PR #15 CI update — 2 January 2027
+
+The latest poll of run `53268162601` shows:
+- same-context production observer comparison: passed;
+- production PCM topology measurement with sample copying disabled: passed;
+- phrase-fade capture after stable AudioWorklet readiness: in progress;
+- readiness A/B, artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU steps remain pending.
+
+The run is still in progress. This is a step-level checkpoint only; no overall CI pass is claimed.
