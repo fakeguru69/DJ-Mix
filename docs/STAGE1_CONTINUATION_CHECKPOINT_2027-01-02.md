@@ -20,15 +20,15 @@ The primary Phrase Fade PCM capture from that run was contiguous at 44.1 kHz: 49
 
 ### Current A/B reporting repair
 
-Head `5a5e2a2afd4d08128e86f08a20b757b9ce0311cd` adds explicit transition-window continuity metrics to the 20-context readiness experiment and makes the run fail if any transition window is missing, empty or non-contiguous. It separates full armed-capture/pre-roll continuity from the scheduled transition-window integrity. Run [53239472945](https://github.com/fakeguru69/DJ-Mix/actions/runs/53239472945) is in progress; at the last poll steps 1–14 passed and step 15 (20-context comparison) was running. Do not claim this head passes until the complete workflow finishes and artifacts are inspected.
+Head `ec08679cbf` includes the A/B reporting correction. Run [53240098186](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53240098186) completed successfully on this head. The 20-context script reports full armed-capture integrity separately from scheduled transition-window integrity and fails if any of the 20 measured transition windows is missing, empty or non-contiguous.
 
-Prior artifact interpretation on run 53238026192 (older run, before the transition-window metrics were separated):
-- Full armed-capture integrity: immediate 0/5, gated 8/10, delayed 1/5.
-- Scheduled transition windows: 20/20 contiguous and gap-free.
-- The two gated 128-frame gaps occurred in pre-roll, outside the scheduled transition windows.
-- Observer callback gaps are not proof of audible output dropouts or physical speaker underruns.
+The uploaded artifact for run 53240098186 was downloaded and inspected:
+- Full armed-capture integrity: immediate 0/5, readiness-gated 10/10, delayed attachment 2/5.
+- Scheduled transition windows: **20/20 contiguous and gap-free**, each 170,710 frames (3.871 s).
+- The readiness-gated condition recorded 3,584 startup/pre-arm gap frames across its ten trials, but zero gaps after arming. Immediate and delayed conditions also had gaps in the full armed capture, but none overlapped their extracted transition windows.
+- The primary production Phrase Fade capture is contiguous at 44.1 kHz: 493,440 frames (11.189 s), zero dropped frames, peak 0.747, stereo RMS 0.09752 / 0.09750. The extracted 3.871 s transition window is contiguous, peak 0.706, stereo RMS 0.07926 / 0.07927, with no samples at or above 0.99.
 
-The revised experiment gates success on transition-window integrity and still reports pre-roll gaps/overlaps as diagnostics. It does not establish physical output continuity.
+Interpretation: the readiness gate and extraction process produced gap-free transition windows across all 20 trials in this run. Pre-roll observer gaps remain visible diagnostics; they are not proof of audible output dropouts or physical speaker underruns. The capture artifact still does not establish perceptual transition quality or physical output continuity.
 
 ## Source audit findings: controls still needing direct PCM acceptance
 
@@ -42,7 +42,7 @@ Required next test: render the ordinary production loop path over repeated wraps
 
 ### EQ
 
-The deck graph has a 200 Hz low-shelf, a 1 kHz peaking mid filter and a 4.6 kHz high-shelf. The low-shelf gain is reset/cancelled but static source audit found no active gain-scheduling path. Transition techniques instead use a separate sub-150 Hz bass low-pass/gain branch plus mid and selected high-shelf automation. The bass branch is not equivalent to a conventional low EQ band.
+The deck graph has a 200 Hz low-shelf, a 1 kHz peaking mid filter and a 4.6 kHz high-shelf. The low-shelf gain is reset/cancelled but static source audit found no active gain-scheduling path. Transition techniques instead use a separate sub-150 Hz bass low-pass/gain branch plus mid and selected high-shelf automation. This is a three-way bass/mid/high transition path, but the dedicated bass branch is not a conventional low-shelf control. The current browser envelope matrix requires incoming high-shelf gain ramps for `bass_swap` and `filter_blend`; these remain schedule-level assertions, not rendered frequency-response proof.
 
 The inspected UI components expose tension filter, crossfader, loops and selected effects, but no manual per-deck low/mid/high EQ controls. Therefore distinguish internal transition automation from a complete manual 3-band channel EQ.
 
@@ -71,7 +71,7 @@ The 4× emulation step completed in Chromium at a 390×844, 3× viewport with CP
 
 ## Remaining Stage 1 gates
 
-1. Complete run 53239472945 and inspect its uploaded PCM/trace artifacts.
+1. Preserve the successful current-head CI and inspected artifact evidence on every subsequent source/test change.
 2. Add ordinary-loop rendered-PCM seam tests and rate-change/loop-exit coverage.
 3. Add direct positive/negative EQ response and neutral-reconstruction PCM tests; verify actual transition automation and bass crossover separately.
 4. Add combined-control tests only after individual controls pass.
