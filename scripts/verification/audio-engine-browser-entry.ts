@@ -1731,6 +1731,7 @@ async function run() {
           `production EQ public playTrack retains the selected deck (expected=${eqDeckId}, actual=${sourceDeckId})`);
         const sourceStartCtx = sourceDeck.startedAtCtx;
         await wait(950);
+        const capture = await tap.stop();
         if (band === 'low' && gainDb === 0) {
           // If the master projection is unexpectedly silent, measure the same
           // 80 Hz component at each production graph boundary. Analyser taps
@@ -1817,12 +1818,41 @@ async function run() {
             masterGraphNodeOrder: masterGraph.map((node) => node.constructor.name),
             nodes: routeValues,
           });
+          details.push(`DIAGNOSTIC: low-EQ neutral route projection after PCM tap stop: ${lowNeutralRouteDiagnostic}`);
+          report('running');
         }
-        const capture = await tap.stop();
+
         assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
           `production ${band} EQ measurement ends without an auto-transition (gain=${gainDb} dB)`);
+        const gapDiagnostics = capture.gapRanges.map((gap) => ({
+          ...gap,
+          callbacks: Array.from({ length: capture.callbackCount }, (_, index) => {
+            const offset = index * 6;
+            return {
+              index: capture.callbackTelemetry[offset],
+              currentFrame: capture.callbackTelemetry[offset + 1],
+              quantumFrames: capture.callbackTelemetry[offset + 2],
+              previousEndFrame: capture.callbackTelemetry[offset + 3],
+              deltaFrames: capture.callbackTelemetry[offset + 4],
+              flags: capture.callbackTelemetry[offset + 5],
+            };
+          }).filter((callback) => callback.deltaFrames !== 0 ||
+            (callback.currentFrame >= gap.startFrame - 256 && callback.currentFrame <= gap.endFrame + 256)),
+        }));
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
-          `production ${band} EQ PCM capture is contiguous (gain=${gainDb} dB, dropped=${capture.droppedFrames})`);
+          `production ${band} EQ PCM capture is contiguous (gain=${gainDb} dB, dropped=${capture.droppedFrames}, diagnostics=${JSON.stringify({
+            gapRanges: capture.gapRanges,
+            gapRangesTruncated: capture.gapRangesTruncated,
+            gapDiagnostics,
+            firstFrame: capture.firstFrame,
+            lastFrameExclusive: capture.lastFrameExclusive,
+            armFrame: capture.armFrame,
+            readyFrame: capture.readyFrame,
+            readyConsecutiveCallbacks: capture.readyConsecutiveCallbacks,
+            callbackCount: capture.callbackCount,
+            overlapCallbacks: capture.overlapCallbacks,
+            telemetryOverflow: capture.telemetryOverflow,
+          })})`);
         const first = Math.round((sourceStartCtx + 0.15) * capture.sampleRate) - capture.armFrame;
         const last = Math.round((sourceStartCtx + 0.85) * capture.sampleRate) - capture.armFrame;
         assert(first >= 0 && last > first && last <= capture.frames,
