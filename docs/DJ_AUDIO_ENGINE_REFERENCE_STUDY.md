@@ -1110,3 +1110,8 @@ These are investigation targets, not identified causes of the current failures. 
 ### 48 kHz profile result
 
 The next poll shows step 19, "Verify real audio engine at 48 kHz", has completed with **failure**. The 4× CPU-emulation profile (step 20) is now **in progress**. Together with the earlier default lifecycle and 44.1 kHz failures, three of the four full lifecycle/profile runs have failed; exact assertions remain unknown because GitHub still has not made the active job log retrievable. Do not treat the prior PCM capture success as evidence that the EQ/FX/lifecycle acceptance tests passed.
+
+
+### Latest polling checkpoint
+
+At the latest poll, the overall GitHub Actions run remains `in_progress`; step 20 (4× CPU-emulated lifecycle profile) is still running. Steps 17, 18 and 19 have all failed. A fresh attempt to retrieve the workflow job logs still returns BlobNotFound, so the root-cause assertions remain unavailable. Continue polling until the run is terminal; then retrieve the completed job log and classify each failure before editing the active lifecycle suite. No production code has been changed in response to these failures.
