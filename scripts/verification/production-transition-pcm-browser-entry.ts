@@ -592,7 +592,11 @@ async function run(): Promise<void> {
           eqAnalyser.fftSize = 8192;
           eqAnalyser.smoothingTimeConstant = 0;
           eqAnalyserSink = ctx!.createGain();
-          eqAnalyserSink.gain.value = 0;
+          // Keep the diagnostic analyser branch render-active. A mathematically silent
+          // sink can be optimized away by browser audio backends, leaving the
+          // AnalyserNode's time-domain buffer at zero even while the deck plays.
+          // -120 dB is below audibility but avoids a zero-gain pruning ambiguity.
+          eqAnalyserSink.gain.value = 1e-6;
           outgoingDeck.nodes.channelLow.connect(eqAnalyser);
           eqAnalyser.connect(eqAnalyserSink);
           eqAnalyserSink.connect(ctx!.destination);
@@ -616,29 +620,36 @@ async function run(): Promise<void> {
           await engine.executeTransition(eqIncoming, combinedPlan, 8.0);
           const startCtx = internal.transitionStartCtx;
           const durationSec = internal.transitionDurSec;
-          const readChannelLowToneAmplitude = (frequency: number): number => {
+          const readChannelLowToneAmplitude = async (frequency: number): Promise<number> => {
             if (!eqAnalyser) throw new Error('production channel-low analyser is not attached');
-            const samples = new Float32Array(eqAnalyser.fftSize);
-            eqAnalyser.getFloatTimeDomainData(samples);
-            let sinProjection = 0, cosProjection = 0, sinEnergy = 0, cosEnergy = 0, sinCos = 0;
-            for (let frame = 0; frame < samples.length; frame += 1) {
-              const phase = 2 * Math.PI * frequency * frame / ctx!.sampleRate;
-              const sin = Math.sin(phase), cos = Math.cos(phase);
-              sinProjection += samples[frame] * sin; cosProjection += samples[frame] * cos;
-              sinEnergy += sin * sin; cosEnergy += cos * cos; sinCos += sin * cos;
+            // Average three fresh analyser windows. This avoids treating a stale
+            // analyser buffer at a graph-reconfiguration boundary as a silent EQ.
+            const amplitudes: number[] = [];
+            for (let sampleIndex = 0; sampleIndex < 3; sampleIndex += 1) {
+              if (sampleIndex > 0) await wait(40);
+              const samples = new Float32Array(eqAnalyser.fftSize);
+              eqAnalyser.getFloatTimeDomainData(samples);
+              let sinProjection = 0, cosProjection = 0, sinEnergy = 0, cosEnergy = 0, sinCos = 0;
+              for (let frame = 0; frame < samples.length; frame += 1) {
+                const phase = 2 * Math.PI * frequency * frame / ctx!.sampleRate;
+                const sin = Math.sin(phase), cos = Math.cos(phase);
+                sinProjection += samples[frame] * sin; cosProjection += samples[frame] * cos;
+                sinEnergy += sin * sin; cosEnergy += cos * cos; sinCos += sin * cos;
+              }
+              const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+              if (!(determinant > 0)) throw new Error('channel-low analyser spectral projection is singular');
+              const sinCoefficient = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+              const cosCoefficient = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+              amplitudes.push(Math.hypot(sinCoefficient, cosCoefficient));
             }
-            const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
-            if (!(determinant > 0)) throw new Error('channel-low analyser spectral projection is singular');
-            const sinCoefficient = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
-            const cosCoefficient = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
-            return Math.hypot(sinCoefficient, cosCoefficient);
+            return amplitudes.reduce((sum, value) => sum + value, 0) / amplitudes.length;
           };
           // Establish the neutral reference before transitionStartCtx. The
           // analyser is connected directly to the real channelLow node, before
           // the separate bass-swap and phrase-fade gain stages.
           while (ctx!.currentTime < startCtx - 0.25) await wait(10);
-          const baselineLowAmplitude = readChannelLowToneAmplitude(80);
-          const baselineControlAmplitude = readChannelLowToneAmplitude(1000);
+          const baselineLowAmplitude = await readChannelLowToneAmplitude(80);
+          const baselineControlAmplitude = await readChannelLowToneAmplitude(1000);
           // phrase_fade holds the outgoing deck until hitCtx = startCtx +
           // transitionDurSec, then performs its actual outgoing gain ramp over
           // the following four beats. Measure EQ only after that ramp begins.
@@ -652,8 +663,8 @@ async function run(): Promise<void> {
               JSON.stringify({ outgoingDeckId, boostStateDb, eqBoostAppliedCtx, startCtx, durationSec }));
           }
           while (ctx!.currentTime < startCtx + durationSec + 0.50) await wait(10);
-          const boostLowAmplitude = readChannelLowToneAmplitude(80);
-          const boostControlAmplitude = readChannelLowToneAmplitude(1000);
+          const boostLowAmplitude = await readChannelLowToneAmplitude(80);
+          const boostControlAmplitude = await readChannelLowToneAmplitude(1000);
           const eqCutTargetCtx = startCtx + durationSec + 0.90;
           while (ctx!.currentTime < eqCutTargetCtx) await wait(10);
           engine.setDeckEq(outgoingDeckId, 'low', -12);
@@ -664,8 +675,8 @@ async function run(): Promise<void> {
               JSON.stringify({ outgoingDeckId, appliedLowDb, eqCutAppliedCtx, startCtx, durationSec }));
           }
           while (ctx!.currentTime < startCtx + durationSec + 1.25) await wait(10);
-          const cutLowAmplitude = readChannelLowToneAmplitude(80);
-          const cutControlAmplitude = readChannelLowToneAmplitude(1000);
+          const cutLowAmplitude = await readChannelLowToneAmplitude(80);
+          const cutControlAmplitude = await readChannelLowToneAmplitude(1000);
           const endCtx = startCtx + durationSec;
           const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
           while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
@@ -732,7 +743,10 @@ async function run(): Promise<void> {
             boostControlDeltaDb, cutControlDeltaDb].every(Number.isFinite) ||
             Math.min(baselineLowAmplitude, baselineControlAmplitude, boostLowAmplitude, boostControlAmplitude,
               cutLowAmplitude, cutControlAmplitude) <= 1e-7) {
-            throw new Error('combined EQ spectral fixture is silent or produced non-finite target/control measurements');
+            throw new Error('combined EQ spectral fixture is silent or produced non-finite target/control measurements ' +
+              JSON.stringify({ outgoingDeckId, baselineLowAmplitude, baselineControlAmplitude, boostLowAmplitude,
+                boostControlAmplitude, cutLowAmplitude, cutControlAmplitude, eqLowDb: outgoingDeck.eq.lowDb,
+                analyserFftSize: eqAnalyser?.fftSize, sampleRate: ctx!.sampleRate, contextTime: ctx!.currentTime }));
           }
           if (Math.abs(boostResponseDb - 6) > 0.75 || Math.abs(cutResponseDb + 12) > 0.75 ||
             Math.abs(boostControlDeltaDb) > 0.35 || Math.abs(cutControlDeltaDb) > 0.35) {
