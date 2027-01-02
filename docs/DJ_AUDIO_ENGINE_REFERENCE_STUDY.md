@@ -1815,3 +1815,8 @@ Do not alter production routing just to make the test easier. First establish wh
 ### Latest CI checkpoint for hardened A/B runner
 
 Run `53266379577` on PR #15 commit `488738679609bd8a824f02786e45e00ea023bb91` has now passed steps 1–13, including typecheck, unit tests, production build, Chromium installation, crossover rendering, bounded PCM calibration, same-context observer comparison, and production PCM topology measurement with sample copying disabled. Step 14 (stable-readiness phrase-fade PCM capture, 1s and 128 contiguous callbacks) is currently active; the 20-trial A/B is step 15 and has not started. This is progress, not a completed Stage 1 gate. Continue polling; inspect artifacts and all downstream lifecycle/sample-rate/4× CPU steps before making acceptance claims.
+
+
+### Hardened runner validation checkpoint — phrase-fade capture passed; A/B underway (2 January 2027)
+
+CI run `53266379577` on PR #15 head `488738679609bd8a824f02786e45e00ea023bb91` has now completed the stable-readiness phrase-fade PCM capture (step 14) successfully. The next 20-trial readiness A/B step (step 15) is active. It has not yet completed; no artifacts are available while it runs, so individual trial metrics and the JSONL incremental record have not yet been inspected. This is the first validation of the hardened A/B runner in CI, but it is not yet evidence that all 20 trials complete or that a particular readiness policy is superior. Steps 16–20 (artifact upload, lifecycle, 44.1 kHz, 48 kHz and 4× CPU profile) remain pending. Keep Stage 1 open until the run completes and artifacts are reviewed.
