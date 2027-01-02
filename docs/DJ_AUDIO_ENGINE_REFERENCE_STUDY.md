@@ -2468,3 +2468,24 @@ Do not add a production-engine test hook just for this fixture. The source-level
 MDN confirms that `AudioWorkletProcessor.process()` runs synchronously on the audio rendering thread for each render block, and explicitly says implementations must inspect actual array lengths rather than assume 128 frames forever. The Web Audio specification describes render quanta and distinguishes rendering-thread deadlines from ordinary main-thread work. This supports the current policy: preallocate bounded capture memory, inspect real frame lengths, and fail invalid recordings rather than silently dropping data:
 - https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor/process
 - https://www.w3.org/TR/webaudio/
+
+
+### Position-aware Echo Out fixture implementation opened — PR #19
+
+- Draft PR: https://github.com/FakeGuru69/DJ-Mix/pull/19
+- Branch: `test/echo-out-position-aware-capture`
+- Fixture commit: `cc124d16d8f09ecfeca612fa972e26fa1d0b6835`
+- CI trigger commit: `d789fc2a341bc856f8ca42b253fe1d9d6ba5a988`
+- Based on PR #18 branch; not merged.
+
+Test-only changes:
+- Explicitly prewarm and analyze the incoming demo buffer before positive PCM capture.
+- Inspect the outgoing playhead through the engine's existing `getDeckPosition` method (test-only cast, no production API).
+- Request a mix position 2 seconds ahead of the live playhead rather than fixed 1.2 seconds.
+- Log playhead, requested point, context timestamps, transition start and calculated lead.
+- Assert the scheduled transition lead is under 4 seconds. This catches a distant phrase fallback before recording a long invalid capture.
+- No DSP automation, capture integrity checks, or signal thresholds changed. The 24s/45s bound remains until evidence justifies reducing it.
+
+The branch was added to the workflow push allowlist because this PR targets the PR #18 test branch, while the workflow's pull-request trigger is limited to PRs targeting `main`.
+
+Validation run `53276899649` was queued and then started at 09:13:28Z UTC on the CI trigger commit. At the time of this note it was still in progress, with no result yet. Do not count it as a pass.
