@@ -17,14 +17,27 @@ test('watchdog closes pipes retained by a detached descendant', { skip: process.
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
-  child.stdout.setEncoding('utf8');
-  child.stderr.setEncoding('utf8');
-  child.stdout.on('data', chunk => { output += chunk; });
-  child.stderr.on('data', chunk => { output += chunk; });
+  let grandchildPid = null;
+  let resolveGrandchild;
+  const grandchildReady = new Promise(resolve => { resolveGrandchild = resolve; });
+  const collect = chunk => {
+    output += String(chunk);
+    const match = output.match(/grandchild=(\d+)/);
+    if (match && grandchildPid === null) {
+      grandchildPid = Number(match[1]);
+      resolveGrandchild(grandchildPid);
+    }
+  };
+  child.stdout.on('data', collect);
+  child.stderr.on('data', collect);
 
-  let terminationCount = 0;
   const startedAt = Date.now();
   try {
+    await Promise.race([
+      grandchildReady,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('detached descendant did not start')), 3000)),
+    ]);
+    let terminationCount = 0;
     const exitCode = await waitForChildWithWatchdog(child, {
       timeoutMs: 200,
       terminationGraceMs: 100,
@@ -36,11 +49,10 @@ test('watchdog closes pipes retained by a detached descendant', { skip: process.
     assert.equal(terminationCount, 1, 'timeout callback runs exactly once');
     assert.equal(child.stdout.destroyed, true, 'stdout pipe is explicitly destroyed');
     assert.equal(child.stderr.destroyed, true, 'stderr pipe is explicitly destroyed');
-    assert.ok(Date.now() - startedAt < 2000, 'watchdog settles promptly');
+    assert.ok(Date.now() - startedAt < 5000, 'watchdog settles promptly after descendant starts');
   } finally {
-    const match = output.match(/grandchild=(\d+)/);
-    if (match) {
-      try { process.kill(Number(match[1]), 'SIGKILL'); } catch {}
+    if (grandchildPid !== null) {
+      try { process.kill(grandchildPid, 'SIGKILL'); } catch {}
     }
     try { process.kill(-child.pid, 'SIGKILL'); } catch {}
     child.stdout.destroy();
