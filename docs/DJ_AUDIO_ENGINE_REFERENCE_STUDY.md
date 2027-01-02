@@ -1160,3 +1160,26 @@ The browser verification now attaches parallel, non-invasive analyser observers 
 The diagnostic uses the production engine's existing `outputGraphNodes` inventory and verifies the expected node types/order before interpreting the readings. This is intentionally a one-off test diagnostic; if the internal inventory order changes, it fails visibly rather than silently mislabelling measurements. CI branch allowlist was extended only to run this isolated branch. The PR remains draft and must not be merged independently of PR #8.
 
 **Current status:** run `53258707344` was queued when this checkpoint was written; no compile/test result is claimed yet. When it completes, compare amplitudes at each stage and compressor reduction. If the compressor output is near 0 dB reduction and headroom output is exactly 0.75×, inspect the analyser estimator/time origin or extra signal contribution. If the compressor reports nonzero reduction or gain compensation, capture that evidence and verify browser implementation behaviour. If the measured difference appears before headroom, inspect deck summing/routing and ensure the fixture is the only live programme source. Keep production graph unchanged until the measurements identify the stage.
+
+
+### Exact numerical explanation for the +1.456 dB master-output offset
+
+A follow-up calculation against Chromium's compressor source resolved the otherwise unexplained number. Chromium's `DynamicsCompressorKernel::Process` computes a fixed automatic makeup factor:
+
+`full_range_gain = Saturate(1, k)`
+
+`full_range_makeup_gain = pow(1 / full_range_gain, 0.6)`
+
+and multiplies the compressor output by this factor (source lines 232–240 in the retrieved Chromium implementation). Its source documents the same calculation and the purpose of perceptual makeup gain. With DJ-Mix's exact master parameters (threshold −4 dB, knee 4 dB, ratio 12:1), reproducing Chromium's `KAtSlope` / soft-knee calculation yields:
+
+- `k = 7.4809097`
+- `full_range_gain = 0.75617704`
+- `automatic makeup gain = 1.18256741` = **+1.456518 dB**
+- `headroomGain × makeup = 0.75 × 1.18256741 = 0.88692556`
+- Effective final neutral gain = **−1.042257 dB**
+
+This matches the CI result **−1.042 dB** to rounding (and explains why the test's headroom-only expectation −2.499 dB was off by exactly +1.457 dB). This is now a strong, numerically exact root-cause explanation, not merely a hypothesis. Chromium source: https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/platform/audio/dynamics_compressor_kernel.cc ; retrieved implementation excerpt: https://chromium.googlesource.com/experimental/chromium/src/+/refs/tags/86.0.4240.68/third_party/blink/renderer/platform/audio/dynamics_compressor_kernel.cc#232 . The Web Audio 1.1 draft also specifies automatic makeup gain based on compressor threshold/knee/ratio. <https://webaudio.github.io/web-audio-api/#computing-the-makeup-gain>
+
+**Engineering implication:** the failing absolute-neutral assertion is using an incomplete baseline: it expects only the explicit 0.75 headroom stage but measures after the compressor's automatic makeup gain. Do not change EQ DSP to address this. The test should either (a) measure EQ response before nonlinear/master processing and separately test the master chain, or (b) calibrate the full master-chain neutral reference including browser compressor makeup. Separately, product design should decide whether 0.8869 effective master gain is intended: the production comment says headroom is left to prevent overlapping songs from pumping the limiter, while the automatic makeup restores 1.456 dB. If the intended output headroom is truly 0.75 overall, compensate the makeup in a deliberate, cross-browser-validated way and add correlated two-deck peak/limiter tests. Do not silently reduce the configured headroom number until the full master behaviour is tested.
+
+The new PR #9 diagnostic still matters: it verifies actual Chromium boundary measurements and checks the compressor's reported reduction. The calculation predicts that the amplitude jump should occur across the compressor while `reduction` may remain near 0 dB for this low-level test tone; the fixed makeup gain is distinct from signal-dependent reduction. Run `53258707344` was still in progress at this update, so no diagnostic CI pass is claimed.
