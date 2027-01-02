@@ -1143,3 +1143,20 @@ The logs also contain many later diagnostic detail strings for lifecycle scenari
 Inspected the exact PR #8 production master-chain source after retrieving the completed logs. `src/audio/masterOutput.js` configures headroom gain 0.75 (−2.499 dB), DynamicsCompressor threshold −4 dB, knee 4 dB, ratio 12:1, attack 3 ms, release 250 ms, and a 4× oversampled WaveShaper whose linear region extends to 0.72 peak. The measured 80 Hz source tone is about 0.035 peak (roughly −29.1 dBFS); after nominal 0.75 headroom it would be about 0.026 peak (roughly −31.6 dBFS), far below the configured compressor threshold and peak-guard knee. Thus the generic statement that the compressor/peak guard likely caused the +1.46 dB difference is **not established** and is not the leading explanation from static settings alone. A hidden makeup gain, actual programme sum/FX contribution, tap alignment, or fixture/reference mismatch still needs measurement.
 
 The next diagnostic should explicitly record `DynamicsCompressorNode.reduction` during the steady-state window, add analyser taps immediately before and after headroom, compressor, peak guard and final master gain, and verify there is only one active 80 Hz source and no residual FX/deck signal. The current route diagnostic begins at the active deck source and jumps from `liveFilter` to final `masterGain`, so it cannot attribute the change to an individual master stage. Keep the production graph unchanged until this boundary-by-boundary capture identifies the source of the 0.885 amplitude ratio.
+
+
+### Master-chain boundary diagnostic implementation — 2027-01-02
+
+Created a strictly test-only diagnostic branch from PR #8's exact failing head:
+
+- Branch: `diagnostic/master-chain-eq-measurements`
+- PR #9: https://github.com/FakeGuru69/DJ-Mix/pull/9 (draft, unmerged; base is PR #8 head)
+- Initial implementation commit: `b0717be3750450ff58fb379b5ac65402ffcea1e6`
+- CI-trigger commit: `2c1fdbb05a14956cf2af21a6a9181abdcb058ad3`
+- Run: https://github.com/FakeGuru69/DJ-Mix/actions/runs/53258707344 (queued at this checkpoint)
+
+The browser verification now attaches parallel, non-invasive analyser observers at the existing master headroom, DynamicsCompressorNode, WaveShaper peak guard, and final master gain during the low-EQ neutral fixture. It records the compressor's read-only `reduction` value and its threshold/knee/ratio/attack/release parameters, plus the internal master graph node order. The existing source/deck route observers remain. No production DSP or routing code changed, and no acceptance tolerance was relaxed.
+
+The diagnostic uses the production engine's existing `outputGraphNodes` inventory and verifies the expected node types/order before interpreting the readings. This is intentionally a one-off test diagnostic; if the internal inventory order changes, it fails visibly rather than silently mislabelling measurements. CI branch allowlist was extended only to run this isolated branch. The PR remains draft and must not be merged independently of PR #8.
+
+**Current status:** run `53258707344` was queued when this checkpoint was written; no compile/test result is claimed yet. When it completes, compare amplitudes at each stage and compressor reduction. If the compressor output is near 0 dB reduction and headroom output is exactly 0.75×, inspect the analyser estimator/time origin or extra signal contribution. If the compressor reports nonzero reduction or gain compensation, capture that evidence and verify browser implementation behaviour. If the measured difference appears before headroom, inspect deck summing/routing and ensure the fixture is the only live programme source. Keep production graph unchanged until the measurements identify the stage.
