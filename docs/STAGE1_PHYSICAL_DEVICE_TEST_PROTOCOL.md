@@ -95,7 +95,7 @@ A device pass is not a universal mobile pass. Stage 1 mobile acceptance requires
 ## Current known limitations before execution
 
 - Chromium 4× CPU-emulation passes in CI, but no physical iPhone Safari or Android Chrome run has been completed.
-- Ordinary native deck-loop seam quality remains unmeasured in rendered PCM.
+- Ordinary native deck-loop seams have a synthetic OfflineAudioContext diagnostic at 1×/1.25×, rate change and release; real-music fixture coverage, production deck/master-graph capture, a perceptual threshold and any production seam treatment remain unaccepted.
 - Direct low/mid/high EQ boost/cut and neutral-reconstruction PCM tests remain outstanding; manual per-deck EQ controls are absent from the inspected UI.
 - Manual reverb controls are absent from the inspected UI.
 - Echo/reverb lifecycle analyser checks exist, but full raw-PCM decay/isolation acceptance remains open.
