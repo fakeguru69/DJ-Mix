@@ -49,6 +49,8 @@ The deck graph has a 200 Hz low-shelf, a 1 kHz peaking mid filter and a 4.6 kHz 
 
 The inspected UI components expose tension filter, crossfader, loops and selected effects, but no manual per-deck low/mid/high EQ controls or manual reverb amount/on-off control. Echo division/feedback are user-operable; reverb is used by internal transition paths. Therefore distinguish internal transition automation from a complete manual 3-band channel EQ or full manual FX section.
 
+Draft PR #8, [per-deck 3-band EQ and reverb controls](https://github.com/FakeGuru69/DJ-Mix/pull/8), adds manual low/mid/high sliders and independent manual reverb sends while preserving transition-owned controls. Its first CI head passed the separate graph-response test and full 44.1/48 kHz + mobile-emulation suite. I found that its first EQ PCM test uses a separately constructed production-equivalent OfflineAudioContext graph, not the actual `DjAudioEngine`; a direct production-engine PCM test has now been added on PR #8 to call `setDeckEq()` and measure 80 Hz / 1 kHz / 10 kHz through the real deck/master graph. That new test is pending CI and is not yet evidence of passing production EQ response. Manual reverb tail is also being tested through the real engine master output.
+
 Required next tests: positive/negative gain sweeps for each EQ band; neutral reconstruction; left/right magnitude and phase; crossover interaction; rendered two-deck EQ swaps with loudness, clipping and transient measurements. Add UI controls only as a separately scoped product feature after engine control semantics are proven.
 
 ### F1/F2 cancellation repair
