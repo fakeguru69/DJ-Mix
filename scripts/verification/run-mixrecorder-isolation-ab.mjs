@@ -4,11 +4,20 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { findAvailableLoopbackPort } from './ephemeral-loopback-port.mjs';
+import { waitForChildWithWatchdog } from './child-process-watchdog.mjs';
 
 const repetitions = Number(process.env.DJ_MIXRECORDER_REPETITIONS || 10);
 const sampleRate = Number(process.env.DJ_TRANSITION_SAMPLE_RATE || 48000);
 const cpuThrottleRate = Number(process.env.DJ_TRANSITION_CPU_THROTTLE_RATE || 4);
-const basePort = Number(process.env.DJ_TRANSITION_PCM_TEST_PORT || 4190);
+const configuredBasePort = process.env.DJ_TRANSITION_PCM_TEST_PORT === undefined
+  ? null
+  : Number(process.env.DJ_TRANSITION_PCM_TEST_PORT);
+if (configuredBasePort !== null) {
+  assert.ok(Number.isInteger(configuredBasePort) && configuredBasePort >= 1 && configuredBasePort <= 65535, 'configured base port must be 1..65535');
+  assert.ok(configuredBasePort + repetitions * 2 - 1 <= 65535, 'configured trial port range must not exceed 65535');
+}
+
 const root = process.env.DJ_MIXRECORDER_ARTIFACT_DIR || 'artifacts/dj-mixrecorder-ab';
 const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
 const trialTimeoutMs = Number(process.env.DJ_MIXRECORDER_TRIAL_TIMEOUT_MS || 110000);
@@ -35,13 +44,19 @@ for (let i = 0; i < trials.length; i++) {
   const trial = trials[i];
   const artifactDir = join(root, trial.id);
   await mkdir(artifactDir, { recursive: true });
+  // CI's fixed first port (4190) repeatedly announced Vite readiness but refused
+  // HTTP connections. Ask the OS for a fresh loopback port per trial by default;
+  // retain an explicit base-port override for controlled reproductions.
+  const trialPort = configuredBasePort === null
+    ? await findAvailableLoopbackPort()
+    : configuredBasePort + i;
   const env = {
     ...process.env,
     DJ_TRANSITION_NO_OBSERVER: '1',
     DJ_TRANSITION_MIX_RECORDER: trial.enabled ? '1' : '0',
     DJ_TRANSITION_SAMPLE_RATE: String(sampleRate),
     DJ_TRANSITION_CPU_THROTTLE_RATE: String(cpuThrottleRate),
-    DJ_TRANSITION_PCM_TEST_PORT: String(basePort + i),
+    DJ_TRANSITION_PCM_TEST_PORT: String(trialPort),
     DJ_PCM_ARTIFACT_DIR: artifactDir,
   };
   const remainingBudgetMs = totalBudgetMs - (Date.now() - experimentStartedAt);
@@ -53,50 +68,17 @@ for (let i = 0; i < trials.length; i++) {
   const startedAt = Date.now();
   const child = spawn(process.execPath, [runner], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   let output = '';
-  let settled = false;
   let termination = null;
   child.stdout.on('data', chunk => { output += String(chunk); });
   child.stderr.on('data', chunk => { output += String(chunk); });
-  const code = await new Promise((resolve, reject) => {
-    const timeoutMs = Math.min(trialTimeoutMs, remainingBudgetMs);
-    let escalation = null;
-    let closeWatchdog = null;
-    const signalTree = (signal) => {
-      if (!child.pid) return;
-      try {
-        if (process.platform === 'win32') child.kill(signal);
-        else process.kill(-child.pid, signal);
-      } catch {
-        try { child.kill(signal); } catch {}
-      }
-    };
-    const timeout = setTimeout(() => {
+  const timeoutMs = Math.min(trialTimeoutMs, remainingBudgetMs);
+  const code = await waitForChildWithWatchdog(child, {
+    timeoutMs,
+    terminationGraceMs: 1500,
+    closeWatchdogMs: 5000,
+    onTimeout: () => {
       termination = timeoutMs < trialTimeoutMs ? 'total-budget-timeout' : 'trial-timeout';
-      signalTree('SIGTERM');
-      escalation = setTimeout(() => {
-        signalTree('SIGKILL');
-        // A final watchdog prevents inherited child stdio handles from
-        // blocking the experiment forever after the process group is killed.
-        closeWatchdog = setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            resolve(null);
-          }
-        }, 5000);
-      }, 1500);
-    }, timeoutMs);
-    child.on('error', error => {
-      clearTimeout(timeout);
-      if (escalation) clearTimeout(escalation);
-      if (closeWatchdog) clearTimeout(closeWatchdog);
-      if (!settled) { settled = true; reject(error); }
-    });
-    child.on('close', exitCode => {
-      clearTimeout(timeout);
-      if (escalation) clearTimeout(escalation);
-      if (closeWatchdog) clearTimeout(closeWatchdog);
-      if (!settled) { settled = true; resolve(exitCode); }
-    });
+    },
   });
   const durationMs = Date.now() - startedAt;
   await writeFile(join(artifactDir, 'runner.log'), output);

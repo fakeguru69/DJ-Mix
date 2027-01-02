@@ -76,7 +76,19 @@ try {
     } catch (error) {
       lastProbe = {
         attempt: attempt + 1, status: null, statusText: null, responseUrl: null,
-        error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        error: error instanceof Error ? {
+          name: error.name,
+          message: error.message,
+          cause: error.cause && typeof error.cause === 'object' ? {
+            name: error.cause.name,
+            message: error.cause.message,
+            code: error.cause.code,
+            errno: error.cause.errno,
+            syscall: error.cause.syscall,
+            address: error.cause.address,
+            port: error.cause.port,
+          } : null,
+        } : { message: String(error) },
         elapsedMs: Date.now() - readinessStartedAt,
       };
     }

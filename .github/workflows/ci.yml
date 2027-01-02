@@ -62,7 +62,6 @@ jobs:
         run: node scripts/verification/run-mixrecorder-isolation-ab.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
-          DJ_TRANSITION_PCM_TEST_PORT: '4190'
           DJ_MIXRECORDER_REPETITIONS: '10'
           DJ_TRANSITION_SAMPLE_RATE: '48000'
           DJ_TRANSITION_CPU_THROTTLE_RATE: '4'
