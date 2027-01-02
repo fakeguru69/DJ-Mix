@@ -1933,8 +1933,12 @@ async function run() {
         maxFrames: ctx!.sampleRate * 4,
         timeoutMs: 15000,
         copySamples: true,
-        readyWarmupMs: 250,
-        readyConsecutiveCallbacks: 32,
+        // Match the experimentally validated Stage 1 observer gate: a full
+        // 1-second warm-up plus 128 contiguous render callbacks. The weaker
+        // 250ms/32-callback gate was the remaining cause of intermittent
+        // one-quantum capture gaps under 4x CPU emulation.
+        readyWarmupMs: 1000,
+        readyConsecutiveCallbacks: 128,
       });
       const timelineProbe = await PcmTimelineProbe.attach(ctx!, reverbInternals.masterGain, 20000);
       try {
@@ -1962,12 +1966,33 @@ async function run() {
         await wait(1700);
         const capture = await tap.stop();
         const timeline = await timelineProbe.stop();
-        console.log('MANUAL_REVERB_PCM_TIMELINE_PROBE:', JSON.stringify({
+        const callbackGapRows: Array<{ index: number; frame: number; quantum: number; previousEnd: number; delta: number; flags: number }> = [];
+        for (let index = 0; index < capture.callbackCount; index += 1) {
+          const offset = index * 6;
+          const frame = capture.callbackTelemetry[offset + 1];
+          const delta = capture.callbackTelemetry[offset + 4];
+          const nearGap = capture.gapRanges.some((gap) =>
+            frame >= gap.startFrame - 256 && frame <= gap.endFrame + 256);
+          if ((delta !== 0 || nearGap) && callbackGapRows.length < 24) {
+            callbackGapRows.push({
+              index: capture.callbackTelemetry[offset],
+              frame,
+              quantum: capture.callbackTelemetry[offset + 2],
+              previousEnd: capture.callbackTelemetry[offset + 3],
+              delta,
+              flags: capture.callbackTelemetry[offset + 5],
+            });
+          }
+        }
+        // Store diagnostics in the page result consumed by CI. Browser console
+        // output is not reliably forwarded by the Playwright runner.
+        details.push(`MANUAL_REVERB_PCM_TIMELINE_PROBE: ${JSON.stringify({
           send: amount,
           captureGaps: capture.gapRanges,
           captureDroppedFrames: capture.droppedFrames,
           captureArmFrame: capture.armFrame,
           captureArmCallbackIndex: capture.armCallbackIndex,
+          callbackGapRows,
           probeObservedGapCount: timeline.observedGapCount,
           probeObservedDroppedFrames: timeline.observedDroppedFrames,
           probeObservedFirstGap: timeline.observedFirstGap,
@@ -1978,7 +2003,8 @@ async function run() {
           contextState: ctx!.state,
           pageVisibility: document.visibilityState,
           performanceNowMs: performance.now(),
-        }));
+        })}`);
+        report('running');
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
         const windows = [
