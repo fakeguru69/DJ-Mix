@@ -1624,33 +1624,30 @@ async function run() {
           const im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
           return 2 * Math.hypot(re, im) / (last - first);
         });
-        const amplitude = (channelAmplitudes[0] + channelAmplitudes[1]) / 2;
         const inputAmplitude = band === 'low' ? 0.035 : band === 'mid' ? 0.03 : 0.025;
-        return 20 * Math.log10(Math.max(1e-12, amplitude / inputAmplitude));
+        return channelAmplitudes.map((amplitude) =>
+          20 * Math.log10(Math.max(1e-12, amplitude / inputAmplitude)));
       } finally {
         tap.dispose();
         engine.pause();
       }
     };
-    const productionEqResponse: Array<{
-      band: 'low' | 'mid' | 'high'; frequency: number;
-      neutralDb: number; boostDeltaDb: number; cutDeltaDb: number;
-    }> = [];
     for (const band of ['low', 'mid', 'high'] as const) {
       const neutralDb = await measureProductionEqTone(band, 0);
       const boostDb = await measureProductionEqTone(band, 6);
       const cutDb = await measureProductionEqTone(band, -12);
       const frequency = band === 'low' ? 80 : band === 'mid' ? 1000 : 10000;
-      const boostDeltaDb = boostDb - neutralDb;
-      const cutDeltaDb = cutDb - neutralDb;
-      productionEqResponse.push({ band, frequency, neutralDb, boostDeltaDb, cutDeltaDb });
-      assert(Math.abs(neutralDb) < 0.45,
-        `actual production ${band} EQ neutral reconstruction is within ±0.45 dB (measured=${neutralDb.toFixed(3)} dB)`);
-      assert(Math.abs(boostDeltaDb - 6) < 0.55,
-        `actual production ${band} EQ renders +6 dB within ±0.55 dB (measured=${boostDeltaDb.toFixed(3)} dB)`);
-      assert(Math.abs(cutDeltaDb + 12) < 0.55,
-        `actual production ${band} EQ renders -12 dB within ±0.55 dB (measured=${cutDeltaDb.toFixed(3)} dB)`);
-      details.push(`PRODUCTION CHANNEL EQ ${band}: ${frequency} Hz neutral=${neutralDb.toFixed(3)} dB, boost=${boostDeltaDb.toFixed(3)} dB, cut=${cutDeltaDb.toFixed(3)} dB.`);
+      for (const [channelIndex, channelLabel] of [[0, 'L'], [1, 'R']] as const) {
+        const boostDeltaDb = boostDb[channelIndex] - neutralDb[channelIndex];
+        const cutDeltaDb = cutDb[channelIndex] - neutralDb[channelIndex];
+        assert(Math.abs(neutralDb[channelIndex]) < 0.45,
+          `actual production ${band} EQ neutral reconstruction is within ±0.45 dB on ${channelLabel} (measured=${neutralDb[channelIndex].toFixed(3)} dB)`);
+        assert(Math.abs(boostDeltaDb - 6) < 0.55,
+          `actual production ${band} EQ renders +6 dB within ±0.55 dB on ${channelLabel} (measured=${boostDeltaDb.toFixed(3)} dB)`);
+        assert(Math.abs(cutDeltaDb + 12) < 0.55,
+          `actual production ${band} EQ renders -12 dB within ±0.55 dB on ${channelLabel} (measured=${cutDeltaDb.toFixed(3)} dB)`);
+        details.push(`PRODUCTION CHANNEL EQ ${band} ${channelLabel}: ${frequency} Hz neutral=${neutralDb[channelIndex].toFixed(3)} dB, boost=${boostDeltaDb.toFixed(3)} dB, cut=${cutDeltaDb.toFixed(3)} dB.`);
+      }
     }
 
     // Verify the public per-deck manual reverb send through the actual engine/master graph.
