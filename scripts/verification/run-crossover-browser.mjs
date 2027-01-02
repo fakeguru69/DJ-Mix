@@ -1127,6 +1127,27 @@ try {
       return measure(await context.startRendering(), [releaseAt]);
     }
 
+    async function renderLoopCalibration(calibrationLoopLengthSec, productionGraph = true) {
+      // Safe: 2.000 s contains an integer number of cycles at 60, 1024 and
+      // 3100 Hz. Unsafe: 1.995 s deliberately cuts those cycles at different
+      // phases, creating a known discontinuity at each native loop wrap.
+      const calibrationLoopStart = 0.25;
+      const calibrationLoopEnd = calibrationLoopStart + calibrationLoopLengthSec;
+      const boundaryTimes = [1, 2, 3].map((n) => n * calibrationLoopLengthSec);
+      const durationSec = boundaryTimes[2] + 0.2;
+      const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+      const source = context.createBufferSource();
+      source.buffer = makeBuffer(context);
+      source.loop = true;
+      source.loopStart = calibrationLoopStart;
+      source.loopEnd = calibrationLoopEnd;
+      if (productionGraph) connectProductionDeckGraph(context)(source);
+      else source.connect(context.destination);
+      source.start(0, calibrationLoopStart);
+      source.stop(durationSec);
+      return measure(await context.startRendering(), boundaryTimes);
+    }
+
     return {
       loopStart, loopEnd, loopLengthSec, bpm,
       rate1x: await renderConstantRate(1),
@@ -1138,6 +1159,10 @@ try {
         rate1_25x: await renderConstantRate(1.25, true),
         rateChange1xTo1_25x: await renderRateChange(true),
         loopRelease: await renderLoopRelease(true),
+      },
+      seamCalibration: {
+        safePeriodic: await renderLoopCalibration(2.0, true),
+        unsafePhaseMismatch: await renderLoopCalibration(1.995, true),
       },
     };
   });
@@ -1159,7 +1184,19 @@ try {
   describeLoop('production deck graph 1.25x repeated wraps', ordinaryDeckLoop.productionGraph.rate1_25x);
   describeLoop('production deck graph 1x→1.25x rate change', ordinaryDeckLoop.productionGraph.rateChange1xTo1_25x);
   describeLoop('production deck graph release/source replacement', ordinaryDeckLoop.productionGraph.loopRelease);
-  console.log(`PASS: ordinary native deck-loop seam diagnostics rendered at BPM ${ordinaryDeckLoop.bpm}; quality thresholds remain to be set from measured results.`);
+  describeLoop('production deck graph safe periodic calibration', ordinaryDeckLoop.seamCalibration.safePeriodic);
+  describeLoop('production deck graph unsafe phase-mismatch calibration', ordinaryDeckLoop.seamCalibration.unsafePhaseMismatch);
+  for (const [channelIndex, channelLabel] of [[0, 'L'], [1, 'R']]) {
+    const safe = ordinaryDeckLoop.seamCalibration.safePeriodic.channels[channelIndex];
+    const unsafe = ordinaryDeckLoop.seamCalibration.unsafePhaseMismatch.channels[channelIndex];
+    assert.ok(safe.maxBoundaryJump <= safe.p99LocalStep * 1.5,
+      `safe periodic loop boundary is within 1.5× the local p99 step on ${channelLabel} (jump=${safe.maxBoundaryJump.toFixed(5)}, p99=${safe.p99LocalStep.toFixed(5)})`);
+    assert.ok(unsafe.maxBoundaryJump >= unsafe.p99LocalStep * 3,
+      `unsafe phase-mismatched loop boundary is at least 3× the local p99 step on ${channelLabel} (jump=${unsafe.maxBoundaryJump.toFixed(5)}, p99=${unsafe.p99LocalStep.toFixed(5)})`);
+    assert.ok(unsafe.maxBoundaryJump >= safe.maxBoundaryJump * 4,
+      `seam detector separates unsafe from safe loop fixture on ${channelLabel} (safe=${safe.maxBoundaryJump.toFixed(5)}, unsafe=${unsafe.maxBoundaryJump.toFixed(5)})`);
+  }
+  console.log(`PASS: safe/unsafe ordinary-loop seam calibration discriminates periodic from phase-mismatched boundaries at BPM ${ordinaryDeckLoop.bpm}.`);
 
   const loopAbortSafety = await page.evaluate(async () => {
     const sampleRate = 48000;
