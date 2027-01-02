@@ -5,6 +5,7 @@
  * interruption test.
  */
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -79,6 +80,25 @@ try {
   assert.equal(result?.status, 'passed', `real DjAudioEngine lifecycle failed: ${JSON.stringify(result)}\n${serverOutput}`);
   for (const detail of result.details) console.log(`PASS: ${detail}`);
   console.log('PASS: real DjAudioEngine public-API lifecycle smoke test.');
+} catch (error) {
+  // Preserve the first failing browser assertion and profile metadata as an
+  // Actions artifact. Job-log downloads can be unavailable independently of
+  // the test result, so the failure itself must be durable and machine-readable.
+  const mobileProfile = process.env.DJ_ENGINE_MOBILE_PROFILE === '1';
+  const requestedSampleRate = process.env.DJ_ENGINE_SAMPLE_RATE || null;
+  const cpuThrottleRate = Math.max(1, Number(process.env.DJ_ENGINE_CPU_THROTTLE_RATE || '1'));
+  const label = requestedSampleRate || (mobileProfile ? `mobile-${cpuThrottleRate}x` : 'default');
+  const directory = 'artifacts/dj-engine-lifecycle';
+  await mkdir(directory, { recursive: true });
+  await writeFile(`${directory}/lifecycle-${label}.json`, JSON.stringify({
+    status: 'failed',
+    profile: { mobile: mobileProfile, requestedSampleRate, cpuThrottleRate },
+    error: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : String(error),
+    serverOutput,
+    capturedAt: new Date().toISOString(),
+  }, null, 2));
+  console.error(`LIFECYCLE_DIAGNOSTIC: ${directory}/lifecycle-${label}.json`);
+  throw error;
 } finally {
   await browser?.close();
   server.kill('SIGTERM');
