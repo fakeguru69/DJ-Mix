@@ -980,3 +980,37 @@ The code review confirmed a remaining F1 hole: `abortTransition()` restored outg
 The current PR #6 branch now snapshots the active outgoing deck's track, buffer, playhead, playback rate and `heardFromSec` before abort. If an active transition is cancelled while transport is playing, it stops the old source and recreates the outgoing source at the captured playhead/rate after resetting deck processing. Pause remains excluded because it stops transport before calling abort. A browser regression test now starts a real Drop Swap, deletes its incoming track shortly before handoff, and requires a different outgoing source object, selected outgoing track, playing state and restored full gain.
 
 Commits: `1098324` (production F1 repair) and `48bf31c` (Drop Swap regression test). CI run `53219135947` is queued for the combined head. The preceding diagnostic run `53218978423` is still running on the earlier diagnostic-only commit and cannot validate these new F1 changes. This repair is not accepted until the new run passes lifecycle tests and the full 44.1 kHz, 48 kHz and 4× mobile matrix. The two persistent auxiliary source identities in F2 also remain to be confirmed from the diagnostic run. Stage 1 remains open; main is untouched.
+
+
+
+## 2027-01-02 — Full browser Stage 1 retest and PCM window reconciliation
+
+PR #6 head `b4d07b4e738491b583e3c14aca985a2c4e484cdd` includes the bounded lifecycle-test timeout correction and browser-timeout diagnostics. CI run [53238026192](https://github.com/fakeguru69/DJ-Mix/actions/runs/53238026192) completed **successfully** on commit `8eadadd8639eac531a2611c65340dfd2c3e925ef` (the immediately preceding head; the subsequent A/B reporting-only commit does not alter production DSP). All steps 1–20 passed: typecheck, unit tests, production build, Chromium crossover, PCM calibration, same-context observer comparison, no-copy PCM topology, readiness-gated production Phrase Fade capture, 20-context readiness A/B, artifact upload, real-engine lifecycle, 44.1 kHz, 48 kHz, and 4× CPU emulation.
+
+The baseline lifecycle step had previously failed only because it inherited the runner's 45-second default, while the explicit 44.1/48 kHz and 4× runs had a 300-second limit and passed. The baseline step now uses the same 300-second limit. On run `53238026192`, the default-profile lifecycle test passed, as did the two explicit sample rates and mobile CPU-emulation run. This closes that CI harness timeout failure; it does not establish physical-device readiness.
+
+### Production PCM evidence
+
+The primary production Phrase Fade capture in run `53238026192` is contiguous at 44.1 kHz: 493,440 frames (11.189 s), zero dropped frames, peak 0.747, stereo RMS 0.09752 / 0.09750. Its isolated scheduled transition window is 170,710 frames (3.871 s), contiguous, peak 0.706, stereo RMS 0.07926 / 0.07927. These figures establish PCM capture integrity and channel balance, not a blind-listening quality verdict, speaker-output continuity, or acceptance of all DJ techniques.
+
+### Readiness A/B interpretation corrected
+
+The 20-context A/B artifact reports whole armed-capture continuity of 0/5 immediate, 8/10 readiness-gated, and 1/5 delayed-attach. However, all **20/20 scheduled transition windows** are contiguous with no gap range overlapping the transition window (5/5 immediate, 10/10 gated, 5/5 delayed). The two gated whole-capture gaps (128 frames each) occur in pre-roll before the scheduled transition, not inside the transition window; immediate and delayed gaps are also outside their transition windows. Some gated pre-roll callbacks also report overlap.
+
+Interpretation:
+- Readiness gating improves the whole armed capture compared with immediate/delayed attachment, but it is not 10/10 reliable for the full pre-roll-plus-transition capture.
+- The measured transition-window PCM is 20/20 contiguous in this run.
+- AudioWorklet observer timeline gaps are not evidence of audible output dropouts from the decks or physical speakers.
+
+Follow-up commit `b4d07b4e738491b583e3c14aca985a2c4e484cdd` updates the A/B runner to report full armed-capture integrity and scheduled transition-window integrity as separate measures, and to gate experiment success on the transition window while retaining all pre-roll gaps/overlaps as diagnostics. This reporting change must pass its own CI run.
+
+### Remaining Stage 1 gates
+
+1. Pass the new CI run for the A/B summary correction.
+2. Add direct rendered-PCM acceptance for loop-wrap seams (including repeated wraps, rate change and loop exit).
+3. Add rendered frequency-response / neutral-reconstruction tests for the low/mid/high EQ and bass crossover paths; schedule assertions alone are insufficient.
+4. Add combined-control PCM cases only after the individual controls pass.
+5. Complete supported physical-device tests on actual iOS and Android hardware (or document the explicitly supported platform matrix and limitations).
+6. Complete the independent adversarial review and reconcile every finding against current source and CI.
+
+Stage 1 remains **OPEN**. Do not begin Detection Stage 2 or DJ-technique intelligence Stage 3 until these gates are accepted. PR #6 remains draft/unmerged; `main` remains untouched.
