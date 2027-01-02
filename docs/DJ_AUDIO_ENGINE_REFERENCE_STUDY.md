@@ -2350,3 +2350,22 @@ The new fixture runs before the positive Echo Out transition, after both deck de
 Both captures require stable readiness, contiguous PCM, zero dropped frames, no frame-limit overflow and no telemetry overflow. The dry signal must be measurable; the wet return must remain below max(1e-6, 0.5% of dry RMS). This is a negative control for unintended wet-return programme leakage, not proof of Echo Out repeat timing or decay. It adds no production DSP changes and does not relax the positive-control assertions.
 
 PR #18 is draft and stacked on PR #17. CI evidence is not yet available for this new control. The existing run `53274627135` remains reported as in progress, with the 20-context readiness A/B step active and Echo Out lifecycle / sample-rate / 4× steps pending. The GitHub run metadata timestamp appears unchanged across polls, so this is not treated as a fresh completion signal.
+
+
+### Echo Out CI failure diagnosis and harness correction — 2 January 2027, 17:08 Singapore
+
+The previously running workflow `53274627135` has completed **failure**, not success:
+https://github.com/FakeGuru69/DJ-Mix/actions/runs/53274627135
+
+The general checks, phrase-fade PCM capture, 20-context readiness A/B and artifact upload passed. The four real-engine lifecycle/sample-rate/mobile-profile steps failed at the Echo Out PCM fixture. The captured failure report is decisive: at 44.1 kHz both dry and wet taps hit their exact 16-second buffer cap (705,600 frames), reported 133,568 dropped frames and `limitExceeded=true`. Thus the fixture invalidated its own measurement by requesting a longer capture than its configured bound. This is a test-harness capacity failure; it does not establish an Echo Out DSP failure. Because capture integrity is a hard gate, the result remains failed.
+
+Corrective changes are on the draft stacked PR #18 branch:
+- Increase both Echo Out dry and wet PCM buffers from 16 to 24 seconds.
+- Increase their readiness/capture timeout from 35 to 45 seconds.
+- Add `test/echo-out-negative-control` to the CI push branch allowlist so pushes to this branch actually trigger the workflow.
+
+Commits:
+- Capture-bound correction: `64039c0ce538f93084a7fd701917f4056b742a15`
+- CI branch trigger: `77ea26be5d8dcba491238ff00cf3e4c5b2f370f2`
+
+This is a capacity correction based on observed frame counts, not a relaxation of PCM integrity or audible-signal assertions. No production DSP changed. The branch query has not yet returned a new workflow run, so the correction and negative control are not verified. Next step: confirm a CI run starts, then inspect whether the negative-control baseline and extended positive Echo Out capture both pass at default, 44.1 kHz, 48 kHz and 4× CPU.
