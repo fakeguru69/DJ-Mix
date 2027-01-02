@@ -60,9 +60,21 @@ try {
   console.log(`PROFILE: ${mobileProfile ? 'mobile-emulated 390x844 @3x' : 'desktop'}; CPU throttle ${cpuThrottleRate}x; requested sample rate ${requestedSampleRate ?? 'browser default'}`);
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => { serverOutput += `\nPAGE ERROR: ${error.stack || error.message}`; });
+  page.on('console', (message) => {
+    if (message.type() === 'error') serverOutput += `\nPAGE CONSOLE ERROR: ${message.text()}`;
+  });
   await page.goto(url, { waitUntil: 'networkidle' });
   const testTimeoutMs = Number(process.env.DJ_ENGINE_TEST_TIMEOUT_MS || '45000');
-  await page.waitForFunction(() => window.__DJ_ENGINE_TEST__?.status === 'passed' || window.__DJ_ENGINE_TEST__?.status === 'failed', null, { timeout: testTimeoutMs });
+  try {
+    await page.waitForFunction(() => window.__DJ_ENGINE_TEST__?.status === 'passed' || window.__DJ_ENGINE_TEST__?.status === 'failed', null, { timeout: testTimeoutMs });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      test: window.__DJ_ENGINE_TEST__ ?? null,
+      resultText: document.querySelector('#result')?.textContent ?? null,
+      readyState: document.readyState,
+    })).catch((diagnosticError) => ({ diagnosticError: String(diagnosticError) }));
+    throw new Error(`real DjAudioEngine lifecycle did not reach a terminal status within ${testTimeoutMs}ms: ${JSON.stringify(diagnostic)}\n${serverOutput}\n${error instanceof Error ? error.stack : String(error)}`);
+  }
   const result = await page.evaluate(() => window.__DJ_ENGINE_TEST__);
   assert.equal(result?.status, 'passed', `real DjAudioEngine lifecycle failed: ${JSON.stringify(result)}\n${serverOutput}`);
   for (const detail of result.details) console.log(`PASS: ${detail}`);
