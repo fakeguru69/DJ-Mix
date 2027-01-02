@@ -2100,18 +2100,18 @@ async function run() {
     const controlDeck = controlDeckId === 'A' ? echoInternals.deckA : echoInternals.deckB;
     const controlDryTap = await PcmCaptureTap.attach(echoContext!, controlDeck.nodes.chopperGate, {
       maxFrames: Math.ceil(echoContext!.sampleRate * 2), timeoutMs: 12000, copySamples: true,
-      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+      readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
     });
     const controlWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
       maxFrames: Math.ceil(echoContext!.sampleRate * 2), timeoutMs: 12000, copySamples: true,
-      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+      readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
     });
     try {
       const [controlDryReady, controlWetReady] = await Promise.all([
         controlDryTap.waitUntilReady(), controlWetTap.waitUntilReady(),
       ]);
-      assert(controlDryReady.consecutiveCallbacks >= 32 && controlWetReady.consecutiveCallbacks >= 32,
-        'Echo Out negative-control dry and wet observers reach stable readiness');
+      assert(controlDryReady.consecutiveCallbacks >= 128 && controlWetReady.consecutiveCallbacks >= 128,
+        'Echo Out negative-control dry and wet observers reach 128-callback stable readiness');
       controlDryTap.start();
       controlWetTap.start();
       await wait(350);
@@ -2160,18 +2160,18 @@ async function run() {
       'Echo Out dry and wet PCM observation points are distinct production graph nodes');
     const echoDryTap = await PcmCaptureTap.attach(echoContext!, echoOutgoingDeck.nodes.chopperGate, {
       maxFrames: Math.ceil(echoContext!.sampleRate * 24), timeoutMs: 45000, copySamples: true,
-      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+      readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
     });
     const echoWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
       maxFrames: Math.ceil(echoContext!.sampleRate * 24), timeoutMs: 45000, copySamples: true,
-      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+      readyWarmupMs: 1000, readyConsecutiveCallbacks: 128,
     });
     try {
       const [dryReady, wetReady] = await Promise.all([
         echoDryTap.waitUntilReady(), echoWetTap.waitUntilReady(),
       ]);
-      assert(dryReady.consecutiveCallbacks >= 32 && wetReady.consecutiveCallbacks >= 32,
-        'Echo Out dry and wet PCM observers both reach stable readiness before transition');
+      assert(dryReady.consecutiveCallbacks >= 128 && wetReady.consecutiveCallbacks >= 128,
+        'Echo Out dry and wet PCM observers both reach 128-callback stable readiness before transition');
       const echoContextBefore = echoContext!.currentTime;
       echoDryTap.start();
       echoWetTap.start();
@@ -2202,9 +2202,12 @@ async function run() {
         !capture.limitExceeded && !capture.telemetryOverflow;
       const echoCaptureIntegrity = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) => ({
         ready: capture.ready, contiguous: capture.contiguous, droppedFrames: capture.droppedFrames,
+        gapRanges: capture.gapRanges, gapRangesTruncated: capture.gapRangesTruncated,
         limitExceeded: capture.limitExceeded, telemetryOverflow: capture.telemetryOverflow,
         frames: capture.frames, sampleRate: capture.sampleRate, callbackCount: capture.callbackCount,
-        totalCallbackCount: capture.totalCallbackCount, armFrame: capture.armFrame,
+        totalCallbackCount: capture.totalCallbackCount, readyCallbackIndex: capture.readyCallbackIndex,
+        readyFrame: capture.readyFrame, readyConsecutiveCallbacks: capture.readyConsecutiveCallbacks,
+        armCallbackIndex: capture.armCallbackIndex, armFrame: capture.armFrame,
         firstFrame: capture.firstFrame, lastFrameExclusive: capture.lastFrameExclusive,
       });
       const echoDryIntegrity = echoCaptureIntegrity(echoDry);
