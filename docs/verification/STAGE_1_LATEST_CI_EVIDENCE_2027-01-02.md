@@ -587,3 +587,39 @@ A source-level comparison found that PR #18's manual-reverb capture fixture stil
 Commit `469d1b7dc95d2a8450b1e19c984963f5da384d08` updates only the verification fixture to 1,000 ms + 128 callbacks. It also moves the independent timeline-probe metrics and exact gap-adjacent PCM callback rows into the page's structured `details` result, because browser `console.log` records were not present in the failing Playwright job output. The strict contiguous/zero-drop assertion is unchanged. No production DSP or audio graph code was modified.
 
 The earlier PR #18 run `53285889250` failed only in the 4× CPU-emulated lifecycle pass at the manual-reverb wet capture (`send=0.7`, 128 dropped frames); the same fixture passed in the default, 44.1 kHz and 48 kHz invocations in that job. The later independent readiness A/B evidence makes the stale 250 ms/32 gate the leading, source-supported explanation. The corrected PR #18 commit is awaiting its own full CI validation; do not call the fix verified until its lifecycle and 44.1/48 kHz/4× matrix completes.
+
+## PR #20 corrected combined-operation diagnostic and full matrix — run 53298411322
+
+The latest PR #20 core job and readiness A/B job both completed successfully on the corrected phrase-fade timing code. Typecheck, unit tests, production build, Chromium setup, crossover render, bounded PCM calibration, same-context observer comparison, no-copy topology, stable-readiness phrase-fade capture, lifecycle, default profile, 44.1 kHz, 48 kHz and 4× CPU-emulation profile all passed. This validates the current tested branch state in Chromium; it is not physical-device acceptance.
+
+### C1 — channel EQ during phrase fade
+
+The uploaded 44.1 kHz production phrase-fade trace was inspected separately. Both deck directions pass with contiguous, zero-drop deck-pair PCM:
+
+| Measurement | B → A | A → B |
+|---|---:|---:|
+| Low EQ +6 dB response | +5.8249 dB | +5.8317 dB |
+| Low EQ −12 dB response | −11.6008 dB | −11.5579 dB |
+| 1 kHz control delta at boost | +0.0210 dB | +0.0171 dB |
+| 1 kHz control delta at cut | −0.0203 dB | −0.0255 dB |
+| Deck-pair dropped frames | 0 | 0 |
+
+The corrected measurement windows are inside the actual four-beat outgoing ramp and before source teardown. Existing tolerances remain unchanged (±0.75 dB target, ±0.35 dB control). This establishes C1 at 44.1 kHz only; do not infer the same combined EQ response at 48 kHz or under 4× CPU without an equivalent measured artifact at those profiles.
+
+### Loop diagnostic
+
+The same run captured loop entry, first wrap and release in 119,424 contiguous frames with zero dropped frames. At 124 BPM, the one-bar period and first-pass duration were both 1.93548387 s at playback rate 1. The steady-state waveform repeat error was 2.57%, within the existing 5% criterion. The entry/wrap/release windows were fully inside the capture. This is periodicity/capture evidence, not a click-free boundary verdict; listening-correlated per-channel transient thresholds remain outstanding.
+
+### Readiness A/B
+
+The 20-trial A/B summary recorded:
+
+| Condition | Full armed captures passing | Transition windows passing |
+|---|---:|---:|
+| Immediate attach | 3/5 | 5/5 |
+| 1 s + 128 contiguous callbacks | 10/10 | 10/10 |
+| 3 s delayed attach | 1/5 | 5/5 |
+
+The gated group had zero armed gap frames; its 10 trials had 4,224 startup-gap frames before arming, excluded by the gate. This confirms the 1 s/128-callback gate is the best tested readiness configuration; merely delaying attachment is not a substitute. The separate PR #18 manual-reverb fixture has now been aligned to this gate in commit `469d1b7dc95d2a8450b1e19c984963f5da384d08`, with its own validation run `53299819608` still in progress at report time.
+
+Stage 1 remains open: C2 Echo Out + fade, C3 reverb + loop, listening-correlated loop transient criteria, and physical-device validation remain outstanding. PRs remain draft/unmerged; main is untouched.
