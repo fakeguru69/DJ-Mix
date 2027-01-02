@@ -74,11 +74,15 @@ const activeSourceNodes = new Set<AudioBufferSourceNode>();
 let sourceNodesStarted = 0;
 let sourceNodesDisconnected = 0;
 const activeAuxSources = new Set<AudioScheduledSourceNode>();
+const auxSourceIds = new Map<AudioScheduledSourceNode, number>();
+const auxSourceDiagnostics = new Map<AudioScheduledSourceNode, string>();
+let nextAuxSourceId = 1;
 let auxSourcesStarted = 0;
 let auxSourcesDisconnected = 0;
 const createdGraphNodes = new Set<AudioNode>();
 const disconnectedGraphNodes = new Set<AudioNode>();
 const gainAutomationWrites: Array<{ param: AudioParam; method: 'setValueAtTime' | 'setTargetAtTime' | 'linearRampToValueAtTime' | 'exponentialRampToValueAtTime'; value: number; time: number }> = [];
+const playbackRateAutomationWrites: Array<{ param: AudioParam; method: 'cancelScheduledValues' | 'setValueAtTime' | 'exponentialRampToValueAtTime'; value?: number; time: number }> = [];
 const trackGraphNode = <T extends AudioNode>(node: T): T => {
   createdGraphNodes.add(node);
   const originalDisconnect = node.disconnect.bind(node);
@@ -91,6 +95,8 @@ const trackGraphNode = <T extends AudioNode>(node: T): T => {
 };
 const trackAuxSource = <T extends AudioScheduledSourceNode>(source: T): T => {
   createdGraphNodes.add(source);
+  auxSourceIds.set(source, nextAuxSourceId++);
+  auxSourceDiagnostics.set(source, `${source.constructor.name} | ${new Error().stack?.split('\\n').slice(2, 5).join(' <- ') ?? 'stack unavailable'}`);
   const originalStart = source.start.bind(source);
   const originalDisconnect = source.disconnect.bind(source);
   source.start = ((when?: number) => {
@@ -127,6 +133,22 @@ const engine = new DjAudioEngine({
     createdGraphNodes.add(source);
     const originalStart = source.start.bind(source);
     const originalDisconnect = source.disconnect.bind(source);
+    const rateParam = source.playbackRate;
+    const originalRateCancel = rateParam.cancelScheduledValues.bind(rateParam);
+    const originalRateSet = rateParam.setValueAtTime.bind(rateParam);
+    const originalRateExp = rateParam.exponentialRampToValueAtTime.bind(rateParam);
+    rateParam.cancelScheduledValues = ((time: number) => {
+      playbackRateAutomationWrites.push({ param: rateParam, method: 'cancelScheduledValues', time });
+      return originalRateCancel(time);
+    }) as AudioParam['cancelScheduledValues'];
+    rateParam.setValueAtTime = ((value: number, time: number) => {
+      playbackRateAutomationWrites.push({ param: rateParam, method: 'setValueAtTime', value, time });
+      return originalRateSet(value, time);
+    }) as AudioParam['setValueAtTime'];
+    rateParam.exponentialRampToValueAtTime = ((value: number, time: number) => {
+      playbackRateAutomationWrites.push({ param: rateParam, method: 'exponentialRampToValueAtTime', value, time });
+      return originalRateExp(value, time);
+    }) as AudioParam['exponentialRampToValueAtTime'];
     source.start = ((...args: Parameters<AudioBufferSourceNode['start']>) => {
       originalStart(...args);
       activeSourceNodes.add(source);
@@ -221,14 +243,18 @@ async function run() {
     const trimDeck = activeDeckId === 'A' ? gainState.deckA : gainState.deckB;
     const trimParam = trimDeck.nodes.gain.gain;
     const crossfaderParam = trimDeck.nodes.crossfaderGain.gain;
-    const trimWrites = gainAutomationWrites.filter((write) => write.param === trimParam);
-    assert(Math.abs((trimWrites[trimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
+    const initialTrimWrites = gainAutomationWrites.filter((write) => write.param === trimParam);
+    assert(Math.abs((initialTrimWrites[initialTrimWrites.length - 1]?.value ?? 0) - 0.5) < 0.001,
       'non-unity track trim is scheduled on the independent programme GainNode');
 
     // Inject a stable, known-amplitude test tone into the actual production
     // deck processing/gain graph, isolated from the demo track's source.
     // This isolates the fader coefficient from musical phrase dynamics.
     engine.pause();
+    // Pause aborts/reset the active deck and legitimately writes programme gain.
+    // Take the isolation baseline after that reset so the fader-sweep assertion
+    // measures only writes caused during the crossfader sweep itself.
+    const programmeWritesBeforeSweep = gainAutomationWrites.filter((write) => write.param === trimParam);
     // createOscillator is already instrumented by the AudioContext factory above.
     const testTone = capturedContext!.createOscillator();
     const testToneGain = trackGraphNode(capturedContext!.createGain());
@@ -282,7 +308,7 @@ async function run() {
       }
     }
     const programmeWritesAfterSweep = gainAutomationWrites.filter((write) => write.param === trimParam);
-    assert(programmeWritesAfterSweep.length === trimWrites.length &&
+    assert(programmeWritesAfterSweep.length === programmeWritesBeforeSweep.length &&
       Math.abs((programmeWritesAfterSweep[programmeWritesAfterSweep.length - 1]?.value ?? 0) - 0.5) < 0.001,
       'moving the crossfader across all positions leaves the 0.5 programme trim AudioParam untouched');
     const activeEndpoint = activeDeckId === 'A' ? -1 : 1;
@@ -1216,9 +1242,51 @@ async function run() {
     // Leave multiple scheduled Slip Roll one-shots active at disposal. They
     // must be stopped and disconnected even though their future onended times
     // have not arrived yet.
+    const deckControlState = engine as unknown as {
+      deckA: { nodes: { lowCut: ConstantSourceNode } };
+      deckB: { nodes: { lowCut: ConstantSourceNode } };
+    };
+    // Only the two deck low-cut ConstantSourceNodes are persistent. Other
+    // auxiliary sources may have naturally completed but remain connected;
+    // Pause must clean those up rather than treating them as graph baseline.
+    const persistentAuxSources = [
+      deckControlState.deckA.nodes.lowCut,
+      deckControlState.deckB.nodes.lowCut,
+    ];
+    const transientRegistry = engine as unknown as { transientSources: Set<AudioScheduledSourceNode> };
+    const persistentAuxSourcesPreserved = () =>
+      activeAuxSources.size === persistentAuxSources.length &&
+      persistentAuxSources.every((source) => activeAuxSources.has(source));
     await engine.triggerLiveFxPad('slip_roll');
     assert(activeSourceNodes.size > 2,
-      `Slip Roll leaves scheduled transient sources active for disposal coverage (active=${activeSourceNodes.size})`);
+      `Slip Roll leaves scheduled transient sources active for cancellation coverage (active=${activeSourceNodes.size})`);
+    engine.pause();
+    await wait(40);
+    assert(activeSourceNodes.size === 0 && transientRegistry.transientSources.size === 0 &&
+      persistentAuxSourcesPreserved(),
+      `Pause stops all one-shot FX sources while preserving the deck's persistent graph sources (bufferSources=${activeSourceNodes.size}, transientRegistry=${transientRegistry.transientSources.size}, auxiliaryGraphSources=${activeAuxSources.size}, persistentAuxIds=[${persistentAuxSources.map((source) => `${auxSourceIds.get(source) ?? 'unknown'}:${auxSourceDiagnostics.get(source) ?? 'unknown'}`).join(' | ')}], activeAuxIds=[${[...activeAuxSources].map((source) => `${auxSourceIds.get(source) ?? 'unknown'}:${auxSourceDiagnostics.get(source) ?? 'unknown'}`).join(' | ')}], auxStarted=${auxSourcesStarted}, auxDisconnected=${auxSourcesDisconnected})`);
+    assert(sourceNodesStarted === sourceNodesDisconnected,
+      'Pause disconnects every started buffer source, including the active deck and one-shot FX');
+    await engine.togglePlay(null);
+    await wait(40);
+    assert(latest?.isPlaying === true, 'playback resumes after the one-shot cancellation fixture');
+
+    // F2 also covers seek/restart: cancel the currently scheduled one-shots,
+    // but keep exactly the replacement deck source started by the seek.
+    await engine.triggerLiveFxPad('slip_roll');
+    assert(activeSourceNodes.size > 2, 'Slip Roll sources are active before seek cancellation');
+    engine.seekActiveDeck(10);
+    await wait(40);
+    const seekState = engine as unknown as {
+      activeDeckId: 'A' | 'B';
+      deckA: { source: AudioBufferSourceNode | null };
+      deckB: { source: AudioBufferSourceNode | null };
+    };
+    const restartedDeckAfterSeek = seekState.activeDeckId === 'A' ? seekState.deckA : seekState.deckB;
+    assert(activeSourceNodes.size === 1 && restartedDeckAfterSeek.source !== null &&
+      activeSourceNodes.has(restartedDeckAfterSeek.source) && transientRegistry.transientSources.size === 0 &&
+      persistentAuxSourcesPreserved(),
+      `seek cancels prior one-shot FX while retaining only the restarted deck source (bufferSources=${activeSourceNodes.size}, transientRegistry=${transientRegistry.transientSources.size}, auxiliaryGraphSources=${activeAuxSources.size})`);
 
     // An unreadable local file must be reported once, excluded from future
     // automatic selection by the app callback, and never reported as a handoff.
@@ -1313,6 +1381,146 @@ async function run() {
     assert(pausedMixState.preparing === false && pausedMixState.isTransitioning === false,
       'Mix Now while paused cannot strand the engine in preparing/transitioning state');
     await engine.playTrack(track, 8);
+
+    // F1: delete the incoming track during a real, already-started Phrase Fade.
+    // This fixture deliberately has no key-locked copy; cancellation must not
+    // depend on pitch correction being present.
+    const deleteIncomingNoKeyLock: Track = {
+      ...nextTrack, id: 'browser-engine-delete-incoming-no-key-lock',
+      title: 'Delete Incoming Without Key Lock',
+    };
+    const deletePlan = { ...transitionPlan, technique: 'phrase_fade' as const, toTrackId: deleteIncomingNoKeyLock.id };
+    await engine.executeTransition(deleteIncomingNoKeyLock, deletePlan, 8.6);
+    const deleteState = engine as unknown as {
+      activeDeckId: 'A' | 'B'; deckA: { track: Track | null; source: AudioBufferSourceNode | null; nodes: { gain: GainNode } };
+      deckB: { track: Track | null; source: AudioBufferSourceNode | null; nodes: { gain: GainNode } };
+      transitionStartCtx: number; transitionTargetTrackId: string | null; levels: Map<string, number>;
+    };
+    const outgoingBeforeDelete = deleteState.activeDeckId === 'A' ? deleteState.deckA : deleteState.deckB;
+    const incomingBeforeDelete = deleteState.activeDeckId === 'A' ? deleteState.deckB : deleteState.deckA;
+    assert(deleteState.transitionTargetTrackId === deleteIncomingNoKeyLock.id,
+      'transition records the incoming track identity before scheduled playback begins');
+    await wait(Math.max(0, (deleteState.transitionStartCtx - capturedContext!.currentTime + 0.12) * 1000));
+    engine.removeTrackCache(deleteIncomingNoKeyLock.id);
+    await wait(40);
+    const restoredGainWrite = gainAutomationWrites.filter((write) => write.param === outgoingBeforeDelete.nodes.gain.gain).at(-1);
+    const noKeyLockAbortDiagnostic = JSON.stringify({
+      snapshot: latest,
+      activeDeckId: deleteState.activeDeckId,
+      outgoingTrackId: outgoingBeforeDelete.track?.id ?? null,
+      outgoingSourcePresent: outgoingBeforeDelete.source !== null,
+      incomingTrackId: incomingBeforeDelete.track?.id ?? null,
+      incomingSourcePresent: incomingBeforeDelete.source !== null,
+      transitionTargetTrackId: deleteState.transitionTargetTrackId,
+      preparing: (engine as unknown as { preparing: boolean }).preparing,
+      isTransitioning: (engine as unknown as { isTransitioning: boolean }).isTransitioning,
+      contextTime: capturedContext!.currentTime,
+      transitionStartCtx: deleteState.transitionStartCtx,
+    });
+    assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
+      (latest?.activeDeck === 'A' ? latest?.deckA.trackId : latest?.deckB.trackId) === track.id,
+      `deleting an incoming track without key lock cancels the active mix and keeps the outgoing song playing (diagnostic=${noKeyLockAbortDiagnostic})`);
+    assert(outgoingBeforeDelete.source !== null && incomingBeforeDelete.source === null &&
+      restoredGainWrite?.method === 'setValueAtTime' &&
+      Math.abs(restoredGainWrite.value - (deleteState.levels.get(track.id) ?? track.gainTrim ?? 1)) < 0.001,
+      'deleting incoming track restores the outgoing source and matched programme gain, and stops the incoming source');
+
+    // Drop Swap schedules the outgoing source to stop at its handoff. Deleting
+    // the incoming song just before that point must recreate the outgoing source.
+    await engine.playTrack(track, 8);
+    const dropSwapIncoming: Track = {
+      ...nextTrack, id: 'browser-engine-delete-drop-swap-incoming',
+      title: 'Delete Drop Swap Incoming',
+    };
+    await engine.executeTransition(dropSwapIncoming,
+      { ...deletePlan, technique: 'drop_swap' as const, toTrackId: dropSwapIncoming.id }, 8.6);
+    const dropSwapState = engine as unknown as {
+      activeDeckId: 'A' | 'B';
+      deckA: { track: Track | null; source: AudioBufferSourceNode | null; isPlaying: boolean; nodes: { gain: GainNode } };
+      deckB: { track: Track | null; source: AudioBufferSourceNode | null; isPlaying: boolean; nodes: { gain: GainNode } };
+      transitionStartCtx: number;
+      transitionDurSec: number;
+    };
+    const outgoingDropSwap = dropSwapState.activeDeckId === 'A' ? dropSwapState.deckA : dropSwapState.deckB;
+    const sourceBeforeDropSwapAbort = outgoingDropSwap.source;
+    assert(sourceBeforeDropSwapAbort !== null, 'Drop Swap has an outgoing source before cancellation');
+    const cancelBeforeDropSwapHandoffMs = Math.max(0,
+      (dropSwapState.transitionStartCtx + dropSwapState.transitionDurSec -
+        capturedContext!.currentTime - 0.12) * 1000);
+    await wait(cancelBeforeDropSwapHandoffMs);
+    engine.removeTrackCache(dropSwapIncoming.id);
+    await wait(40);
+    const dropSwapAbortDiagnostic = JSON.stringify({
+      snapshot: latest,
+      activeDeckId: dropSwapState.activeDeckId,
+      outgoingTrackId: outgoingDropSwap.track?.id ?? null,
+      outgoingIsPlaying: outgoingDropSwap.isPlaying,
+      outgoingSourcePresent: outgoingDropSwap.source !== null,
+      outgoingSourceReplaced: outgoingDropSwap.source !== sourceBeforeDropSwapAbort,
+      outgoingGainParam: outgoingDropSwap.nodes.gain.gain.value,
+      transitionTargetTrackId: (engine as unknown as { transitionTargetTrackId: string | null }).transitionTargetTrackId,
+      preparing: (engine as unknown as { preparing: boolean }).preparing,
+      isTransitioning: (engine as unknown as { isTransitioning: boolean }).isTransitioning,
+    });
+    assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
+      outgoingDropSwap.track?.id === track.id && outgoingDropSwap.isPlaying &&
+      outgoingDropSwap.source !== null && outgoingDropSwap.source !== sourceBeforeDropSwapAbort &&
+      outgoingDropSwap.nodes.gain.gain.value > 0.95,
+      `deleting incoming during Drop Swap recreates the scheduled-to-stop outgoing source and restores full gain (diagnostic=${dropSwapAbortDiagnostic})`);
+
+    // F1 also covers Vinyl Brake: its source playbackRate is automated directly,
+    // so cancellation must cancel that ramp and restore the pre-transition rate.
+    await engine.playTrack(track, 8);
+    const deleteBrakeIncoming: Track = {
+      ...nextTrack, id: 'browser-engine-delete-vinyl-brake-incoming',
+      title: 'Delete Vinyl Brake Incoming',
+    };
+    await engine.executeTransition(deleteBrakeIncoming,
+      { ...deletePlan, technique: 'vinyl_brake' as const, toTrackId: deleteBrakeIncoming.id }, 8.6);
+    const brakeState = engine as unknown as {
+      activeDeckId: 'A' | 'B';
+      deckA: { source: AudioBufferSourceNode | null; playbackRate: number; rampStartCtx: number; rampEndCtx: number };
+      deckB: { source: AudioBufferSourceNode | null; playbackRate: number; rampStartCtx: number; rampEndCtx: number };
+      transitionStartCtx: number;
+    };
+    const outgoingBrake = brakeState.activeDeckId === 'A' ? brakeState.deckA : brakeState.deckB;
+    const incomingBrake = brakeState.activeDeckId === 'A' ? brakeState.deckB : brakeState.deckA;
+    assert(outgoingBrake.source !== null && incomingBrake.source !== null,
+      'Vinyl Brake has both production deck sources before incoming-track deletion');
+    await wait(Math.max(0, (brakeState.transitionStartCtx - capturedContext!.currentTime + 0.12) * 1000));
+    const brakeSource = outgoingBrake.source!;
+    engine.removeTrackCache(deleteBrakeIncoming.id);
+    await wait(40);
+    const restoredRateWrite = playbackRateAutomationWrites.filter((write) =>
+      write.param === brakeSource.playbackRate && write.method === 'setValueAtTime').at(-1);
+    assert(latest?.isPlaying === true && latest?.isTransitioning === false &&
+      outgoingBrake.source !== null && outgoingBrake.source !== brakeSource &&
+      activeSourceNodes.has(outgoingBrake.source) && !activeSourceNodes.has(brakeSource) &&
+      incomingBrake.source === null &&
+      restoredRateWrite?.value !== undefined && Math.abs(restoredRateWrite.value - 1) < 0.001 &&
+      Math.abs(outgoingBrake.source.playbackRate.value - 1) < 0.001 &&
+      outgoingBrake.playbackRate > 0.99 && outgoingBrake.rampEndCtx === 0,
+      'deleting the incoming track during Vinyl Brake cancels the old source-rate ramp, replaces the scheduled source safely, and resumes the outgoing song at its pre-transition speed');
+
+    // Also exercise the key-lock-owned cancellation path with a simulated
+    // already-rendered copy, matching the audit's pre-existing-copy scenario.
+    await engine.playTrack(track, 8);
+    const deleteIncomingWithKeyLock: Track = {
+      ...nextTrack, id: 'browser-engine-delete-incoming-with-key-lock',
+      title: 'Delete Incoming With Key Lock',
+    };
+    await engine.executeTransition(deleteIncomingWithKeyLock,
+      { ...deletePlan, toTrackId: deleteIncomingWithKeyLock.id }, 8.6);
+    const keyLockController = new AbortController();
+    (engine as unknown as { keyLocked: unknown }).keyLocked = {
+      key: 'verification-key', trackId: deleteIncomingWithKeyLock.id, rate: 1.02,
+      buffer: {} as AudioBuffer, promise: null, controller: keyLockController,
+    };
+    engine.removeTrackCache(deleteIncomingWithKeyLock.id);
+    await wait(30);
+    assert(keyLockController.signal.aborted &&
+      latest?.isPlaying === true && latest?.isTransitioning === false,
+      'deleting an incoming track with a key-locked copy aborts the render and restores the current song');
 
     // Force a setup failure through the public transition wrapper and verify
     // that its cleanup path restores a usable transport state.

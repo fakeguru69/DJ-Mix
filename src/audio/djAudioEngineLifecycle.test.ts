@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DjAudioEngine } from './djAudioEngine.ts';
+
+test('deleting an incoming track cancels a transition without a key-locked copy', () => {
+  const engine = Object.create(DjAudioEngine.prototype) as any;
+  engine.bufferCache = new Map([['incoming', {}]]);
+  engine.keyLockFailure = null;
+  engine.keyLocked = null;
+  engine.transitionTargetTrackId = 'incoming';
+  engine.preparing = false;
+  engine.isTransitioning = true;
+  engine.abortCalled = false;
+  const snapshots: boolean[] = [];
+  engine.abortTransition = () => { engine.abortCalled = true; };
+  engine.emitSnapshot = (force: boolean) => { snapshots.push(force); };
+  engine.removeTrackCache('incoming');
+  assert.equal(engine.abortCalled, true);
+  assert.equal(engine.bufferCache.has('incoming'), false);
+  assert.deepEqual(snapshots, [true]);
+});
+
+test('deleting an incoming track cancels while it is still preparing', () => {
+  const engine = Object.create(DjAudioEngine.prototype) as any;
+  engine.bufferCache = new Map();
+  engine.keyLockFailure = null;
+  engine.keyLocked = null;
+  engine.transitionTargetTrackId = 'incoming';
+  engine.preparing = true;
+  engine.isTransitioning = false;
+  engine.abortCalled = false;
+  const snapshots: boolean[] = [];
+  engine.abortTransition = () => { engine.abortCalled = true; };
+  engine.emitSnapshot = (force: boolean) => { snapshots.push(force); };
+  engine.removeTrackCache('incoming');
+  assert.equal(engine.abortCalled, true);
+  assert.deepEqual(snapshots, [true]);
+});
+
+test('abort restores the outgoing deck level and neutral processing state', () => {
+  const engine = Object.create(DjAudioEngine.prototype) as any;
+  const playbackEvents: Array<{ method: string; value?: number; time: number }> = [];
+  const active = {
+    track: { id: 'current' }, buffer: {}, role: 'outgoing',
+    source: { playbackRate: {
+      cancelScheduledValues(time: number) { playbackEvents.push({ method: 'cancel', time }); },
+      setValueAtTime(value: number, time: number) { playbackEvents.push({ method: 'set', value, time }); },
+    } },
+    bassSource: null, playbackRate: 1, rampRate: 1, rampStartCtx: 0, rampEndCtx: 2,
+    rateCurve: { startCtx: 0, segments: [] },
+  };
+  const incoming = { track: { id: 'incoming' }, buffer: {}, role: 'incoming' };
+  const resetCalls: Array<{ deck: unknown; gain: number }> = [];
+  const stopped: unknown[] = [];
+  Object.assign(engine, {
+    recorder: null, stopChopper() {}, transientCleanupCalls: 0, stopTransientSources() { this.transientCleanupCalls += 1; }, generation: 1,
+    preparing: false, transitionTargetTrackId: 'incoming', clearKeyLockJob() {},
+    pendingLoopRollStop: null, stopLoopSources() {}, clearScheduledTimers() {},
+    deckA: active, deckB: incoming, activeDeckId: 'A', ctx: { currentTime: 4 },
+    getActiveDeck: () => active, getOtherDeck: () => incoming, levelOf: () => 0.73, rateAt: () => 0.91,
+    resetDeckProcessing: (deck: unknown, gain: number) => resetCalls.push({ deck, gain }),
+    restoreActiveDeckCrossfader() {}, stopDeckSource: (deck: unknown) => stopped.push(deck),
+    isTransitioning: true, activeTransition: 'phrase_fade', activeTransitionLabel: 'Phrase Fade',
+  });
+  engine.abortTransition();
+  assert.deepEqual(resetCalls, [{ deck: active, gain: 0.73 }, { deck: incoming, gain: 0 }]);
+  assert.deepEqual(stopped, [incoming]);
+  assert.equal(engine.transientCleanupCalls, 1);
+  assert.deepEqual(playbackEvents, [
+    { method: 'cancel', time: 4 },
+    { method: 'set', value: 0.91, time: 4 },
+  ]);
+  assert.equal(active.playbackRate, 0.91);
+  assert.equal(active.rampRate, 0.91);
+  assert.equal(active.rampStartCtx, 0);
+  assert.equal(active.rampEndCtx, 0);
+  assert.equal(active.rateCurve, null);
+  assert.equal(active.role, 'playing');
+  assert.equal(incoming.role, 'idle');
+  assert.equal(engine.transitionTargetTrackId, null);
+  assert.equal(engine.isTransitioning, false);
+  assert.equal(engine.activeTransition, null);
+});
+
+test('aborting one-shots stops sources and disconnects their processing nodes', () => {
+  const engine = Object.create(DjAudioEngine.prototype) as any;
+  let stopCount = 0, sourceDisconnectCount = 0, nodeDisconnectCount = 0;
+  const source = {
+    onended: () => {},
+    stop() { stopCount += 1; },
+    disconnect() { sourceDisconnectCount += 1; },
+  };
+  const node = { disconnect() { nodeDisconnectCount += 1; } };
+  engine.transientSources = new Set([source]);
+  engine.transientNodes = new Set([node]);
+  engine.stopTransientSources();
+  assert.equal(stopCount, 1);
+  assert.equal(sourceDisconnectCount, 1);
+  assert.equal(nodeDisconnectCount, 1);
+  assert.equal(source.onended, null);
+  assert.equal(engine.transientSources.size, 0);
+  assert.equal(engine.transientNodes.size, 0);
+});

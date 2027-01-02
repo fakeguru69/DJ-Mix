@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation"]
+    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -48,6 +48,16 @@ jobs:
         run: node scripts/verification/run-crossover-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Capture production deck-loop PCM across five BPM-matched demo genres
+        if: hashFiles('scripts/verification/run-production-loop-pcm-browser.mjs') != ''
+        run: |
+          for demo_key in hiphop deephouse techhouse festival dnb; do
+            echo "=== Production ordinary-loop PCM: ${demo_key} ==="
+            DJ_LOOP_DEMO_KEY="${demo_key}" DJ_PCM_ARTIFACT_DIR="artifacts/dj-pcm/ordinary-loop/${demo_key}" node scripts/verification/run-production-loop-pcm-browser.mjs
+          done
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          DJ_LOOP_PCM_TEST_PORT: '4187'
       - name: Calibrate bounded raw PCM capture in Chromium
         if: hashFiles('scripts/verification/run-pcm-capture-browser.mjs') != ''
         run: node scripts/verification/run-pcm-capture-browser.mjs
@@ -84,7 +94,7 @@ jobs:
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
       - name: Upload production transition PCM and event trace
-        if: always() && (hashFiles('artifacts/dj-pcm/*') != '' || hashFiles('artifacts/dj-pcm-readiness-ab/**/*') != '')
+        if: always() && (hashFiles('artifacts/dj-pcm/**/*') != '' || hashFiles('artifacts/dj-pcm-readiness-ab/**/*') != '')
         uses: actions/upload-artifact@v4
         with:
           name: production-phrase-fade-pcm-and-trace
@@ -98,12 +108,14 @@ jobs:
         run: node scripts/verification/run-audio-engine-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          DJ_ENGINE_TEST_TIMEOUT_MS: '300000'
       - name: Verify real audio engine at 44.1 kHz
         if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
         run: node scripts/verification/run-audio-engine-browser.mjs
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_ENGINE_SAMPLE_RATE: '44100'
+          DJ_ENGINE_TEST_TIMEOUT_MS: '300000'
           DJ_ENGINE_TEST_PORT: '4181'
       - name: Verify real audio engine at 48 kHz
         if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}
@@ -111,6 +123,7 @@ jobs:
         env:
           PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
           DJ_ENGINE_SAMPLE_RATE: '48000'
+          DJ_ENGINE_TEST_TIMEOUT_MS: '300000'
           DJ_ENGINE_TEST_PORT: '4182'
       - name: Exercise audio engine under mobile CPU emulation (4x)
         if: ${{ !cancelled() && steps.production_pcm_capture.conclusion != 'skipped' && hashFiles('scripts/verification/run-audio-engine-browser.mjs') != '' }}

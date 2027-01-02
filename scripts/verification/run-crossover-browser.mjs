@@ -924,6 +924,280 @@ try {
     Math.max(loopRollInitialHandoff.preRms, loopRollInitialHandoff.postRms) * 0.2,
     'initial loop-roll handoff must not create a near-silent 8 ms boundary window');
 
+  // Ordinary deck-loop diagnostic: the production transport uses native
+  // AudioBufferSourceNode.loopStart/loopEnd. Unlike Loop Roll, this is one
+  // persistent source, so measure its repeated wrap boundaries directly.
+  // This records the native primitive's behaviour; it does not yet assert a
+  // click-free acceptance threshold or claim a physical-device result.
+  const ordinaryDeckLoop = await page.evaluate(async () => {
+    const sampleRate = 48000;
+    const bpm = 124;
+    const beatSec = 60 / bpm;
+    const loopStart = 0.25;
+    const loopEnd = loopStart + 4 * beatSec;
+    const loopLengthSec = loopEnd - loopStart;
+
+    function makeBuffer(context) {
+      const buffer = context.createBuffer(2, sampleRate * 8, sampleRate);
+      for (let channel = 0; channel < 2; channel++) {
+        const samples = buffer.getChannelData(channel);
+        const phase = channel * 0.37;
+        for (let i = 0; i < samples.length; i++) {
+          const t = i / sampleRate;
+          samples[i] =
+            0.24 * Math.sin(2 * Math.PI * 60 * t + phase) +
+            0.11 * Math.sin(2 * Math.PI * 1024 * t + phase * 0.7) +
+            0.06 * Math.sin(2 * Math.PI * 3100 * t + phase * 1.3);
+        }
+      }
+      return buffer;
+    }
+
+    function measure(rendered, boundaryTimes) {
+      const channels = Array.from({ length: rendered.numberOfChannels }, (_, channel) =>
+        rendered.getChannelData(channel));
+      const boundaries = boundaryTimes.map((time) => Math.round(time * sampleRate));
+      const result = channels.map((samples) => {
+        const jumps = boundaries.map((frame) =>
+          Math.abs(samples[Math.min(samples.length - 1, frame)] - samples[Math.max(0, frame - 1)]));
+        const excludedRanges = boundaries
+          .map((frame) => [Math.max(1, frame - 64), Math.min(samples.length - 1, frame + 64)])
+          .sort((a, b) => a[0] - b[0]);
+        const localSteps = [];
+        let peak = 0;
+        let rangeIndex = 0;
+        for (let i = 1; i < samples.length; i++) {
+          peak = Math.max(peak, Math.abs(samples[i]));
+          while (rangeIndex < excludedRanges.length && i > excludedRanges[rangeIndex][1]) rangeIndex += 1;
+          const activeRange = excludedRanges[rangeIndex];
+          const nearBoundary = activeRange && i >= activeRange[0] && i <= activeRange[1];
+          if (!nearBoundary) localSteps.push(Math.abs(samples[i] - samples[i - 1]));
+        }
+        localSteps.sort((a, b) => a - b);
+        const atQuantile = (q) => localSteps[Math.min(localSteps.length - 1,
+          Math.floor((localSteps.length - 1) * q))] ?? 0;
+        const boundaryRms = boundaries.map((frame) => {
+          const first = Math.max(0, frame - 192);
+          const last = Math.min(samples.length, frame + 192);
+          let energy = 0;
+          for (let i = first; i < last; i++) energy += samples[i] * samples[i];
+          return Math.sqrt(energy / Math.max(1, last - first));
+        });
+        return {
+          boundaryJumps: jumps,
+          maxBoundaryJump: Math.max(0, ...jumps),
+          p99LocalStep: atQuantile(0.99),
+          p999LocalStep: atQuantile(0.999),
+          peak,
+          minBoundaryRms: Math.min(...boundaryRms),
+          meanBoundaryRms: boundaryRms.reduce((sum, value) => sum + value, 0) / Math.max(1, boundaryRms.length),
+        };
+      });
+      return { boundaryFrames: boundaries, channels: result };
+    }
+
+    // Mirror createDeckState()'s neutral production deck graph. For
+    // low/high-pass BiquadFilterNodes, Web Audio interprets Q in dB; -3.0103 dB
+    // is the Butterworth Q equivalent (1/sqrt(2)).
+    function connectProductionDeckGraph(context) {
+      const flatQ = 20 * Math.log10(Math.SQRT1_2);
+      const low = context.createBiquadFilter();
+      low.type = 'lowshelf';
+      low.frequency.value = 200;
+      low.gain.value = 0;
+      const body = context.createBiquadFilter();
+      body.type = 'highpass';
+      body.frequency.value = 150;
+      body.Q.value = flatQ;
+      const body2 = context.createBiquadFilter();
+      body2.type = 'highpass';
+      body2.frequency.value = 150;
+      body2.Q.value = flatQ;
+      const mid = context.createBiquadFilter();
+      mid.type = 'peaking';
+      mid.frequency.value = 1000;
+      mid.Q.value = 1;
+      mid.gain.value = 0;
+      const high = context.createBiquadFilter();
+      high.type = 'highshelf';
+      high.frequency.value = 4600;
+      high.gain.value = 0;
+      const vocal = context.createGain();
+      vocal.gain.value = 1;
+      const crossover = context.createBiquadFilter();
+      crossover.type = 'lowpass';
+      crossover.frequency.value = 150;
+      crossover.Q.value = flatQ;
+      const bassLp = context.createBiquadFilter();
+      bassLp.type = 'lowpass';
+      bassLp.frequency.value = 150;
+      bassLp.Q.value = flatQ;
+      const bass = context.createGain();
+      bass.gain.value = 1;
+      const filter = context.createBiquadFilter();
+      filter.type = 'allpass';
+      filter.frequency.value = 1000;
+      filter.Q.value = 0.9;
+      const deckGain = context.createGain();
+      deckGain.gain.value = 1;
+      const crossfaderGain = context.createGain();
+      crossfaderGain.gain.value = 1;
+      const chopperGate = context.createGain();
+      chopperGate.gain.value = 1;
+
+      low.connect(body);
+      body.connect(body2);
+      body2.connect(mid);
+      mid.connect(high);
+      high.connect(vocal);
+      vocal.connect(filter);
+      crossover.connect(bassLp);
+      bassLp.connect(bass);
+      bass.connect(filter);
+      filter.connect(deckGain);
+      deckGain.connect(crossfaderGain);
+      crossfaderGain.connect(chopperGate);
+      chopperGate.connect(context.destination);
+      return (source) => {
+        source.connect(low);
+        source.connect(crossover);
+      };
+    }
+
+    async function renderConstantRate(rate, productionGraph = false) {
+      const boundaryTimes = [1, 2, 3].map((n) => n * loopLengthSec / rate);
+      const durationSec = boundaryTimes[2] + 0.2;
+      const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+      const source = context.createBufferSource();
+      source.buffer = makeBuffer(context);
+      source.loop = true;
+      source.loopStart = loopStart;
+      source.loopEnd = loopEnd;
+      source.playbackRate.value = rate;
+      if (productionGraph) connectProductionDeckGraph(context)(source);
+      else source.connect(context.destination);
+      source.start(0, loopStart);
+      source.stop(durationSec);
+      return measure(await context.startRendering(), boundaryTimes);
+    }
+
+    async function renderRateChange(productionGraph = false) {
+      const changeAt = loopLengthSec * 0.5;
+      const firstWrap = changeAt + (loopLengthSec - changeAt) / 1.25;
+      const boundaryTimes = [firstWrap, firstWrap + loopLengthSec / 1.25,
+        firstWrap + 2 * loopLengthSec / 1.25];
+      const durationSec = boundaryTimes[2] + 0.2;
+      const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+      const source = context.createBufferSource();
+      source.buffer = makeBuffer(context);
+      source.loop = true;
+      source.loopStart = loopStart;
+      source.loopEnd = loopEnd;
+      source.playbackRate.setValueAtTime(1, 0);
+      source.playbackRate.setValueAtTime(1.25, changeAt);
+      if (productionGraph) connectProductionDeckGraph(context)(source);
+      else source.connect(context.destination);
+      source.start(0, loopStart);
+      source.stop(durationSec);
+      return measure(await context.startRendering(), boundaryTimes);
+    }
+
+    async function renderLoopRelease(productionGraph = false) {
+      const releaseAt = loopLengthSec * 1.35;
+      const resumedOffset = loopStart + (releaseAt % loopLengthSec);
+      const durationSec = releaseAt + 0.75;
+      const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+      const buffer = makeBuffer(context);
+      const connectSource = productionGraph
+        ? connectProductionDeckGraph(context)
+        : (source) => source.connect(context.destination);
+      const loopSource = context.createBufferSource();
+      loopSource.buffer = buffer;
+      loopSource.loop = true;
+      loopSource.loopStart = loopStart;
+      loopSource.loopEnd = loopEnd;
+      connectSource(loopSource);
+      loopSource.start(0, loopStart);
+      loopSource.stop(releaseAt);
+      const resumedSource = context.createBufferSource();
+      resumedSource.buffer = buffer;
+      connectSource(resumedSource);
+      resumedSource.start(releaseAt, resumedOffset);
+      resumedSource.stop(durationSec);
+      return measure(await context.startRendering(), [releaseAt]);
+    }
+
+    async function renderLoopCalibration(calibrationLoopLengthSec, productionGraph = true) {
+      // Safe: 2.000 s contains an integer number of cycles at 60, 1024 and
+      // 3100 Hz. Unsafe: 1.995 s deliberately cuts those cycles at different
+      // phases, creating a known discontinuity at each native loop wrap.
+      const calibrationLoopStart = 0.25;
+      const calibrationLoopEnd = calibrationLoopStart + calibrationLoopLengthSec;
+      const boundaryTimes = [1, 2, 3].map((n) => n * calibrationLoopLengthSec);
+      const durationSec = boundaryTimes[2] + 0.2;
+      const context = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+      const source = context.createBufferSource();
+      source.buffer = makeBuffer(context);
+      source.loop = true;
+      source.loopStart = calibrationLoopStart;
+      source.loopEnd = calibrationLoopEnd;
+      if (productionGraph) connectProductionDeckGraph(context)(source);
+      else source.connect(context.destination);
+      source.start(0, calibrationLoopStart);
+      source.stop(durationSec);
+      return measure(await context.startRendering(), boundaryTimes);
+    }
+
+    return {
+      loopStart, loopEnd, loopLengthSec, bpm,
+      rate1x: await renderConstantRate(1),
+      rate1_25x: await renderConstantRate(1.25),
+      rateChange1xTo1_25x: await renderRateChange(),
+      loopRelease: await renderLoopRelease(),
+      productionGraph: {
+        rate1x: await renderConstantRate(1, true),
+        rate1_25x: await renderConstantRate(1.25, true),
+        rateChange1xTo1_25x: await renderRateChange(true),
+        loopRelease: await renderLoopRelease(true),
+      },
+      seamCalibration: {
+        safePeriodic: await renderLoopCalibration(2.0, true),
+        unsafePhaseMismatch: await renderLoopCalibration(1.995, true),
+      },
+    };
+  });
+  const describeLoop = (label, measurement) => {
+    const [left, right] = measurement.channels;
+    console.log(`ORDINARY DECK LOOP ${label}: L/R max boundary jump ${left.maxBoundaryJump.toFixed(4)}/${right.maxBoundaryJump.toFixed(4)}; p99 local step ${left.p99LocalStep.toFixed(4)}/${right.p99LocalStep.toFixed(4)}; min boundary RMS ${left.minBoundaryRms.toFixed(4)}/${right.minBoundaryRms.toFixed(4)}; peak ${left.peak.toFixed(4)}/${right.peak.toFixed(4)}.`);
+    assert.ok(measurement.boundaryFrames.length > 0 && measurement.channels.length === 2,
+      `ordinary deck loop ${label} must return stereo boundary measurements`);
+    for (const channel of measurement.channels) {
+      assert.ok(Number.isFinite(channel.maxBoundaryJump) && Number.isFinite(channel.minBoundaryRms) &&
+        Number.isFinite(channel.peak), `ordinary deck loop ${label} measurements must be finite`);
+    }
+  };
+  describeLoop('1x repeated wraps', ordinaryDeckLoop.rate1x);
+  describeLoop('1.25x repeated wraps', ordinaryDeckLoop.rate1_25x);
+  describeLoop('1x→1.25x rate change', ordinaryDeckLoop.rateChange1xTo1_25x);
+  describeLoop('release/source replacement', ordinaryDeckLoop.loopRelease);
+  describeLoop('production deck graph 1x repeated wraps', ordinaryDeckLoop.productionGraph.rate1x);
+  describeLoop('production deck graph 1.25x repeated wraps', ordinaryDeckLoop.productionGraph.rate1_25x);
+  describeLoop('production deck graph 1x→1.25x rate change', ordinaryDeckLoop.productionGraph.rateChange1xTo1_25x);
+  describeLoop('production deck graph release/source replacement', ordinaryDeckLoop.productionGraph.loopRelease);
+  describeLoop('production deck graph safe periodic calibration', ordinaryDeckLoop.seamCalibration.safePeriodic);
+  describeLoop('production deck graph unsafe phase-mismatch calibration', ordinaryDeckLoop.seamCalibration.unsafePhaseMismatch);
+  for (const [channelIndex, channelLabel] of [[0, 'L'], [1, 'R']]) {
+    const safe = ordinaryDeckLoop.seamCalibration.safePeriodic.channels[channelIndex];
+    const unsafe = ordinaryDeckLoop.seamCalibration.unsafePhaseMismatch.channels[channelIndex];
+    assert.ok(safe.maxBoundaryJump <= safe.p99LocalStep * 1.5,
+      `safe periodic loop boundary is within 1.5× the local p99 step on ${channelLabel} (jump=${safe.maxBoundaryJump.toFixed(5)}, p99=${safe.p99LocalStep.toFixed(5)})`);
+    assert.ok(unsafe.maxBoundaryJump >= unsafe.p99LocalStep * 3,
+      `unsafe phase-mismatched loop boundary is at least 3× the local p99 step on ${channelLabel} (jump=${unsafe.maxBoundaryJump.toFixed(5)}, p99=${unsafe.p99LocalStep.toFixed(5)})`);
+    assert.ok(unsafe.maxBoundaryJump >= safe.maxBoundaryJump * 4,
+      `seam detector separates unsafe from safe loop fixture on ${channelLabel} (safe=${safe.maxBoundaryJump.toFixed(5)}, unsafe=${unsafe.maxBoundaryJump.toFixed(5)})`);
+  }
+  console.log(`PASS: safe/unsafe ordinary-loop seam calibration discriminates periodic from phase-mismatched boundaries at BPM ${ordinaryDeckLoop.bpm}.`);
+
   const loopAbortSafety = await page.evaluate(async () => {
     const sampleRate = 48000;
     const durationSec = 3;

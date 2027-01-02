@@ -541,10 +541,11 @@ const removeCacheStart = source.indexOf('public removeTrackCache(');
 const removeCacheEnd = source.indexOf('private startDeckPlayback(', removeCacheStart);
 assert.ok(removeCacheStart >= 0 && removeCacheEnd > removeCacheStart, 'track-cache removal method must exist');
 const removeCacheBlock = source.slice(removeCacheStart, removeCacheEnd);
-assert.ok(removeCacheBlock.includes('if (this.keyLocked?.trackId === trackId) {') &&
-  removeCacheBlock.includes('this.clearKeyLockJob();') &&
-  removeCacheBlock.includes('if (this.isTransitioning) this.abortTransition();'),
-  'removing a track must invalidate its pending or completed key-lock cache entry and abort any transition awaiting it');
+assert.ok(removeCacheBlock.includes('if (this.keyLocked?.trackId === trackId) this.clearKeyLockJob();') &&
+  removeCacheBlock.includes('this.transitionTargetTrackId === trackId') &&
+  removeCacheBlock.includes('(this.preparing || this.isTransitioning)') &&
+  removeCacheBlock.includes('this.abortTransition();'),
+  'removing an incoming track must invalidate its key-lock cache entry and abort both preparing and active transitions regardless of key-lock use');
 assert.match(source, /this\.generation \+= 1;[\s\S]{0,160}this\.clearKeyLockJob\(\);/,
   'disposing the engine must invalidate pending key-lock work and transition continuations');
 const keyLockCacheAbortStart = source.indexOf('private abortTransition(): void');

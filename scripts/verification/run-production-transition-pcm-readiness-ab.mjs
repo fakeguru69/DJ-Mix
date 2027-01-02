@@ -28,6 +28,7 @@ function execute(condition,rep,port) {
       const line=stdout.split(/\r?\n/).find(x=>x.startsWith('METRICS: '));
       let metrics=null;try{if(line)metrics=JSON.parse(line.slice(9));}catch{}
       let startupGapFrames=0,startupGapCount=0,armedGapFrames=0,armedGapCount=0,preArmOverlapCount=0,armedOverlapCount=0,traceAvailable=false;
+      let transitionWindowIntegrity=false,transitionWindowGapFrames=0,transitionWindowGapRanges=0,transitionWindowFrames=0,transitionWindowDurationSec=0;
       try {
         const trace=JSON.parse(await readFile(join(artifactDir,'production-phrase-fade-trace.json'),'utf8'));
         const records=trace.callbackTelemetry?.records??[],armCallbackIndex=trace.callbackTelemetry?.armCallbackIndex??-1;
@@ -37,8 +38,16 @@ function execute(condition,rep,port) {
           if(frameDelta>0){if(callbackIndex<armCallbackIndex){startupGapFrames+=frameDelta;startupGapCount+=1;}else{armedGapFrames+=frameDelta;armedGapCount+=1;}}
           else if(frameDelta<0){if(callbackIndex<armCallbackIndex)preArmOverlapCount+=1;else armedOverlapCount+=1;}
         }
+        const window=trace.transitionWindow??{};
+        const windowGaps=Array.isArray(window.gapRanges)?window.gapRanges:[];
+        transitionWindowGapRanges=windowGaps.length;
+        transitionWindowGapFrames=windowGaps.reduce((sum,gap)=>sum+Math.max(0,(gap.endFrame??0)-(gap.startFrame??0)),0);
+        transitionWindowFrames=window.metrics?.frames??0;
+        transitionWindowDurationSec=window.metrics?.durationSec??0;
+        transitionWindowIntegrity=trace.captureIntegrity?.transitionWindowContiguous===true&&window.contiguous===true&&windowGaps.length===0&&transitionWindowFrames>0;
       } catch {}
       resolve({condition,rep,port,exitCode:code,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
+        transitionWindowIntegrity,transitionWindowGapFrames,transitionWindowGapRanges,transitionWindowFrames,transitionWindowDurationSec,
         stdout:stdout.slice(-7000),stderr:stderr.slice(-3000),artifactDir});
     });
   });
@@ -55,7 +64,13 @@ const summarize=(condition)=>{
   const armedWindowPasses=complete.filter(x=>x.metrics.contiguous===true&&x.metrics.droppedFrames===0&&x.metrics.limitExceeded!==true).length;
   const preArmContinuousPasses=complete.filter(x=>x.traceAvailable&&x.startupGapFrames===0&&x.preArmOverlapCount===0).length;
   const armedWindowIntegrityPasses=complete.filter(x=>x.metrics.contiguous===true&&x.metrics.droppedFrames===0&&x.metrics.limitExceeded!==true&&x.armedGapFrames===0&&x.armedOverlapCount===0).length;
-  return {trials:rows.length,metricsReturned:complete.length,armedWindowPasses,armedWindowIntegrityPasses,preArmContinuousPasses,
+  const transitionWindowIntegrityPasses=complete.filter(x=>x.traceAvailable&&x.transitionWindowIntegrity).length;
+  return {trials:rows.length,metricsReturned:complete.length,
+    fullArmedCapturePasses:armedWindowPasses,fullArmedCaptureIntegrityPasses:armedWindowIntegrityPasses,
+    transitionWindowIntegrityPasses,transitionWindowGapFrames:complete.reduce((n,x)=>n+x.transitionWindowGapFrames,0),
+    transitionWindowGapRanges:complete.reduce((n,x)=>n+x.transitionWindowGapRanges,0),
+    transitionWindowFrames:complete.map(x=>x.transitionWindowFrames),transitionWindowDurationSec:complete.map(x=>x.transitionWindowDurationSec),
+    armedWindowPasses,armedWindowIntegrityPasses,preArmContinuousPasses,
     observedTimelinePasses:complete.filter(x=>x.traceAvailable&&x.startupGapFrames===0&&x.armedGapFrames===0&&x.preArmOverlapCount===0&&x.armedOverlapCount===0).length,
     callbackTracesReturned:complete.filter(x=>x.traceAvailable).length,
     totalStartupGapFrames:complete.reduce((n,x)=>n+x.startupGapFrames,0),
@@ -66,7 +81,15 @@ const summarize=(condition)=>{
     totalArmedOverlapCallbacks:complete.reduce((n,x)=>n+x.armedOverlapCount,0),
     readinessFrames:complete.map(x=>x.metrics.readyFrame??null),armFrames:complete.map(x=>x.metrics.armFrame??null)};
 };
-const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, stronger 1s/128-callback readiness-gated, and 3-second pre-attach warm-up; startup and armed-window continuity are separate; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
+const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, stronger 1s/128-callback readiness-gated, and 3-second pre-attach warm-up; full armed-capture continuity and scheduled transition-window continuity are reported separately; only transition-window integrity gates A/B success; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
 await writeFile(join(artifactRoot,'readiness-ab-summary.json'),JSON.stringify(report,null,2)+'\n');
 console.log('READINESS_AB_SUMMARY: '+JSON.stringify(report.summary));
-if(results.length!==order.length||results.some(x=>!x.metrics))process.exitCode=1;
+if(results.length!==order.length||results.some(x=>!x.metrics||!x.traceAvailable||!x.transitionWindowIntegrity))process.exitCode=1;
+if(report.summary.gated.armedWindowIntegrityPasses!==10) {
+  console.error('FAIL: all ten readiness-gated full armed-capture windows must be contiguous and gap-free');
+  process.exitCode=1;
+}
+if(report.summary.gated.transitionWindowIntegrityPasses!==10) {
+  console.error('FAIL: all ten readiness-gated scheduled transition windows must be contiguous and gap-free');
+  process.exitCode=1;
+}

@@ -212,6 +212,20 @@ export class DjAudioEngine {
   private transientSources = new Set<AudioScheduledSourceNode>();
   private transientNodes = new Set<AudioNode>();
 
+  /** Stop every owned one-shot source and release its private processing nodes. */
+  private stopTransientSources(): void {
+    for (const source of this.transientSources) {
+      source.onended = null;
+      try { source.stop(); } catch { /* already stopped or ended */ }
+      try { source.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.transientSources.clear();
+    for (const node of this.transientNodes) {
+      try { node.disconnect(); } catch { /* already disconnected */ }
+    }
+    this.transientNodes.clear();
+  }
+
   /** Own short-lived FX sources until they end or the engine is disposed. */
   private trackTransient(source: AudioScheduledSourceNode, nodes: AudioNode[] = []): void {
     this.transientSources.add(source);
@@ -275,6 +289,8 @@ export class DjAudioEngine {
   private bannerTimeout: number | null = null;
   private activePad: string | null = null;
   private preparing = false;
+  /** Track identity for a transition from preparation through scheduled completion. */
+  private transitionTargetTrackId: string | null = null;
   private warmingId: string | null = null;
   private runningMix: { plan: TransitionPlan; bars: number; startPos: number } | null = null;
   /** Raised whenever the user interrupts, so a mix still being prepared is dropped */
@@ -1019,12 +1035,15 @@ export class DjAudioEngine {
     this.bufferCache.delete(trackId);
     // A render for a removed incoming track must not be reused by a later mix.
     if (this.keyLockFailure?.trackId === trackId) this.keyLockFailure = null;
-    if (this.keyLocked?.trackId === trackId) {
-      this.clearKeyLockJob();
-      // If executeTransition is awaiting this exact render, abort it as well.
-      // Otherwise its post-await identity check can return while leaving
-      // isTransitioning set, blocking every subsequent mix.
-      if (this.isTransitioning) this.abortTransition();
+    if (this.keyLocked?.trackId === trackId) this.clearKeyLockJob();
+    // A removed incoming track invalidates the transition whether or not it
+    // needed a pitch-corrected copy. Track the target during preparation too,
+    // before the incoming deck has been assigned its source.
+    if (this.transitionTargetTrackId === trackId && (this.preparing || this.isTransitioning)) {
+      this.abortTransition();
+      // abortTransition restores engine state synchronously; publish that state
+      // immediately so the UI does not retain a stale "mixing" snapshot.
+      this.emitSnapshot(true);
     }
   }
 
@@ -1149,10 +1168,28 @@ export class DjAudioEngine {
 
   /** Cancels a mix in progress and leaves only the current song */
   private abortTransition(): void {
+    // Capture the outgoing transport before cancellation. Some techniques (for
+    // example Drop Swap) have already scheduled its BufferSource to stop; a
+    // gain reset alone cannot revive that one-shot source.
+    const wasTransitioning = this.isTransitioning;
+    const activeBeforeAbort = this.deckA && this.deckB ? this.getActiveDeck() : null;
+    const restoreOutgoing = wasTransitioning && this.isPlaying && activeBeforeAbort?.isPlaying &&
+      activeBeforeAbort.track && activeBeforeAbort.buffer && this.ctx
+      ? {
+          deck: activeBeforeAbort,
+          track: activeBeforeAbort.track,
+          buffer: activeBeforeAbort.buffer,
+          offset: this.getDeckPosition(activeBeforeAbort),
+          rate: this.rateAt(activeBeforeAbort, this.ctx.currentTime),
+          heardFromSec: activeBeforeAbort.heardFromSec,
+        }
+      : null;
     this.recorder?.cancel();
     this.stopChopper();
+    this.stopTransientSources();
     this.generation++;
     this.preparing = false;
+    this.transitionTargetTrackId = null;
     // An aborted transition no longer owns its prewarm; prevent a late WASM render from repopulating it.
     this.clearKeyLockJob();
     let loopRollResume: {
@@ -1208,6 +1245,34 @@ export class DjAudioEngine {
       this.transitionLoopRestore = null;
     }
     if (!this.deckA || !this.deckB) return;
+    const active = this.getActiveDeck();
+    // Capture the outgoing deck's pre-transition playback rate before the
+    // processing reset. Vinyl/Dub Brake schedule a source playbackRate ramp
+    // directly; resetting only the deck gain/EQ would leave the song slowing
+    // towards silence after its incoming track was deleted.
+    const activeRate = this.ctx && active.source
+      ? this.rateAt(active, this.ctx.currentTime)
+      : active.playbackRate;
+    // Transition automation may already have attenuated the outgoing deck or
+    // altered its EQ/bass/filter. Restore the current song when a mix is cancelled.
+    if (active.track && active.buffer && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.resetDeckProcessing(active, this.levelOf(active.track));
+      if (active.source && Number.isFinite(activeRate) && activeRate > 0) {
+        active.source.playbackRate.cancelScheduledValues(now);
+        active.source.playbackRate.setValueAtTime(activeRate, now);
+        if (active.bassSource) {
+          active.bassSource.playbackRate.cancelScheduledValues(now);
+          active.bassSource.playbackRate.setValueAtTime(activeRate, now);
+        }
+        active.playbackRate = activeRate;
+        active.rampRate = activeRate;
+        active.rampStartCtx = 0;
+        active.rampEndCtx = 0;
+        active.rateCurve = null;
+      }
+      active.role = 'playing';
+    }
     this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
     this.restoreActiveDeckCrossfader();
     const other = this.getOtherDeck();
@@ -1229,6 +1294,16 @@ export class DjAudioEngine {
       gain.setValueAtTime(0.0001, now);
       gain.linearRampToValueAtTime(this.levelOf(loopRollResume.track), now + 0.012);
       loopRollResume.deck.role = 'playing';
+    }
+    if (restoreOutgoing && this.ctx) {
+      const { deck, track, buffer, offset, rate, heardFromSec } = restoreOutgoing;
+      // Recreate rather than merely un-fade: an outgoing one-shot source may
+      // already have a future stop scheduled by the technique being cancelled.
+      this.stopDeckSource(deck);
+      this.resetDeckProcessing(deck, this.levelOf(track));
+      this.startDeckPlayback(deck, buffer, track, offset, rate, false);
+      deck.role = 'playing';
+      deck.heardFromSec = heardFromSec;
     }
     this.isTransitioning = false;
     this.activeTransition = null;
@@ -2035,11 +2110,13 @@ export class DjAudioEngine {
     }
 
     this.preparing = true;
+    this.transitionTargetTrackId = toTrack.id;
     const generation = this.generation;
     const inBuf = await this.ensureBuffer(toTrack);
     if (generation !== this.generation || !this.isPlaying) return;
     this.preparing = false;
     if (!inBuf) {
+      this.transitionTargetTrackId = null;
       // Keep the current song active. The unavailable-track callback has
       // excluded this candidate from future queue selection; never report a
       // failed decode as a successful track handoff.
@@ -2943,6 +3020,7 @@ export class DjAudioEngine {
 
       if (this.pendingLoopRollStop?.deck === outDeck) this.pendingLoopRollStop = null;
       this.activeDeckId = inDeck.id;
+      this.transitionTargetTrackId = null;
       this.crossfader = this.activeDeckId === 'A' ? -1 : 1;
       this.isTransitioning = false;
       this.restoreActiveDeckCrossfader(t);
@@ -3052,16 +3130,7 @@ export class DjAudioEngine {
     this.keyLockFailure = null;
     this.stopLoopTicker();
     this.stopChopper(true);
-    for (const source of this.transientSources) {
-      source.onended = null;
-      try { source.stop(); } catch { /* already stopped or ended */ }
-      try { source.disconnect(); } catch { /* already disconnected */ }
-    }
-    this.transientSources.clear();
-    for (const node of this.transientNodes) {
-      try { node.disconnect(); } catch { /* already disconnected */ }
-    }
-    this.transientNodes.clear();
+    this.stopTransientSources();
     this.recorder?.dispose();
     this.recorder = null;
     this.clearScheduledTimers();

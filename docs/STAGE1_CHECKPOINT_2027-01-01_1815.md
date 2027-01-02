@@ -887,3 +887,130 @@ The isolated follow-up branch now extends the browser transition-envelope test's
 The 20-context readiness A/B runner currently launches the full production PCM probe for every trial. That probe also performs two same-context repeat transitions and two additional deck-pair transitions, although the A/B experiment only needs the primary transition capture to compare immediate, readiness-gated and delayed-attachment conditions. This unnecessarily multiplies browser transition work and CI duration.
 
 An isolated follow-up branch now adds an explicit readiness-experiment mode passed from the A/B runner into the browser entry. In that mode, the primary capture and its strict integrity checks remain unchanged, but the unrelated repeat/deck-pair diagnostics are skipped. The normal single-run strict capture continues to execute both repeat passes and both deck directions. This is a test-runtime optimisation only; it does not weaken the standalone diagnostic. It is not yet on the PR branch and must pass typecheck/CI before adoption. The current in-flight A/B runs still use the older full-probe path.
+
+
+## 2027-01-02 — F1/F2 cancellation repair
+
+Implementation is isolated on draft PR #6, branch `fix/f1-f2-transition-cancel-effects`, rebased on the latest validation-branch tip `c4ef024004f762dae3298c6f4fe97c3085d4f7f5` after concurrent progress on the validation branch. No validation-branch or main changes were made by this repair.
+
+### F1 — deleting the incoming track
+
+Previously, `removeTrackCache` aborted only when the removed track matched `keyLocked.trackId`. Cancellation therefore depended on whether a pitch-corrected copy existed. The intended transition target is now tracked from the start of preparation through successful handoff. Removing that target aborts both the preparing and active transition regardless of key-lock use. Abort restores the outgoing deck's stored track level and neutral processing through `resetDeckProcessing` before stopping/resetting the incoming deck.
+
+### F2 — one-shot effects after Pause/seek/cancel
+
+The engine already tracked one-shot sources and their private processing nodes in `transientSources` / `transientNodes`, but only disposed them during engine shutdown. A shared cleanup method now stops and disconnects all tracked one-shots and is called by `abortTransition`, which is reached by Pause, seek/restart, deleted-target cancellation and transition setup failure. It is also reused by dispose. Shared delay/reverb tails and the intentional sub-boom triggered by the skip action remain separate policy/test cases.
+
+Regression tests cover deletion without a key-locked copy, deletion during preparation, restoration of outgoing deck state on abort, and one-shot source/node cleanup. The new test file is added to `npm test`. These tests and browser PCM checks must pass before this repair is accepted. Mocked lifecycle tests alone do not prove actual output silence or absence of clicks.
+
+No detection or DJ technique work was started. PR #6 is draft and targets the validation branch, not main.
+
+
+## 2027-01-02 — Browser-level F1/F2 regression coverage added
+
+The Chromium production-engine harness `scripts/verification/audio-engine-browser-entry.ts` now exercises the cancellation paths with the real `DjAudioEngine` and instrumented browser Web Audio nodes:
+
+- F2: start a live Slip Roll (multiple scheduled one-shot BufferSources), press Pause, and assert all started buffer/auxiliary sources are disconnected before playback resumes.
+- F1 without key lock: schedule a real Phrase Fade, wait until after its transition start, delete the incoming track, and assert the outgoing deck remains the active playing track, the incoming source is stopped, and the outgoing matched programme gain is restored.
+- F1 with key-lock state: repeat deletion with a simulated pre-rendered key-lock job and assert its AbortController is aborted and the current song remains playing.
+
+The existing browser harness is run by the CI workflow at desktop, 44.1 kHz, 48 kHz and 4× CPU-throttled mobile-emulation profiles when the job completes. These new browser assertions have been added but have not yet been observed passing in CI. The lifecycle unit tests remain complementary, not a substitute for this rendered-browser evidence.
+
+
+The browser regression was extended to cover seek/restart as well as Pause: it starts Slip Roll one-shots, seeks the active deck, then requires the only remaining started BufferSource to be the replacement deck source created by the seek. This verifies prior one-shots are disconnected without stopping the resumed programme. The deliberate sub-boom produced by the separate `skipToDrop` UI action is not treated as a stale effect; if the intended product policy is that skip should be completely silent, that should be decided separately.
+
+
+The existing source-structure regression in `scripts/check-crossover-response.mjs` was updated to assert the new target-identity cancellation rule rather than the old key-lock-only abort branch. This was required because the first CI attempt correctly exposed that stale static expectation. The run was cancelled by a later branch update before completing the suite; no test pass is claimed from it.
+
+
+A browser-test instrumentation correction was made before accepting the Pause/seek evidence: the engine has persistent per-deck ConstantSourceNode crossover controls, so the harness must not expect the total auxiliary-source set to become empty. It now snapshots those persistent graph sources and asserts they remain while the engine's transient-source registry empties and all started BufferSources disconnect. This distinguishes cleanup of one-shot effects from teardown of the live deck graph.
+
+
+## F1 follow-up — restore source playback rate on abort
+
+A further code-path review found that `vinyl_brake` and `dub_brake` schedule exponential automation directly on the outgoing `AudioBufferSourceNode.playbackRate`. Resetting deck gain/EQ alone would leave that source slowing towards 0.05 after cancellation. `abortTransition` now captures the outgoing deck's pre-transition rate with `rateAt`, cancels the source-rate automation, restores that rate at the current AudioContext time (including a bass source if present), and resets the deck's rate-ramp bookkeeping. A unit regression checks the AudioParam cancellation/restoration; a Chromium regression deletes the incoming track during a real Vinyl Brake and checks the outgoing source remains at its original speed. CI has not yet validated this latest addition.
+
+
+## CI finding and correction — 2027-01-02
+
+Run `53215787018` (commit `4114a451`) exposed a TypeScript error in the new seek browser fixture: its local `restartedDeck` name collided with an earlier fixture variable, so TypeScript resolved it as a public `DeckSnapshot` and rejected access to the private source field. The seek fixture variable has been renamed to `restartedDeckAfterSeek`. This is a test-only correction; the next CI run must confirm typecheck passes.
+
+Before the run was cancelled during the 20-context readiness A/B step, the corrected PCM capture itself reported a contiguous 170,710-frame Phrase Fade transition window, zero dropped frames, full stereo output, complete 500 ms baseline window coverage, and both A→B and B→A deck-pair directions. These remain capture/diagnostic results, not fade acceptance or physical speaker continuity. The run was cancelled before all A/B trials and before the new F1/F2 Chromium lifecycle tests; no full CI pass is claimed.
+
+
+## PR #6 — completed 20-context PCM readiness comparison (2027-01-02)
+
+Workflow run `53217553080`, commit `dda4cd5a4a9fb50a8777fce1186be3646f45b1f6`, completed the planned 5-immediate / 10-readiness-gated / 5-delayed PCM comparison and uploaded artifact `production-phrase-fade-pcm-and-trace` (artifact ID `18432518346`, 79,864,029 bytes).
+
+The artifact's `readiness-ab-summary.json` gives these exact results:
+
+| Condition | Trials | Armed-window passes | Armed dropped frames | Startup-gap frames before armed capture |
+|---|---:|---:|---:|---:|
+| Immediate attach | 5 | 1/5 | 1,792 total (384–512 per failed trial) | 0 |
+| 1 s / 128-callback readiness gate | 10 | 10/10 | 0 | 3,072 total across 8 trials |
+| 3 s pre-attach delay | 5 | 4/5 | 384 total (one failed trial) | 0 |
+
+Interpretation must preserve the measurement boundary. Immediate attachment was unreliable: four of five armed capture windows had gaps. The readiness gate produced ten gap-free armed windows, but eight trials reported gaps in the startup/pre-arm timeline before the capture was armed. Therefore this is evidence that readiness gating makes the measured PCM capture window reliable; it is not evidence that the entire output timeline from engine startup is gap-free. A fixed 3-second delay was not sufficient: one of five delayed trials still had an armed-window gap. The summary also records no callback overlaps or telemetry overflow in any condition.
+
+The artifact reports that Chromium did not expose playback-stats/underrun telemetry. These results are production-master PCM capture evidence only, not proof of physical speaker/device output continuity. They do not establish audible transition quality or acceptance of the 24 DJ techniques.
+
+The artifact is available for independent inspection in GitHub Actions. Keep the readiness gate in the test harness, but do not reinterpret its successful armed-window checks as eliminating earlier browser audio-clock gaps.
+
+At the latest poll after artifact upload, run `53217553080` had moved to **Exercise real audio engine lifecycle in Chromium**; 44.1 kHz, 48 kHz and 4× CPU mobile-emulation checks were still pending. The overall job had not completed. F1 scheduled-stop/source-recreation and F2 delayed one-shot cancellation remain open acceptance concerns; no Stage 1 pass is claimed.
+
+
+## 2027-01-02 — PR #6 Chromium lifecycle failure (run 53217553080)
+
+The run completed with a failed lifecycle step; later sample-rate/mobile checks were cancelled or skipped. Typecheck, unit tests, production build, the production crossover check, PCM capture calibration, same-context observer comparison, no-copy topology measurement, readiness-gated Phrase Fade capture, the 20-context readiness A/B comparison and artifact upload all completed successfully. These successes do not override the lifecycle failure.
+
+The failing browser assertion is the F2 Pause check after a live Slip Roll. At the assertion, the harness reported:
+- active BufferSource count: 0;
+- production transient-source registry size: 0;
+- active auxiliary scheduled-source count: 2.
+
+The assertion also snapshots auxiliary sources before starting Slip Roll and requires those same sources to remain. Therefore the result is not yet enough to classify the two remaining auxiliary sources as leaked FX or as the two persistent per-deck crossover-frequency ConstantSourceNodes. The source instrumentation tracks both oscillator and ConstantSource nodes, while the engine intentionally keeps one low-cut ConstantSource per deck running as part of the persistent graph. The test must identify those persistent nodes by ownership/identity and separately account for every transient auxiliary source created by the effect. Do not weaken the assertion to a blanket count of two without proving the identities.
+
+This is a browser-harness/ownership-accounting ambiguity until resolved, not evidence that F2 passes. The production stopTransientSources implementation clears the transient registry and stops/disconnects every registered source; however, the failed browser assertion means actual cancellation remains unaccepted. Add explicit source-identity diagnostics (created, started, registered transient, disconnected, still active) for the two auxiliary nodes, then rerun desktop, 44.1 kHz, 48 kHz and 4× mobile profiles. Do not proceed to Stage 1 technique PCM acceptance or detection/technique intelligence until this lifecycle check and F1 source-restoration tests pass.
+
+
+## 2027-01-02 — F1 scheduled-stop cancellation repair added (PR #6)
+
+The code review confirmed a remaining F1 hole: `abortTransition()` restored outgoing gain/EQ and cancelled playback-rate automation, but did not recreate the outgoing `AudioBufferSourceNode`. Techniques such as Drop Swap can schedule that one-shot source to stop at handoff, so restoring AudioParams alone cannot guarantee the current song continues after incoming-track deletion.
+
+The current PR #6 branch now snapshots the active outgoing deck's track, buffer, playhead, playback rate and `heardFromSec` before abort. If an active transition is cancelled while transport is playing, it stops the old source and recreates the outgoing source at the captured playhead/rate after resetting deck processing. Pause remains excluded because it stops transport before calling abort. A browser regression test now starts a real Drop Swap, deletes its incoming track shortly before handoff, and requires a different outgoing source object, selected outgoing track, playing state and restored full gain.
+
+Commits: `1098324` (production F1 repair) and `48bf31c` (Drop Swap regression test). CI run `53219135947` is queued for the combined head. The preceding diagnostic run `53218978423` is still running on the earlier diagnostic-only commit and cannot validate these new F1 changes. This repair is not accepted until the new run passes lifecycle tests and the full 44.1 kHz, 48 kHz and 4× mobile matrix. The two persistent auxiliary source identities in F2 also remain to be confirmed from the diagnostic run. Stage 1 remains open; main is untouched.
+
+
+
+## 2027-01-02 — Full browser Stage 1 retest and PCM window reconciliation
+
+PR #6 head `b4d07b4e738491b583e3c14aca985a2c4e484cdd` includes the bounded lifecycle-test timeout correction and browser-timeout diagnostics. CI run [53238026192](https://github.com/fakeguru69/DJ-Mix/actions/runs/53238026192) completed **successfully** on commit `8eadadd8639eac531a2611c65340dfd2c3e925ef` (the immediately preceding head; the subsequent A/B reporting-only commit does not alter production DSP). All steps 1–20 passed: typecheck, unit tests, production build, Chromium crossover, PCM calibration, same-context observer comparison, no-copy PCM topology, readiness-gated production Phrase Fade capture, 20-context readiness A/B, artifact upload, real-engine lifecycle, 44.1 kHz, 48 kHz, and 4× CPU emulation.
+
+The baseline lifecycle step had previously failed only because it inherited the runner's 45-second default, while the explicit 44.1/48 kHz and 4× runs had a 300-second limit and passed. The baseline step now uses the same 300-second limit. On run `53238026192`, the default-profile lifecycle test passed, as did the two explicit sample rates and mobile CPU-emulation run. This closes that CI harness timeout failure; it does not establish physical-device readiness.
+
+### Production PCM evidence
+
+The primary production Phrase Fade capture in run `53238026192` is contiguous at 44.1 kHz: 493,440 frames (11.189 s), zero dropped frames, peak 0.747, stereo RMS 0.09752 / 0.09750. Its isolated scheduled transition window is 170,710 frames (3.871 s), contiguous, peak 0.706, stereo RMS 0.07926 / 0.07927. These figures establish PCM capture integrity and channel balance, not a blind-listening quality verdict, speaker-output continuity, or acceptance of all DJ techniques.
+
+### Readiness A/B interpretation corrected
+
+The 20-context A/B artifact reports whole armed-capture continuity of 0/5 immediate, 8/10 readiness-gated, and 1/5 delayed-attach. However, all **20/20 scheduled transition windows** are contiguous with no gap range overlapping the transition window (5/5 immediate, 10/10 gated, 5/5 delayed). The two gated whole-capture gaps (128 frames each) occur in pre-roll before the scheduled transition, not inside the transition window; immediate and delayed gaps are also outside their transition windows. Some gated pre-roll callbacks also report overlap.
+
+Interpretation:
+- Readiness gating improves the whole armed capture compared with immediate/delayed attachment, but it is not 10/10 reliable for the full pre-roll-plus-transition capture.
+- The measured transition-window PCM is 20/20 contiguous in this run.
+- AudioWorklet observer timeline gaps are not evidence of audible output dropouts from the decks or physical speakers.
+
+Follow-up commit `b4d07b4e738491b583e3c14aca985a2c4e484cdd` updates the A/B runner to report full armed-capture integrity and scheduled transition-window integrity as separate measures, and to gate experiment success on the transition window while retaining all pre-roll gaps/overlaps as diagnostics. This reporting change must pass its own CI run.
+
+### Remaining Stage 1 gates
+
+1. Pass the new CI run for the A/B summary correction.
+2. Add direct rendered-PCM acceptance for loop-wrap seams (including repeated wraps, rate change and loop exit).
+3. Add rendered frequency-response / neutral-reconstruction tests for the low/mid/high EQ and bass crossover paths; schedule assertions alone are insufficient.
+4. Add combined-control PCM cases only after the individual controls pass.
+5. Complete supported physical-device tests on actual iOS and Android hardware (or document the explicitly supported platform matrix and limitations).
+6. Complete the independent adversarial review and reconcile every finding against current source and CI.
+
+Stage 1 remains **OPEN**. Do not begin Detection Stage 2 or DJ-technique intelligence Stage 3 until these gates are accepted. PR #6 remains draft/unmerged; `main` remains untouched.
