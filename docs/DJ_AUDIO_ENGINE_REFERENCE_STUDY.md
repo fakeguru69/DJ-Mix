@@ -1213,3 +1213,14 @@ Subsequent poll: the production PCM topology test (sample copying disabled) has 
 Run `53258904754`, corrected diagnostic commit `3f6e9fe5e160f8d4d801bb15086a48b193332590`: the stable-readiness production Phrase Fade PCM capture has now completed successfully. The run has passed through step 14, including typecheck, unit tests, production build, Chromium crossover, bounded PCM calibration, same-context observer comparison, production PCM topology, and the stable-readiness phrase-fade capture.
 
 The immediate-vs-gated-vs-delayed PCM readiness comparison (5 immediate, 10 gated, 5 delayed contexts) is now running. The production transition artifact upload and four engine lifecycle profiles (default, 44.1 kHz, 48 kHz, 4× CPU) remain pending. This is meaningful progress on the browser verification harness, but the master-chain diagnostic and the failing EQ lifecycle assertions have not yet been reached in this run. No full CI pass or Stage 1 acceptance is claimed.
+
+
+### Readiness A/B CI runtime diagnosis
+
+The readiness A/B step is not one browser session: `run-production-transition-pcm-readiness-ab.mjs` starts **20 fresh Chromium/Vite child processes serially** (5 immediate, 10 readiness-gated, 5 delayed-attach). Each child runs `run-production-transition-pcm-browser.mjs`, whose Playwright page wait allows up to 90 seconds. The A/B parent currently has no per-trial process timeout and emits its result line only after a trial exits. The enclosing CI job has a 20-minute timeout.
+
+Consequently, the harness has a credible runtime-budget defect: a sequence of slow/hung trials can occupy the whole CI job before the later engine lifecycle, 44.1 kHz, 48 kHz and 4× CPU profiles execute. The absence of a new GitHub step update alone does not distinguish a slow current trial from a hung child. This is a **test-harness orchestration risk**, not evidence of a production audio-engine defect.
+
+Recommended correction (test-only; preserve all pass criteria): print a trial-start marker before spawning each child; impose a bounded per-trial process deadline with graceful termination followed by forced termination; mark a timed-out trial as failed; retain stdout/stderr and artifacts for diagnosis; and choose the per-trial budget so the 20 serial trials plus setup and later lifecycle profiles fit comfortably inside the 20-minute job limit. Do not reduce the number of trials or weaken the requirement for all metrics, callback traces and contiguous transition windows. Consider a separate readiness A/B workflow/job with its own timeout if the full set cannot fit reliably.
+
+At the latest inspection of run `53258904754`, step 15 was still in progress and steps 16–20 were pending. The run's last reported update remained `2027-01-02T06:15:40Z`; the job log endpoint was not available while the job remained active. No readiness A/B result or full-run conclusion is claimed. Run: https://github.com/FakeGuru69/DJ-Mix/actions/runs/53258904754 .
