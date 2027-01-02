@@ -2040,6 +2040,66 @@ async function run() {
     await wait(4300);
     await engine.playTrack(track);
     await wait(300);
+
+    // Negative control: with both deck sends and shared feedback at zero, the
+    // production wet-return observer must remain silent while the dry deck plays.
+    // This distinguishes an actual Echo Out return from unrelated programme
+    // leakage at the shared delay-return measurement point.
+    const controlDryTap = await PcmCaptureTap.attach(echoContext!, echoOutgoingId === 'A'
+      ? echoInternals.deckA.nodes.chopperGate : echoInternals.deckB.nodes.chopperGate, {
+      maxFrames: Math.ceil(echoContext!.sampleRate * 2), timeoutMs: 12000, copySamples: true,
+      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+    });
+    const controlWetTap = await PcmCaptureTap.attach(echoContext!, echoInternals.delayFilter, {
+      maxFrames: Math.ceil(echoContext!.sampleRate * 2), timeoutMs: 12000, copySamples: true,
+      readyWarmupMs: 250, readyConsecutiveCallbacks: 32,
+    });
+    try {
+      const [controlDryReady, controlWetReady] = await Promise.all([
+        controlDryTap.waitUntilReady(), controlWetTap.waitUntilReady(),
+      ]);
+      assert(controlDryReady.consecutiveCallbacks >= 32 && controlWetReady.consecutiveCallbacks >= 32,
+        'Echo Out negative-control dry and wet observers reach stable readiness');
+      controlDryTap.start();
+      controlWetTap.start();
+      await wait(350);
+      const [controlDry, controlWet] = await Promise.all([controlDryTap.stop(), controlWetTap.stop()]);
+      const controlValid = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) =>
+        capture.ready && capture.contiguous && capture.droppedFrames === 0 &&
+        !capture.limitExceeded && !capture.telemetryOverflow;
+      assert(controlValid(controlDry) && controlValid(controlWet),
+        `Echo Out negative-control PCM captures are complete: dry=${JSON.stringify({
+          contiguous: controlDry.contiguous, droppedFrames: controlDry.droppedFrames,
+          telemetryOverflow: controlDry.telemetryOverflow, frames: controlDry.frames,
+        })}, wet=${JSON.stringify({
+          contiguous: controlWet.contiguous, droppedFrames: controlWet.droppedFrames,
+          telemetryOverflow: controlWet.telemetryOverflow, frames: controlWet.frames,
+        })}`);
+      const captureRms = (capture: Awaited<ReturnType<PcmCaptureTap['stop']>>) => {
+        let energy = 0;
+        for (let frame = 0; frame < capture.frames; frame += 1) {
+          const left = capture.samples[frame * 2];
+          const right = capture.samples[frame * 2 + 1];
+          energy += left * left + right * right;
+        }
+        return Math.sqrt(energy / Math.max(1, capture.frames * 2));
+      };
+      const controlDryRms = captureRms(controlDry);
+      const controlWetRms = captureRms(controlWet);
+      console.log('ECHO_OUT_NEGATIVE_CONTROL_PCM:', JSON.stringify({
+        sampleRate: echoContext!.sampleRate, dryRms: controlDryRms, wetRms: controlWetRms,
+        dryFrames: controlDry.frames, wetFrames: controlWet.frames,
+      }));
+      assert(controlDryRms > 1e-5,
+        `Echo Out negative control has a measurable dry programme (rms=${controlDryRms.toExponential(3)})`);
+      assert(controlWetRms < Math.max(1e-6, controlDryRms * 0.005),
+        `Echo Out wet return remains silent with sends and feedback disabled (dry=${controlDryRms.toExponential(3)}, wet=${controlWetRms.toExponential(3)})`);
+      details.push(`DIAGNOSTIC: Echo Out negative control with zero sends/feedback; ${JSON.stringify({ controlDryRms, controlWetRms })}.`);
+    } finally {
+      controlDryTap.dispose();
+      controlWetTap.dispose();
+    }
+
     engine.setEchoDivision('1/4');
     engine.setEchoFeedback(0.68);
     const echoOutgoingId = latest?.activeDeck ?? echoInternals.activeDeckId;
