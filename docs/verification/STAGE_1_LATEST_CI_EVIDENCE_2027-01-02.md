@@ -399,3 +399,21 @@ This is still diagnostic-only. It changes no production DSP, reverb send routing
 ### Stage 1 decision
 
 No production fix is justified yet: the available evidence localizes the failure to test PCM timeline continuity, but does not distinguish the observer from a shared render-timeline issue. Keep zero-drop assertions unchanged. Stage 1 remains blocked; do not begin detection or DJ-technique work. PRs remain draft and unmerged.
+
+
+## Diagnostic run progress — same-context observer and no-copy topology stages passed
+
+The existing diagnostic run `53287591178` (attempt 2; head `987ffe7cd3cbb1879ebaa944aafb54fd42f71659`, EQ-only diagnostic commit) has advanced beyond the two additional observer/topology stages:
+
+- `Compare same-context production observers under transition load`: **passed**.
+- `Measure production PCM topology with sample copying disabled`: **passed**.
+- Typecheck, unit tests, production build, Chromium setup, production crossover render and bounded raw PCM calibration also passed.
+- The active step at the latest poll is `Capture production phrase fade after stable AudioWorklet readiness (1s and 128 contiguous callbacks)`. Later A/B, lifecycle, sample-rate and 4× CPU stages are not yet complete.
+
+These are positive harness/control results, not yet a reproduction or root-cause result for the 48 kHz EQ or 4× manual-reverb gap. The run is still in progress, and its full log endpoint is temporarily returning BlobNotFound; do not infer the diagnostic payloads from step status alone.
+
+### Current technical interpretation
+
+The original failures remain: a 128-frame post-arm gap in the manual-reverb positive capture at 4× CPU, and a 128-frame gap in the 48 kHz low-EQ capture. The latest instrumentation adds an independent observer to both fixture families, but the current active run contains only the EQ diagnostic additions and has not yet reached the 48 kHz stage. The newer combined EQ + reverb diagnostic head was previously cancelled before browser verification.
+
+No production fix is warranted until the complete run provides the actual diagnostic records. Keep the strict continuity assertions. Next required action is a full CI run on latest PR #20 head `967d24e520746c5d2f5c2ee795d536d5f5410792`, then inspect exact gap-frame correlation from both observer paths. Stage 1 remains blocked.
