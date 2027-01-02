@@ -12,7 +12,7 @@
     "cap:sync": "npm run build && npx cap sync",
     "cap:android": "npm run build && npx cap sync android && npx cap open android",
     "cap:ios": "npm run build && npx cap sync ios && npx cap open ios",
-    "test": "node --test scripts/verification/child-process-watchdog.test.mjs && node scripts/check-crossover-response.mjs && node --import tsx --test scripts/verification/sineAmplitude.test.ts && node --test scripts/verification/dj-pcm-capture-worklet.test.mjs && node --test src/audio/mixRecorderSchedule.test.mjs && node --import tsx --test src/audio/mixRecorder.test.ts && node --import tsx --test src/audio/trackQueue.test.ts && node --import tsx --test src/audio/djAudioEngineLifecycle.test.ts"
+    "test": "node --test scripts/verification/child-process-watchdog.test.mjs && node --test scripts/verification/ephemeral-loopback-port.test.mjs && node scripts/check-crossover-response.mjs && node --import tsx --test scripts/verification/sineAmplitude.test.ts && node --test scripts/verification/dj-pcm-capture-worklet.test.mjs && node --test src/audio/mixRecorderSchedule.test.mjs && node --import tsx --test src/audio/mixRecorder.test.ts && node --import tsx --test src/audio/trackQueue.test.ts && node --import tsx --test src/audio/djAudioEngineLifecycle.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
