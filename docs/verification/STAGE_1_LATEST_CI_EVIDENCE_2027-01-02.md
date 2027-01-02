@@ -663,3 +663,8 @@ Run `53300536863` remains the queued push run for the latest PR #18 head `052ee5
 ### Subsequent step advancement — lifecycle passed
 
 A later poll of run `53300394479` shows the real audio-engine lifecycle test (step 17) has completed successfully. The 44.1 kHz test (step 18) is now in progress; 48 kHz and 4× CPU emulation remain pending. The production phrase-fade PCM/event-trace artifact is now listed: artifact ID `18465684945`, name `production-phrase-fade-pcm-and-trace`, approximately 79.9 MB, not expired at inspection. This confirms artifact publication, but the artifact's measurements have not yet been independently reviewed here. The run remains in progress and no full-matrix pass is claimed.
+
+
+### 44.1 kHz matrix status — 2 January 2027
+
+A subsequent poll confirms the lifecycle step remains successful and the 44.1 kHz engine test is still actively running; 48 kHz and 4× CPU emulation have not started. No failure has been reported by GitHub step summaries. The 20-minute job timeout is the workflow-level ceiling; the per-engine browser test timeout is 300 seconds. Job-log download still returns BlobNotFound while the job is active, so there is not yet enough evidence to diagnose a test failure or make a speculative code change. Run `53300536863` remains pending behind this run, as intended by `cancel-in-progress: false`. Avoid pushing another commit to PR #18 until this run finishes, to preserve a clean read of the current matrix. Stage 1 remains open.
