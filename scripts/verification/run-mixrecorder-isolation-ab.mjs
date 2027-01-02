@@ -108,7 +108,7 @@ for (let i = 0; i < trials.length; i++) {
     // Continue the randomized schedule so one transient failure cannot censor later pairs.
   }
 }
-await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, randomizedOrder: trials, results: summary }, null, 2) + '\n');
+await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, trialTimeoutMs, totalBudgetMs, seed: 20270102, randomizedOrder: trials, results: summary }, null, 2) + '\n');
 assert.equal(summary.length, trials.length, 'all randomized trials must complete within the experiment budget');
 if (summary.every(item => item.exitCode === 0)) {
   console.log(`PASS: ${summary.length} randomized no-test-observer trials; MixRecorder enabled/disabled balanced ${repetitions} each.`);
