@@ -1542,12 +1542,15 @@ async function run() {
     const eqInternals = engine as unknown as {
       masterGain: GainNode;
       activeDeckId: 'A' | 'B';
-      deckA: { nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode } };
-      deckB: { nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode } };
-      startDeckPlayback: (
-        deck: unknown, buffer: AudioBuffer, track: Track, offsetSec: number,
-        rate?: number, loop?: boolean, loopBars?: number, whenCtx?: number,
-      ) => void;
+      bufferCache: Map<string, AudioBuffer>;
+      deckA: {
+        startedAtCtx: number;
+        nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode };
+      };
+      deckB: {
+        startedAtCtx: number;
+        nodes: { gain: GainNode; crossfaderGain: GainNode; chopperGate: GainNode };
+      };
     };
     const eqContext = capturedContext;
     assert(Boolean(eqContext && eqInternals.masterGain),
@@ -1559,23 +1562,6 @@ async function run() {
       duration: 2,
       bpm: 120,
     };
-    // Start once through the public transport path to establish the real deck,
-    // gain trim and crossfader state before replacing its source with the
-    // controlled PCM fixture below.
-    await engine.playTrack(eqFixture);
-    engine.pause();
-    // Read the authoritative internal active deck after public transport setup.
-    // A stale snapshot here would direct the fixture into the muted deck and
-    // produce a misleading near-silent "EQ response".
-    const eqDeckId = eqInternals.activeDeckId;
-    const eqDeck = eqDeckId === 'A' ? eqInternals.deckA : eqInternals.deckB;
-    await wait(120);
-    assert(latest?.activeDeck === eqDeckId,
-      `production EQ fixture uses the snapshot's active deck (internal=${eqDeckId}, snapshot=${latest?.activeDeck})`);
-    assert(eqDeck.nodes.gain.gain.value > 0.9 &&
-      eqDeck.nodes.crossfaderGain.gain.value > 0.9 &&
-      eqDeck.nodes.chopperGate.gain.value > 0.9,
-      `production EQ fixture deck is routed audibly (deck=${eqDeckId}, gain=${eqDeck.nodes.gain.gain.value.toFixed(3)}, crossfader=${eqDeck.nodes.crossfaderGain.gain.value.toFixed(3)}, gate=${eqDeck.nodes.chopperGate.gain.value.toFixed(3)})`);
     const eqBuffer = eqContext!.createBuffer(2, Math.ceil(eqContext!.sampleRate * 1.5), eqContext!.sampleRate);
     const eqFrequencies = [80, 1000, 10000] as const;
     for (let channel = 0; channel < 2; channel++) {
@@ -1586,6 +1572,21 @@ async function run() {
           sum + [0.035, 0.03, 0.025][index] * Math.sin(2 * Math.PI * frequency * time + channel * 0.11), 0);
       }
     }
+    // Inject the deterministic tone buffer into the engine cache, then use the
+    // public playTrack path for every measurement. Calling the private source
+    // starter bypassed public transport state and produced a silent deck.
+    eqInternals.bufferCache.set(eqFixture.id, eqBuffer);
+    await engine.playTrack(eqFixture);
+    engine.pause();
+    const eqDeckId = eqInternals.activeDeckId;
+    const eqDeck = eqDeckId === 'A' ? eqInternals.deckA : eqInternals.deckB;
+    await wait(120);
+    assert(latest?.activeDeck === eqDeckId,
+      `production EQ fixture uses the snapshot's active deck (internal=${eqDeckId}, snapshot=${latest?.activeDeck})`);
+    assert(eqDeck.nodes.gain.gain.value > 0.9 &&
+      eqDeck.nodes.crossfaderGain.gain.value > 0.9 &&
+      eqDeck.nodes.chopperGate.gain.value > 0.9,
+      `production EQ fixture deck is routed audibly (deck=${eqDeckId}, gain=${eqDeck.nodes.gain.gain.value.toFixed(3)}, crossfader=${eqDeck.nodes.crossfaderGain.gain.value.toFixed(3)}, gate=${eqDeck.nodes.chopperGate.gain.value.toFixed(3)})`);
     const measureProductionEqTone = async (band: 'low' | 'mid' | 'high', gainDb: number) => {
       engine.pause();
       engine.setDeckEq(eqDeckId, 'low', 0);
@@ -1606,8 +1607,12 @@ async function run() {
           `production ${band} EQ PCM observer reaches stable readiness (gain=${gainDb} dB)`);
         tap.start();
         await wait(50);
-        const sourceStartCtx = eqContext!.currentTime;
-        eqInternals.startDeckPlayback(eqDeck, eqBuffer, eqFixture, 0, 1, false, 4);
+        await engine.playTrack(eqFixture);
+        const sourceDeckId = eqInternals.activeDeckId;
+        const sourceDeck = sourceDeckId === 'A' ? eqInternals.deckA : eqInternals.deckB;
+        assert(sourceDeckId === eqDeckId,
+          `production EQ public playTrack retains the selected deck (expected=${eqDeckId}, actual=${sourceDeckId})`);
+        const sourceStartCtx = sourceDeck.startedAtCtx;
         await wait(950);
         const capture = await tap.stop();
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
