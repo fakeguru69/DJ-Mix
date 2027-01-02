@@ -197,3 +197,135 @@ export class PcmCaptureTap {
     this.node.port.close();
   }
 }
+
+
+export interface PcmTimelineProbeResult {
+  sampleRate: number;
+  callbackCount: number;
+  renderedFrames: number;
+  droppedFrames: number;
+  gapCount: number;
+  largestGapFrames: number;
+  firstGap: { startFrame: number; endFrame: number } | null;
+  lastGap: { startFrame: number; endFrame: number } | null;
+  observedCallbackCount: number;
+  observedDroppedFrames: number;
+  observedGapCount: number;
+  observedOverlapCount: number;
+  observedFirstFrame: number | null;
+  observedLastFrameExclusive: number | null;
+  observedFirstGap: { startFrame: number; endFrame: number } | null;
+  observedLastGap: { startFrame: number; endFrame: number } | null;
+  observedLargestGapFrames: number;
+  armFrame: number | null;
+  armCallbackIndex: number;
+}
+
+export class PcmTimelineProbe {
+  private stopped = false;
+  private timeoutId: number | null = null;
+  private readonly complete: Promise<PcmTimelineProbeResult>;
+  private resolveComplete!: (result: PcmTimelineProbeResult) => void;
+  private rejectComplete!: (error: Error) => void;
+
+  private constructor(
+    private readonly context: AudioContext,
+    private readonly source: AudioNode,
+    private readonly node: AudioWorkletNode,
+  ) {
+    this.complete = new Promise<PcmTimelineProbeResult>((resolve, reject) => {
+      this.resolveComplete = resolve;
+      this.rejectComplete = reject;
+    });
+    this.node.port.onmessage = (event: MessageEvent) => {
+      const message = event.data as Partial<PcmTimelineProbeResult> & { type?: string };
+      if (message.type !== 'timeline-complete') return;
+      if (this.timeoutId !== null) window.clearTimeout(this.timeoutId);
+      this.timeoutId = null;
+      this.resolveComplete({
+        sampleRate: message.sampleRate ?? this.context.sampleRate,
+        callbackCount: message.callbackCount ?? 0,
+        renderedFrames: message.renderedFrames ?? 0,
+        droppedFrames: message.droppedFrames ?? 0,
+        gapCount: message.gapCount ?? 0,
+        largestGapFrames: message.largestGapFrames ?? 0,
+        firstGap: message.firstGap ?? null,
+        lastGap: message.lastGap ?? null,
+        observedCallbackCount: message.observedCallbackCount ?? 0,
+        observedDroppedFrames: message.observedDroppedFrames ?? 0,
+        observedGapCount: message.observedGapCount ?? 0,
+        observedOverlapCount: message.observedOverlapCount ?? 0,
+        observedFirstFrame: message.observedFirstFrame ?? null,
+        observedLastFrameExclusive: message.observedLastFrameExclusive ?? null,
+        observedFirstGap: message.observedFirstGap ?? null,
+        observedLastGap: message.observedLastGap ?? null,
+        observedLargestGapFrames: message.observedLargestGapFrames ?? 0,
+        armFrame: message.armFrame ?? null,
+        armCallbackIndex: message.armCallbackIndex ?? -1,
+      });
+      this.dispose();
+    };
+    this.node.onprocessorerror = () => {
+      this.rejectComplete(new Error('PCM timeline probe worklet processor failed'));
+      this.dispose();
+    };
+  }
+
+  static async attach(
+    context: AudioContext,
+    source: AudioNode,
+    timeoutMs = 15000,
+  ): Promise<PcmTimelineProbe> {
+    if (!context.audioWorklet) throw new Error('AudioWorklet is unavailable in this AudioContext');
+    let loading = moduleLoads.get(context);
+    if (!loading) {
+      loading = context.audioWorklet.addModule(new URL('./dj-pcm-capture-worklet.js', import.meta.url).href);
+      moduleLoads.set(context, loading);
+    }
+    await loading;
+    const node = new AudioWorkletNode(context, 'dj-pcm-timeline-probe', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      channelCount: 2,
+      channelCountMode: 'explicit',
+      channelInterpretation: 'discrete',
+    });
+    const probe = new PcmTimelineProbe(context, source, node);
+    try {
+      source.connect(node);
+      node.connect(context.destination);
+    } catch (error) {
+      probe.dispose();
+      throw error;
+    }
+    probe.timeoutId = window.setTimeout(() => {
+      probe.rejectComplete(new Error('PCM timeline probe timed out before completion'));
+      probe.dispose();
+    }, timeoutMs);
+    return probe;
+  }
+
+  start(): void {
+    if (this.stopped) throw new Error('PCM timeline probe has already stopped');
+    this.node.port.postMessage({ type: 'start' });
+  }
+
+  stop(): Promise<PcmTimelineProbeResult> {
+    if (!this.stopped) {
+      this.stopped = true;
+      this.node.port.postMessage({ type: 'stop' });
+    }
+    return this.complete;
+  }
+
+  dispose(): void {
+    if (this.timeoutId !== null) window.clearTimeout(this.timeoutId);
+    this.timeoutId = null;
+    try { this.source.disconnect(this.node); } catch { /* probe may already be detached */ }
+    try { this.node.disconnect(); } catch { /* context may already be closing */ }
+    this.node.port.onmessage = null;
+    this.node.onprocessorerror = null;
+    this.node.port.close();
+  }
+}

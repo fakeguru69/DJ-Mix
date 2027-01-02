@@ -1,6 +1,6 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
-import { PcmCaptureTap } from './pcmCaptureTap';
+import { PcmCaptureTap, PcmTimelineProbe } from './pcmCaptureTap';
 import { estimateSineAmplitude } from './sineAmplitude';
 import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
@@ -1063,30 +1063,164 @@ async function run() {
     assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
       'toggling the same loop length releases the production loop');
 
-    // Waveform-level standard-loop acceptance: after the loop has settled for
-    // more than two periods, capture two complete periods at the deck output
-    // and compare corresponding stereo samples. This is distinct from the
-    // state/grid/release checks above and rejects discontinuous PCM captures.
     const loopPcmInternals = engine as unknown as {
       ctx: AudioContext | null;
-      deckA: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
-      deckB: { source: AudioBufferSourceNode | null; nodes: { chopperGate: GainNode } };
+      deckA: { source: AudioBufferSourceNode | null; startedAtCtx: number; startOffset: number; playbackRate: number; nodes: { chopperGate: GainNode } };
+      deckB: { source: AudioBufferSourceNode | null; startedAtCtx: number; startOffset: number; playbackRate: number; nodes: { chopperGate: GainNode } };
     };
     const loopPcmDeckId = latest?.activeDeck === 'A' ? 'A' : 'B';
     const loopPcmDeck = loopPcmDeckId === 'A' ? loopPcmInternals.deckA : loopPcmInternals.deckB;
     const loopPcmContext = loopPcmInternals.ctx;
     assert(Boolean(loopPcmContext && loopPcmDeck.source),
       'standard-loop PCM fixture has an active production deck source');
+
+    // Diagnostic-only boundary capture. The steady-state periodicity check
+    // below does not test the source-restart transient at loop entry/release or
+    // the first internal loop wrap. Capture all three events against the audio
+    // clock, using the actual source schedule rather than a guessed bar delay.
+    const loopBoundaryTap = await PcmCaptureTap.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, {
+      maxFrames: Math.ceil(loopPcmContext!.sampleRate * 6),
+      timeoutMs: 8000,
+      copySamples: true,
+      readyWarmupMs: 1000,
+      readyConsecutiveCallbacks: 128,
+    });
+    const loopBoundaryTimeline = await PcmTimelineProbe.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, 12000);
+    try {
+      const boundaryReady = await loopBoundaryTap.waitUntilReady();
+      assert(boundaryReady.consecutiveCallbacks >= 128,
+        'loop boundary diagnostic observer reaches stable readiness');
+      loopBoundaryTimeline.start();
+      loopBoundaryTap.start();
+      await wait(300);
+      engine.toggleLoop(1);
+      assert(latest?.deckA.isLooping === true || latest?.deckB.isLooping === true,
+        'loop boundary diagnostic activates the public production loop');
+
+      const loopSourceAtEntry = loopPcmDeck.source;
+      assert(Boolean(loopSourceAtEntry?.loop && loopSourceAtEntry.loopEnd > loopSourceAtEntry.loopStart),
+        'loop boundary diagnostic has an active bounded source loop');
+      // Use the deck's recorded source start time after restartActive() has
+      // actually scheduled the replacement source, not a timestamp sampled
+      // immediately before the public toggle call.
+      const loopEntrySourceStartedAtCtx = loopPcmDeck.startedAtCtx;
+      const loopPeriodSec = loopSourceAtEntry!.loopEnd - loopSourceAtEntry!.loopStart;
+      const loopRate = loopPcmDeck.playbackRate;
+      const firstPassSec = loopSourceAtEntry!.loopEnd - loopPcmDeck.startOffset;
+      assert(Number.isFinite(loopPeriodSec) && loopPeriodSec > 0 &&
+        Number.isFinite(firstPassSec) && firstPassSec > 0 &&
+        Number.isFinite(loopRate) && loopRate > 0,
+        `loop boundary diagnostic has finite loop duration, first-pass duration and playback rate (period=${loopPeriodSec}, firstPass=${firstPassSec}, rate=${loopRate})`);
+      const loopWrapContextTime = loopEntrySourceStartedAtCtx + firstPassSec / loopRate;
+      const waitUntilFirstWrapMs = Math.max(0,
+        (loopWrapContextTime - loopPcmContext!.currentTime) * 1000 + 80);
+      await wait(waitUntilFirstWrapMs);
+
+      engine.toggleLoop(1);
+      assert(latest?.deckA.isLooping === false && latest?.deckB.isLooping === false,
+        'loop boundary diagnostic releases the public production loop');
+      // As with entry, use the actual replacement source's scheduled start.
+      const loopReleaseSourceStartedAtCtx = loopPcmDeck.startedAtCtx;
+      await wait(350);
+      const boundaryPcm = await loopBoundaryTap.stop();
+      const boundaryTimeline = await loopBoundaryTimeline.stop();
+      assert(boundaryPcm.ready && boundaryPcm.contiguous && boundaryPcm.droppedFrames === 0 && !boundaryPcm.limitExceeded,
+        `loop entry/wrap/release diagnostic capture is complete and contiguous (frames=${boundaryPcm.frames}, dropped=${boundaryPcm.droppedFrames})`);
+      console.log('STANDARD_LOOP_BOUNDARY_TIMELINE_PROBE:', JSON.stringify({
+        captureGaps: boundaryPcm.gapRanges,
+        captureDroppedFrames: boundaryPcm.droppedFrames,
+        captureArmFrame: boundaryPcm.armFrame,
+        captureArmCallbackIndex: boundaryPcm.armCallbackIndex,
+        probeObservedGapCount: boundaryTimeline.observedGapCount,
+        probeObservedDroppedFrames: boundaryTimeline.observedDroppedFrames,
+        probeObservedFirstGap: boundaryTimeline.observedFirstGap,
+        probeObservedLastGap: boundaryTimeline.observedLastGap,
+        probeObservedOverlapCount: boundaryTimeline.observedOverlapCount,
+        probeArmFrame: boundaryTimeline.armFrame,
+        probeArmCallbackIndex: boundaryTimeline.armCallbackIndex,
+        contextState: loopPcmContext!.state,
+        pageVisibility: document.visibilityState,
+        performanceNowMs: performance.now(),
+      }));
+      // The capture API deliberately exposes firstFrame as nullable. Keep this
+      // guard even after the contiguous-capture assertion: it is a runtime data
+      // invariant, not a type-level refinement of the contiguous flag.
+      const firstCapturedFrame = boundaryPcm.firstFrame;
+      if (firstCapturedFrame === null) {
+        throw new Error('loop boundary diagnostic capture has no first PCM frame');
+      }
+      const eventFrame = (contextTime: number): number =>
+        Math.round((contextTime - firstCapturedFrame / boundaryPcm.sampleRate) * boundaryPcm.sampleRate);
+      const entryFrame = eventFrame(loopEntrySourceStartedAtCtx);
+      const wrapFrame = eventFrame(loopWrapContextTime);
+      const releaseFrame = eventFrame(loopReleaseSourceStartedAtCtx);
+      const windowFrames = Math.ceil(boundaryPcm.sampleRate * 0.04);
+      const baselineCenterFrame = Math.round(boundaryPcm.sampleRate * 0.15);
+      const assertWindowCovered = (name: string, centerFrame: number): void => {
+        assert(centerFrame - windowFrames >= 1 && centerFrame + windowFrames <= boundaryPcm.frames - 1,
+          `loop boundary diagnostic ${name} window is fully inside captured PCM (center=${centerFrame}, frames=${boundaryPcm.frames})`);
+      };
+      assertWindowCovered('baseline', baselineCenterFrame);
+      assertWindowCovered('entry', entryFrame);
+      assertWindowCovered('first wrap', wrapFrame);
+      assertWindowCovered('release', releaseFrame);
+
+      const adjacentJumpMax = (centerFrame: number): { left: number; right: number } => {
+        const maxJump = [0, 0];
+        for (let frame = centerFrame - windowFrames; frame <= centerFrame + windowFrames; frame += 1) {
+          for (let channel = 0; channel < 2; channel += 1) {
+            const jump = Math.abs(boundaryPcm.samples[frame * 2 + channel] -
+              boundaryPcm.samples[(frame - 1) * 2 + channel]);
+            if (jump > maxJump[channel]) maxJump[channel] = jump;
+          }
+        }
+        return { left: maxJump[0], right: maxJump[1] };
+      };
+      const baselineMaxJump = adjacentJumpMax(baselineCenterFrame);
+      const entryMaxJump = adjacentJumpMax(entryFrame);
+      const wrapMaxJump = adjacentJumpMax(wrapFrame);
+      const releaseMaxJump = adjacentJumpMax(releaseFrame);
+      console.log('STANDARD_LOOP_BOUNDARY_DIAGNOSTICS:', JSON.stringify({
+        sampleRate: boundaryPcm.sampleRate,
+        firstFrame: firstCapturedFrame,
+        entrySourceStartedAtContextTime: loopEntrySourceStartedAtCtx,
+        loopStartedAtContextTime: loopPcmDeck.startedAtCtx,
+        loopStart: loopSourceAtEntry!.loopStart,
+        loopEnd: loopSourceAtEntry!.loopEnd,
+        playbackRate: loopRate,
+        expectedFirstWrapContextTime: loopWrapContextTime,
+        releaseSourceStartedAtContextTime: loopReleaseSourceStartedAtCtx,
+        entryFrame,
+        wrapFrame,
+        releaseFrame,
+        baselineWindowMs: 80,
+        eventWindowMs: 80,
+        baselineMaxAdjacentJump: baselineMaxJump,
+        entryMaxAdjacentJump: entryMaxJump,
+        firstWrapMaxAdjacentJump: wrapMaxJump,
+        releaseMaxAdjacentJump: releaseMaxJump,
+        note: 'diagnostic only; no hard transient threshold until listening-validated references',
+      }));
+    } finally {
+      await loopBoundaryTap.stop().catch(() => undefined);
+      await loopBoundaryTimeline.stop().catch(() => undefined);
+      if (latest?.deckA.isLooping || latest?.deckB.isLooping) engine.toggleLoop(1);
+    }
+
+    // Waveform-level standard-loop acceptance: after the loop has settled for
+    // more than two periods, capture two complete periods at the deck output
+    // and compare corresponding stereo samples. This is distinct from the
+    // state/grid/release checks above and rejects discontinuous PCM captures.
     const loopPcmTap = await PcmCaptureTap.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, {
       maxFrames: Math.ceil(loopPcmContext!.sampleRate * 12),
       timeoutMs: 15000,
       copySamples: true,
-      readyWarmupMs: 250,
-      readyConsecutiveCallbacks: 32,
+      readyWarmupMs: 1000,
+      readyConsecutiveCallbacks: 128,
     });
     try {
       const loopReady = await loopPcmTap.waitUntilReady();
-      assert(loopReady.consecutiveCallbacks >= 32,
+      assert(loopReady.consecutiveCallbacks >= 128,
         'standard-loop PCM observer reaches stable readiness before loop activation');
       engine.toggleLoop(1);
       const loopSource = loopPcmDeck.source;
@@ -1712,12 +1846,18 @@ async function run() {
         readyWarmupMs: 250,
         readyConsecutiveCallbacks: 32,
       });
+      // Pair the sample-copying PCM tap with an independent no-copy timeline
+      // observer on the same source/context. This is diagnostic only: the
+      // zero-drop PCM acceptance assertion below remains unchanged.
+      const timelineProbe = await PcmTimelineProbe.attach(eqContext!, eqDeck.nodes.chopperGate, 15000);
+      let timelineProbeStopped = false;
       try {
         const ready = await tap.waitUntilReady();
         assert(ready.consecutiveCallbacks >= 32,
           `production ${band} EQ PCM observer reaches stable readiness (gain=${gainDb} dB)`);
         assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
           `production ${band} EQ measurement starts without a transition plan or active transition (gain=${gainDb} dB)`);
+        timelineProbe.start();
         tap.start();
         await wait(50);
         await engine.playTrack(eqFixture);
@@ -1815,6 +1955,51 @@ async function run() {
           });
         }
         const capture = await tap.stop();
+        const timeline = await timelineProbe.stop();
+        timelineProbeStopped = true;
+        const gapCallbackIndices = new Set<number>();
+        for (let callback = 0; callback < capture.callbackCount; callback++) {
+          const offset = callback * 6;
+          if (capture.callbackTelemetry[offset + 4] > 0) {
+            for (let nearby = Math.max(0, callback - 2); nearby <= Math.min(capture.callbackCount - 1, callback + 2); nearby++) {
+              gapCallbackIndices.add(nearby);
+            }
+          }
+        }
+        const gapCallbacks = [...gapCallbackIndices].sort((a, b) => a - b).map((callback) => {
+          const offset = callback * 6;
+          return {
+            index: capture.callbackTelemetry[offset],
+            currentFrame: capture.callbackTelemetry[offset + 1],
+            quantumFrames: capture.callbackTelemetry[offset + 2],
+            previousEndFrame: capture.callbackTelemetry[offset + 3],
+            deltaFrames: capture.callbackTelemetry[offset + 4],
+            flags: capture.callbackTelemetry[offset + 5],
+          };
+        });
+        console.log('PRODUCTION_EQ_PCM_TIMELINE_DIAGNOSTIC:', JSON.stringify({
+          band, gainDb, sampleRate: capture.sampleRate,
+          capture: {
+            droppedFrames: capture.droppedFrames, gapRanges: capture.gapRanges,
+            gapRangesTruncated: capture.gapRangesTruncated, limitExceeded: capture.limitExceeded,
+            firstFrame: capture.firstFrame, lastFrameExclusive: capture.lastFrameExclusive,
+            frames: capture.frames, armFrame: capture.armFrame,
+            armCallbackIndex: capture.armCallbackIndex, callbackCount: capture.callbackCount,
+            totalCallbackCount: capture.totalCallbackCount, telemetryOverflow: capture.telemetryOverflow,
+            gapCallbacks,
+          },
+          independentProbe: {
+            observedGapCount: timeline.observedGapCount,
+            observedDroppedFrames: timeline.observedDroppedFrames,
+            observedFirstGap: timeline.observedFirstGap,
+            observedLastGap: timeline.observedLastGap,
+            observedLargestGapFrames: timeline.observedLargestGapFrames,
+            observedOverlapCount: timeline.observedOverlapCount,
+            armFrame: timeline.armFrame, armCallbackIndex: timeline.armCallbackIndex,
+          },
+          contextState: eqContext!.state, pageVisibility: document.visibilityState,
+          performanceNowMs: performance.now(),
+        }));
         assert(plannedNext === null && !eqInternals.isTransitioning && !eqInternals.preparing,
           `production ${band} EQ measurement ends without an auto-transition (gain=${gainDb} dB)`);
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
@@ -1858,6 +2043,7 @@ async function run() {
         return channelAmplitudes.map((amplitude) =>
           20 * Math.log10(Math.max(1e-12, amplitude / inputAmplitude)));
       } finally {
+        if (!timelineProbeStopped) timelineProbe.dispose();
         tap.dispose();
         engine.pause();
       }
@@ -1936,9 +2122,14 @@ async function run() {
         readyWarmupMs: 250,
         readyConsecutiveCallbacks: 32,
       });
+      // Pair reverb PCM with an independent no-copy timeline observer. The
+      // observer is diagnostic only; contiguous PCM remains a hard requirement.
+      const timelineProbe = await PcmTimelineProbe.attach(ctx!, reverbInternals.masterGain, 15000);
+      let timelineProbeStopped = false;
       try {
         const ready = await tap.waitUntilReady();
         assert(ready.consecutiveCallbacks >= 32, 'manual reverb PCM observer reaches a stable readiness gate');
+        timelineProbe.start();
         tap.start();
         await wait(100);
         const reverbFixture: Track = {
@@ -1959,6 +2150,51 @@ async function run() {
         // one aggregate window. 1.5 s is within the configured 2.4 s impulse.
         await wait(1700);
         const capture = await tap.stop();
+        const timeline = await timelineProbe.stop();
+        timelineProbeStopped = true;
+        const gapCallbackIndices = new Set<number>();
+        for (let callback = 0; callback < capture.callbackCount; callback++) {
+          const offset = callback * 6;
+          if (capture.callbackTelemetry[offset + 4] > 0) {
+            for (let nearby = Math.max(0, callback - 2); nearby <= Math.min(capture.callbackCount - 1, callback + 2); nearby++) {
+              gapCallbackIndices.add(nearby);
+            }
+          }
+        }
+        const gapCallbacks = [...gapCallbackIndices].sort((a, b) => a - b).map((callback) => {
+          const offset = callback * 6;
+          return {
+            index: capture.callbackTelemetry[offset],
+            currentFrame: capture.callbackTelemetry[offset + 1],
+            quantumFrames: capture.callbackTelemetry[offset + 2],
+            previousEndFrame: capture.callbackTelemetry[offset + 3],
+            deltaFrames: capture.callbackTelemetry[offset + 4],
+            flags: capture.callbackTelemetry[offset + 5],
+          };
+        });
+        console.log('MANUAL_REVERB_PCM_TIMELINE_DIAGNOSTIC:', JSON.stringify({
+          send: amount, sampleRate: capture.sampleRate,
+          capture: {
+            droppedFrames: capture.droppedFrames, gapRanges: capture.gapRanges,
+            gapRangesTruncated: capture.gapRangesTruncated, limitExceeded: capture.limitExceeded,
+            firstFrame: capture.firstFrame, lastFrameExclusive: capture.lastFrameExclusive,
+            frames: capture.frames, armFrame: capture.armFrame,
+            armCallbackIndex: capture.armCallbackIndex, callbackCount: capture.callbackCount,
+            totalCallbackCount: capture.totalCallbackCount, telemetryOverflow: capture.telemetryOverflow,
+            gapCallbacks,
+          },
+          independentProbe: {
+            observedGapCount: timeline.observedGapCount,
+            observedDroppedFrames: timeline.observedDroppedFrames,
+            observedFirstGap: timeline.observedFirstGap,
+            observedLastGap: timeline.observedLastGap,
+            observedLargestGapFrames: timeline.observedLargestGapFrames,
+            observedOverlapCount: timeline.observedOverlapCount,
+            armFrame: timeline.armFrame, armCallbackIndex: timeline.armCallbackIndex,
+          },
+          contextState: ctx!.state, pageVisibility: document.visibilityState,
+          performanceNowMs: performance.now(),
+        }));
         assert(capture.contiguous && capture.droppedFrames === 0 && !capture.limitExceeded,
           `manual reverb PCM capture is contiguous (send=${amount}, dropped=${capture.droppedFrames})`);
         const windows = [
@@ -2001,6 +2237,7 @@ async function run() {
           `inactive deck manual reverb send remains zero (deck=${otherDeckId}, send=${otherDeckSnapshot?.reverbSend})`);
         return { amount, deckId, metrics, frames: capture.frames, sampleRate: capture.sampleRate };
       } finally {
+        if (!timelineProbeStopped) timelineProbe.dispose();
         tap.dispose();
       }
     };

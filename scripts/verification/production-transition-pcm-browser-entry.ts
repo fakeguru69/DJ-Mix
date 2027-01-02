@@ -1,6 +1,7 @@
 import { DjAudioEngine } from '../../src/audio/djAudioEngine';
 import type { EngineSnapshot, Track, TransitionPlan } from '../../src/types/dj';
 import { PcmCaptureTap } from './pcmCaptureTap';
+import { ANALYSIS_VERSION } from '../../src/audio/audioAnalyzer';
 
 declare global {
   interface Window {
@@ -71,6 +72,7 @@ const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(re
 const outgoing: Track = {
   id: 'pcm-transition-outgoing', title: 'PCM Transition Outgoing', artist: 'Verification Fixture',
   genre: 'House', source: 'demo', demoKey: 'deephouse', duration: 61.94, bpm: 124,
+  analysisVersion: ANALYSIS_VERSION,
   musicalKey: '8A', energyScore: 0.65, cueInSec: 0, dropSec: 15.48, breakdownSec: 30.97,
   outroStartSec: 46.45, waveformPeaks: [], createdAt: 1,
 };
@@ -277,9 +279,9 @@ async function run(): Promise<void> {
     await engine.playTrack(outgoing);
     const internal = engine as unknown as {
       ctx: AudioContext | null; masterGain: GainNode | null;
-      deckA: { nodes: { chopperGate: AudioNode } };
-      deckB: { nodes: { chopperGate: AudioNode } };
-      activeDeckId: 'A' | 'B';
+      deckA: { nodes: { chopperGate: AudioNode; channelLow: BiquadFilterNode } };
+      deckB: { nodes: { chopperGate: AudioNode; channelLow: BiquadFilterNode } };
+      activeDeckId: 'A' | 'B'; bufferCache: Map<string, AudioBuffer>;
       transitionStartCtx: number; transitionDurSec: number; isTransitioning: boolean;
     };
     const ctx = internal.ctx;
@@ -551,14 +553,53 @@ async function run(): Promise<void> {
       // the actual production deck gain envelopes without adding a second worklet
       // to the strict master-output acceptance capture above.
       const captureDeckPairPass = async (): Promise<Record<string, number | string | boolean | null>> => {
-        await engine.playTrack(outgoing);
+        // Deterministic two-tone buffers let the combined test measure the real
+        // production channel-EQ response, rather than relying on a changing demo
+        // programme whose spectral content is not a calibrated reference.
+        const eqOutgoing: Track = { ...outgoing, id: 'pcm-eq-fade-outgoing', duration: 20 };
+        const eqIncoming: Track = { ...incoming, id: 'pcm-eq-fade-incoming', duration: 20 };
+        const toneBuffer = ctx!.createBuffer(2, Math.ceil(ctx!.sampleRate * 20), ctx!.sampleRate);
+        for (let channel = 0; channel < 2; channel += 1) {
+          const data = toneBuffer.getChannelData(channel);
+          for (let frame = 0; frame < data.length; frame += 1) {
+            const time = frame / ctx!.sampleRate;
+            data[frame] = 0.035 * Math.sin(2 * Math.PI * 80 * time) +
+              0.03 * Math.sin(2 * Math.PI * 1000 * time);
+          }
+        }
+        internal.bufferCache.set(eqOutgoing.id, toneBuffer);
+        internal.bufferCache.set(eqIncoming.id, toneBuffer);
+        await engine.playTrack(eqOutgoing);
         const outgoingDeckId = internal.activeDeckId;
         const outgoingDeck = outgoingDeckId === 'A' ? internal.deckA : internal.deckB;
         const incomingDeck = outgoingDeckId === 'A' ? internal.deckB : internal.deckA;
+        // Deck objects are reused across transitions. Explicitly restore neutral
+        // channel processing before establishing the pre-transition reference.
+        engine.setDeckEq(outgoingDeckId, 'low', 0);
+        engine.setDeckEq(outgoingDeckId, 'mid', 0);
+        engine.setDeckEq(outgoingDeckId, 'high', 0);
+        engine.setDeckReverbSend(outgoingDeckId, 0);
         const merger = ctx!.createChannelMerger(2);
         merger.channelInterpretation = 'speakers';
         let pairTap: PcmCaptureTap | null = null;
+        let eqAnalyser: AnalyserNode | null = null;
+        let eqAnalyserSink: GainNode | null = null;
         try {
+          // Observe the production channel-low filter directly. The post-chopper
+          // deck PCM tap below remains the independent fade-envelope measurement;
+          // phrase_fade's bass-swap gain must not contaminate the EQ spectrum.
+          eqAnalyser = ctx!.createAnalyser();
+          eqAnalyser.fftSize = 8192;
+          eqAnalyser.smoothingTimeConstant = 0;
+          eqAnalyserSink = ctx!.createGain();
+          // Keep the diagnostic analyser branch render-active. A mathematically silent
+          // sink can be optimized away by browser audio backends, leaving the
+          // AnalyserNode's time-domain buffer at zero even while the deck plays.
+          // -120 dB is below audibility but avoids a zero-gain pruning ambiguity.
+          eqAnalyserSink.gain.value = 1e-6;
+          outgoingDeck.nodes.channelLow.connect(eqAnalyser);
+          eqAnalyser.connect(eqAnalyserSink);
+          eqAnalyserSink.connect(ctx!.destination);
           outgoingDeck.nodes.chopperGate.connect(merger, 0, 0);
           incomingDeck.nodes.chopperGate.connect(merger, 0, 1);
           pairTap = await PcmCaptureTap.attach(ctx!, merger, {
@@ -573,9 +614,90 @@ async function run(): Promise<void> {
           // exact absolute-frame coverage below rather than silently clipping.
           await wait(1000);
           const commandCtx = ctx!.currentTime;
-          await engine.executeTransition(incoming, plan, 8.0);
+          const combinedPlan: TransitionPlan = {
+            ...plan, fromTrackId: eqOutgoing.id, toTrackId: eqIncoming.id, bars: 4,
+          };
+          await engine.executeTransition(eqIncoming, combinedPlan, 8.0);
           const startCtx = internal.transitionStartCtx;
           const durationSec = internal.transitionDurSec;
+          // transitionDurSec is the complete technique lifetime, not the phrase-fade
+          // bass handover time. phrase_fade keeps its outgoing deck alive for four
+          // additional beats after hitCtx, then stops/resets that deck. Derive the
+          // exact four-beat ramp from the engine's scheduled bar count and total
+          // duration so all EQ samples stay inside the audible fade, before teardown.
+          const scheduledMix = engine.getRunningMix();
+          if (!scheduledMix || !Number.isFinite(scheduledMix.bars) || scheduledMix.bars <= 0) {
+            throw new Error('phrase_fade diagnostic cannot recover the scheduled bar count');
+          }
+          const phraseFadeBeatSec = durationSec / (scheduledMix.bars * 4 + 4);
+          const phraseFadeRampStartCtx = startCtx + durationSec - phraseFadeBeatSec * 4;
+          const phraseFadeRampEndCtx = startCtx + durationSec;
+          if (!(phraseFadeBeatSec > 0) || !(phraseFadeRampStartCtx > startCtx) ||
+              !(phraseFadeRampEndCtx > phraseFadeRampStartCtx)) {
+            throw new Error('phrase_fade diagnostic derived an invalid four-beat outgoing ramp ' +
+              JSON.stringify({ startCtx, durationSec, bars: scheduledMix.bars, phraseFadeBeatSec,
+                phraseFadeRampStartCtx, phraseFadeRampEndCtx }));
+          }
+          details.push('DIAGNOSTIC: phrase_fade outgoing ramp window is derived from the engine scheduled lifetime; ' +
+            JSON.stringify({ startCtx, durationSec, bars: scheduledMix.bars, phraseFadeBeatSec,
+              phraseFadeRampStartCtx, phraseFadeRampEndCtx }));
+          const readChannelLowToneAmplitude = async (frequency: number): Promise<number> => {
+            if (!eqAnalyser) throw new Error('production channel-low analyser is not attached');
+            // Average three fresh analyser windows. This avoids treating a stale
+            // analyser buffer at a graph-reconfiguration boundary as a silent EQ.
+            const amplitudes: number[] = [];
+            for (let sampleIndex = 0; sampleIndex < 3; sampleIndex += 1) {
+              if (sampleIndex > 0) await wait(40);
+              const samples = new Float32Array(eqAnalyser.fftSize);
+              eqAnalyser.getFloatTimeDomainData(samples);
+              let sinProjection = 0, cosProjection = 0, sinEnergy = 0, cosEnergy = 0, sinCos = 0;
+              for (let frame = 0; frame < samples.length; frame += 1) {
+                const phase = 2 * Math.PI * frequency * frame / ctx!.sampleRate;
+                const sin = Math.sin(phase), cos = Math.cos(phase);
+                sinProjection += samples[frame] * sin; cosProjection += samples[frame] * cos;
+                sinEnergy += sin * sin; cosEnergy += cos * cos; sinCos += sin * cos;
+              }
+              const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+              if (!(determinant > 0)) throw new Error('channel-low analyser spectral projection is singular');
+              const sinCoefficient = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+              const cosCoefficient = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+              amplitudes.push(Math.hypot(sinCoefficient, cosCoefficient));
+            }
+            return amplitudes.reduce((sum, value) => sum + value, 0) / amplitudes.length;
+          };
+          // Establish the neutral reference before transitionStartCtx. The
+          // analyser is connected directly to the real channelLow node, before
+          // the separate bass-swap and phrase-fade gain stages.
+          while (ctx!.currentTime < startCtx - 0.25) await wait(10);
+          const baselineLowAmplitude = await readChannelLowToneAmplitude(80);
+          const baselineControlAmplitude = await readChannelLowToneAmplitude(1000);
+          // The four-beat outgoing gain ramp begins at hitCtx, before the engine's
+          // final transition lifetime expires. Sampling after transitionDurSec would
+          // read silence because the outgoing source has already been stopped/reset.
+          const eqBoostTargetCtx = phraseFadeRampStartCtx + 0.15;
+          while (ctx!.currentTime < eqBoostTargetCtx) await wait(10);
+          engine.setDeckEq(outgoingDeckId, 'low', 6);
+          const eqBoostAppliedCtx = ctx!.currentTime;
+          const boostStateDb = (outgoingDeck as unknown as { eq: { lowDb: number } }).eq.lowDb;
+          if (boostStateDb !== 6) {
+            throw new Error('concurrent +6 dB low-EQ command did not persist during the actual phrase-fade ramp: ' +
+              JSON.stringify({ outgoingDeckId, boostStateDb, eqBoostAppliedCtx, startCtx, durationSec }));
+          }
+          while (ctx!.currentTime < phraseFadeRampStartCtx + 0.50) await wait(10);
+          const boostLowAmplitude = await readChannelLowToneAmplitude(80);
+          const boostControlAmplitude = await readChannelLowToneAmplitude(1000);
+          const eqCutTargetCtx = phraseFadeRampStartCtx + 0.90;
+          while (ctx!.currentTime < eqCutTargetCtx) await wait(10);
+          engine.setDeckEq(outgoingDeckId, 'low', -12);
+          const eqCutAppliedCtx = ctx!.currentTime;
+          const appliedLowDb = (outgoingDeck as unknown as { eq: { lowDb: number } }).eq.lowDb;
+          if (appliedLowDb !== -12) {
+            throw new Error('concurrent -12 dB low-EQ command did not persist during the actual phrase-fade ramp: ' +
+              JSON.stringify({ outgoingDeckId, appliedLowDb, eqCutAppliedCtx, startCtx, durationSec }));
+          }
+          while (ctx!.currentTime < phraseFadeRampStartCtx + 1.25) await wait(10);
+          const cutLowAmplitude = await readChannelLowToneAmplitude(80);
+          const cutControlAmplitude = await readChannelLowToneAmplitude(1000);
           const endCtx = startCtx + durationSec;
           const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
           while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
@@ -630,6 +752,30 @@ async function run(): Promise<void> {
           const incomingLate = rmsWindow(1, Math.max(0, rawFadeSec - 0.65), 0.5);
           const incomingAfter = rmsWindow(1, rawFadeSec + 0.15, 0.35);
           const outgoingBaselineRms = outgoingBaseline.rms;
+          const relativeResponseDb = (lowAmplitude: number, controlAmplitude: number) =>
+            20 * Math.log10((lowAmplitude / Math.max(1e-12, controlAmplitude)) /
+              (baselineLowAmplitude / Math.max(1e-12, baselineControlAmplitude)));
+          const boostResponseDb = relativeResponseDb(boostLowAmplitude, boostControlAmplitude);
+          const cutResponseDb = relativeResponseDb(cutLowAmplitude, cutControlAmplitude);
+          const boostControlDeltaDb = 20 * Math.log10(boostControlAmplitude / Math.max(1e-12, baselineControlAmplitude));
+          const cutControlDeltaDb = 20 * Math.log10(cutControlAmplitude / Math.max(1e-12, baselineControlAmplitude));
+          if (![baselineLowAmplitude, baselineControlAmplitude, boostLowAmplitude, boostControlAmplitude,
+            cutLowAmplitude, cutControlAmplitude, boostResponseDb, cutResponseDb,
+            boostControlDeltaDb, cutControlDeltaDb].every(Number.isFinite) ||
+            Math.min(baselineLowAmplitude, baselineControlAmplitude, boostLowAmplitude, boostControlAmplitude,
+              cutLowAmplitude, cutControlAmplitude) <= 1e-7) {
+            throw new Error('combined EQ spectral fixture is silent or produced non-finite target/control measurements ' +
+              JSON.stringify({ outgoingDeckId, baselineLowAmplitude, baselineControlAmplitude, boostLowAmplitude,
+                boostControlAmplitude, cutLowAmplitude, cutControlAmplitude, eqLowDb: (outgoingDeck as unknown as { eq: { lowDb: number } }).eq.lowDb,
+                analyserFftSize: eqAnalyser?.fftSize, sampleRate: ctx!.sampleRate, contextTime: ctx!.currentTime }));
+          }
+          if (Math.abs(boostResponseDb - 6) > 0.75 || Math.abs(cutResponseDb + 12) > 0.75 ||
+            Math.abs(boostControlDeltaDb) > 0.35 || Math.abs(cutControlDeltaDb) > 0.35) {
+            throw new Error('production channel-low spectral response during phrase-fade ramp is outside calibrated bounds ' +
+              JSON.stringify({ boostResponseDb, cutResponseDb, boostControlDeltaDb, cutControlDeltaDb,
+                expectedBoostDb: 6, expectedCutDb: -12, toleranceTargetDb: 0.75,
+                toleranceControlDb: 0.35, direction: outgoingDeckId }));
+          }
           const outgoingNearEndRms = outgoingNearEnd.rms;
           const outgoingAfterRms = outgoingAfter.rms;
           const incomingEarlyRms = incomingEarly.rms;
@@ -639,6 +785,15 @@ async function run(): Promise<void> {
           const result: Record<string, number | string | boolean | null> = {
             direction: outgoingDeckId + '-to-' + (outgoingDeckId === 'A' ? 'B' : 'A'),
             outgoingDeckId, commandCtx, transitionStartCtx: startCtx, transitionDurationSec: durationSec,
+            concurrentLowEqDb: appliedLowDb, eqBoostAppliedCtx, eqCutAppliedCtx,
+            phraseFadeRampStartCtx, phraseFadeRampEndCtx, phraseFadeBeatSec,
+            eqBoostOffsetIntoFadeSec: eqBoostAppliedCtx - phraseFadeRampStartCtx,
+            eqCutOffsetIntoFadeSec: eqCutAppliedCtx - phraseFadeRampStartCtx,
+            baseline80HzAmplitude: baselineLowAmplitude, baseline1kHzControlAmplitude: baselineControlAmplitude,
+            boost80HzAmplitude: boostLowAmplitude, boost1kHzControlAmplitude: boostControlAmplitude,
+            cut80HzAmplitude: cutLowAmplitude, cut1kHzControlAmplitude: cutControlAmplitude,
+            boostRelativeResponseDb: boostResponseDb, cutRelativeResponseDb: cutResponseDb,
+            boostControlDeltaDb, cutControlDeltaDb, spectralTap: 'production channelLow node before bass-swap/fade gain',
             rawFadeSec, readinessCallbackIndex: ready.callbackIndex, readinessFrame: ready.frame,
             captureFrames: captured.frames, captureDroppedFrames: captured.droppedFrames,
             captureContiguous: captured.contiguous, captureTelemetryOverflow: captured.telemetryOverflow,
@@ -661,6 +816,9 @@ async function run(): Promise<void> {
           try { outgoingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
           try { incomingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
           try { merger.disconnect(); } catch { /* already detached */ }
+          try { if (eqAnalyser) outgoingDeck.nodes.channelLow.disconnect(eqAnalyser); } catch { /* already detached */ }
+          try { eqAnalyser?.disconnect(); } catch { /* already detached */ }
+          try { eqAnalyserSink?.disconnect(); } catch { /* already detached */ }
         }
       };
       const deckPairFirst = await captureDeckPairPass();

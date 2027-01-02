@@ -2,7 +2,7 @@ name: DJ-Mix CI
 
 on:
   push:
-    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects", "feat/stage1-channel-eq-reverb-controls", "diagnostic/master-chain-eq-measurements", "test/isolate-channel-eq-measurement", "test/fix-disposal-scrub-fixture", "test/standard-loop-pcm-periodicity"]
+    branches: ["main", "fix/audio-engine-staged-repair", "repair/audio-engine-stage-1", "repair/audio-engine-stage-1-envelope-validation", "fix/f1-f2-transition-cancel-effects", "feat/stage1-channel-eq-reverb-controls", "diagnostic/master-chain-eq-measurements", "test/isolate-channel-eq-measurement", "test/fix-disposal-scrub-fixture", "test/standard-loop-pcm-periodicity", "test/loop-boundary-transient-diagnostics"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -12,7 +12,9 @@ permissions:
 
 concurrency:
   group: djmix-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  # Keep an active verification matrix alive when a follow-up documentation or test commit lands.
+  # New pushes may replace a pending run, but must not cancel an in-flight multi-profile PCM run.
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -78,19 +80,13 @@ jobs:
           DJ_TRANSITION_PCM_READINESS_GATED: '1'
           DJ_TRANSITION_PCM_READY_WARMUP_MS: '1000'
           DJ_TRANSITION_PCM_READY_CALLBACKS: '128'
-      - name: Compare immediate and stronger-readiness PCM capture (5 immediate, 10 gated, 5 delayed contexts)
-        if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-readiness-ab.mjs') != '' }}
-        run: node scripts/verification/run-production-transition-pcm-readiness-ab.mjs
-        env:
-          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
       - name: Upload production transition PCM and event trace
-        if: always() && (hashFiles('artifacts/dj-pcm/*') != '' || hashFiles('artifacts/dj-pcm-readiness-ab/**/*') != '')
+        if: always() && hashFiles('artifacts/dj-pcm/*') != ''
         uses: actions/upload-artifact@v4
         with:
           name: production-phrase-fade-pcm-and-trace
           path: |
             artifacts/dj-pcm/
-            artifacts/dj-pcm-readiness-ab/
           if-no-files-found: error
           retention-days: 14
       - name: Exercise real audio engine lifecycle in Chromium
@@ -124,3 +120,34 @@ jobs:
           DJ_ENGINE_CPU_THROTTLE_RATE: '4'
           DJ_ENGINE_TEST_TIMEOUT_MS: '300000'
           DJ_ENGINE_TEST_PORT: '4180'
+
+  readiness-ab:
+    name: AudioWorklet readiness A/B diagnostics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install browser test runner
+        run: npm install --no-save --package-lock=false playwright@1.57.0
+      - name: Install Chromium
+        run: npx playwright install chromium
+      - name: Compare immediate and stronger-readiness PCM capture (5 immediate, 10 gated, 5 delayed contexts)
+        run: node scripts/verification/run-production-transition-pcm-readiness-ab.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      - name: Upload readiness A/B trial records and PCM traces
+        if: always() && hashFiles('artifacts/dj-pcm-readiness-ab/**/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-pcm-readiness-ab
+          path: artifacts/dj-pcm-readiness-ab/
+          if-no-files-found: error
+          retention-days: 14
