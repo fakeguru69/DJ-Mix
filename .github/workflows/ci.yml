@@ -65,6 +65,16 @@ jobs:
           DJ_TRANSITION_PCM_TEST_PORT: '4187'
           DJ_TRANSITION_NO_OBSERVER: '1'
           DJ_PCM_ARTIFACT_DIR: artifacts/dj-pcm-no-observer
+      - name: Establish no-test-observer baseline with production MixRecorder disabled
+        if: ${{ !cancelled() && hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != '' }}
+        run: node scripts/verification/run-production-transition-pcm-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ github.workspace }}/node_modules/playwright/index.mjs
+          DJ_TRANSITION_PCM_TEST_PORT: '4188'
+          DJ_TRANSITION_NO_OBSERVER: '1'
+          DJ_TRANSITION_MIX_RECORDER: '0'
+          DJ_PCM_ARTIFACT_DIR: artifacts/dj-pcm-no-recorder
+
       - name: Compare same-context production observers under transition load
         if: hashFiles('scripts/verification/run-production-transition-pcm-browser.mjs') != ''
         run: node scripts/verification/run-production-transition-pcm-browser.mjs
@@ -104,6 +114,7 @@ jobs:
             artifacts/dj-pcm/
             artifacts/dj-pcm-readiness-ab/
             artifacts/dj-pcm-no-observer/
+            artifacts/dj-pcm-no-recorder/
           if-no-files-found: error
           retention-days: 14
       - name: Exercise real audio engine lifecycle in Chromium
