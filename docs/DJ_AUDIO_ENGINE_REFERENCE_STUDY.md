@@ -1582,3 +1582,24 @@ A source-level pass of `src/audio/djAudioEngine.ts` and the browser harness iden
 **Measurement rules:** attach the PCM tap only after its stable-readiness gate; retain the hard `contiguous && droppedFrames === 0 && !limitExceeded` condition; record source start, capture arm frame, sample rate and expected AudioContext event times; use separate taps for deck pre-master response and shared post-FX return. A failed capture is a failed measurement, not a DSP pass/fail result. Keep the 4× CPU profile because it is the phone-chip stress proxy, but report it separately from normal sample-rate coverage.
 
 **Current CI status at this update:** PR #14 run `53262641701` has passed the default, 44.1 kHz and 48 kHz lifecycle profiles. Its 4× CPU-emulation step remains `in_progress` on the latest poll. The run's last-updated timestamp has not advanced, so do not infer a result from elapsed wall time. The full Stage 1 gate remains open until a final workflow conclusion and the tool-specific PCM matrix above are evidenced.
+
+
+### 2 January 2027 — PR #14 full CI passed, including 4× mobile CPU profile
+
+Final Actions result for run `53262641701`:
+- Run conclusion: **success**.
+- Head: `be92a403436672cfd7b709461d7ee38736bc1079`.
+- Default lifecycle/disposal, 44.1 kHz, 48 kHz and 4× CPU-emulated mobile profile all completed successfully.
+- TypeScript, unit tests, production build, Chromium setup, crossover render, PCM calibration, same-context observer comparison, sample-copy-disabled PCM topology, stable-readiness phrase-fade capture, 20-context readiness A/B, and PCM/event trace upload all passed.
+
+**4× profile evidence inspected in the actual job log**
+- Mobile emulation: 390×844 viewport at 3× device scale, Chromium CPU throttle 4×, AudioContext 44.1 kHz.
+- It passed the same public production-engine lifecycle suite, including the full three-band stereo EQ measurements with contiguous PCM captures and zero dropped frames.
+- Echo Freeze wet tail remained measurable after Deck B dry output was cut: dry RMS 0.0000000, wet RMS 0.013973.
+- Convolution reverb tail remained measurable after dry output was cut: dry RMS 0.0000000, wet RMS 0.002304.
+- Rapid fader automation remained within the fixture's click-bound metric under the 4× profile (reported 4× interpolated peak 0.02500 in the checked fixture).
+- Disposal completed with 242/242 AudioBufferSourceNodes disconnected exactly once, 15/15 oscillator/constant sources disconnected exactly once, 444/444 graph nodes disconnected, no late scheduled handoff, and engine-owned AudioContext closed.
+
+**Interpretation:** the earlier PR #13 4× capture gap (one missing 128-frame quantum) was not reproduced in PR #14's successful 4× run. Do not erase the earlier failure; classify it as a prior invalid capture not reproduced in this run. The current CI now establishes a clean successful 4× run for the checked suite.
+
+**Stage 1 status:** the full existing browser CI suite passes on PR #14. This is a major milestone, but not yet blanket proof that every DJ control is robust. The harness still needs a dedicated standard-loop PCM periodicity/boundary/release test and combined-technique PCM checks (especially EQ+fade, echo+fade, reverb+loop). Echo Freeze and convolution reverb tails are now evidenced under 4×; this does not automatically validate Echo Out or all echo divisions/feedback settings. Keep Stage 1 open until those missing audible acceptance cases are covered and reviewed. No production DSP changes were made in this verification turn.
