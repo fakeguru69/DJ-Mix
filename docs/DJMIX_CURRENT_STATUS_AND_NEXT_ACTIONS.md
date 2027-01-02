@@ -286,3 +286,20 @@ The next actions remain: allow run #53250484593 to finish without pushing to the
 A review of the current PR #8 source found that the older `docs/STAGE1_PHYSICAL_DEVICE_TEST_PROTOCOL.md` text on the PR branch still describes manual EQ/reverb controls as absent. That description is stale for the current candidate: PR #8 adds independent per-deck low/mid/high EQ and a manual reverb send. This does **not** mean those controls have passed device validation. Update the protocol on the PR branch after the active CI run completes, so no commit interrupts the current test.
 
 The remaining physical/PCM gaps are more precise: full EQ frequency sweeps, phase/crossover interaction, two-deck EQ swaps, abrupt stop/transition-abort/deck-reuse; raw PCM of reverb return and master decay/isolation; loop seam continuity and sample-position timing; combined controls; and physical iPhone Safari plus Android Chrome. Existing analyser/lifecycle checks and desktop Chromium emulation are not substitutes for these checks. The current PR #8 run #53250484593 was still at the 20-context readiness A/B step at the latest poll; later lifecycle/sample-rate/CPU steps had not yet started. No additional conclusion is drawn from its lack of fresh artifacts/logs while active.
+
+
+## Code-level Stage 1 coverage audit — loop and reverb — 2027-01-02
+
+Reviewed the current PR #8 browser verification entry and loop implementation after the last checkpoint.
+
+### Reverb coverage now present in the candidate
+
+The direct browser test verifies distinct Deck A/B manual-reverb send nodes, independently commanded 0.2/0.4 send values and matching deck snapshots. It explicitly zeros both delay sends and shared delay feedback before isolating the manual-reverb capture. It then captures dry (send 0) and wet (send 0.7) post-pause windows and requires a measurable early wet tail. The later decay windows are deliberately diagnostic only; no decay-shape acceptance threshold has yet been justified by repeatable browser baselines. This is useful coverage, but does not yet establish reverb return isolation at the bus, abrupt stop/abort/deck-reuse behaviour, or physical listening quality.
+
+### Ordinary deck-loop coverage remains materially incomplete
+
+The ordinary deck loop path sets `AudioBufferSourceNode.loop = true`, `loopStart` and `loopEnd` in `startDeckPlayback()`; `resolveLoopWindow()` validates supported musical lengths and rejects a loop extending beyond the decoded track. The browser lifecycle test checks stale loop state is cleared when a new track source is installed. The separate loop-roll scheduler has explicit overlap/fade envelope logic, but that does not certify the ordinary native deck-loop seam.
+
+No current exact-head evidence identified in this audit measures raw PCM across repeated ordinary loop wraps, tests a seam at different sample rates, or quantifies the transient discontinuity on tonal/percussive material. Treat seam quality as **unverified**, not as a proven defect. Add a targeted production-graph PCM loop test before changing the implementation: use deterministic buffers with (a) matching loop boundary values/slopes, (b) deliberately mismatched boundary values, and (c) percussive transients; measure wrap-aligned peak step, short-window RMS dip/peak, and stereo difference over at least 20 wraps. Include both decks, short/long supported lengths, seek into/out of loop, loop resize, and release. Only introduce a crossfade or custom loop DSP if this reproduces an audible/quantified defect; otherwise retain the native loop path.
+
+This audit is documentation/review only; no PR #8 source was changed while run #53250484593 remained active. Stage 1 remains NOT PASSED.
