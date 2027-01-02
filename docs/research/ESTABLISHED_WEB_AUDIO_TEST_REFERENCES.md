@@ -140,3 +140,32 @@ This isolates three separate questions: is the fixture correct, is playback prod
 **Adopt, don't reinvent:** WPT as the browser primitive/conformance reference; Google Chrome Web Audio Test Suite as the Playwright/Live Suite design reference; Chromium rendered-audio baselines as the golden-signal model; existing DJ-Mix PCM tap retained but independently calibrated.
 
 Stage 1 remains NOT PASSED until the harness itself passes known-good and negative-control experiments, then the production audio engine passes its complete integration and physical-device acceptance tests. Stage 2 detection and Stage 3 DJ techniques remain blocked.
+
+
+## Critical audit finding — existing EQ measurement normalises twice
+
+**Checked:** 2027-01-02 against PR #8 test source commit `f9f7394612778e96b804ee1c6d9dee2a99397b54`.
+
+The production EQ PCM measurement and the supplementary 80 Hz analyser route diagnostic both use a two-basis least-squares sine/cosine fit. They solve the 2×2 normal equations:
+
+`re = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant`
+
+`im = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant`
+
+These `re` and `im` values are already the fitted sine and cosine amplitudes. For a sinusoid of peak amplitude `A`, the fitted magnitude `hypot(re, im)` is `A` (up to finite-window and noise error). The subsequent calculation currently applies another DFT-style normalisation:
+
+- analyser route diagnostic: `2 * hypot(re, im) / samples.length`
+- production PCM measurement: `2 * hypot(re, im) / (last - first)`
+
+That division is incorrect after solving the normal equations. It scales a correctly fitted amplitude by approximately `2/N`. For the 8192-sample analyser window and a 0.035-amplitude test sine, the erroneous result is approximately `0.00000854` — essentially the reported source-tap value of `0.00000852`. This is a compelling, numerically matching explanation for the near-zero route readings and EQ failure. It is a test measurement defect, not evidence that the production EQ attenuates the source.
+
+**Important distinction:** the independent PCM recorder may still be sound; this defect is in the test's sinusoid estimator applied to its captured samples. Do not replace the recorder or alter production DSP on this evidence.
+
+**Corrective verification sequence:**
+1. Replace the estimator with `Math.hypot(re, im)` after the least-squares solve (no second `2/N` factor).
+2. Add a unit test for the estimator using known-amplitude sine waves at multiple phases, frequencies, sample rates and window lengths; include a DC offset and small noise case.
+3. Validate against an independently computed RMS/peak relationship for a pure sine: peak amplitude should be approximately `sqrt(2) * RMS`.
+4. Add negative controls (silence and zero-gain path) and verify they remain near zero.
+5. Re-run the exact PR head and inspect the corrected source, each route tap, and all downstream EQ bands before drawing conclusions about production DSP.
+
+This is a focused test-harness correction. It does not establish Stage 1 acceptance; the complete suite and physical-device checks remain required.
