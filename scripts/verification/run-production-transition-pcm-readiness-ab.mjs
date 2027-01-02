@@ -9,6 +9,9 @@ const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 assert.ok(modulePath, 'PLAYWRIGHT_MODULE_PATH must point to installed Playwright');
 const artifactRoot = 'artifacts/dj-pcm-readiness-ab';
+// Twenty fresh Chromium contexts run serially. Bound each trial so a hung
+// browser cannot consume the entire CI job's 20-minute budget.
+const trialTimeoutMs = 30000;
 const order = ['immediate','gated','delayed','gated','gated','immediate','delayed','gated','gated','delayed','immediate','gated','gated','delayed','gated','immediate','gated','delayed','immediate','gated'];
 await mkdir(artifactRoot,{recursive:true});
 function execute(condition,rep,port) {
@@ -21,10 +24,16 @@ function execute(condition,rep,port) {
       DJ_TRANSITION_PCM_READY_WARMUP_MS:condition==='gated'?'1000':'250',
       DJ_TRANSITION_PCM_READY_CALLBACKS:condition==='gated'?'128':'32',DJ_TRANSITION_PCM_READINESS_EXPERIMENT:'1',DJ_PCM_ARTIFACT_DIR:artifactDir,
     }});
-    let stdout='',stderr='';
+    let stdout='',stderr='',timedOut=false,killTimer=null;
+    const timeout=setTimeout(()=>{
+      timedOut=true;
+      child.kill('SIGTERM');
+      killTimer=setTimeout(()=>child.kill('SIGKILL'),2000);
+    },trialTimeoutMs);
     child.stdout.on('data',x=>stdout+=String(x));child.stderr.on('data',x=>stderr+=String(x));
-    child.on('error',reject);
+    child.on('error',error=>{clearTimeout(timeout);if(killTimer)clearTimeout(killTimer);reject(error);});
     child.on('close',async code=>{
+      clearTimeout(timeout);if(killTimer)clearTimeout(killTimer);
       const line=stdout.split(/\r?\n/).find(x=>x.startsWith('METRICS: '));
       let metrics=null;try{if(line)metrics=JSON.parse(line.slice(9));}catch{}
       let startupGapFrames=0,startupGapCount=0,armedGapFrames=0,armedGapCount=0,preArmOverlapCount=0,armedOverlapCount=0,traceAvailable=false;
@@ -46,7 +55,7 @@ function execute(condition,rep,port) {
         transitionWindowDurationSec=window.metrics?.durationSec??0;
         transitionWindowIntegrity=trace.captureIntegrity?.transitionWindowContiguous===true&&window.contiguous===true&&windowGaps.length===0&&transitionWindowFrames>0;
       } catch {}
-      resolve({condition,rep,port,exitCode:code,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
+      resolve({condition,rep,port,exitCode:timedOut?124:code,timedOut,metrics,startupGapFrames,startupGapCount,armedGapFrames,armedGapCount,preArmOverlapCount,armedOverlapCount,traceAvailable,
         transitionWindowIntegrity,transitionWindowGapFrames,transitionWindowGapRanges,transitionWindowFrames,transitionWindowDurationSec,
         stdout:stdout.slice(-7000),stderr:stderr.slice(-3000),artifactDir});
     });
@@ -55,9 +64,10 @@ function execute(condition,rep,port) {
 const results=[];
 for(let i=0;i<order.length;i++){
   const condition=order[i],rep=results.filter(x=>x.condition===condition).length+1;
+  console.log('READINESS_AB_TRIAL_START: '+JSON.stringify({condition,rep,index:i+1,total:order.length,timeoutMs:trialTimeoutMs}));
   const result=await execute(condition,rep,4200+i);
   results.push(result);
-  console.log('READINESS_AB_TRIAL: '+JSON.stringify({condition,rep,exitCode:result.exitCode,metrics:result.metrics}));
+  console.log('READINESS_AB_TRIAL: '+JSON.stringify({condition,rep,exitCode:result.exitCode,timedOut:result.timedOut,metrics:result.metrics}));
 }
 const summarize=(condition)=>{
   const rows=results.filter(x=>x.condition===condition),complete=rows.filter(x=>x.metrics);
@@ -84,4 +94,4 @@ const summarize=(condition)=>{
 const report={schemaVersion:1,scope:'test-only production phrase_fade PCM capture A/B: immediate, stronger 1s/128-callback readiness-gated, and 3-second pre-attach warm-up; full armed-capture continuity and scheduled transition-window continuity are reported separately; only transition-window integrity gates A/B success; not physical output continuity or full DJ-technique acceptance',order,summary:{immediate:summarize('immediate'),gated:summarize('gated'),delayed:summarize('delayed')},results};
 await writeFile(join(artifactRoot,'readiness-ab-summary.json'),JSON.stringify(report,null,2)+'\n');
 console.log('READINESS_AB_SUMMARY: '+JSON.stringify(report.summary));
-if(results.length!==order.length||results.some(x=>!x.metrics||!x.traceAvailable||!x.transitionWindowIntegrity))process.exitCode=1;
+if(results.length!==order.length||results.some(x=>x.timedOut||!x.metrics||!x.traceAvailable||!x.transitionWindowIntegrity))process.exitCode=1;
