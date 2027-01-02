@@ -1082,13 +1082,13 @@ async function run() {
       maxFrames: Math.ceil(loopPcmContext!.sampleRate * 6),
       timeoutMs: 8000,
       copySamples: true,
-      readyWarmupMs: 250,
-      readyConsecutiveCallbacks: 32,
+      readyWarmupMs: 1000,
+      readyConsecutiveCallbacks: 128,
     });
     const loopBoundaryTimeline = await PcmTimelineProbe.attach(loopPcmContext!, loopPcmDeck.nodes.chopperGate, 12000);
     try {
       const boundaryReady = await loopBoundaryTap.waitUntilReady();
-      assert(boundaryReady.consecutiveCallbacks >= 32,
+      assert(boundaryReady.consecutiveCallbacks >= 128,
         'loop boundary diagnostic observer reaches stable readiness');
       loopBoundaryTimeline.start();
       loopBoundaryTap.start();
@@ -1215,12 +1215,12 @@ async function run() {
       maxFrames: Math.ceil(loopPcmContext!.sampleRate * 12),
       timeoutMs: 15000,
       copySamples: true,
-      readyWarmupMs: 250,
-      readyConsecutiveCallbacks: 32,
+      readyWarmupMs: 1000,
+      readyConsecutiveCallbacks: 128,
     });
     try {
       const loopReady = await loopPcmTap.waitUntilReady();
-      assert(loopReady.consecutiveCallbacks >= 32,
+      assert(loopReady.consecutiveCallbacks >= 128,
         'standard-loop PCM observer reaches stable readiness before loop activation');
       engine.toggleLoop(1);
       const loopSource = loopPcmDeck.source;
