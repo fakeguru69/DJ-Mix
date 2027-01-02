@@ -1041,6 +1041,9 @@ export class DjAudioEngine {
     // before the incoming deck has been assigned its source.
     if (this.transitionTargetTrackId === trackId && (this.preparing || this.isTransitioning)) {
       this.abortTransition();
+      // abortTransition restores engine state synchronously; publish that state
+      // immediately so the UI does not retain a stale "mixing" snapshot.
+      this.emitSnapshot(true);
     }
   }
 
