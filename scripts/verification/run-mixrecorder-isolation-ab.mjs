@@ -1,0 +1,66 @@
+#!/usr/bin/env node
+/** Randomized paired MixRecorder ON/OFF baseline under a fixed browser workload. */
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+
+const repetitions = Number(process.env.DJ_MIXRECORDER_REPETITIONS || 10);
+const sampleRate = Number(process.env.DJ_TRANSITION_SAMPLE_RATE || 48000);
+const cpuThrottleRate = Number(process.env.DJ_TRANSITION_CPU_THROTTLE_RATE || 4);
+const basePort = Number(process.env.DJ_TRANSITION_PCM_TEST_PORT || 4190);
+const root = process.env.DJ_MIXRECORDER_ARTIFACT_DIR || 'artifacts/dj-mixrecorder-ab';
+const runner = 'scripts/verification/run-production-transition-pcm-browser.mjs';
+assert.ok(Number.isInteger(repetitions) && repetitions >= 2 && repetitions <= 20, 'repetitions must be 2..20');
+await mkdir(root, { recursive: true });
+
+// Fixed-seed Fisher-Yates shuffle: randomized but exactly reproducible.
+let seed = 20270102;
+const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0x100000000; };
+const trials = Array.from({ length: repetitions }, (_, i) => [
+  { id: `pair-${String(i + 1).padStart(2, '0')}-recorder-on`, enabled: true },
+  { id: `pair-${String(i + 1).padStart(2, '0')}-recorder-off`, enabled: false },
+]).flat();
+for (let i = trials.length - 1; i > 0; i--) {
+  const j = Math.floor(random() * (i + 1));
+  [trials[i], trials[j]] = [trials[j], trials[i]];
+}
+const summary = [];
+for (let i = 0; i < trials.length; i++) {
+  const trial = trials[i];
+  const artifactDir = join(root, trial.id);
+  await mkdir(artifactDir, { recursive: true });
+  const env = {
+    ...process.env,
+    DJ_TRANSITION_NO_OBSERVER: '1',
+    DJ_TRANSITION_MIX_RECORDER: trial.enabled ? '1' : '0',
+    DJ_TRANSITION_SAMPLE_RATE: String(sampleRate),
+    DJ_TRANSITION_CPU_THROTTLE_RATE: String(cpuThrottleRate),
+    DJ_TRANSITION_PCM_TEST_PORT: String(basePort + i),
+    DJ_PCM_ARTIFACT_DIR: artifactDir,
+  };
+  const child = spawn(process.execPath, [runner], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '';
+  child.stdout.on('data', chunk => { output += String(chunk); });
+  child.stderr.on('data', chunk => { output += String(chunk); });
+  const code = await new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', resolve);
+  });
+  await writeFile(join(artifactDir, 'runner.log'), output);
+  summary.push({ order: i + 1, id: trial.id, mixRecorder: trial.enabled ? 'enabled' : 'disabled', exitCode: code });
+  console.log(`[${i + 1}/${trials.length}] ${trial.id}: exit=${code}`);
+  if (code !== 0) {
+    await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, randomizedOrder: trials, results: summary }, null, 2) + '\n');
+    process.exitCode = 1;
+    // Continue the randomized schedule so one transient failure cannot censor later pairs.
+  }
+}
+await writeFile(join(root, 'summary.json'), JSON.stringify({ repetitions, sampleRate, cpuThrottleRate, randomizedOrder: trials, results: summary }, null, 2) + '\n');
+assert.equal(summary.length, trials.length, 'all randomized trials must complete');
+if (summary.every(item => item.exitCode === 0)) {
+  console.log(`PASS: ${summary.length} randomized no-test-observer trials; MixRecorder enabled/disabled balanced ${repetitions} each.`);
+} else {
+  console.error(`FAIL: ${summary.filter(item => item.exitCode !== 0).length}/${summary.length} randomized trials failed; all results retained for diagnosis.`);
+  process.exitCode = 1;
+}

@@ -204,6 +204,8 @@ export class DjAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private recorder: MixRecorder | null = null;
+  /** Verification seam only: production defaults to the existing recorder behavior. */
+  private readonly enableMixRecorder: boolean;
   private compressor: DynamicsCompressorNode | null = null;
   private delayNode: DelayNode | null = null;
   private echoDivision: EchoDivision = '1/8D';
@@ -341,8 +343,13 @@ export class DjAudioEngine {
   private scrubFwdBuf: AudioBuffer | null = null;
   private scrubRevBuf: AudioBuffer | null = null;
 
-  constructor(callbacks: EngineCallbacks, audioContextFactory?: () => AudioContext) {
+  constructor(
+    callbacks: EngineCallbacks,
+    audioContextFactory?: () => AudioContext,
+    options: { enableMixRecorder?: boolean } = {},
+  ) {
     this.callbacks = callbacks;
+    this.enableMixRecorder = options.enableMixRecorder ?? true;
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.audioContextFactory = audioContextFactory ?? (() => {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -419,7 +426,7 @@ export class DjAudioEngine {
     compressor.connect(peakGuard);
     peakGuard.connect(masterGain);
     masterGain.connect(ctx.destination);
-    this.recorder = new MixRecorder(ctx, masterGain);
+    if (this.enableMixRecorder) this.recorder = new MixRecorder(ctx, masterGain);
 
     this.liveFilter = liveFilter;
     this.compressor = compressor;

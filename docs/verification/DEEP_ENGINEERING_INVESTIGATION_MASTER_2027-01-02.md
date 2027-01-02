@@ -103,3 +103,48 @@ Batch 3 fault tree separates production render deadline, MixRecorder, test obser
 Compressor automatic makeup gain and Claude's shared 8 ms output delay are separate investigations. Do not change compressor/headroom or accept the global delay until deterministic pre/post chain and device/loopback latency/alignment measurements exist.
 
 **Next:** Batch 4 controlled experiment implementation. Use a verification-only MixRecorder enable/disable seam defaulting to enabled; no production DSP behavior change. Do not merge any PR without explicit user approval.
+
+
+---
+
+## Batch 4 — Controlled experiment implementation (2027-01-02)
+
+**Status: implementation committed; CI validation pending.** Full report: [DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md](./DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md).
+
+Added a verification-only `enableMixRecorder` constructor option to `DjAudioEngine`, defaulting to `true`. Existing production call sites preserve the current recorder behavior. The browser fixture can disable it explicitly and reports the condition; the runner checks the reported condition.
+
+Added sample-rate and Chromium CPU-throttling controls to the production transition runner and a randomized, reproducible paired experiment: 10 MixRecorder-enabled and 10 MixRecorder-disabled trials, shuffled with a fixed seed, each in a fresh browser process/context, with no test-only audio observers. CI is configured to run the staged first comparison at requested 48 kHz and 4× CPU emulation, retaining per-trial JSON and logs plus a summary.
+
+This is deliberately a staged experiment, not the complete observer-topology factorial. 44.1 kHz and timeline/PCM observer conditions are not yet included in the randomized repeated experiment. No causal conclusion is available until CI artifacts are inspected. No production DSP changes were made.
+
+**Validation status:** pending GitHub Actions for the experiment branch. Do not treat implementation or typechecking alone as evidence of a recorder effect. No PR is to be merged without explicit user approval.
+
+
+### Batch 4 interim CI evidence update
+
+The earlier, non-randomized harness run 53317732455 produced an artifact bundle. One MixRecorder-enabled no-test-observer baseline and one MixRecorder-disabled baseline both completed phrase_fade with the context running and 40/40 monotonic output timestamp samples; AudioPlaybackStats was unsupported in both, so physical underruns remain unmeasured. These single runs do not establish a recorder effect.
+
+The same run's capture-readiness matrix had 20/20 contiguous transition windows, but full armed-capture integrity passed only 1/5 immediate, 9/10 readiness-gated and 2/5 delayed trials. This separates transition-window continuity from full armed-capture integrity and reinforces that capture-window accounting/readiness is a separate fault candidate. The readiness step failed; lifecycle/sample-rate checks were still running when inspected.
+
+The randomized 20-trial run 53317966544 on commit 0d23bf0b14e649974b6778e77d2383aca6e17f91 remained pending with no jobs or artifacts. The prior run was still active in the same Actions concurrency group, so the latest run appears queued. Batch 4 remains unvalidated; no causal claim and no production DSP change. Detailed figures and interpretation are in [Batch 4 report](./DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md).
+
+
+### Batch 4 final CI evidence — run 53319263250
+
+Run [53319263250](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53319263250), commit `6477e1a50291c160dde1c483f35294eca290d207`, completed with failure. Typecheck, unit tests, build, crossover, PCM calibration, no-copy topology, stable-readiness phrase fade, readiness A/B, general lifecycle, 44.1 kHz, and 4× CPU lifecycle passed. The randomized experiment step and the 48 kHz full-engine lifecycle step failed.
+
+- Randomized MixRecorder experiment: 10 ON / 10 OFF planned at 48 kHz and 4× CPU. 19/20 trials reached and passed the browser baseline (9 ON, 10 OFF). The sole failed trial was ON trial 07; its log shows Vite printed a ready banner and URL after 304 ms, but the wrapper still raised `Vite did not become ready`. No browser audio test ran in that trial. This is a runner readiness-detection failure, not evidence of an audio failure.
+- The 19 completed audio trials reported zero diagnostic observers, zero diagnostic AudioWorkletNodes, running AudioContext at start/stop, about 12.18 s of advancing context time, and zero output-timestamp regressions. AudioPlaybackStats was unsupported, so physical output underruns remain unknown.
+- The randomized result does not show a MixRecorder benefit: 9/9 enabled and 10/10 disabled trials that actually ran passed this limited baseline. This is not proof of equivalent audio output or absence of audible glitches.
+- 48 kHz full-engine lifecycle: the test failed in the production low-EQ PCM capture at neutral gain, with `dropped=128` frames. At 48 kHz, 128 frames are approximately 2.667 ms. The same run's 44.1 kHz full-engine check passed. This is a capture-continuity failure in the verification path; it is not yet proof of an audible destination-output dropout or an EQ transfer-function defect.
+
+**Diagnosis update:** two distinct test problems are now evidenced: (1) a Vite-ready wrapper false negative in one randomized trial; (2) an intermittent 48 kHz PCM capture gap in the full-engine low-EQ measurement. Do not conflate either with a production audio defect. MixRecorder is not supported as the root cause by this randomized baseline. No production DSP changes were made.
+
+**Next:** fix and unit-test Vite readiness detection, then repeat the exact 48 kHz low-EQ capture with frame-delta diagnostics and minimal/no-copy controls, paired against 44.1 kHz. Keep PR #25 open/draft/unmerged; no merge without explicit approval. Full per-step evidence is in [Batch 4 report](./DEEP_ENGINEERING_INVESTIGATION_BATCH_4_2027-01-02.md).
+
+
+### Batch 4 artifact-level readiness result (2027-01-03)
+
+Exact outcomes from the downloaded artifact for run `53322248358` (48 kHz, 4× CPU throttle): immediate capture 1/5 contiguous (four 512-frame gaps); readiness-gated 9/10 (one 128-frame dropped/overlap failure); delayed 1/5 (four 384/512-frame gaps). All 20/20 transition windows were contiguous. Gap cases occur immediately after the capture-arm callback, then return to contiguous 128-frame callbacks. This supports readiness gating as a substantial improvement in the harness, but not a complete fix. It is capture callback evidence, not proof of physical audible output dropouts.
+
+The randomized MixRecorder test had 19/20 successful baseline trials. Its one failure was the first recorder-ON trial: Vite printed its ready banner but the HTTP readiness probe failed and no baseline JSON was created. The remaining 19 baselines passed. No causal MixRecorder ON/OFF effect is established.

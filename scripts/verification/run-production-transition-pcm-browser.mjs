@@ -16,6 +16,8 @@ let serverOutput = '';
 server.stdout.on('data', (chunk) => { serverOutput += String(chunk); });
 server.stderr.on('data', (chunk) => { serverOutput += String(chunk); });
 let browser;
+const requestedSampleRate = Number(process.env.DJ_TRANSITION_SAMPLE_RATE || 0);
+const cpuThrottleRate = Number(process.env.DJ_TRANSITION_CPU_THROTTLE_RATE || 0);
 
 function writeFloat32Wav(samples, sampleRate) {
   const wav = Buffer.alloc(44 + samples.byteLength);
@@ -58,13 +60,20 @@ try {
   assert.ok(ready, 'Vite did not become ready: ' + serverOutput);
   browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage();
+  if (Number.isFinite(cpuThrottleRate) && cpuThrottleRate > 1) {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottleRate });
+  }
   page.setDefaultTimeout(20000);
   page.on('pageerror', (error) => { serverOutput += '\nPAGE ERROR: ' + (error.stack || error.message); });
   const timelineOnly = process.env.DJ_TRANSITION_TIMELINE_ONLY === '1';
   const noObserver = process.env.DJ_TRANSITION_NO_OBSERVER === '1';
+  const mixRecorderDisabled = process.env.DJ_TRANSITION_MIX_RECORDER === '0';
   const copyDisabled = process.env.DJ_TRANSITION_PCM_COPY_DISABLED === '1';
   if (timelineOnly) await page.addInitScript(() => { window.__DJ_TRANSITION_TIMELINE_ONLY__ = true; });
   if (noObserver) await page.addInitScript(() => { window.__DJ_TRANSITION_NO_OBSERVER__ = true; });
+  if (Number.isFinite(requestedSampleRate) && requestedSampleRate > 0) await page.addInitScript((value) => { window.__DJ_TRANSITION_SAMPLE_RATE__ = value; }, requestedSampleRate);
+  if (mixRecorderDisabled) await page.addInitScript(() => { window.__DJ_TRANSITION_MIX_RECORDER_ENABLED__ = false; });
   if (process.env.DJ_TRANSITION_PCM_READINESS_GATED === '1') await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_READINESS_GATED__ = true; });
   const attachDelayMs = Number(process.env.DJ_TRANSITION_PCM_ATTACH_DELAY_MS || 0);
   if (process.env.DJ_TRANSITION_PCM_OBSERVER_ORDER === 'capture-first') await page.addInitScript(() => { window.__DJ_TRANSITION_PCM_OBSERVER_ORDER__ = 'capture-first'; });
@@ -199,6 +208,7 @@ try {
   if (noObserver) {
     assert.equal(result?.metrics?.diagnosticObserverCount, 0, 'no-observer mode must attach zero diagnostic observers');
     assert.equal(result?.metrics?.diagnosticAudioWorkletNodes, 0, 'no-observer mode must attach zero diagnostic AudioWorkletNodes');
+    assert.ok(result?.details?.some((item) => item.includes(mixRecorderDisabled ? 'MixRecorder disabled' : 'MixRecorder enabled')), 'run must report the actual production MixRecorder condition');
     assert.ok(typeof result?.metrics?.contextTimeAdvancedSec === 'number' && result.metrics.contextTimeAdvancedSec > 0, 'no-observer mode must demonstrate a progressing AudioContext clock');
   } else if (copyDisabled) {
     assert.equal(result?.metrics?.copySamples, false, 'PCM no-copy mode must report copying disabled');
