@@ -2220,3 +2220,24 @@ A first test-only audible Echo Out fixture is now implemented in draft PR #17:
 **CI:** run `53270828330` was observed in progress at the Chromium production-crossover step during this update. No result is claimed yet. The branch was added to the workflow's push trigger so subsequent updates on this test branch also receive CI. Vercel's separate free-plan deployment quota message is not a GitHub Actions failure.
 
 **Next:** inspect the completed run logs and artifacts. If the PCM fixture fails, diagnose the measurement window or production schedule from the traces; do not weaken capture-integrity or signal assertions without evidence. Then add incoming-only isolation and repeat-decay diagnostics, followed by loop entry/release transient and combined-tool tests. Stage 1 remains open.
+
+
+### Echo Out first CI result and harness correction — 2 January 2027
+
+The first Echo Out PCM implementation (run `53270828330`) did render audible production Echo Out successfully in the browser configurations that reached the fixture. Observed values included:
+
+- Outgoing dry RMS before fade: approximately `0.20944`.
+- Outgoing dry RMS after fade: approximately `0.0000012`.
+- Quarter-note wet repeat-window RMS examples: `0.00345`, `0.00431`, `0.00205`.
+- Both dry and wet captures reported contiguous, zero dropped frames, and no overflow.
+
+These are actual fixture measurements, not a complete acceptance result. The run failed overall for harness integration reasons:
+1. Echo Out's deck-source lifecycle left no active source for the later disposal fixture (`active=0`). The transition test had unintentionally invalidated that later fixture's setup precondition.
+2. One browser configuration hit the PCM tap's 18-second wall-clock timeout. The first version also allocated only nine seconds of PCM, which was insufficiently conservative for the future-scheduled transition plus eight-beat tail, especially under CPU emulation.
+
+Correction committed on `test/echo-out-audible-pcm`:
+- `30c8de2e716ba52e6e3788695922231fa4feb74c` — restore a known playing deck after Echo Out before the disposal fixture; expand PCM capacity to 16 seconds and tap timeout to 35 seconds.
+- The original zero-drop/contiguous/overflow assertions and audible signal thresholds are unchanged. This is a test-harness correction, not a production DSP fix.
+- Follow-up CI run `53272762207` was started for the corrected head and was still in progress at the time of this log update. No pass is claimed.
+
+This evidence is encouraging for Echo Out: the real wet return produced distinct measurable repeats while outgoing dry programme was almost fully attenuated. However, we still need a clean full run at all configured rates/CPU profiles, the incoming-only negative control, repeat timing/decay characterization, and listening-verified references before marking Echo Out accepted.
