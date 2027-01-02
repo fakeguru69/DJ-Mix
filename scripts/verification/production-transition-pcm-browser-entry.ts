@@ -279,8 +279,8 @@ async function run(): Promise<void> {
     await engine.playTrack(outgoing);
     const internal = engine as unknown as {
       ctx: AudioContext | null; masterGain: GainNode | null;
-      deckA: { nodes: { chopperGate: AudioNode } };
-      deckB: { nodes: { chopperGate: AudioNode } };
+      deckA: { nodes: { chopperGate: AudioNode; channelLow: BiquadFilterNode } };
+      deckB: { nodes: { chopperGate: AudioNode; channelLow: BiquadFilterNode } };
       activeDeckId: 'A' | 'B'; bufferCache: Map<string, AudioBuffer>;
       transitionStartCtx: number; transitionDurSec: number; isTransitioning: boolean;
     };
@@ -579,9 +579,22 @@ async function run(): Promise<void> {
         engine.setDeckEq(outgoingDeckId, 'mid', 0);
         engine.setDeckEq(outgoingDeckId, 'high', 0);
         engine.setDeckReverbSend(outgoingDeckId, 0);
+        // Observe the production channel-low filter directly. The post-chopper
+        // deck PCM tap below remains the independent fade-envelope measurement;
+        // phrase_fade's bass-swap gain must not contaminate the EQ spectrum.
+        eqAnalyser = ctx!.createAnalyser();
+        eqAnalyser.fftSize = 8192;
+        eqAnalyser.smoothingTimeConstant = 0;
+        eqAnalyserSink = ctx!.createGain();
+        eqAnalyserSink.gain.value = 0;
+        outgoingDeck.nodes.channelLow.connect(eqAnalyser);
+        eqAnalyser.connect(eqAnalyserSink);
+        eqAnalyserSink.connect(ctx!.destination);
         const merger = ctx!.createChannelMerger(2);
         merger.channelInterpretation = 'speakers';
         let pairTap: PcmCaptureTap | null = null;
+        let eqAnalyser: AnalyserNode | null = null;
+        let eqAnalyserSink: GainNode | null = null;
         try {
           outgoingDeck.nodes.chopperGate.connect(merger, 0, 0);
           incomingDeck.nodes.chopperGate.connect(merger, 0, 1);
@@ -603,10 +616,32 @@ async function run(): Promise<void> {
           await engine.executeTransition(eqIncoming, combinedPlan, 8.0);
           const startCtx = internal.transitionStartCtx;
           const durationSec = internal.transitionDurSec;
+          const readChannelLowToneAmplitude = (frequency: number): number => {
+            if (!eqAnalyser) throw new Error('production channel-low analyser is not attached');
+            const samples = new Float32Array(eqAnalyser.fftSize);
+            eqAnalyser.getFloatTimeDomainData(samples);
+            let sinProjection = 0, cosProjection = 0, sinEnergy = 0, cosEnergy = 0, sinCos = 0;
+            for (let frame = 0; frame < samples.length; frame += 1) {
+              const phase = 2 * Math.PI * frequency * frame / ctx!.sampleRate;
+              const sin = Math.sin(phase), cos = Math.cos(phase);
+              sinProjection += samples[frame] * sin; cosProjection += samples[frame] * cos;
+              sinEnergy += sin * sin; cosEnergy += cos * cos; sinCos += sin * cos;
+            }
+            const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
+            if (!(determinant > 0)) throw new Error('channel-low analyser spectral projection is singular');
+            const sinCoefficient = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
+            const cosCoefficient = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
+            return Math.hypot(sinCoefficient, cosCoefficient);
+          };
+          // Establish the neutral reference before transitionStartCtx. The
+          // analyser is connected directly to the real channelLow node, before
+          // the separate bass-swap and phrase-fade gain stages.
+          while (ctx!.currentTime < startCtx - 0.25) await wait(10);
+          const baselineLowAmplitude = readChannelLowToneAmplitude(80);
+          const baselineControlAmplitude = readChannelLowToneAmplitude(1000);
           // phrase_fade holds the outgoing deck until hitCtx = startCtx +
           // transitionDurSec, then performs its actual outgoing gain ramp over
-          // the following four beats. Apply +6 dB and -12 dB inside that ramp,
-          // not during the earlier overlap/hold interval.
+          // the following four beats. Measure EQ only after that ramp begins.
           const eqBoostTargetCtx = startCtx + durationSec + 0.15;
           while (ctx!.currentTime < eqBoostTargetCtx) await wait(10);
           engine.setDeckEq(outgoingDeckId, 'low', 6);
@@ -616,6 +651,9 @@ async function run(): Promise<void> {
             throw new Error('concurrent +6 dB low-EQ command did not persist during the actual phrase-fade ramp: ' +
               JSON.stringify({ outgoingDeckId, boostStateDb, eqBoostAppliedCtx, startCtx, durationSec }));
           }
+          while (ctx!.currentTime < startCtx + durationSec + 0.35) await wait(10);
+          const boostLowAmplitude = readChannelLowToneAmplitude(80);
+          const boostControlAmplitude = readChannelLowToneAmplitude(1000);
           const eqCutTargetCtx = startCtx + durationSec + 0.85;
           while (ctx!.currentTime < eqCutTargetCtx) await wait(10);
           engine.setDeckEq(outgoingDeckId, 'low', -12);
@@ -625,6 +663,9 @@ async function run(): Promise<void> {
             throw new Error('concurrent -12 dB low-EQ command did not persist during the actual phrase-fade ramp: ' +
               JSON.stringify({ outgoingDeckId, appliedLowDb, eqCutAppliedCtx, startCtx, durationSec }));
           }
+          while (ctx!.currentTime < startCtx + durationSec + 1.05) await wait(10);
+          const cutLowAmplitude = readChannelLowToneAmplitude(80);
+          const cutControlAmplitude = readChannelLowToneAmplitude(1000);
           const endCtx = startCtx + durationSec;
           const deadline = performance.now() + Math.max(15000, (endCtx - ctx!.currentTime) * 1000 + 10000);
           while (engine.getRunningMix() !== null && performance.now() < deadline) await wait(40);
@@ -645,32 +686,6 @@ async function run(): Promise<void> {
               captured.samples.length !== captured.frames * 2) {
             throw new Error('deck-pair PCM capture has inconsistent frame metadata or sample payload');
           }
-          const toneAmplitudeWindow = (channel: number, offsetSec: number, duration: number, frequency: number): number => {
-            if (channel !== 0 && channel !== 1) throw new Error('deck-pair tone channel must be 0 or 1');
-            const startFrame = Math.round((startCtx + offsetSec) * captured.sampleRate);
-            const requestedFrames = Math.max(1, Math.round(duration * captured.sampleRate));
-            const endFrameExclusive = startFrame + requestedFrames;
-            if (startFrame < captureFirstFrame || endFrameExclusive > captureLastFrameExclusive) {
-              throw new Error('deck-pair spectral window is not fully covered by captured PCM; refusing to clip ' +
-                JSON.stringify({ channel, frequency, startFrame, endFrameExclusive, firstFrame: captureFirstFrame,
-                  lastFrameExclusive: captureLastFrameExclusive, requestedFrames }));
-            }
-            const sampleStart = startFrame - captureFirstFrame;
-            let sinProjection = 0, cosProjection = 0, sinEnergy = 0, cosEnergy = 0, sinCos = 0;
-            for (let frame = 0; frame < requestedFrames; frame += 1) {
-              const sample = captured.samples[(sampleStart + frame) * 2 + channel];
-              if (!Number.isFinite(sample)) throw new Error('spectral window contains a non-finite PCM sample');
-              const phase = 2 * Math.PI * frequency * frame / captured.sampleRate;
-              const sin = Math.sin(phase), cos = Math.cos(phase);
-              sinProjection += sample * sin; cosProjection += sample * cos;
-              sinEnergy += sin * sin; cosEnergy += cos * cos; sinCos += sin * cos;
-            }
-            const determinant = sinEnergy * cosEnergy - sinCos * sinCos;
-            if (!(determinant > 0)) throw new Error('spectral projection is singular');
-            const sinCoefficient = (sinProjection * cosEnergy - cosProjection * sinCos) / determinant;
-            const cosCoefficient = (cosProjection * sinEnergy - sinProjection * sinCos) / determinant;
-            return Math.hypot(sinCoefficient, cosCoefficient);
-          };
           const rmsWindow = (channel: number, offsetSec: number, duration: number): { rms: number; frames: number; startFrame: number; endFrameExclusive: number } => {
             if (channel !== 0 && channel !== 1) throw new Error('deck-pair RMS channel must be 0 or 1');
             if (!Number.isFinite(offsetSec) || !Number.isFinite(duration) || duration <= 0) {
@@ -705,27 +720,26 @@ async function run(): Promise<void> {
           const incomingLate = rmsWindow(1, Math.max(0, rawFadeSec - 0.65), 0.5);
           const incomingAfter = rmsWindow(1, rawFadeSec + 0.15, 0.35);
           const outgoingBaselineRms = outgoingBaseline.rms;
-          const baselineLowAmplitude = toneAmplitudeWindow(0, -0.75, 0.5, 80);
-          const baselineControlAmplitude = toneAmplitudeWindow(0, -0.75, 0.5, 1000);
-          const boostLowAmplitude = toneAmplitudeWindow(0, durationSec + 0.35, 0.4, 80);
-          const boostControlAmplitude = toneAmplitudeWindow(0, durationSec + 0.35, 0.4, 1000);
-          const cutLowAmplitude = toneAmplitudeWindow(0, durationSec + 1.05, 0.4, 80);
-          const cutControlAmplitude = toneAmplitudeWindow(0, durationSec + 1.05, 0.4, 1000);
           const relativeResponseDb = (lowAmplitude: number, controlAmplitude: number) =>
             20 * Math.log10((lowAmplitude / Math.max(1e-12, controlAmplitude)) /
               (baselineLowAmplitude / Math.max(1e-12, baselineControlAmplitude)));
           const boostResponseDb = relativeResponseDb(boostLowAmplitude, boostControlAmplitude);
           const cutResponseDb = relativeResponseDb(cutLowAmplitude, cutControlAmplitude);
+          const boostControlDeltaDb = 20 * Math.log10(boostControlAmplitude / Math.max(1e-12, baselineControlAmplitude));
+          const cutControlDeltaDb = 20 * Math.log10(cutControlAmplitude / Math.max(1e-12, baselineControlAmplitude));
           if (![baselineLowAmplitude, baselineControlAmplitude, boostLowAmplitude, boostControlAmplitude,
-            cutLowAmplitude, cutControlAmplitude, boostResponseDb, cutResponseDb].every(Number.isFinite) ||
+            cutLowAmplitude, cutControlAmplitude, boostResponseDb, cutResponseDb,
+            boostControlDeltaDb, cutControlDeltaDb].every(Number.isFinite) ||
             Math.min(baselineLowAmplitude, baselineControlAmplitude, boostLowAmplitude, boostControlAmplitude,
               cutLowAmplitude, cutControlAmplitude) <= 1e-7) {
             throw new Error('combined EQ spectral fixture is silent or produced non-finite target/control measurements');
           }
-          if (Math.abs(boostResponseDb - 6) > 1.0 || Math.abs(cutResponseDb + 12) > 1.5) {
-            throw new Error('production low-EQ spectral response during phrase-fade ramp is outside calibrated bounds ' +
-              JSON.stringify({ boostResponseDb, cutResponseDb, expectedBoostDb: 6, expectedCutDb: -12,
-                toleranceBoostDb: 1.0, toleranceCutDb: 1.5, direction: outgoingDeckId }));
+          if (Math.abs(boostResponseDb - 6) > 0.75 || Math.abs(cutResponseDb + 12) > 0.75 ||
+            Math.abs(boostControlDeltaDb) > 0.35 || Math.abs(cutControlDeltaDb) > 0.35) {
+            throw new Error('production channel-low spectral response during phrase-fade ramp is outside calibrated bounds ' +
+              JSON.stringify({ boostResponseDb, cutResponseDb, boostControlDeltaDb, cutControlDeltaDb,
+                expectedBoostDb: 6, expectedCutDb: -12, toleranceTargetDb: 0.75,
+                toleranceControlDb: 0.35, direction: outgoingDeckId }));
           }
           const outgoingNearEndRms = outgoingNearEnd.rms;
           const outgoingAfterRms = outgoingAfter.rms;
@@ -743,6 +757,7 @@ async function run(): Promise<void> {
             boost80HzAmplitude: boostLowAmplitude, boost1kHzControlAmplitude: boostControlAmplitude,
             cut80HzAmplitude: cutLowAmplitude, cut1kHzControlAmplitude: cutControlAmplitude,
             boostRelativeResponseDb: boostResponseDb, cutRelativeResponseDb: cutResponseDb,
+            boostControlDeltaDb, cutControlDeltaDb, spectralTap: 'production channelLow node before bass-swap/fade gain',
             rawFadeSec, readinessCallbackIndex: ready.callbackIndex, readinessFrame: ready.frame,
             captureFrames: captured.frames, captureDroppedFrames: captured.droppedFrames,
             captureContiguous: captured.contiguous, captureTelemetryOverflow: captured.telemetryOverflow,
@@ -765,6 +780,9 @@ async function run(): Promise<void> {
           try { outgoingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
           try { incomingDeck.nodes.chopperGate.disconnect(merger); } catch { /* already detached */ }
           try { merger.disconnect(); } catch { /* already detached */ }
+          try { if (eqAnalyser) outgoingDeck.nodes.channelLow.disconnect(eqAnalyser); } catch { /* already detached */ }
+          try { eqAnalyser?.disconnect(); } catch { /* already detached */ }
+          try { eqAnalyserSink?.disconnect(); } catch { /* already detached */ }
         }
       };
       const deckPairFirst = await captureDeckPairPass();
