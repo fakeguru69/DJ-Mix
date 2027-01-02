@@ -2556,3 +2556,44 @@ A further poll shows that the workflow jobs are still running, but additional in
 - PR #20 / run `53277305889`: Typecheck remains failed; the independent readiness A/B remains running. Check-run output has no annotations, and job-log retrieval still returns 404/BlobNotFound. The changed TypeScript block was inspected, but without compiler output it would be unsafe to guess which expression fails typecheck or make a speculative patch.
 
 Retried check-run metadata and job logs. Check-run annotations count is zero for each job; job-log downloads still return 404/BlobNotFound. No source changes are justified until exact diagnostics are available. Keep all three PRs open and unmerged. Next work remains: obtain logs/artifacts containing the actual failure details, correct only evidenced causes, and rerun the complete matrix. Stage 1 remains unaccepted; detection and DJ technique remain out of scope until audio-engine gates pass.
+
+
+## 2027-01-02 — source-level failure analysis and first corrective patch
+
+This section separates source-proven defects from hypotheses that still require the missing browser logs.
+
+### PR #20: identified TypeScript ordering defect (high confidence)
+
+In the failing head `a8db671c4b6fe5739e22a56a3bb7beb5e70d9918`, the new boundary diagnostic referenced `loopPcmContext` and `loopPcmDeck` at lines 1072–1073 and 1085/1090, but their `const` declarations were below the diagnostic at lines 1144–1145. There were no earlier declarations of these identifiers in the file. TypeScript block-scoped declarations cannot be used before declaration (temporal dead zone / TS2448), so this is a direct, source-supported explanation for the Typecheck failure; the exact compiler output remains unavailable, so the precise emitted diagnostic number is not claimed.
+
+Corrective patch committed on the PR #20 branch: `430e6596726604c0628ba81af50e664471514f73`. It moves the existing test-only `loopPcmInternals`, `loopPcmDeckId`, `loopPcmDeck`, `loopPcmContext`, and active-source precondition block above the boundary capture, without changing the PCM diagnostic, DSP, capture limits, or acceptance criteria. The old duplicate declaration block is removed. The previous workflow run was still active against the older head when checked; a new completed typecheck result has not yet been observed. Do not call this fix verified until a run against the new SHA completes.
+
+### PR #18 / #19: what the failures do and do not prove
+
+The failing step name is `Exercise real audio engine lifecycle in Chromium`, but that step runs the entire long browser-entry scenario, not only the final `dispose()` assertions. The same applies to the 44.1 kHz and 48 kHz steps: each reruns the same full scenario with a requested AudioContext sample rate. Therefore the step conclusion alone does not localize the failure to disposal, sample-rate support, Echo Out, or any individual assertion.
+
+PR #18 and PR #19 both show a lifecycle-step failure, despite PR #19 adding incoming-buffer prewarming and a live-playhead-relative Echo Out mix point. That common result suggests the shared browser scenario / shared Echo Out fixture path is a stronger investigation target than the old fixed-position scheduling defect alone. It does not establish a production lifecycle defect. PR #18's 44.1 and 48 kHz failures could be the same shared assertion repeated at each rate; no per-rate cause can be assigned without the missing result JSON/stack.
+
+The most important shared test boundary is the Echo Out fixture at `scripts/verification/audio-engine-browser-entry.ts` (around lines 2016–2225): it pauses the engine, zeroes both deck sends and shared feedback, waits 4.3 seconds, restarts playback, captures dry and wet nodes, runs Echo Out, waits for the calculated tail, checks capture integrity and RMS windows, then restores playback before disposal. The final lifecycle step also asserts exact source and graph-node disconnection counts and AudioContext closure. Any earlier assertion in this sequence fails the whole job with the same step label.
+
+### Ranked PR #18 / #19 hypotheses (not confirmed)
+
+1. **Shared Echo Out fixture assertion / scheduling / capture-window mismatch — medium confidence as the investigation target, low confidence as a specific root cause.** The fixture combines several asynchronous stages and derives expected wet-repeat windows from observed transition context time. PR #19's 2-second live-position lead is intended to eliminate the known stale 1.2-second / eight-bar fallback, but its lifecycle step still fails. The next log must show whether the failure is schedule lead, capture integrity, dry fade RMS, repeat RMS, or a later cleanup assertion.
+2. **Lifecycle instrumentation / cleanup assertion — plausible, unconfirmed.** The lifecycle wrapper counts every started AudioBufferSourceNode until its patched `disconnect()` is called and every tracked graph node until disconnected. The final assertions require exact one-for-one counts. Echo Out changes deck source ownership and later calls `playTrack(track)` before the final scrub/dispose check. A source that is stopped but whose disconnect callback has not run, or a node created through an uninstrumented factory path, could fail the fixture's bookkeeping. Only the stack/result JSON can distinguish this from an actual leak.
+3. **Sample-rate-specific capture/index issue — plausible, unconfirmed.** Echo Out RMS windows translate AudioContext seconds to captured-frame offsets using `armFrame`; the worklet sets that to the first captured render quantum, so the basic coordinate origin is coherent. Nevertheless, the exact first/second repeat windows and their nonzero thresholds need to be checked against captured PCM and actual automation times at both 44.1 and 48 kHz. Prior PR #14 passed its sample-rate matrix, so a general Chromium inability to construct those rates is less likely.
+
+### Source facts relevant to Echo Out
+
+- The production transition setup uses the outgoing deck's shared delay send and delay feedback; the Echo Out branch schedules the send peak, outgoing dry fade, incoming deck ramp, feedback hold and tail release on the AudioContext clock.
+- `resolveEchoOutSchedule` rejects non-finite/invalid timing and defines an eight-incoming-beat tail. At 124 BPM that tail is about 3.871 seconds. This schedule itself does not explain a multi-minute or 24-second capture; the earlier stale-position fallback can, because it moves transition start to the next eight-bar phrase.
+- `executeTransition()` catches transition-setup errors, aborts and returns after reporting a banner; the fixture then detects the absence of an active Echo Out mix through its following assertion. A failed transition may therefore surface as a fixture assertion rather than an uncaught browser exception.
+
+### Evidence needed before changing PR #18 / #19 production code
+
+- Retrieve the complete browser-entry result JSON and stack from each failed run, plus the per-rate output; job log downloads previously returned 404/BlobNotFound while jobs were still active.
+- Preserve the actual failing assertion text, sample rate, capture integrity counters, schedule diagnostics, and last successful `details` entry.
+- If the failure is capture invalidity, inspect `droppedFrames`, `limitExceeded`, `telemetryOverflow`, `firstFrame`, `armFrame`, and `lastFrameExclusive` before interpreting RMS.
+- If the failure is lifecycle, compare started/disconnected source IDs and graph-node counts before changing production cleanup.
+- If the failure is wet-repeat timing, compare expected `throwAt` / `tailEnd` with actual scheduled AudioParam automation and the captured PCM envelope; do not relax the RMS thresholds without listening-validated reference evidence.
+
+No PR #18 or #19 production change is made from the present evidence. PR #20's source-order defect has been corrected in a test-only commit, pending CI verification. Stage 1 remains unaccepted.
