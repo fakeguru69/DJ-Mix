@@ -1206,3 +1206,10 @@ Corrected diagnostic head `3f6e9fe5e160f8d4d801bb15086a48b193332590` passes Type
 ### Diagnostic CI progress update — run 53258904754
 
 Subsequent poll: the production PCM topology test (sample copying disabled) has now passed as well. The run has therefore passed all steps through production PCM topology: typecheck, unit tests, production build, Chromium crossover, PCM capture calibration, same-context observer comparison and topology test. The stable-readiness Phrase Fade capture is currently in progress. The lifecycle, explicit 44.1/48 kHz and 4× CPU profiles remain unrun/unconfirmed in this run. No final CI result yet.
+
+
+### Diagnostic CI checkpoint — phrase-fade capture passed
+
+Run `53258904754`, corrected diagnostic commit `3f6e9fe5e160f8d4d801bb15086a48b193332590`: the stable-readiness production Phrase Fade PCM capture has now completed successfully. The run has passed through step 14, including typecheck, unit tests, production build, Chromium crossover, bounded PCM calibration, same-context observer comparison, production PCM topology, and the stable-readiness phrase-fade capture.
+
+The immediate-vs-gated-vs-delayed PCM readiness comparison (5 immediate, 10 gated, 5 delayed contexts) is now running. The production transition artifact upload and four engine lifecycle profiles (default, 44.1 kHz, 48 kHz, 4× CPU) remain pending. This is meaningful progress on the browser verification harness, but the master-chain diagnostic and the failing EQ lifecycle assertions have not yet been reached in this run. No full CI pass or Stage 1 acceptance is claimed.
