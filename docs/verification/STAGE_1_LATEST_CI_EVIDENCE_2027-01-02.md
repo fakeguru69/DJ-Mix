@@ -237,3 +237,15 @@ I retried the PR #20 job-log endpoint again; GitHub still returns temporary `Blo
 I also reviewed the PR #20 source diff and workflow structure. The 48 kHz verification is a separate real-engine browser profile, not a test of the loop boundary transient alone. Its failure cannot responsibly be attributed to the new loop-boundary diagnostic without the exact assertion/stack and captured failure metadata. Do not patch the loop DSP, sample-rate handling, or thresholds speculatively.
 
 Next: wait for PR #18's 48 kHz result and both 4× profiles; retry PR #20 logs/artifacts after job completion. If the workflow's failure artifact is absent after completion, use the run's step summary/log or rerun only the failed 48 kHz profile with diagnostic persistence added. No duplicate run or source change has been made in this poll. All PRs remain drafts and unmerged; Stage 1 remains blocked.
+
+
+## CI recheck and instrumentation source audit — 18:59 Singapore time
+
+The two runs have not advanced since the previous check:
+- PR #18 run `53285889250` remains `in_progress`; its 48 kHz step remains active and 4× CPU remains pending.
+- PR #20 run `53285862405` remains `in_progress`; its 48 kHz step remains failed and 4× CPU remains active.
+- GitHub run metadata reports both runs were started at approximately 18:39 Singapore time and have not received a terminal conclusion. The job-log endpoints for both continue to return temporary `BlobNotFound`; no new diagnostic artifact has appeared.
+
+A targeted source audit of the new `PcmTimelineProbe` found that its worklet explicitly fills its output channels with zero and does not forward/copy input samples. It is therefore designed as a silent parallel observer, not an audible duplicate path. The original source connection remains intact. This removes one possible concern about the probe's audio routing, but it does not explain the 48 kHz failure.
+
+Operational conclusion: the 48 kHz failure on PR #20 remains a real blocking CI failure, while the still-active 4× profile and both unfinished jobs may be stalled; no evidence is available to classify the cause. Do not mark these as passed or merge. If these same jobs remain active with unchanged step timestamps at the next check, inspect cancellation/timeout and runner status before choosing a targeted rerun. No source changes were made in this check.
