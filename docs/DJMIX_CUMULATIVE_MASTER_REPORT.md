@@ -64,3 +64,11 @@ Distinguish unit/mocked tests, source guards, OfflineAudioContext renders, live-
 - Job logs were not yet downloadable (BlobNotFound while active), and no artifacts were listed. Root cause and PCM metrics are unknown. This is a real CI failure, but not yet proof of a production audio defect; classify it only after reading the browser result, telemetry and logs.
 - Next: allow step 15 to finish; retrieve logs/artifacts; diagnose the exact step-14 assertion and capture trace. Do not weaken the gate or change production audio code speculatively.
 - Stage 1 remains NOT PASSED; Stage 2/3 blocked; PR #8 draft/unmerged; `main` untouched.
+
+
+### Readiness A/B diagnostic inspection — 2027-01-02
+
+- At 04:22 UTC, exact-head run #53247137161 remained `in_progress`; step 14 was failed and step 15 remained in progress. Steps 16–20 had not started; no artifacts were listed and logs remained unavailable.
+- Inspected the readiness A/B runner. It runs 20 sequential fresh Chromium contexts (5 immediate, 10 gated at 1 s / 128 contiguous callbacks, 5 delayed attachment at 3 s). It exports per-trial metrics and callback traces, and separately checks full armed-capture continuity and transition-window continuity. Its aggregate exit condition requires metrics, callback trace, and contiguous transition window for every trial.
+- This experiment can localize startup/observer timing sensitivity; it cannot by itself establish physical output continuity or DJ technique quality. Do not treat the step-14 failure as a production-engine defect until its error and trace are available.
+- Next: wait for the current run, inspect logs and A/B artifacts, then fix the evidenced cause. Do not start another workflow and risk cancelling this run.
