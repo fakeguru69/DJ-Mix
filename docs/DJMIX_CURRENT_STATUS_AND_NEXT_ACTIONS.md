@@ -86,3 +86,18 @@ Run #53246694240, attempt 2, has now completed with conclusion **cancelled**. St
 The previous run #53246694240 on `0022bde` was cancelled before its full suite completed. The current-head run is the authoritative in-flight check; neither run constitutes a Stage 1 acceptance pass.
 
 **Next action:** poll run #53247137161, then inspect every step and uploaded PCM/event trace. If it stalls or fails at step 12, diagnose the observer timing and capture behaviour before changing production audio code.
+
+## CI follow-up — phrase-fade capture failure on current head
+
+**Checked:** 2027-01-02 04:21 UTC  
+**Run:** [GitHub Actions #53247137161](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53247137161)  
+**Job:** 164895803276  
+**PR #8 head:** `cc07b50b18cf6ffe772bd121119de4d777c716c2`
+
+Steps 1–13 have completed successfully: setup, checkout, Node, locked dependencies, typecheck, unit tests, production build, browser runner/Chromium installation, production crossover rendering, bounded PCM capture calibration, same-context observer comparison, and PCM topology measurement with sample copying disabled.
+
+**Step 14 failed:** “Capture production phrase fade after stable AudioWorklet readiness (1s and 128 contiguous callbacks).” Step 15, the immediate/gated/delayed readiness A/B experiment, was still running at this check. Steps 16–20 (artifact upload, lifecycle, explicit 44.1 kHz, explicit 48 kHz, and 4× CPU emulation) had not yet run. The job-log endpoint returned BlobNotFound while the job was active, and no artifacts were listed at this poll. The exact assertion/error and captured PCM metrics are therefore **unknown**; do not infer whether this is a production audio defect, a capture-integrity failure, or a test harness issue.
+
+The current browser runner writes the detailed result and PCM/event trace only after the page test completes; the CI step asserts the browser result status is `passed`. Next action is to let the readiness A/B step finish, then retrieve complete logs/artifacts. Diagnose the step-14 failure from its actual browser error, telemetry and trace before modifying production audio code. Do not mask the failure by weakening readiness or capture-integrity assertions without evidence.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 detection and Stage 3 DJ techniques remain blocked. PR #8 remains draft/unmerged; `main` is untouched.
