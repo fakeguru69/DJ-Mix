@@ -223,3 +223,46 @@ Run #53249965990 on PR #8 SHA `e241c0a0a81ea2d9dca71d3154a2443f4cd656a2`: steps 
 5. Plan physical iPhone Safari and Android Chrome acceptance.
 
 Stage 1 NOT PASSED. Stage 2 detection and Stage 3 DJ technique remain blocked.
+
+
+## Engineering decision — reference proven behaviour, not architecture imitation — 2027-01-02
+
+**User direction confirmed:** Mixxx is a proven, mature DJ application, so its implementation and operational behaviour deserve serious weight. However, DJ-Mix must not be rewritten merely to resemble Mixxx. We will reuse proven principles where they solve a demonstrated problem, retain Web Audio mechanisms where they are suitable, and reject complexity that adds no measurable product value.
+
+### Decision rule for every proposed architecture change
+
+1. State the concrete defect, missing capability, or measurable risk in DJ-Mix.
+2. Identify the relevant Mixxx implementation or another credible reference and inspect the actual source/technical documentation where available.
+3. Explain the transferable invariant or behaviour separately from the reference's language/runtime-specific implementation.
+4. Compare the smallest Web Audio-native solution with any larger architectural alternative.
+5. Add a reproducible test and baseline; adopt the change only when it improves correctness, reliability, latency, CPU, maintainability, or user-visible DJ behaviour without an unjustified regression.
+6. Record rejected alternatives and why. No wholesale rewrite, port, new abstraction layer, or extra bus is justified by resemblance alone.
+
+### Initial transferability decisions
+
+| Reference principle | DJ-Mix treatment | Evidence required |
+|---|---|---|
+| Independent deck/channel state | Retain and verify existing deck ownership; do not recreate Mixxx classes | Cross-deck isolation, deck reuse, transport and automation lifecycle tests |
+| Explicit signal-flow and pre-/post-fader effect semantics | Adopt as a documented invariant; implement with existing Web Audio graph where adequate | PCM at meaningful graph points; tail, fader, pause, stop and abort tests |
+| Smooth gain ramps across render blocks | Use AudioParam automation when it meets the same invariant; AudioWorklet DSP only if a measured limitation requires it | PCM edge/continuity, cancellation and rapid opposing-ramp tests |
+| Bounded real-time processing | Adopt fully, using browser-appropriate constraints | Callback/CPU telemetry, allocation and long-session tests, physical mobile checks |
+| Sample-position-based loop control | Keep audio-clock/frame-authoritative timing; do not use UI timers as authority | Loop seam, boundary, seek, resize and rapid exit tests |
+| Desktop-specific controller, routing and native threading abstractions | Do not port unless the web product acquires the corresponding requirement | Explicit product need and demonstrated Web Audio limitation |
+
+### Current implementation boundary
+
+The current Web Audio graph remains the implementation baseline. This decision does not authorise migration to C++, a native core, a wholesale AudioWorklet graph, or a Mixxx-shaped object hierarchy. Web Audio nodes, AudioParam scheduling, AudioWorklet and browser routing remain preferred when they meet the measured requirements. New custom DSP or structural layers require a specific failing test, performance measurement, or product capability that justifies them.
+
+### Current CI checkpoint
+
+Run [#53250484593](https://github.com/FakeGuru69/DJ-Mix/actions/runs/53250484593) targets exact PR #8 head `39caccf2f744ef61125557bc736e5a7d91ecba88`. At this update, steps 1–11 passed; step 12 (same-context production observers under transition load) was in progress; steps 13–20 had not yet run. This is not a completed CI pass. The previous run #53249965990 was cancelled during readiness A/B; its gated captures were contiguous, but the full suite did not complete and lifecycle/sample-rate/CPU tests were skipped.
+
+### Next actions
+
+1. Let run #53250484593 finish without pushing to PR #8; inspect its exact-head step results, logs and PCM/event artifacts.
+2. Diagnose each failing layer independently; do not treat observer capture gaps as programme-output dropouts without independent output evidence.
+3. Use the transferability table above when reviewing Mixxx or other reference code; every proposed change must map to a concrete DJ-Mix defect and a test.
+4. Continue Stage 1 PCM coverage (EQ frequency/phase/crossover, two-deck swaps, reverb ramp/tail/abort/reuse, loop seams, combined tools, clipping and long-session behaviour).
+5. Keep physical iPhone Safari and Android Chrome validation as an explicit gate. Do not start Stage 2 detection or Stage 3 technique intelligence until Stage 1 is accepted.
+
+**Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 blocked; PR #8 remains draft/unmerged; `main` untouched.
