@@ -1926,11 +1926,16 @@ async function run() {
     details.push(`DIAGNOSTIC: manual reverb multi-window production PCM metrics; dry=${JSON.stringify(dryReverbTail.metrics)}, wet=${JSON.stringify(wetReverbTail.metrics)}. Decay-shape thresholds remain diagnostic pending observed browser baselines.`);
 
 
-    // Leave an actual scrub source active at disposal to exercise its short-lived graph.
+    // The reverb-tail fixture deliberately pauses the deck. Resume it explicitly
+    // before the final disposal check so this fixture really has both a persistent
+    // deck source and the short-lived scrub source alive at the same time.
+    await engine.togglePlay(null);
+    assert(activeSourceNodes.size >= 1,
+      `deck playback source is live after resuming the paused disposal fixture (active=${activeSourceNodes.size})`);
     engine.startScrub();
     engine.scrubMove(1.1);
     assert(activeSourceNodes.size >= 2,
-      `transition and scrub fixtures both have live sources immediately before disposal (active=${activeSourceNodes.size})`);
+      `deck and scrub sources are both live immediately before disposal (active=${activeSourceNodes.size})`);
     const handoffsBeforeDispose = advancedCount;
     engine.dispose();
     await wait(2500);
