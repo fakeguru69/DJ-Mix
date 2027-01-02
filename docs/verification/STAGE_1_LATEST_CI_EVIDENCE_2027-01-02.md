@@ -761,3 +761,19 @@ This materially narrows the result. The 1s/128-contiguous-callback gate is stron
 The A/B step and artifact upload are successful. The real engine lifecycle step has also passed. At the latest poll, the default 44.1 kHz profile was still running; 48 kHz and 4× CPU remained pending. Thus this is not a full-matrix pass and does not yet validate the corrected EQ fixture across all profiles.
 
 No production DSP change is justified by this A/B. Retain the 1s/128-callback gate, preserve strict zero-drop capture acceptance, and inspect the exact Echo Out/manual-reverb gap diagnostics from the separate `f4553926...` run when it starts. Continue through 44.1 kHz, 48 kHz and 4× CPU before deciding whether a code fix is needed. Stage 1 remains unaccepted.
+
+
+### Corrected EQ-readiness run: sample-rate matrix advancing — 2 January 2027
+
+A fresh job-step poll of run `53302901171` (immutable tested SHA `0fdfda85a332783d326c4a0ad1db47371720c5ce`) confirms:
+
+- Steps 1–17 passed, including typecheck, unit tests, production build, Chromium/PCM setup, observer/topology checks, stable-readiness phrase-fade capture, 20-trial readiness A/B, artifact upload and real engine lifecycle.
+- The 44.1 kHz engine profile (step 18) completed successfully.
+- The 48 kHz profile (step 19) is in progress.
+- The 4× CPU-emulation profile (step 20) has not started.
+
+This is exact-head validation of the 1s/128-callback EQ fixture through lifecycle and 44.1 kHz, but it is not a full-matrix pass. No DSP signal failure has been reported in the completed steps. Do not mark the EQ correction fully accepted until 48 kHz and 4× CPU complete.
+
+The Echo Out diagnostic run `53304233260`, exact SHA `f45539260816e6e745e8e7c24239a95ea471fe60`, remains pending behind the active run on the same branch. Its independent gap-range instrumentation has not yet executed. Do not interpret the queue as a test result.
+
+No source patch is warranted from this status snapshot. Keep PR #18 draft, maintain zero-drop capture validity, and await the 48 kHz/4× results followed by the exact-head Echo Out diagnostic. Stage 1 remains blocked.
