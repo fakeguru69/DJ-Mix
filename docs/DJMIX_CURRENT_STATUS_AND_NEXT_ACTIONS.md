@@ -72,3 +72,8 @@ The older run #53246694240, attempt 2, remains **in progress**. Step 14 (phrase-
 5. Keep Stage 1 acceptance blocked until production graph tests, real-device listening, mobile performance and lifecycle behaviour are adequately evidenced.
 
 **Gate unchanged:** Stage 1 NOT PASSED; Stage 2 and Stage 3 remain blocked. PR #8 remains unmerged; `main` is untouched.
+
+
+## Correction — latest CI poll
+
+Run #53246694240, attempt 2, has now completed with conclusion **cancelled**. Step 15 was in progress when last inspected; steps 16–20 did not complete and no artifacts were published. Do not describe this run as passed or as a completed failure diagnosis. The current-head run #53247137161 for `cc07b50` is queued at the latest poll. Next action is to poll that run and inspect its complete step results and artifacts.
