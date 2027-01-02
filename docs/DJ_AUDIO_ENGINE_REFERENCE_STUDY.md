@@ -851,3 +851,17 @@ This is not a criticism of tests that may exist under other naming conventions, 
 5. Add a combined-technique PCM acceptance test only after individual controls pass. Test EQ swap + crossfade + echo tail and other common combinations; a set of individually passing setters does not prove their combined output is musically correct.
 
 Keep these additions behind the existing engineering priority: finish Stage 1 source lifecycle and production PCM validation first. Do not start a broad detection or technique implementation while those gates remain unresolved.
+
+
+## 20. Update: Web Audio API render quantum is not a permanent 128-frame contract
+
+The September 2026 Web Audio API 1.1 Working Draft describes a configurable render quantum size via renderSizeHint. Its default remains 128 sample-frames, but the specification allows other supported sizes and requires the render quantum size to remain constant for the lifetime of a given BaseAudioContext. The specification also distinguishes the graph's render quantum from the varying system-level audio callback buffer size. These are not interchangeable.
+
+References:
+- Web Audio API 1.1 Working Draft, processing model and render quantum: https://www.w3.org/TR/2026/WD-webaudio-1.1-20260922/
+- Current Web Audio API specification: https://webaudio.github.io/web-audio-api/
+- MDN AudioWorkletProcessor: https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor
+
+Implementation consequence: any custom AudioWorklet processor must iterate the actual output channel array lengths passed to process(), not assume 128. Tests should explicitly verify the processor handles the current context's render quantum size and does not couple command timing or buffer offsets to a hard-coded 128. The app should also distinguish AudioContext.currentTime/sample-frame scheduling from UI refresh cadence and from the platform callback buffer.
+
+This strengthens the earlier recommendation: a worklet prototype needs explicit render-quantum, sample-rate and callback-load instrumentation. Its deadline is the available audio time, and an underrun occurs when graph rendering takes longer than the corresponding output duration. Do not use a successful OfflineAudioContext render as proof of real-time deadline safety.
