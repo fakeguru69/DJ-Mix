@@ -132,3 +132,16 @@ Corrected `.github/workflows/ci.yml` to `cancel-in-progress: false` (commit `9ce
 Before cancellation, run 53290603195 had passed typecheck, unit tests, production build, crossover rendering, bounded raw-PCM calibration, same-context observer comparison, no-copy topology measurement, and the stable-readiness phrase-fade capture. The 44.1 kHz step had started but was cancelled; 48 kHz and 4x CPU-emulation were skipped. The readiness A/B job was also cancelled during its trial step, although its artifact upload step completed. This run is therefore **cancelled / incomplete**, not passed.
 
 The previous checkpoint text above is a historical snapshot of what was running at that time. This section supersedes its in-progress status. The next CI run must complete all profiles and produce the readiness A/B artifact before the capture-readiness hypothesis can be strengthened or weakened.
+
+
+### Loop PCM capture-readiness correction — 2027-01-02
+
+Workflow run 53291194856 completed with failure in the Chromium 4x CPU-emulation profile. The failure was not in typecheck, unit tests, production build, crossover rendering, the earlier PCM calibration/observer checks, lifecycle checks, or the 44.1/48 kHz engine profiles. The failing assertion was the standard-loop entry/wrap/release diagnostic's strict capture-integrity check: 119,552 captured frames with 128 dropped frames.
+
+Inspection of `scripts/verification/audio-engine-browser-entry.ts` found that the loop-boundary tap and the separate steady-state loop-periodicity tap were armed after only a 250 ms warm-up and 32 contiguous callbacks. That was weaker than this report's Stage 1 gate of 1,000 ms warm-up plus 128 contiguous callbacks. Under 4x CPU emulation, this leaves a plausible capture-start readiness race. It is a test-instrumentation configuration defect; the evidence does not establish an audible loop dropout or a production loop/DSP defect.
+
+Corrected both standard-loop PCM captures to require **1,000 ms warm-up and 128 consecutive callbacks** before arming. The hard assertion remains unchanged: the capture must be contiguous, have exactly zero dropped frames, and not exceed its limit. No gap is ignored, no retry is used to turn a failure into a pass, and no production DSP code was changed.
+
+Commit: `4a5c0b29d733dbfc65995f314c6757648fff7048` (`test: use full PCM readiness gate for loop diagnostics`).
+
+**Validation status:** this is a reasoned instrumentation correction, not yet a verified fix. The prior failing run remains recorded as failed. A new workflow run must complete the loop diagnostics at default, 44.1 kHz, 48 kHz and 4x CPU emulation before this correction can be accepted. If 128-frame gaps recur after the full readiness gate, inspect the raw PCM callback telemetry and independent timeline probe to determine whether the remaining defect is capture observer scheduling or a real output-path discontinuity. Stage 1 remains open.
