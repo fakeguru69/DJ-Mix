@@ -2489,3 +2489,25 @@ Test-only changes:
 The branch was added to the workflow push allowlist because this PR targets the PR #18 test branch, while the workflow's pull-request trigger is limited to PRs targeting `main`.
 
 Validation run `53276899649` was queued and then started at 09:13:28Z UTC on the CI trigger commit. At the time of this note it was still in progress, with no result yet. Do not count it as a pass.
+
+
+### Standard-loop entry/release transient coverage opened — PR #20
+
+- Draft PR: https://github.com/FakeGuru69/DJ-Mix/pull/20
+- Branch: `test/loop-boundary-transient-diagnostics`
+- Fixture commit: `1b7e78a54b7dd37f6cb08287883fa7b3770cbe81`
+- CI trigger commit: `a8db671c4b6fe5739e22a56a3bb7beb5e70d9918`
+- Based on the successful standard-loop periodicity branch PR #15; not merged.
+
+The existing loop test proves beat-grid placement, bounded loop configuration, release state, and steady-state waveform repetition (<5% normalized RMS error). It does not prove that restarting the source at loop entry or release is click-free.
+
+PR #20 adds a separate diagnostic-only capture:
+- 300ms baseline before activation;
+- first 500ms after public loop activation;
+- 350ms after release;
+- maximum stereo adjacent-sample jump in 40ms windows around entry and release, compared with a baseline window;
+- capture must be ready, contiguous, zero dropped frames, and no buffer overflow.
+
+No pass/fail transient threshold is imposed yet. An arbitrary threshold could either reject clean musical transients or hide audible clicks. First gather repeatable metrics across default, 44.1 kHz, 48 kHz and 4x CPU-emulated Chromium, then establish controlled sine/transient/vocal-tail references and listening correlation. This PR does not change production loop DSP.
+
+CI run `53277305889` was queued on the workflow trigger commit at the time of this note. No result yet; do not count as verified.
