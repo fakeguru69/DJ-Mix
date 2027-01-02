@@ -967,3 +967,28 @@ A green CI run establishes that the configured assertions passed; it does not es
 4. physical-device playback and thermal/background behaviour.
 
 No production code was copied from external projects in this study. No production EQ or loop code was changed by this audit.
+
+
+
+## 23. Refined DJ-Mix EQ graph and control-surface audit
+
+A follow-up inspection of the current Stage 1 repair branch refines the earlier EQ note. The low-shelf node is not disconnected: it sits in the serial upper/body path. The actual deck routing is:
+
+- The buffer source feeds both a 200 Hz low-shelf node and a separate low-pass crossover branch.
+- The low-shelf output feeds two cascaded high-pass/body stages, then the 1 kHz peaking mid filter, the 4.6 kHz high shelf, the vocal gain, and the deck filter.
+- The parallel crossover branch uses a low-pass around `BASS_HZ`, a dedicated `bass` gain, and recombines at the deck filter.
+- The low-shelf gain is initialized to 0 dB and is cancelled during reset, but no active `low.gain` scheduling was found in the current engine source. Mid/high gains do have technique automation. The `bass` gain is automated extensively, but it controls the parallel bass branch, not the low-shelf node.
+
+This matters: the low-shelf is present in the signal path, but it is not presently an independently controlled/automated low EQ band. The bass crossover automation should not be described as the same thing as a DJ mixer low-EQ knob. Nor should the deck's high-pass/low-pass tension filter be mistaken for three-band EQ.
+
+The UI audit of `PerformancePanel.tsx` finds controls for the live tension filter, crossfader, echo division/feedback, beat-loop lengths, loop-roll rate and performance pads. It does not expose manual per-deck low/mid/high EQ controls. The player/deck display components likewise do not surface those EQ knobs. Thus the present product has automated bass/mid/high-related transition DSP, but not a complete user-operable 3-band channel EQ.
+
+### Correct acceptance matrix
+
+1. **Graph topology:** prove the source is split/recombined with the intended polarity, phase and crossover response; measure the neutral sum across frequency.
+2. **Low band:** add a dedicated control only after defining its intended filter topology and gain range; test positive, neutral and near-kill settings.
+3. **Mid/high bands:** measure the existing peaking/shelf curves and verify automation range and recovery to neutral after abort, pause, seek and deck reuse.
+4. **Two-deck swap:** render both decks and measure summed magnitude, loudness dip/peak, clipping, phase interaction and transient discontinuity around the swap.
+5. **Control surface:** verify UI state maps to the intended deck and cannot change the wrong deck during a transition; confirm accessibility and touch response.
+
+No production code changed in this audit. Do not add a low-EQ control by simply wiring a slider to `low.gain` without first validating the current split/filter topology and defining the product's intended low-band behaviour.
